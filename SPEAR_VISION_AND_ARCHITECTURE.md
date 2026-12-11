@@ -1,0 +1,106 @@
+# SPEAR — Sea Power: Enhanced All-Domain Realism
+
+> **Project Status:** Stage 1 development  
+> **Architecture:** ACE3-Style Modular All-In-One Realism Suite (Shared Core + 8 Toggleable Pillars)  
+> **Target Game:** *Sea Power: Naval Combat in the Missile Age* (Unity 2022.3 Mono, `.NET Standard 2.1`, BepInEx 5.4.21, Harmony 2.2, Anchor Chain)  
+> **Design Philosophy:** Zero `.ini` overrides · Real-world physics & doctrine first · Zero-GC hot loops · Per-pillar ON/OFF toggles
+
+---
+
+## 1. Vision — Why SPEAR Exists
+
+Modern naval warfare in *Sea Power* spans radar signatures, thermal stealth, electronic warfare, networked datalinks, realistic radar clutter, missile seeker physics, close-in gun defense, and CIC crew workload.
+
+Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidance*) creates three problems:
+1. **Cross-Mod Friction & Duplicate Work:** Multiple mods hook the exact same radar and missile loops, rely on reflection bridges to talk to each other, and recalculate the same geometry and sea-state math repeatedly every frame.
+2. **Broken Workshop Compatibility:** Manual override lists fail silently whenever a new Workshop unit drops (for example, unlisted modern AESA missiles like the PL-16 falling back to slow Cold War mechanical dishes and endlessly "reacquiring" against non-ECM fighters).
+3. **Forced All-or-Nothing Bundling:** Players cannot disable heavy or unwanted systems (like forced OODA menu overrides or CIWS rewrites) without losing radar and seeker realism.
+
+**SPEAR** solves this using an **ACE3-style modular architecture**:
+- **One Shared Core** computes environment, geometry, and unit/sensor classification once per tick.
+- **One Unified Pipeline** runs RCS → Radar Environment → EW Jamming → Seeker Guidance in a single clean, zero-allocation pass.
+- **8 Independent, Toggleable Pillars** let players switch any domain ON or OFF with zero CPU overhead when disabled.
+
+---
+
+## 2. Core Engineering & Realism Standards
+
+1. **Real-World Physics & Military Doctrine First**  
+   Every sensor, seeker, jammer, datalink, and weapon behavior must be grounded in verified open-source physics and real-world doctrine — no arbitrary arcade multipliers. Where classified real-world figures are unavailable, gameplay estimates are clearly documented in design notes (never fabricated as real-world specs).
+2. **Zero `.ini` File Overrides (Automatic Vanilla + Workshop Support)**  
+   SPEAR never edits base game or Workshop `.ini` files. A shared **Auto-Classifier** reads each unit's, radar's, and missile's actual parameters and era cues at runtime, with optional fine-tuning tables — so new Workshop packs work cleanly out of the box.
+3. **Performance & Zero-GC Hot Loops**  
+   - Zero heap allocations (no LINQ, closures, `new` objects, or per-frame raycasts) inside hot radar/seeker/weapon update loops.
+   - Shared per-tick caches eliminate duplicate math across pillars.
+   - Clean main-thread execution without unstable worker-thread synchronization bottlenecks.
+4. **Safe Standalone Coexistence**  
+   During the transition from standalone mods (`CecMod`, `SP_DynamicRCS`, `SP_DynamicIR`, `SP_DynamicEW`), SPEAR automatically detects if a standalone pillar is already loaded and prevents double-patching.
+5. **Clean In-Game UI & Unified Settings**  
+   One unified **SPEAR Settings & F10 Hub** controls per-pillar ON/OFF toggles, realism presets, and live diagnostics, while player-facing tactical controls integrate cleanly into Sea Power's native UI.
+
+---
+
+## 3. Suite Architecture: `SPEAR Core` + 8 Modular Pillars
+
+### Shared Foundation: `SPEAR.Core`
+- **Unified Auto-Classifier:** Classifies all Vanilla & Workshop ships, aircraft, radars, jammers, and missiles once at load (frequency band normalization, radar/seeker generation, mechanical vs. PESA/AESA antenna type, datalink tier, stealth class).
+- **Per-Tick Environment & Geometry Cache:** Computes sea state, wave height, weather/rain attenuation, terrain line-of-sight, target 3D aspect, bearing, and elevation once per tick and shares it across all active pillars.
+- **Unified Sensor & Weapon Pipeline:** Single clean Harmony entry points for radar detection, RF/IR missile guidance, and combat logging.
+- **Unified Config, Toggle & Diagnostic Hub:** ACE3-style module switches, F10 telemetry panels, and automated health checks for `SeaPowerAgyMCP`.
+
+---
+
+### The 8 Modular Pillars (Zero Overlap Map)
+
+| # | Pillar | Origin | Domain & Key Responsibilities |
+|---|---|---|---|
+| **1** | **`SPEAR.CEC`** | Existing `CecMod` | 4-tier networked warfare (CEC / NIFC-CA / JSIDLS, Link 16 / HN-900 / Fort-TVM, Cold War Link 11 / local FCR), Launch-on-Remote, Forward Pass SARH, mid-flight handoffs, terminal-only CW illuminator scheduling, tactical map datalink lines. |
+| **2** | **`SPEAR.RCS`** | Existing `SP_DynamicRCS` | Live 3D aspect RCS (yaw, pitch, roll, belly/dorsal flashes, tail cavity), external stores / "Beast Mode" pylons, internal weapon-bay door blooms, missile motor plumes, band-aware RCS, ship RCS doctrine. |
+| **3** | **`SPEAR.IR`** | Existing `SP_DynamicIR` | Dual-band thermal signatures, Mach aerodynamic skin heating, engine/afterburner aspect, IR stealth, passive IRST/FLIR/EOTS/EODAS, IR & Imaging IR (`IIR`) missile seekers, flare IRCCM, Chase-the-Sun, optional sky/sea/land IR background clutter. |
+| **4** | **`SPEAR.EW`** | Existing `SP_DynamicEW` | Mainlobe vs. sidelobe directional jamming, finite multi-band jammer power & band hygiene, self-screening jamming + EMCON enforcement, radar ECCM tiers, continuous terminal burn-through & deceptive soft-kill (DRFM/RGPO/VGPO/Cross-Eye), chaff-jamming seduction synergy, Home-on-Jam (HOJ), datalink jamming, passive ESM triangulation, **+ planned RWR & missile launch warning overhaul**. |
+| **5** | **`SPEAR.Radar`** | **NEW** *(Replaces EG Radar)* | Platform search & fire-control radar physics: look-down sea & land clutter, **Doppler notch**, sea-skimmer multipath & wave-crest shadowing, radar class behavior (Pulse, MTI, Pulse-Doppler, PESA, AESA, CW illuminator), realistic track position/velocity uncertainty, radar stat cards & F10 contact diagnostics. |
+| **6** | **`SPEAR.Seeker`** | **NEW** *(Replaces EG RF Seeker)* | RF missile seekers & guidance (`ARH`, `SARH`, `ARM`, Command): auto-classified antenna physics (mechanical dish slew vs. instant AESA steering — zero broken Workshop fallbacks), seeker look-down clutter & Doppler notch, sea-skimmer multipath & wave shadowing, **physical expanding chaff clouds** competing in the seeker's radar cell (unified with `SPEAR.EW`), INS mid-course drift & target memory/coast/reacquire, salvo target distribution, live missile seeker status HUD & detailed hit/miss combat logs. |
+| **7** | **`SPEAR.Guns`** | **NEW** *(Replaces EG Guns/CIWS)* | Naval guns, CIWS fire control (target prep dwell, burst limits, post-burst kill-assessment pauses, ammo accounting fixes), shared gun-director leasing, closed-loop ballistic aim correction, proximity-fuze blast & shell hit physics. |
+| **8** | **`SPEAR.CIC`** | **NEW** *(Replaces EG OODA)* | Crew reaction & CIC command loop (`Observe → Orient → Act`), CIC threat prioritization & orient queues, autonomous local mounts vs. CIC-directed weapon gates, save-file persistence — cleanly honoring/extending Sea Power's native OODA difficulty settings rather than hard-locking them. |
+
+---
+
+### How the Pillars Interact in One Unified Pipeline
+1. **Detection Chain:** `SPEAR.RCS` (live target return) → `SPEAR.Radar` (clutter, notch, multipath, waves) → `SPEAR.EW` (directional jamming & ECCM) → `SPEAR.CEC` (shared off-axis tracks & cooperative firing).
+2. **Thermal Path:** `SPEAR.IR` runs in parallel — passive IRST/EOTS and IR/IIR missiles remain immune to RF noise jamming.
+3. **Terminal Engagement:** `SPEAR.Seeker` (antenna, clutter, multipath, chaff bloom, INS coast) + `SPEAR.EW` (continuous burn-through, RGPO/VGPO seduction, HOJ) + `SPEAR.Guns` (last-ditch CIWS/AA defense).
+4. **Command Tempo:** `SPEAR.CIC` governs how fast the ship's crew detects, prioritizes, and engages threats across all weapons.
+
+---
+
+## 4. Phased Rollout Roadmap
+
+### Stage 1 — Four-Mod AIO (Priority #1)
+
+1. **Integrate DynamicRCS first.** Bring its source, tables, configuration, and diagnostics into the SPEAR package. Use one SPEAR entry point and give the built-in pillar a dedicated hook owner and restart toggle.
+2. **Integrate DynamicIR, CEC, and DynamicEW in that order.** Preserve each standalone's gameplay and settings during the move. Verify EW against the other built-in pillars when it joins.
+3. **Verify the AIO release.** One install supplies all four features with independent toggles. Run the release profile with all four standalone copies disabled. Check transition profiles separately and yield hook ownership to an enabled standalone copy of a built-in pillar.
+
+See [the DynamicRCS integration notes](docs/RCS_INTEGRATION.md) for the first package and its verification.
+
+### Stage 2 — Radar and Seeker
+
+Design the shared classification, per-tick environment and geometry data, and hook ownership for Radar and Seeker. Preserve the existing Seeker prototype and use it when resuming this work. Extend Core as the two pillars need it. Verify them independently and with the four built-in pillars in an ExtendedGuidance-free profile. [Radar and Seeker foundation notes](docs/STAGE_1_FOUNDATION.md)
+
+### Stage 3 — Full All-Domain Expansion
+- Add **RWR & Missile Launch Warnings** into `SPEAR.EW`.
+- Build **`SPEAR.Guns`** (CIWS, gun directors, closed-loop ballistics & proximity fuzes).
+- Build **`SPEAR.CIC`** (crew reaction & OODA overhaul).
+
+---
+
+## 5. Testing & Quality Assurance Standard
+- **Offline Calibration Tests (`.NET 8`):** Automated physics sanity checks and zero-GC allocation benchmarks for every pillar before staging.
+- **Automated In-Game QA (`SeaPowerAgyMCP`):** Declarative `run_qa.ps1` test suites per pillar and cross-pillar synergy tests (`<= 10x` physics cap, zero-error logs, FPS benchmarks, and visual screenshot verification).
+- **Zero Workshop Pollution:** Dev/test bridges remain strictly outside Workshop staging folders.
+
+---
+
+## 6. Open Decisions Before Starting Stage 1
+1. **Final Subtitle:** Keep *Sea Power: Enhanced All-Domain Realism* (or switch to *Air-Sea Realism* / *Enhanced Realism*)?
+2. **Workspace Path:** Create a new repository at `G:\Project\SPEAR\`?

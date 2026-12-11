@@ -1,0 +1,28 @@
+{
+  "id": "SPEAR-Seeker-Classification",
+  "name": "SPEAR Seeker Classification",
+  "phase": "Stage1",
+  "missionPath": "SPEAR-Seeker-Classification.ini",
+  "requireDynamicEw": true,
+  "steps": [
+    { "action": "snapshot_suite_health", "alias": "health" },
+    { "action": "wait_mission_seconds", "seconds": 2, "timeScale": 1, "pauseAfter": true },
+    { "action": "screenshot", "label": "classification_fixture" }
+  ],
+  "assertions": [
+    {
+      "id": "ew_loaded",
+      "kind": "suite_health",
+      "snapshot": "health",
+      "requireDynamicEwLoaded": true,
+      "maxPatchErrors": 0
+    },
+    {
+      "id": "runtime_health",
+      "kind": "perf_and_logs",
+      "minFps": 10.0,
+      "maxBridgeErrors": 0,
+      "maxDynamicEwErrors": 0
+    }
+  ]
+}

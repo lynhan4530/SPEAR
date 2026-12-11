@@ -1,0 +1,21 @@
+# DynamicRCS in SPEAR
+
+The first built-in pillar uses the DynamicRCS source and four profile tables from standalone revision `ec6a888208e8593f2b52a7de1143d8e9c88d298c`. The port changes loading, settings, ownership, and the diagnostic window title. Its simulation code is retained.
+
+Build the package from SPEAR.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-package.ps1
+```
+
+`dist/SPEAR` contains the SPEAR game DLL, four RCS tables, and Sea Power metadata. The game DLL includes Core, the RCS pillar, and the opt-in Seeker prototype. The local BepInEx development install uses the same DLL and tables in one directory.
+
+The `[RCS] Enabled` entry in `BepInEx/config/com.spear.seapower.cfg` controls registration on startup. Open SPEAR's RCS diagnostics with `Ctrl+Shift+F9` when RCS is active. CEC uses the Ctrl+F10 shortcut. The first bind of each RCS tuning setting uses a matching value from the standalone configuration if available. SPEAR stores its own values under the `RCS.` sections.
+
+Run [the integration case](../tests/qa/SPEAR-RCS-Integration.json) after staging [the fixture](../tests/qa/SPEAR-RCS-Integration.ini) in the game's user missions folder. Compare three launch profiles using the same fixture.
+
+| Profile | Expected evidence |
+| --- | --- |
+| Standalone active and built-in enabled | Standalone loads and SPEAR logs that its own hooks and overlay were skipped. Use the standalone diagnostics as the baseline. |
+| Standalone inactive and built-in disabled | SPEAR reports RCS disabled. Neither RCS owner registers hooks. |
+| Standalone inactive and built-in enabled | SPEAR loads four bundled tables, registers its own RCS hooks, and opens the RCS diagnostics. Compare the same fixture aircraft against the standalone baseline. |
