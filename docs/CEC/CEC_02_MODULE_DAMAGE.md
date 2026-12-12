@@ -6,6 +6,12 @@ Open **Single Missions → SPEAR CEC 02 - Module Damage**. Pause as soon as the 
 
 **Build check.** Enable SPEAR with built-in CEC and EW, and disable their standalone counterparts. Select CG-47 and open **Alt+F10** or **Ctrl+F10**. Look for **Simulated CEC module**. If that line is absent, stop and check the build and CEC ownership. If it says **Simulation disabled**, check `[CEC.Simulation]` → `RadarDamageDisablesLink = true` and restart. The older CEC 01 acceptance is separate.
 
+## First manual run · 2026-12-13
+
+- **Case 03 — preset ineffective in the reported run.** The five ships loaded. The player reported that the requested starting damage did not appear and applied damage manually to CG-49. The two screenshots show the later state only. Use the presets as labels for comparison, not proof of initial damage.
+- **Simulation acceptance pending.** The installed DLL matched the earlier CEC 01 build (`1187E23B…`). The log showed built-in CEC and EW active. The EW screenshot shows the older “Clear (4/4 peers linked)” label. This run cannot establish a pass or failure for the simulated module.
+- **Retest:** Preserve a separate save of the manually damaged state if possible. After loading the intended build, verify the module line and recheck the native condition after loading the save. If the condition did not persist, mark the corresponding comparison inconclusive.
+
 ## Starting lineup
 
 | From west | Hull | Requested starting damage | Initial radar setting | Purpose |
