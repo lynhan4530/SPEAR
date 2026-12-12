@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added side-by-side configured profiles and observed sensor counts to CEC diagnostics (Alt+F10 or Ctrl+F10). Expand **Show sensor details** to inspect individual entries. Estimates and default profiles carry a **Fallback** label. Live UI verification is pending.
+
 - Passed the nine-case regression matrix after a baseline rerun. The [four-profile benchmark](docs/Shared/PERFORMANCE_BENCHMARK.md) measured 106.37 FPS integrated and 108.04 FPS standalone.
 
 - Changed built-in RCS diagnostics to poll Ctrl+Shift+F9 once per press. Physical keyboard acceptance is pending. F10 → SPEAR → RCS Diagnostics remains available.

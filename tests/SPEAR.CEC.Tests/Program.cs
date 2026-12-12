@@ -15,8 +15,12 @@ namespace CecMod.Tests
 
         private static int Main()
         {
-            Console.WriteLine("=== CecMod v0.9.7 External Profile Loader Unit Tests ===");
+            Console.WriteLine("=== SPEAR CEC profiles and diagnostics ===");
 
+            Run("EquipmentStatePrecedence", TestEquipmentStatePrecedence);
+            Run("EquipmentMissingAndDuplicateEntries", TestEquipmentMissingAndDuplicateEntries);
+            Run("EquipmentRecoveryWhileOff", TestEquipmentRecoveryWhileOff);
+            Run("ReachEstimateLabels", TestReachEstimateLabels);
             Run("BasicParsingAndSourceTags", TestBasicParsingAndSourceTags);
             Run("DirectoryScanAndPriorityOrder", TestDirectoryScanAndPriorityOrder);
             Run("BuiltInProtectionAndOverrideToggle", TestBuiltInProtectionAndOverrideToggle);
@@ -62,6 +66,52 @@ namespace CecMod.Tests
         {
             if (!EqualityComparer<T>.Default.Equals(expected, actual))
                 throw new InvalidOperationException($"{label}: expected '{expected}', got '{actual}'");
+        }
+
+        private static void TestEquipmentStatePrecedence()
+        {
+            AssertEqual(CecEquipmentStatus.State.On, CecEquipmentStatus.Classify(true, false, false), "active");
+            AssertEqual(CecEquipmentStatus.State.Off, CecEquipmentStatus.Classify(false, false, false), "off");
+            AssertEqual(CecEquipmentStatus.State.Inoperable, CecEquipmentStatus.Classify(true, true, false), "stale on");
+            AssertEqual(CecEquipmentStatus.State.Destroyed, CecEquipmentStatus.Classify(true, true, true), "destroyed");
+            AssertEqual(CecEquipmentStatus.State.Destroyed, CecEquipmentStatus.Classify(false, false, true), "destroyed only");
+        }
+
+        private static void TestEquipmentMissingAndDuplicateEntries()
+        {
+            var status = new CecEquipmentStatus();
+            AssertEqual("Sensor state unknown", status.Summary(), "absent list");
+            status.Unknown++;
+            AssertEqual("Sensor state unknown", status.Summary(), "only missing entries");
+            status.Add(CecEquipmentStatus.State.On);
+            status.Add(CecEquipmentStatus.State.On);
+            status.Add(CecEquipmentStatus.State.Off);
+            status.Add(CecEquipmentStatus.State.Inoperable);
+            status.Add(CecEquipmentStatus.State.Destroyed);
+            AssertEqual(5, status.Known, "entries counted independently");
+            AssertEqual(2, status.On, "both active entries retained");
+            Assert(status.Summary().Contains("1 unknown"), "missing entry disclosed");
+            AssertEqual(1, status.Inoperable, "inoperable count");
+            AssertEqual(1, status.Destroyed, "destroyed count");
+        }
+
+        private static void TestEquipmentRecoveryWhileOff()
+        {
+            var before = new CecEquipmentStatus();
+            before.Add(CecEquipmentStatus.Classify(false, true, false));
+            var after = new CecEquipmentStatus();
+            after.Add(CecEquipmentStatus.Classify(false, false, false));
+            AssertEqual(1, before.Inoperable, "before repair");
+            AssertEqual(0, after.Inoperable, "no stale failure");
+            AssertEqual(1, after.Off, "repair does not imply on");
+            AssertEqual(0, after.On, "inactive");
+        }
+
+        private static void TestReachEstimateLabels()
+        {
+            AssertEqual("Unknown", CecEquipmentStatus.ReachLabel(0f), "no data");
+            Assert(CecEquipmentStatus.ReachLabel(12f).Contains("Fallback estimate"), "estimated value");
+            Assert(CecEquipmentStatus.ReachLabel(float.PositiveInfinity).Contains("Fallback assumption"), "model assumption");
         }
 
         private static void TestBasicParsingAndSourceTags()

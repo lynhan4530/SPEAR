@@ -17,6 +17,7 @@ namespace SPEAR.CEC
         public static CecDebugOverlay Instance { get; private set; }
 
         public static bool IsOpen = false;
+        private static bool _showEquipment;
 
         private static Rect _windowRect = new Rect(720f, 60f, 540f, 620f);
         private static Vector2 _scrollPos = Vector2.zero;
@@ -250,10 +251,18 @@ namespace SPEAR.CEC
                     bool surfEmcon = CecCapability.IsPlatformInSurfaceRadarEmcon(selected);
 
                     GUILayout.Label($"<b>Unit:</b> {selected.FullIDData()} ({iniName})");
-                    GUILayout.Label($"<b>Profile Source:</b> {FormatProfileSource(profileSource)}");
-                    GUILayout.Label($"<b>CEC Tier:</b> {FormatTier(profile.CecTier)}");
-                    GUILayout.Label($"<b>Datalinks:</b> {FormatDatalinks(profile.Datalinks)}");
+                    var status = ObserveEquipment(selected);
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label($"<b>Configured</b>\n{FormatProfileSource(profileSource)}\n{FormatTier(profile.CecTier)}\n{FormatDatalinks(profile.Datalinks)}", GUILayout.Width(240f));
+                    GUILayout.Label($"<b>Observed</b>\n{status.Summary()}\nLink health unknown", GUILayout.Width(240f));
+                    GUILayout.EndHorizontal();
                     GUILayout.Label($"<b>Network:</b> {network}  |  <b>Gateway:</b> {(profile.IsGateway ? "<color=lime>YES</color>" : "No")}");
+                    if (status.Known > 0)
+                    {
+                        if (GUILayout.Button(_showEquipment ? "Hide sensor details" : "Show sensor details"))
+                            _showEquipment = !_showEquipment;
+                        if (_showEquipment) DrawEquipment(selected);
+                    }
                     
                     string emconAirStr = airEmcon ? "<color=yellow>ACTIVE (RADARS OFF)</color>" : "<color=lime>RADARS ON</color>";
                     string emconSurfStr = surfEmcon ? "<color=yellow>ACTIVE (RADARS OFF)</color>" : "<color=lime>RADARS ON</color>";
@@ -282,9 +291,10 @@ namespace SPEAR.CEC
                     bool spottedLocally = selected._spottedObjects != null && selected._spottedObjects.Contains(target);
                     bool localSight = CecCapability.HasLocalRadarSight(selected, target);
 
-                    GUILayout.Label($"<b>Target:</b> {target.FullIDData()}{(isFallbackContact ? " <color=grey>(Nearest Air Contact)</color>" : "")}");
+                    GUILayout.Label($"<b>Target:</b> {target.FullIDData()}{(isFallbackContact ? " <color=grey>(Fallback: Nearest Air Contact)</color>" : "")}");
                     GUILayout.Label($"<b>Distance:</b> {distNm:F1} nmi  |  <b>Alt:</b> {altFt:F0} ft");
-                    GUILayout.Label($"<b>Radar Horizon:</b> {horizonNm:F1} nmi (Mast: {mastY * 220.47266f:F0} ft)");
+                    GUILayout.Label(mastY < 0f ? "<b>Radar Horizon:</b> Unknown (no mast data)"
+                        : $"<b>Radar Horizon:</b> {horizonNm:F1} nmi (Fallback estimate, mast {Mathf.Max(mastY, CecCapability.MinDatalinkMastUnity) * 220.47266f:F0} ft)");
                     GUILayout.Label($"<b>Organic Spot:</b> {(spottedLocally ? "<color=lime>YES</color>" : "<color=yellow>NO (Consort Sighted)</color>")}");
                     GUILayout.Label($"<b>Local Radar Sight:</b> {(localSight ? "<color=lime>TRUE</color>" : "<color=yellow>FALSE (Cooperative Track Required)</color>")}");
 
@@ -302,7 +312,7 @@ namespace SPEAR.CEC
                         float consortDistNm = linkDist * 0.036285132f;
                         bool inReach = CecCapability.ArePlatformsInDatalinkReach(selected, consort, linkDist);
                         float maxReachNm = CecCapability.GetDatalinkMaxReachNm(selected, consort);
-                        string maxReachStr = float.IsPositiveInfinity(maxReachNm) ? "SATCOM (Unlimited)" : $"{maxReachNm:F1} nmi";
+                        string maxReachStr = CecEquipmentStatus.ReachLabel(maxReachNm);
 
                         GUILayout.Label($"<b>Consort:</b> {consort.FullIDData()} ({consort._obp?._objectIniName})");
                         GUILayout.Label($"<b>Consort Source:</b> {FormatProfileSource(consortSource)}");
@@ -399,6 +409,34 @@ namespace SPEAR.CEC
             }
         }
 
+        private static CecEquipmentStatus ObserveEquipment(ObjectBase platform)
+        {
+            var status = new CecEquipmentStatus();
+            var sensors = platform._obp?._sensorSystems;
+            if (sensors == null) return status;
+            for (int i = 0; i < sensors.Count; i++)
+            {
+                var sensor = sensors[i];
+                if (sensor == null) { status.Unknown++; continue; }
+                status.Add(CecEquipmentStatus.Classify(sensor.IsOn.Value, sensor.Inoperable.Value, sensor.IsDestroyed));
+            }
+            return status;
+        }
+
+        private static void DrawEquipment(ObjectBase platform)
+        {
+            var sensors = platform._obp?._sensorSystems;
+            if (sensors == null) return;
+            for (int i = 0; i < sensors.Count; i++)
+            {
+                var sensor = sensors[i];
+                if (sensor == null) { GUILayout.Label($"#{i + 1}   Unknown"); continue; }
+                var state = CecEquipmentStatus.Classify(sensor.IsOn.Value, sensor.Inoperable.Value, sensor.IsDestroyed);
+                string name = string.IsNullOrEmpty(sensor._systemName) ? "Unnamed" : sensor._systemName.Replace('<', '‹').Replace('>', '›');
+                GUILayout.Label($"#{i + 1}   {name}   |   {state}");
+            }
+        }
+
         private static void DrawRadarSummary(ObjectBase platform)
         {
             var obp = platform?._obp;
@@ -411,7 +449,7 @@ namespace SPEAR.CEC
                 for (int i = 0; i < obp._airSearchRadars.Count; i++)
                 {
                     var r = obp._airSearchRadars[i];
-                    if (r != null && r.IsOn.Value && !r.Inoperable.Value) airOn++;
+                    if (r != null && r.IsOn.Value && !r.Inoperable.Value && !r.IsDestroyed) airOn++;
                 }
             }
 
@@ -422,7 +460,7 @@ namespace SPEAR.CEC
                 for (int i = 0; i < obp._surfaceSearchRadars.Count; i++)
                 {
                     var r = obp._surfaceSearchRadars[i];
-                    if (r != null && r.IsOn.Value && !r.Inoperable.Value) surfOn++;
+                    if (r != null && r.IsOn.Value && !r.Inoperable.Value && !r.IsDestroyed) surfOn++;
                 }
             }
 
@@ -436,7 +474,7 @@ namespace SPEAR.CEC
                         if (r._type == SensorSystemRadar.RadarType.Targeting || CecCapability.IsPureCwDishIlluminator(r._systemName))
                         {
                             fcrTotal++;
-                            if (r.IsOn.Value && !r.Inoperable.Value) fcrOn++;
+                            if (r.IsOn.Value && !r.Inoperable.Value && !r.IsDestroyed) fcrOn++;
                         }
                     }
                 }
@@ -486,7 +524,7 @@ namespace SPEAR.CEC
                     if (externalRadars > 0)
                         summary += $"  |  <color=#4FC3F7>{externalRadars} External</color>";
                     if (defaultRadars > 0)
-                        summary += $"  |  <color=orange>{defaultRadars} Default Tier 3</color>";
+                        summary += $"  |  <color=orange>{defaultRadars} Fallback (Default Tier 3)</color>";
                     GUILayout.Label(summary);
 
                     if (notable != null && notable.Length > 0)
@@ -573,7 +611,7 @@ namespace SPEAR.CEC
                 case ProfileSourceKind.External:
                     return $"<color=#4FC3F7>{source.DisplayTag}</color>";
                 default:
-                    return "<color=orange>Default Tier 3</color>";
+                    return "<color=orange>Fallback (Default Tier 3)</color>";
             }
         }
 

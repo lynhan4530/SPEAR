@@ -105,6 +105,8 @@ Design the shared classification, per-tick environment and geometry data, and ho
 
 ## 6. Stage 1 decisions
 
+The approved [CEC diagnostics design](docs/CEC/MODULE_DAMAGE_DISCOVERY.md) places configured and observed status side by side and labels estimates as **Fallback**. Gameplay changes remain undecided.
+
 The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary repository for the four built-ins, their data and offline suites. Standalone repositories remain separate release targets.
 
 The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/Shared/AIO_INTEGRATION.md).
