@@ -1,0 +1,33 @@
+{
+  "profiles": {
+    "baseline":   {"standalone": ["RCS", "IR", "CEC", "EW"], "builtin": []},
+    "disabled":   {"standalone": [], "builtin": []},
+    "mixed":      {"standalone": [], "builtin": ["CEC", "EW"]},
+    "integrated": {"standalone": [], "builtin": ["RCS", "IR", "CEC", "EW"]}
+  },
+  "cases": {
+    "SPEAR-ELINT": {
+      "requires": ["EW"],
+      "profiles": ["integrated"],
+      "check": "elint"
+    },
+    "SPEAR-RCS-Integration": {
+      "requires": ["RCS"],
+      "check": "loadouts"
+    },
+    "SPEAR-AIO-Network": {
+      "requires": ["CEC", "EW"],
+      "check": "network",
+      "participants": ["Ticonderoga", "Spruance", "VAW-112"]
+    },
+    "SPEAR-AIO-IR": {
+      "requires": [],
+      "check": "catalog",
+      "units": {
+        "P-8A": ["usn_p-8a", "Listed"],
+        "SH-60B": ["usn_sh-60b", "NoEntry"]
+      }
+    }
+  },
+  "prototype": ["SPEAR-Seeker-Classification"]
+}

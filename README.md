@@ -10,6 +10,8 @@ Stage 1 combines [DynamicRCS](docs/RCS/) for radar signatures, [DynamicIR](docs/
 
 Settings live in `BepInEx/config/com.spear.seapower.cfg`. Matching standalone settings can seed the first run. Direct shortcuts include **Ctrl+Shift+F9** for RCS, **Ctrl+Shift+F11** for IR and **Ctrl+Shift+F12** for EW. See [RCS acceptance](docs/RCS/INTEGRATION.md) for shortcut verification status.
 
+For live electronic reports, select a friendly unit with a receiver and open **Radio Routine → Electronic Warfare → ELINT**. The [ELINT guide](docs/EW/EPIC_3_ELINT.md) covers filtering, resizing and using 3D Profile alongside the table.
+
 ## Build and test
 
 Use PowerShell, Python 3, the .NET 8 SDK and runtime, and local game and loader assemblies. Run from the checkout root. Both scripts accept `-GameDir` and `-AnchorChainDll` to override local paths.
@@ -21,6 +23,8 @@ python tools/generate_cec_tables.py --check
 ```
 
 Packaging repeats the offline checks and writes a local package. For a Core-only check without game assemblies, run `dotnet run --project tests/SPEAR.Core.Tests -c Release`. See [CEC generation](docs/CEC/README.md) and [live QA](docs/Shared/AIO_INTEGRATION.md).
+
+Run `python -B tools/spear_qa.py check` to validate fixtures offline. For live tests, reserve Sea Power, close the game and follow the [unattended QA setup](docs/Shared/AIO_INTEGRATION.md#unattended-matrix). Run `python -B tools/run_qa_matrix.py --case SPEAR-ELINT` for the panel alone or omit `--case SPEAR-ELINT` for all four profiles.
 
 ## Roadmap
 

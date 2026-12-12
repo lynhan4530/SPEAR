@@ -74,7 +74,7 @@ namespace DynamicEwMod.UI
 
             // Suite status
             GUILayout.Label(
-                $"Tables: {EwTableDatabase.RadarEntryCount} Radars | {EwTableDatabase.EcmEntryCount} ECMs | {EwTableDatabase.MissileEntryCount} RF Missiles | Patch Errors: {EwPlugin.PatchErrors.Count}",
+                $"Tables: {EwTableDatabase.ReceiverCount} ESM | {EwTableDatabase.RadarEntryCount} Radars | {EwTableDatabase.EcmEntryCount} ECMs | {EwTableDatabase.MissileEntryCount} RF Missiles | Patch Errors: {EwPlugin.PatchErrors.Count}",
                 EwGuiStyles.LabelAmber);
 
             GUILayout.Label(

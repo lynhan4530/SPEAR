@@ -48,6 +48,25 @@ namespace DynamicEwMod.State
         private static readonly List<TriangulatedFixRecord> _playerFixes = new List<TriangulatedFixRecord>(16);
         private static readonly List<TriangulationStrobeLine> _playerStrobes = new List<TriangulationStrobeLine>(32);
 
+        private static readonly ComponentType[] TrackTypes =
+            { typeof(TrackComponent), typeof(TrackBearing), typeof(TrackRangeInMeters), typeof(DetectedSignature) };
+        private static readonly Dictionary<ObjectBase, int> RadarHeads = new(128);
+        private static readonly List<(ObjectBase Unit, SensorSystemESM Sensor, int Previous)> RadarReports = new(512);
+        private static readonly HashSet<(int Unit, int Host)> PlayerFixes = new(128);
+
+        internal static bool HasFix(ObjectBase unit, ObjectBase host) =>
+            EwConfig.EnableStrobeTriangulation && unit != null && host != null &&
+            PlayerFixes.Contains((unit.UniqueID, host.UniqueID));
+
+        internal static void AddRadarReport(ObjectBase host, ObjectBase unit, SensorSystemESM sensor)
+        {
+            if (host == null || host.IsDestroyed || host._taskforce == unit._taskforce) return;
+            int previous = RadarHeads.TryGetValue(host, out var index) ? index : -1;
+            if (previous >= 0 && RadarReports[previous].Unit == unit) return;
+            RadarHeads[host] = RadarReports.Count;
+            RadarReports.Add((unit, sensor, previous));
+        }
+
         private static double _lastTickTime = -10.0;
 
         internal static int TotalTriangulatedFixesEmitted { get; private set; }
@@ -56,11 +75,18 @@ namespace DynamicEwMod.State
         {
             if (!EwConfig.EnableMod || !EwConfig.EnableStrobeTriangulation)
             {
+                PlayerFixes.Clear();
                 _playerFixes.Clear();
                 _playerStrobes.Clear();
                 return;
             }
 
+            if (missionTime < _lastTickTime)
+            {
+                PlayerFixes.Clear();
+                _playerFixes.Clear();
+                _playerStrobes.Clear();
+            }
             if (GameTime.IsPaused())
                 return;
 
@@ -72,21 +98,18 @@ namespace DynamicEwMod.State
             _playerStrobes.Clear();
 
             List<SensorSystemECM> activeJammers = EwJammerRegistry.ActiveJammers;
-            if (activeJammers.Count == 0)
-                return;
+            PlayerFixes.Clear();
 
             _uniqueJamHosts.Clear();
             for (int i = 0; i < activeJammers.Count; i++)
             {
                 SensorSystemECM ecm = activeJammers[i];
                 ObjectBase host = ecm?._baseObject;
-                if (host == null || host.IsDestroyed || _uniqueJamHosts.Contains(host))
+                if (host == null || host.IsDestroyed || EwReceiverModel.InPause(ecm) || _uniqueJamHosts.Contains(host))
                     continue;
                 _uniqueJamHosts.Add(host);
             }
 
-            if (_uniqueJamHosts.Count == 0)
-                return;
 
             List<Taskforce> taskforces = Singleton<TaskforceManager>.Instance?._taskForces;
             if (taskforces == null)
@@ -108,14 +131,24 @@ namespace DynamicEwMod.State
 
                 bool isPlayerTf = tf == Globals._playerTaskforce || tf.Side == Taskforce.TfType.Player;
 
+                RadarHeads.Clear();
+                RadarReports.Clear();
+                for (int i = 0; i < _tfUnitsScratch.Count; i++)
+                    EwPassiveIntercepts.CollectRadarReports(_tfUnitsScratch[i], missionTime);
+
                 for (int j = 0; j < _uniqueJamHosts.Count; j++)
                 {
                     ObjectBase jamHost = _uniqueJamHosts[j];
                     if (jamHost._taskforce == tf)
                         continue;
 
-                    ProcessJammerForTaskforce(world, tf, isPlayerTf, jamHost, missionTime);
+                    if (!RadarHeads.ContainsKey(jamHost))
+                        ProcessReports(world, isPlayerTf, jamHost, missionTime, -1);
                 }
+                foreach (var pair in RadarHeads)
+                    ProcessReports(world, isPlayerTf, pair.Key, missionTime, pair.Value);
+                RadarHeads.Clear();
+                RadarReports.Clear();
             }
         }
 
@@ -184,20 +217,37 @@ namespace DynamicEwMod.State
             }
         }
 
-        private static void ProcessJammerForTaskforce(
-            Unity.Entities.World world,
-            Taskforce tf,
-            bool isPlayerTf,
-            ObjectBase jamHost,
-            double missionTime)
+        private static bool CounterRotate(ObjectBase unit, SensorSystemESM sensor) =>
+            unit is Aircraft ac && EwPassiveIntercepts.Tier(sensor?._esm) == ReceiverTier.Wideband &&
+            EwRacetrackManager.IsUnitInRacetrack(ac) && EwRacetrackManager.TryGetConfig(ac, out var config) &&
+            config.Pattern == RacetrackPattern.CounterRotate;
+
+        private static void ProcessReports(Unity.Entities.World world, bool isPlayerTf,
+            ObjectBase jamHost, double missionTime, int head)
         {
             int rxCount = 0;
-            for (int i = 0; i < _tfUnitsScratch.Count && rxCount < MaxReceiversPerCluster; i++)
+            bool radarOnly = head >= 0;
+            bool jammer = _uniqueJamHosts.Contains(jamHost);
+            for (int i = head; i >= 0 && rxCount < MaxReceiversPerCluster; i = RadarReports[i].Previous)
+            {
+                var report = RadarReports[i];
+                _rxScratch[rxCount] = report.Unit;
+                _rxEsmScratch[rxCount] = report.Sensor;
+                _rxJammedScratch[rxCount++] = false;
+            }
+            for (int i = 0; jammer && i < _tfUnitsScratch.Count && rxCount < MaxReceiversPerCluster; i++)
             {
                 ObjectBase u = _tfUnitsScratch[i];
                 if (!DoesUnitObserveJammer(u, jamHost, out SensorSystemESM esmSys, out bool isJammedByHost))
                     continue;
 
+                if (isJammedByHost) radarOnly = false;
+                int existing = Array.IndexOf(_rxScratch, u, 0, rxCount);
+                if (existing >= 0)
+                {
+                    _rxJammedScratch[existing] |= isJammedByHost;
+                    continue;
+                }
                 _rxScratch[rxCount] = u;
                 _rxEsmScratch[rxCount] = esmSys;
                 _rxJammedScratch[rxCount] = isJammedByHost;
@@ -240,6 +290,8 @@ namespace DynamicEwMod.State
             SensorSystemESM anchorEsm = _rxEsmScratch[bestAnchorIdx];
             bool anyHostileJammed = _rxJammedScratch[bestAnchorIdx];
 
+            ObjectBase formationLead = CounterRotate(anchor, anchorEsm) ? anchor : null;
+            bool paired = false;
             int obsCount = 0;
             _clusterRx[obsCount] = anchor;
             _obsScratch[obsCount++] = BuildStrobeObservation(anchor, anchorEsm, jamHost, missionTime);
@@ -256,12 +308,25 @@ namespace DynamicEwMod.State
                 if (_rxJammedScratch[b])
                     anyHostileJammed = true;
 
+                if (CounterRotate(peer, _rxEsmScratch[b]))
+                {
+                    if (formationLead == null) formationLead = peer;
+                    else if (Vector3.Dot(formationLead.transform.forward, peer.transform.forward) < -0.5f &&
+                        (formationLead.transform.position - peer.transform.position).sqrMagnitude >
+                            100f * EscortAndSurgeMath.UnityPerNmi * EscortAndSurgeMath.UnityPerNmi)
+                        paired = true;
+                }
                 _clusterRx[obsCount] = peer;
                 _obsScratch[obsCount++] = BuildStrobeObservation(peer, _rxEsmScratch[b], jamHost, missionTime);
             }
 
             if (obsCount < 2)
                 return;
+
+            // In-game formation bonus only. Use the existing strobe solver and safety floor.
+            if (radarOnly && paired)
+                for (int i = 0; i < obsCount; i++)
+                    _obsScratch[i].BearingStdDevRad *= 0.8;
 
             double anchorX = anchor.transform.position.x * EwPhysicsMath.UnityToMeters;
             double anchorZ = anchor.transform.position.z * EwPhysicsMath.UnityToMeters;
@@ -295,10 +360,7 @@ namespace DynamicEwMod.State
                 sensorName,
                 SensorSystem.SensorType.ESM,
                 sensorEntity,
-                typeof(TrackComponent),
-                typeof(TrackBearing),
-                typeof(TrackRangeInMeters),
-                typeof(DetectedSignature));
+                TrackTypes);
 
             EntityManager em = world.EntityManager;
             em.SetComponentData(trackEntity, new TrackBearing
@@ -325,10 +387,12 @@ namespace DynamicEwMod.State
 
             // A position fix carries only knowledge the anchor has already earned.
             bool classified = EwPassiveIntercepts.HasClassification(anchor, jamHost.Entity);
+            bool jammerLabel = anyHostileJammed || classified ||
+                (anchorEsm?._esm != null && EwPassiveIntercepts.TryGetCurrent(anchorEsm._esm, jamHost.Entity, out _));
             em.AddComponentData(trackEntity, new IncomingSignalData
             {
                 _sensorType = SensorSystem.SensorType.ESM,
-                _contactType = classified ? Patches.EsmInterceptPatch.ClassifiedSignal : Patches.EsmInterceptPatch.UnknownSignal,
+                _contactType = !jammerLabel ? "ESMContact" : classified ? Patches.EsmInterceptPatch.ClassifiedSignal : Patches.EsmInterceptPatch.UnknownSignal,
                 _incomingSignalValue = 1000.0
             });
 
@@ -337,6 +401,8 @@ namespace DynamicEwMod.State
 
             if (isPlayerTf)
             {
+                for (int i = 0; i < obsCount; i++)
+                    PlayerFixes.Add((_clusterRx[i].UniqueID, jamHost.UniqueID));
                 GeoPosition fixGeo = Utils.worldPositionFromUnityToLongLat(
                     new Vector3((float)(sol.FixX / EwPhysicsMath.UnityToMeters), 0f, (float)(sol.FixZ / EwPhysicsMath.UnityToMeters)),
                     Globals._currentCenterTile);
@@ -345,7 +411,7 @@ namespace DynamicEwMod.State
                 {
                     JamHostId = jamHost.UniqueID,
                     JamHostName = EwPassiveIntercepts.HasPlatformIdentity(anchor, jamHost)
-                        ? jamHost.DisplayNameShort : classified ? "Jammer classified" : "Unknown jammer",
+                        ? jamHost.DisplayNameShort : !jammerLabel ? "Radar report" : classified ? "Jammer classified" : "Unknown jammer",
                     FixGeo = fixGeo,
                     RangeErrorNm = clampedRangeErrM / 1852.0f,
                     BearingErrorDeg = sol.BearingErrorDeg,
@@ -384,7 +450,7 @@ namespace DynamicEwMod.State
                 for (int i = 0; i < jammingMe.Count; i++)
                 {
                     SensorSystemECM e = jammingMe[i];
-                    if (e != null && e._baseObject == jamHost && EwUnitStateManager.IsJammerRadiatingNoise(e))
+                    if (e != null && e._baseObject == jamHost && !EwReceiverModel.InPause(e) && EwUnitStateManager.IsJammerRadiatingNoise(e))
                     {
                         isJammedByHost = true;
                         break;
@@ -401,7 +467,7 @@ namespace DynamicEwMod.State
                     SensorSystemESM s = esms[i];
                     if (s == null || s.IsDestroyed || s.Inoperable.Value || !EwUnitStateManager.IsSensorEffectivelyOn(s))
                         continue;
-                    if (s._esm?._ep == null || s._esm._ep._isRWR)
+                    if (!EwPassiveIntercepts.IsPassiveReceiver(s._esm))
                         continue;
 
                     if (esmSystem == null)
@@ -436,6 +502,8 @@ namespace DynamicEwMod.State
                 resDeg = Mathf.Clamp(esm._esm._ep._angularResolutionDegrees, 1.0f, 8.0f);
             }
 
+            if (EwPassiveIntercepts.Tier(esm?._esm) == ReceiverTier.Wideband)
+                resDeg *= 0.8f;
             double sigmaRad = resDeg * DegToRad;
             double jitter = Math.Sin(missionTime * 0.13 + rx.UniqueID * 1.7) * 0.25 * sigmaRad;
             double trueBearingRad = Math.Atan2(dx, dz);

@@ -1606,7 +1606,7 @@ namespace DynamicEwMod.State
                 for (int jIdx = 0; jIdx < allActive.Count; jIdx++)
                 {
                     SensorSystemECM fj = allActive[jIdx];
-                    if (fj == null || !IsSensorEffectivelyOn(fj) || fj._ecm?._ep == null ||
+                    if (fj == null || EwReceiverModel.InPause(fj) || !IsSensorEffectivelyOn(fj) || fj._ecm?._ep == null ||
                         fj._baseObject == null || fj._baseObject._taskforce != unit._taskforce)
                     {
                         continue;
@@ -1747,7 +1747,7 @@ namespace DynamicEwMod.State
 
         private static bool IsValidIncomingJammer(SensorSystemECM j, ObjectBase victim)
         {
-            return j != null &&
+            return j != null && !EwReceiverModel.InPause(j) &&
                    EwUnitStateManager.IsSensorEffectivelyOn(j) &&
                    j._ecm?._ep != null &&
                    j._baseObject != null &&
