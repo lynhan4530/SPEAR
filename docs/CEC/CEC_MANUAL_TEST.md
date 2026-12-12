@@ -56,7 +56,7 @@ The 11 passes above apply to the earlier build. These checks are pending on the 
 
 ## Simulated module follow-up
 
-The original CEC 01 mission does not create damage. Use it for the intact controls. For damage cases use an existing game save with independently visible damage. Record the game condition, simulated status and EW card together. Mark unavailable cases N/A. The 11 earlier passes do not cover this change.
+Use the [CEC 02 mission and results table](CEC_02_MODULE_DAMAGE.md) for the five-ship comparison. The original CEC 01 mission does not create damage. Use it for the intact controls. For damage cases use an existing game save with independently visible damage. Record the game condition, simulated status and EW card together. Mark unavailable cases N/A. The 11 earlier passes do not cover this change.
 
 | ID | Observation | Expected | Result |
 |---|---|---|---|
