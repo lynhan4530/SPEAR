@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added **Radio Routine → Electronic Warfare → Passive intercepts** for passive ESM units. Jammer reception starts as **Unknown jammer** and classification progresses while heard. The card groups emitters by platform, shows identification progress and retains silent entries for two minutes by default. Independent platform identification is preserved.
+
 - Passed the nine-case regression matrix after a baseline rerun. The [four-profile benchmark](docs/Shared/PERFORMANCE_BENCHMARK.md) measured 106.37 FPS integrated and 108.04 FPS standalone.
 
 - Changed built-in RCS diagnostics to poll Ctrl+Shift+F9 once per press. Physical keyboard acceptance is pending. F10 → SPEAR → RCS Diagnostics remains available.

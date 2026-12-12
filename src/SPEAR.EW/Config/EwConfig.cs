@@ -6,6 +6,8 @@ namespace DynamicEwMod.Config
 {
     internal static class EwConfig
     {
+        private static ConfigEntry<int> _interceptRetention;
+        internal static int InterceptRetentionSeconds => System.Math.Clamp(_interceptRetention?.Value ?? 120, 1, 3600);
         private static ConfigEntry<bool> _enableMod;
         private static ConfigEntry<bool> _enableDirectionalJamming;
         private static ConfigEntry<bool> _enableFiniteBandPower;
@@ -373,6 +375,8 @@ namespace DynamicEwMod.Config
             _enableSmartMultiPodFocusing = settings.Bind("EscortEW", "EnableSmartMultiPodFocusing", true, "Allow multi-pod EW aircraft/ships to stack simultaneous band capacity and steer spare pods onto secondary threat bearings.");
             _enableJammerSurge = settings.Bind("EscortEW", "EnableJammerSurge", true, "Enable 45-second Jammer Surge overdrive (+85% power) with automatic thermal cooldown.");
             _enableDatalinkJamming = settings.Bind("NetworkEW", "EnableDatalinkJamming", true, "Enable CecMod Tier 1-3 datalink and RadioCommand uplink jamming.");
+            _interceptRetention = settings.Bind("ESM", "InterceptRetentionSeconds", 120,
+                "Mission seconds to keep silent jammer intercepts and paused progress (1-3600).");
             _enableStrobeTriangulation = settings.Bind("NetworkEW", "EnableStrobeTriangulation", true, "Fuse cross-bearing jammer strobes across networked ships/AWACS into fuzzy ECS map tracks.");
             _enableAirbornePowerManagement = settings.Bind("AirborneEW", "EnableAirbornePowerManagement", true, "Enable airborne RAT airspeed-to-power, pod fuel drag, shared electrical/cooling bus, and altitude cooling.");
             _enable3DJammingVectors = settings.Bind("Physics", "Enable3DJammingVectors", true, "Enable 3D jammer elevation cones, 2D fan vs 3D pencil radar altitude separation, and gentle airframe bank masking.");
