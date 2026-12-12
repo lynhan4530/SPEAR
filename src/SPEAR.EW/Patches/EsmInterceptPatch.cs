@@ -120,8 +120,8 @@ namespace DynamicEwMod.Patches
 
         private static bool SetObservedSignature(ref DetectedSignature signature, int id, SensorSystem emitter, ESM esm)
         {
-            return (!Handles(esm) || !(emitter is SensorSystemECM jammer) ||
-                EwPassiveIntercepts.IsClassified(esm, jammer)) && ClassInfoUtils.SetBit(ref signature, id);
+            return (!Handles(esm) || !(emitter is SensorSystemECM || emitter is SensorSystemRadar) ||
+                EwPassiveIntercepts.IsClassified(esm, emitter)) && ClassInfoUtils.SetBit(ref signature, id);
         }
 
         private static void SkipFallbackIdentification(Entity track, ObjectBase observer, ObjectBase target,

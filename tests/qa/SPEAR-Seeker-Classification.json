@@ -1,7 +1,7 @@
 {
   "id": "SPEAR-Seeker-Classification",
   "name": "SPEAR Seeker Classification",
-  "phase": "Stage1",
+  "phase": "Prototype",
   "missionPath": "SPEAR-Seeker-Classification.ini",
   "requireDynamicEw": true,
   "steps": [

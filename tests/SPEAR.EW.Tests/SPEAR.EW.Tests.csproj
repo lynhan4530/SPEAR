@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../src/SPEAR.EW/UI/EwWindowLayout.cs" Link="UI/EwWindowLayout.cs" />
     <Compile Include="../../src/SPEAR.EW/State/InterceptProgress.cs" Link="State/InterceptProgress.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Data\EwTypes.cs" Link="Data\EwTypes.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Data\EwTableDatabase.cs" Link="Data\EwTableDatabase.cs" />
@@ -21,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../data/ew_tables/esm_system_profiles.csv" LogicalName="DynamicEwMod.Data.esm_system_profiles.csv" />
     <EmbeddedResource Include="..\..\data\ew_tables\radar_eccm_profiles.csv" LogicalName="DynamicEwMod.Data.radar_eccm_profiles.csv" />
     <EmbeddedResource Include="..\..\data\ew_tables\ecm_system_profiles.csv" LogicalName="DynamicEwMod.Data.ecm_system_profiles.csv" />
     <EmbeddedResource Include="..\..\data\ew_tables\missile_eccm_profiles.csv" LogicalName="DynamicEwMod.Data.missile_eccm_profiles.csv" />

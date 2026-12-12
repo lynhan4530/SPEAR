@@ -55,6 +55,18 @@ if ([regex]::Matches($text, $pattern).Count -ne 1) {
 }
 [IO.File]::WriteAllText($ir, [regex]::Replace($text, $pattern, ''))
 
+$driver = Join-Path $work 'SeaPowerTestBridge\BridgeMainThreadDriver.cs'
+$text = [IO.File]::ReadAllText($driver)
+$anchor = 'case "get_suite_health":'
+if ([regex]::Matches($text, $anchor).Count -ne 1) { throw 'Missing bridge dispatch anchor.' }
+$handler = @'
+case "spear_elint":
+                        CompleteOk(item, Deserialize<ElintProbe>(req.PayloadJson).Run());
+                        return;
+                    case "get_suite_health":
+'@
+[IO.File]::WriteAllText($driver, $text.Replace($anchor, $handler))
+Copy-Item (Join-Path $root 'tools\ElintProbe.cs') (Join-Path $work 'SeaPowerTestBridge')
 $projectFile = Join-Path $work 'SeaPowerTestBridge\SeaPowerTestBridge.csproj'
 dotnet build $projectFile -c Release "-p:GameDir=$GameDir" -clp:ErrorsOnly | Out-Host
 if ($LASTEXITCODE -ne 0) {

@@ -377,7 +377,7 @@ namespace DynamicEwMod.Config
             _enableDatalinkJamming = settings.Bind("NetworkEW", "EnableDatalinkJamming", true, "Enable CecMod Tier 1-3 datalink and RadioCommand uplink jamming.");
             _interceptRetention = settings.Bind("ESM", "InterceptRetentionSeconds", 120,
                 "Mission seconds to keep silent jammer intercepts and paused progress (1-3600).");
-            _enableStrobeTriangulation = settings.Bind("NetworkEW", "EnableStrobeTriangulation", true, "Fuse cross-bearing jammer strobes across networked ships/AWACS into fuzzy ECS map tracks.");
+            _enableStrobeTriangulation = settings.Bind("NetworkEW", "EnableStrobeTriangulation", true, "Share passive radar and jammer reports as approximate map tracks between connected units.");
             _enableAirbornePowerManagement = settings.Bind("AirborneEW", "EnableAirbornePowerManagement", true, "Enable airborne RAT airspeed-to-power, pod fuel drag, shared electrical/cooling bus, and altitude cooling.");
             _enable3DJammingVectors = settings.Bind("Physics", "Enable3DJammingVectors", true, "Enable 3D jammer elevation cones, 2D fan vs 3D pencil radar altitude separation, and gentle airframe bank masking.");
             _enableMultiBeamAndSalvoSaturation = settings.Bind("EscortEW", "EnableMultiBeamAndSalvoSaturation", true, "Enable single-pod MultiBeamAESA beam splitting (up to 3 beams) and DECM missile salvo saturation.");

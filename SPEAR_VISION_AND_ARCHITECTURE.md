@@ -107,6 +107,6 @@ Design the shared classification, per-tick environment and geometry data, and ho
 
 The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary repository for the four built-ins, their data and offline suites. Standalone repositories remain separate release targets.
 
-The [first ESM pass](docs/EW/README.md#first-esm-pass) was accepted on 2026-12-12. It covers delayed jammer identification and the Passive intercepts card. The remaining EW roadmap stays open.
+The [first ESM pass](docs/EW/README.md#first-esm-pass) was accepted on 2026-12-12. It covers delayed jammer identification and the Passive intercepts card. The [live ELINT panel](docs/EW/EPIC_3_ELINT.md) adds receiver reports and warning presentation to Electronic Warfare. It retains native voice alerts. The broader Stage 3 warning overhaul remains on the roadmap.
 
 The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/Shared/AIO_INTEGRATION.md).

@@ -76,7 +76,7 @@ namespace DynamicEwMod.Patches
                 }
                 else if (sys is SensorSystemECM sEcm && sEcm._ecm != null)
                 {
-                    if (!EwUnitStateManager.IsJammerRadiatingNoise(sEcm))
+                    if (EwReceiverModel.InPause(sEcm) || !EwUnitStateManager.IsJammerRadiatingNoise(sEcm))
                     {
                         detectedEmittingSensorSystems.RemoveAt(i);
                         continue;

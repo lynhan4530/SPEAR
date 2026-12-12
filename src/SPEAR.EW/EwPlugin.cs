@@ -58,7 +58,8 @@ namespace DynamicEwMod
             _host.AddComponent<EwDebugOverlay>();
             _host.AddComponent<EwEnergyStripHud>();
             _host.AddComponent<EwMapOverlayManager>();
-            _host.AddComponent<Ew3DProfileWindow>();
+            var profileWindow = _host.AddComponent<Ew3DProfileWindow>();
+            _host.AddComponent<EwElintWindow>().ProfileWindow = profileWindow;
             IsLoaded = true;
             PillarHooks.ReportActive("EW", _harmony, logger);
         }

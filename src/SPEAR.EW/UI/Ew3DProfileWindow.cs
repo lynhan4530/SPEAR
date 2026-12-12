@@ -11,7 +11,7 @@ namespace DynamicEwMod.UI
 {
     internal sealed class Ew3DProfileWindow : MonoBehaviour
     {
-        private const int WindowId = 8945;
+        private const int WindowId = 8947;
         private const int CanvasW = 620;
         private const int CanvasH = 188;
         private const int PlotLeft = 46;
@@ -49,6 +49,7 @@ namespace DynamicEwMod.UI
         }
 
         private Rect _windowRect = new Rect(64f, 110f, 648f, 332f);
+        internal Rect Bounds { get => _windowRect; set => _windowRect = value; }
         private Texture2D _tex;
         private Color32[] _pixels;
         private Color32[] _basePixels;
@@ -119,7 +120,7 @@ namespace DynamicEwMod.UI
             }
         }
 
-        private void OnGUI()
+        internal void RenderWindow()
         {
             if (!IsOpen)
                 return;
