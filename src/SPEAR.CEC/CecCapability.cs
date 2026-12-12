@@ -306,6 +306,10 @@ namespace SPEAR.CEC
             if (shooter == null || consort == null)
                 return InteractionTier.Incompatible;
 
+            // Keep local/self behavior independent of simulated peer membership.
+            if (shooter != consort && (CecModuleSimulation.IsOffline(shooter) || CecModuleSimulation.IsOffline(consort)))
+                return InteractionTier.Incompatible;
+
             var p1 = GetPlatformProfile(shooter);
             var p2 = GetPlatformProfile(consort);
 
@@ -447,6 +451,8 @@ namespace SPEAR.CEC
 
         private static bool IsGatewayInRadioReach(ObjectBase gw, ObjectBase peer)
         {
+            if (CecModuleSimulation.IsOffline(gw) || CecModuleSimulation.IsOffline(peer))
+                return false;
             if (gw == null || peer == null || gw == peer)
                 return true;
 
@@ -518,6 +524,7 @@ namespace SPEAR.CEC
         private static float GetDatalinkMaxReachUnity(ObjectBase p1, ObjectBase p2)
         {
             if (p1 == null || p2 == null) return -1f;
+            if (p1 != p2 && (CecModuleSimulation.IsOffline(p1) || CecModuleSimulation.IsOffline(p2))) return -1f;
             float h1 = DatalinkMastHeight(p1, requireRadarOn: false);
             float h2 = DatalinkMastHeight(p2, requireRadarOn: true);
             if (h1 < 0f || h2 < 0f) return -1f;

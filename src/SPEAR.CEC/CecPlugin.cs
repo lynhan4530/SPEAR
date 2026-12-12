@@ -53,6 +53,7 @@ namespace SPEAR.CEC
             if (_harmony == null)
                 return;
 
+            CecModuleSimulation.Reset();
             EgBridge.Detach();
             _harmony.UnpatchSelf();
             _harmony = null;

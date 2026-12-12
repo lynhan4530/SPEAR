@@ -161,6 +161,7 @@ namespace SPEAR.CEC
 
             public readonly Dictionary<string, PlatformProfile> Platforms;
             public readonly Dictionary<string, RadarProfile> Radars;
+            public readonly HashSet<string> SyntheticNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             public readonly Dictionary<string, MissileProfile> Missiles;
             public readonly Dictionary<string, ProfileSourceInfo> PlatformSources;
             public readonly Dictionary<string, ProfileSourceInfo> RadarSources;
@@ -175,6 +176,12 @@ namespace SPEAR.CEC
             public readonly bool HasPlatforms;
             public readonly bool HasRadars;
             public readonly bool HasMissiles;
+
+            private void AddSyntheticName(string name)
+            {
+                SyntheticNames.Add(name);
+                SyntheticNames.Add(name + P2027Suffix);
+            }
 
             public ProfileStore(
                 Dictionary<string, PlatformProfile> platforms,
@@ -193,6 +200,13 @@ namespace SPEAR.CEC
             {
                 Platforms = platforms;
                 Radars = radars;
+                // Expand aliases once at load. Avoid NormalizeKey substring allocations in the damage scan.
+                foreach (var item in CecDataTables.Radars)
+                    if (item.Value.IsSyntheticDatalink && !radars.ContainsKey(item.Key))
+                        AddSyntheticName(item.Key);
+                foreach (var item in radars)
+                    if (item.Value.IsSyntheticDatalink)
+                        AddSyntheticName(item.Key);
                 Missiles = missiles;
                 PlatformSources = platformSources;
                 RadarSources = radarSources;
@@ -494,6 +508,10 @@ namespace SPEAR.CEC
 
             return CecDataTables.Platforms.TryGetValue(normalizedKey, out profile);
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool IsSyntheticName(string name) =>
+            name != null && _store.SyntheticNames.Contains(name);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool TryGetRadarProfile(string normalizedKey, out RadarProfile profile)

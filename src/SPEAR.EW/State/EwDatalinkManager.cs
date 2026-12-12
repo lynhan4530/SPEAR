@@ -215,6 +215,11 @@ namespace DynamicEwMod.State
             return load1 > load2 ? load1 : load2;
         }
 
+        // A false evaluation result means no disruption OR no evaluation.
+        // Keep the existing QA bridge signature and share its availability check with the UI.
+        internal static bool CanEvaluatePeerStatus(ObjectBase unit) =>
+            EwConfig.EnableMod && EwConfig.EnableDatalinkJamming && unit != null && !unit.IsDestroyed && unit._taskforce != null;
+
         internal static bool EvaluateLiveUnitDatalinkStatus(
             ObjectBase unit,
             out int jammedPeerCount,
@@ -238,7 +243,7 @@ namespace DynamicEwMod.State
             tier1JammedCount = 0;
             tier1TotalCount = 0;
 
-            if (!EwConfig.EnableMod || !EwConfig.EnableDatalinkJamming || unit == null || unit.IsDestroyed || unit._taskforce == null)
+            if (!CanEvaluatePeerStatus(unit))
                 return false;
 
             Taskforce tf = unit._taskforce;

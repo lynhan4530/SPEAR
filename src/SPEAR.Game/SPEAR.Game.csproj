@@ -9,6 +9,7 @@
     <AnchorChainDll Condition="'$(AnchorChainDll)' == ''">$([System.IO.Path]::GetFullPath('$(GameDir)\..\..\workshop\content\1286220\3380210757\AnchorChain.dll'))</AnchorChainDll>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="SPEAR.CEC.Tests" />
     <Compile Include="../SPEAR.Core/*.cs" Link="Core/%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.RCS/**/*.cs" Link="RCS/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.IR/**/*.cs" Link="IR/%(RecursiveDir)%(Filename)%(Extension)" />

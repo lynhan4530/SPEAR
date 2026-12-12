@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added a [simulated CEC module](docs/CEC/README.md#simulated-cec-module). Any radar damage takes the unit offline for SPEAR CEC peer interactions until all qualifying radar damage clears. Switching a radar off alone has no effect on the simulation. Enabled by default with an opt-out. The player passed the [CEC 02 module checks](docs/CEC/CEC_02_MODULE_DAMAGE.md). The mission damage preset failed.
+
+- CEC diagnostics now show the game's configuration separately from the SPEAR profile and observed equipment. Empty categories show N/A. The Electronic Warfare card and tooltip describe peers evaluated for disruption without claiming an established connection. [Manual follow-up](docs/CEC/CEC_MANUAL_TEST.md#reporting-follow-up) is pending.
+
+- Added side-by-side configured profiles and observed sensor counts to CEC diagnostics (Alt+F10 or Ctrl+F10). Expand **Show sensor details** to inspect individual entries. Estimates and default profiles carry a **Fallback** label. The player passed all 11 [CEC manual checks](docs/CEC/CEC_MANUAL_TEST.md).
+
 - Added **Radio Routine → Electronic Warfare → Passive intercepts** for passive ESM units. Jammer reception starts as **Unknown jammer** and classification progresses while heard. The card groups emitters by platform, shows identification progress and retains silent entries for two minutes by default. Independent platform identification is preserved.
 
 - Passed the nine-case regression matrix after a baseline rerun. The [four-profile benchmark](docs/Shared/PERFORMANCE_BENCHMARK.md) measured 106.37 FPS integrated and 108.04 FPS standalone.

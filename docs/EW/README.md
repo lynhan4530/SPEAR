@@ -6,9 +6,14 @@ Add EW design notes, reference files, and test reports directly to this folder.
 
 - [SPEAR source](../../src/SPEAR.EW/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
+- [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
 - [EW tables](../../data/ew_tables/)
 - [Offline tests](../../tests/SPEAR.EW.Tests/)
 - [Codex's ideas for the future — optional ELINT journal](CODEX_FUTURE_IDEAS.md)
+
+## Peer reporting
+
+In **Electronic Warfare → Incoming Spectrum Picture**, hover over **Datalink / CEC** for the EW assessment. The count covers peers evaluated for disruption. **No peers evaluated** means the assessment ran with an empty list. **Unavailable** means it could not run. Neither confirms connection loss. If built-in CEC reports a [simulated module outage](../CEC/README.md#simulated-cec-module), the card identifies radar damage separately from the EW assessment. See the [manual follow-up](../CEC/CEC_MANUAL_TEST.md#reporting-follow-up).
 
 ## First ESM pass
 
