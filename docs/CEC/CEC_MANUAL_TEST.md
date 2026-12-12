@@ -53,3 +53,17 @@ The 11 passes above apply to the earlier build. These checks are pending on the 
 | R3 | Hover over **Datalink / CEC** on a clear pass. | The card counts evaluated peers. The tooltip lists EW assessments without a connected claim. | Pending |
 | R4 | In a Workshop scenario, select a unit with multiple game records or a cross-package library entry. | One row per loaded slot. Missing records read unknown. An omitted source flag reads default. Long labels wrap without overlap. | Pending |
 | R5 | Compare a single-unit scenario with an unavailable assessment when that setting is disabled. | A valid empty assessment reads No peers evaluated. A skipped assessment reads Unavailable. Tooltip agrees. | Pending |
+
+## Simulated module follow-up
+
+The original CEC 01 mission does not create damage. Use it for the intact controls. For damage cases use an existing game save with independently visible damage. Record the game condition, simulated status and EW card together. Mark unavailable cases N/A. The 11 earlier passes do not cover this change.
+
+| ID | Observation | Expected | Result |
+|---|---|---|---|
+| D1 | Intact unit, then an ordinary power-off change | No radar damage in both states. Observed power can change. | Pending |
+| D2 | One damaged radar among several intact entries | Simulated CEC module offline. Configured profile stays unchanged. EW identifies the simulated outage separately. | Pending |
+| D3 | Multiple damaged entries, then partial recovery | The outage remains while any qualifying entry still has damage, even if operable. | Pending |
+| D4 | Last damage grade clears while the entry remains off | No radar damage. Normal eligibility resumes without forcing a connection. | Pending |
+| D5 | No radar data, then a different selection or save reload | Unknown without a simulated outage for missing data. No stale state on another unit. | Pending |
+| D6 | Compare the same game state with the rule disabled | Simulation disabled and prior peer checks apply. | Pending |
+| D7 | Check a Workshop unit, EW disabled, and standalone CEC ownership separately | Same rule for supported Workshop entries. CEC does not require EW. No built-in simulation when standalone CEC owns the pillar. | Pending |

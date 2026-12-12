@@ -49,7 +49,7 @@ Keep the last transition unknown on first observation. Only attribute a shutdown
 ### Decisions recorded 2026-12-12
 
 - **Approved for diagnostics** — Show **Configured** and **Observed** side by side. Label estimates explicitly as **Fallback**.
-- **Gameplay remains open** — If two entries could provide the same function and one fails, should gameplay change? What if the game cannot confirm whether the other entry works? Preserve existing behavior while these questions remain unresolved.
+- **Subsequent gameplay decision** — The player chose a [simulated unit-wide CEC outage](README.md#simulated-cec-module) for any reported radar damage, including one damaged entry among several. The native component-to-link relationship remains unknown.
 
 ## Diagnostics implementation
 

@@ -2499,7 +2499,13 @@ namespace DynamicEwMod.UI
 
             string peerNoun = dlTotalPeers == 1 ? "peer" : "peers";
             bool available = EwDatalinkManager.CanEvaluatePeerStatus(_unit);
-            if (!available)
+            bool simulatedOutage = SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecModuleSimulation.IsOffline(_unit);
+            if (simulatedOutage)
+            {
+                _spectrumDatalinkText.Text = $"Datalink / CEC: Simulated CEC offline · radar damage{uplinkSuffix}";
+                _spectrumDatalinkText.Foreground = BrushTextAmber;
+            }
+            else if (!available)
             {
                 _spectrumDatalinkText.Text = "Datalink / CEC: Unavailable";
                 _spectrumDatalinkText.Foreground = BrushTextMuted;
@@ -2537,7 +2543,7 @@ namespace DynamicEwMod.UI
                 _spectrumDatalinkText.Foreground = BrushTextMuted;
             }
 
-            UpdateDatalinkTooltip(available);
+            UpdateDatalinkTooltip(available, simulatedOutage);
 
             RefreshSurgeAndEscortReadout();
             RefreshHeaderAndMeters();
@@ -3668,13 +3674,15 @@ namespace DynamicEwMod.UI
                 tb.Text = text;
         }
 
-        private void UpdateDatalinkTooltip(bool available)
+        private void UpdateDatalinkTooltip(bool available, bool simulatedOutage)
         {
             if (_dlTipTitleText == null || _unit == null)
                 return;
 
             string unitName = !string.IsNullOrEmpty(_unit.DisplayNameShort) ? _unit.DisplayNameShort : _unit.name;
-            string nextTitle = $"EW assessment — {unitName}";
+            string nextTitle = simulatedOutage
+                ? $"Simulated CEC offline — {unitName}"
+                : $"EW assessment — {unitName}";
             if (!string.Equals(_dlTipTitleText.Text, nextTitle, StringComparison.Ordinal))
                 _dlTipTitleText.Text = nextTitle;
 
@@ -3766,7 +3774,8 @@ namespace DynamicEwMod.UI
                 ? Visibility.Visible
                 : Visibility.Collapsed;
             SetTooltipTextIfChanged(_dlTipEmptyText,
-                available ? "No peers evaluated." : "EW assessment unavailable.", emptyVis);
+                simulatedOutage ? "SPEAR simulation: radar damage. Native link health unknown."
+                : available ? "No peers evaluated." : "EW assessment unavailable.", emptyVis);
         }
 
         private static void AttachTooltip(FrameworkElement target, string title, string body, string stats, float maxWidth = 280f)

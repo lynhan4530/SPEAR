@@ -253,9 +253,10 @@ namespace SPEAR.CEC
                     var status = ObserveEquipment(selected);
                     GUILayout.BeginHorizontal();
                     GUILayout.Label($"<b>Configured</b>\n{FormatProfileSource(profileSource)}\n{FormatTier(profile.CecTier)}\n{FormatDatalinks(profile.Datalinks)}", GUILayout.Width(240f));
-                    GUILayout.Label($"<b>Observed</b>\n{status.Summary()}\nLink health unknown", GUILayout.Width(240f));
+                    GUILayout.Label($"<b>Observed</b>\n{status.Summary()}\nNative link health unknown", GUILayout.Width(240f));
                     GUILayout.EndHorizontal();
                     GUILayout.Label($"<b>Network:</b> {network}  |  <b>Gateway:</b> {(profile.IsGateway ? "<color=lime>YES</color>" : "No")}");
+                    DrawModuleSimulation(selected);
                     DrawGameConfiguration(selected);
                     if (status.Known > 0)
                     {
@@ -403,6 +404,18 @@ namespace SPEAR.CEC
                 if (areaStarted)
                     GUILayout.EndArea();
             }
+        }
+
+        private static void DrawModuleSimulation(ObjectBase unit)
+        {
+            string label = CecModuleSimulation.GetState(unit) switch
+            {
+                CecModuleState.Damaged => "<color=orange>Offline (radar damage)</color>",
+                CecModuleState.NoDamage => "No radar damage",
+                CecModuleState.Disabled => "Simulation disabled",
+                _ => "Unknown (no radar data)"
+            };
+            GUILayout.Label($"<b>Simulated CEC module:</b> {label}");
         }
 
         // Use the game's merged records, including Workshop overrides. These are

@@ -105,7 +105,7 @@ Design the shared classification, per-tick environment and geometry data, and ho
 
 ## 6. Stage 1 decisions
 
-The approved [CEC diagnostics design](docs/CEC/MODULE_DAMAGE_DISCOVERY.md) places configured and observed status side by side and labels estimates as **Fallback**. Gameplay changes remain undecided.
+The approved [CEC diagnostics design](docs/CEC/MODULE_DAMAGE_DISCOVERY.md) places configured and observed status side by side and labels estimates as **Fallback**. The approved [simulated CEC module rule](docs/CEC/README.md#simulated-cec-module) treats any reported radar damage as a unit-wide CEC outage. This is an explicit gameplay assumption, independent of the native link status. CEC owns the simulation. EW displays its result separately from interference. No game or Workshop definitions are changed.
 
 The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary repository for the four built-ins, their data and offline suites. Standalone repositories remain separate release targets.
 
