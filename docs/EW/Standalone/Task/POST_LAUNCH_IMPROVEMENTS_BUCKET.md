@@ -123,7 +123,11 @@ Tracked per ship and shared fleet-wide when **Link 16 / CEC** is active (if thei
 
 ## 3. Electronic Support (ESM / ELINT) Overhaul — The 3rd Pillar of EW (Full Blueprint Locked via `/grill-me`)
 
-**First implementation** covers the jammer auto-identification fix and the **Passive intercepts** section in the EW tab. The [P8-TC01 manual walkthrough](../docs/kb/05_TEST_MISSIONS_AND_VERIFICATION.md#p8-tc01--passive-jammer-identification) covers first reception, interruption, and classification.
+- [x] ~~Epic 3 first pass — fix instant jammer identification and add Passive intercepts to the EW tab~~. Accepted in SPEAR on 2026-12-12.
+
+See the [SPEAR test record](../../ESM_MANUAL_TEST.md) for results by edition. The [standalone walkthrough](../docs/kb/05_TEST_MISSIONS_AND_VERIFICATION.md#p8-tc01--passive-jammer-identification) documents the original fixture.
+
+**Remaining scope** includes receiver generations, look-through, same-bearing contacts, non-jammer triangulation and the wider ELINT and RWR interfaces. The original design below remains a reference for those follow-ups.
 
 ### Verified Live Vanilla ESM Bugs & Gaps (`live_ESM.cs`, `live_ESMParameters.cs`)
 1. **No LPI / AESA vs. ESM Era Gap (`live_ESM.cs:300`)**: A 1960s analog ESM (`Watch Dog`, `WLR-1`, `SLQ-32(V)2`) detects and classifies a 2025 `LPI` / `AESA` radar (`F-35 AN/APG-81`, `SPY-6`, `Type 346A`) at the exact same signal formula and `_identificationTime` as a 1960s mechanical dish.

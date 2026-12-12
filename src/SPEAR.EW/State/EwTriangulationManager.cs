@@ -323,10 +323,12 @@ namespace DynamicEwMod.State
                 em.AddComponentData(trackEntity, new DetectedSide(jamHost._taskforce.Entity));
             }
 
+            // A position fix carries only knowledge the anchor has already earned.
+            bool classified = EwPassiveIntercepts.HasClassification(anchor, jamHost.Entity);
             em.AddComponentData(trackEntity, new IncomingSignalData
             {
                 _sensorType = SensorSystem.SensorType.ESM,
-                _contactType = "ESMContact",
+                _contactType = classified ? Patches.EsmInterceptPatch.ClassifiedSignal : Patches.EsmInterceptPatch.UnknownSignal,
                 _incomingSignalValue = 1000.0
             });
 
@@ -342,7 +344,8 @@ namespace DynamicEwMod.State
                 _playerFixes.Add(new TriangulatedFixRecord
                 {
                     JamHostId = jamHost.UniqueID,
-                    JamHostName = jamHost.DisplayNameShort,
+                    JamHostName = EwPassiveIntercepts.HasPlatformIdentity(anchor, jamHost)
+                        ? jamHost.DisplayNameShort : classified ? "Jammer classified" : "Unknown jammer",
                     FixGeo = fixGeo,
                     RangeErrorNm = clampedRangeErrM / 1852.0f,
                     BearingErrorDeg = sol.BearingErrorDeg,

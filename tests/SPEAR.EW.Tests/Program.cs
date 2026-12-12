@@ -56,9 +56,31 @@ namespace EwCalibrationTest
             Check35_Phase6ZeroGcHotPath();
             Check36_RacetrackPlacementAndRangeMath();
             Check37_RacetrackDriftCornerSyncAndApplyStart();
+            Check38_PassiveIntercepts();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
+        }
+
+        private static void Check38_PassiveIntercepts()
+        {
+            var first = new DynamicEwMod.State.InterceptProgress();
+            var second = new DynamicEwMod.State.InterceptProgress();
+            first.Observe(1, 10, 2, 4);
+            Assert(first.Fraction == 0 && !first.Observe(1, 10, 2, 4),
+                "ESM.First", "First reception and duplicate reports give no progress");
+            first.Observe(2, 12, 2, 4);
+            second.Observe(2, 12, 2, 4);
+            Assert(first.Fraction == 0.5f && second.Fraction == 0,
+                "ESM.Separate", "Independent emitter progress");
+            first.Observe(5, 18, 2, 4);
+            Assert(first.Fraction == 0.5f && first.LastHeard == 18,
+                "ESM.Pause", "Reacquisition earns no credit for silence");
+            first.Observe(6, 20, 2, 4);
+            Assert(first.Fraction == 1 && !first.Expired(139, 120) && first.Expired(140, 120)
+                && first.Expired(19, 120), "ESM.Retention", "Resume, expire and discard on time reversal");
+            second.Observe(3, 12, 2, 0);
+            Assert(second.Fraction == 0, "ESM.Frozen", "Paused mission time gives no progress");
         }
 
         private static void Assert(bool cond, string label, string detail)
