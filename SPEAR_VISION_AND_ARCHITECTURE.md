@@ -103,6 +103,8 @@ Design the shared classification, per-tick environment and geometry data, and ho
 
 ---
 
-## 6. Open Decisions Before Starting Stage 1
-1. **Final Subtitle:** Keep *Sea Power: Enhanced All-Domain Realism* (or switch to *Air-Sea Realism* / *Enhanced Realism*)?
-2. **Workspace Path:** Create a new repository at `G:\Project\SPEAR\`?
+## 6. Stage 1 decisions
+
+The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary repository for the four built-ins, their data and offline suites. Standalone repositories remain separate release targets.
+
+The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/Shared/AIO_INTEGRATION.md).

@@ -8,6 +8,7 @@ Add RCS design notes, reference files, and test reports directly to this folder.
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
 - [DynamicRCS integration](INTEGRATION.md)
 - [RCS tables](../../data/rcs_tables/)
+- [Offline suites and live QA](../Shared/AIO_INTEGRATION.md#verify)
 
 ## Standalone documentation
 

@@ -7,6 +7,7 @@ Add EW design notes, reference files, and test reports directly to this folder.
 - [SPEAR source](../../src/SPEAR.EW/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
 - [EW tables](../../data/ew_tables/)
+- [Offline tests](../../tests/SPEAR.EW.Tests/)
 
 ## Standalone documentation
 

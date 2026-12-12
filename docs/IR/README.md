@@ -6,6 +6,7 @@ Add IR design notes, reference files, and test reports directly to this folder.
 
 - [SPEAR source](../../src/SPEAR.IR/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
+- [Offline tests](../../tests/SPEAR.IR.Tests/)
 
 ## Standalone documentation
 

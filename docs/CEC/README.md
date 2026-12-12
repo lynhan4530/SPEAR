@@ -6,6 +6,11 @@ Add CEC design notes, reference files, and test reports directly to this folder.
 
 - [SPEAR source](../../src/SPEAR.CEC/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
+- [Offline tests](../../tests/SPEAR.CEC.Tests/)
+
+## Generate CEC tables
+
+Edit the [seven CSVs](../../data/cec_tables/) in SPEAR. Run `python tools/generate_cec_tables.py --verify` for CSV diagnostics, then `python tools/generate_cec_tables.py` to regenerate and `python tools/generate_cec_tables.py --check` to check parity without writing. Commit the generated [SPEAR.CEC source](../../src/SPEAR.CEC/CecDataTables.g.cs) with its inputs. The [external profile template](../../workshop/cec_profiles.template.ini) remains optional.
 
 ## Standalone documentation
 

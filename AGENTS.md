@@ -26,7 +26,7 @@ Use sibling checkouts for standalone releases, hotfixes and comparison. If a fix
 
 - **RCS** ships loose CSVs for aircraft, stores, missiles and vessels. [The packaging script](scripts/build-package.ps1) lists them explicitly. Keep that list and the loader in sync. See [RCS integration](docs/RCS/INTEGRATION.md).
 - **IR** keeps its built-in profiles in `ThermalProfileCatalog.cs` and equipment entries in `DircmEquipmentCatalog.cs`. Both compile into the DLL.
-- **CEC** uses a generated table. Its source CSVs and generator still live in `G:\Project\CEC_mod\data\cec_tables\` and `G:\Project\CEC_mod\tools\generate_cec_tables.py`. The generator writes to the standalone checkout and emits `CecMod`. For a SPEAR-only change, regenerate in an isolated copy and preserve the `SPEAR.CEC` namespace. Never hand-edit generated rows. The [profile template](workshop/cec_profiles.template.ini) illustrates optional mod overrides in `cec_profiles.ini` or `cec/*.ini`.
+- **CEC** uses [local CSVs](data/cec_tables/) and [the generator](tools/generate_cec_tables.py). Run `python tools/generate_cec_tables.py` after data edits and commit the generated source with the CSVs. Never hand-edit generated rows. The [profile template](workshop/cec_profiles.template.ini) illustrates optional mod overrides in `cec_profiles.ini` or `cec/*.ini`.
 - **EW** embeds CSVs via [SPEAR.Game.csproj](src/SPEAR.Game/SPEAR.Game.csproj). Rebuild after edits. Check resource names against the loader.
 - Treat `dist/`, `bin/` and `obj/` as generated output. Edit the sources above. Keep vanilla and Workshop content files untouched.
 
@@ -58,7 +58,10 @@ Run from the repository root in PowerShell. Choose the check that fits the chang
 # Offline Core checks only (.NET 8)
 dotnet run --project .\tests\SPEAR.Core.Tests -c Release
 
-# Release build, Core checks and local package in dist\SPEAR
+# Check CEC generation and run Core, IR, EW and CEC suites (Python 3 and local game required)
+.\scripts\test-offline.ps1
+
+# Release build, all offline checks and local package in dist\SPEAR
 .\scripts\build-package.ps1
 ```
 

@@ -1,5 +1,10 @@
 # SPEAR changelog
 
+## Unreleased
+
+- Changed built-in RCS diagnostics to poll Ctrl+Shift+F9 once per press. Physical keyboard acceptance is pending. F10 → SPEAR → RCS Diagnostics remains available.
+- Moved CEC generation and the IR, EW and CEC offline suites into SPEAR. Packaging checks generated source and all four suites before staging.
+
 ## 0.3.0 — 2026-12-12
 
 - Integrated DynamicIR, CEC, and DynamicEW alongside DynamicRCS. One SPEAR installation supplies all four pillars. The shared settings menu shows active ownership and controls which pillars register on the next restart.
