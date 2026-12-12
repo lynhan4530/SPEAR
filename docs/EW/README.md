@@ -6,6 +6,7 @@ Add EW design notes, reference files, and test reports directly to this folder.
 
 - [SPEAR source](../../src/SPEAR.EW/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
+- [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
 - [EW tables](../../data/ew_tables/)
 - [Offline tests](../../tests/SPEAR.EW.Tests/)
 - [Codex's ideas for the future — optional ELINT journal](CODEX_FUTURE_IDEAS.md)
