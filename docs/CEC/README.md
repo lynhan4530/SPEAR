@@ -28,7 +28,7 @@ Select a platform and press **Alt+F10** or **Ctrl+F10**. **Configured** shows th
 - This does not write native damage, alter saved games or change the configured profile. There is no additional timer, random roll or state persisted by numeric unit ID. Actual connection health remains unknown.
 - To restore prior behavior, set `RadarDamageDisablesLink = false` under `[CEC.Simulation]` in `BepInEx/config/com.spear.seapower.cfg` and restart. The rule defaults to true for built-in CEC. It works independently of EW and is inactive if CEC is disabled or yields to standalone CEC.
 
-[CEC 02 manual test table](CEC_02_MODULE_DAMAGE.md) · [Mission INI](../../tests/manual/SPEAR-CEC-02-Module-Damage.ini) · [Additional coverage](CEC_MANUAL_TEST.md#simulated-module-follow-up). Manual acceptance is pending.
+[CEC 02 manual test table](CEC_02_MODULE_DAMAGE.md) · [Mission INI](../../tests/manual/SPEAR-CEC-02-Module-Damage.ini) · [Additional coverage](CEC_MANUAL_TEST.md#simulated-module-follow-up). The player passed the module checks. The initial damage preset failed.
 
 ## Generate CEC tables
 
