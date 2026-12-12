@@ -197,7 +197,7 @@ namespace DynamicEwMod.UI
             bool available = unit != null &&
                              !(unit is WeaponBase) &&
                              unit._obp != null &&
-                             (hasSensors || isPlayerAircraft);
+                             (hasSensors || isPlayerAircraft || EwPassiveIntercepts.HasPassiveReceiver(unit));
 
             host.EwTab.IsAvailable = available;
             DiagnosticStatus = $"Avail={available}, Sel={host.EwTab.IsSelected}, Views={_statusViews.Count}";
@@ -567,6 +567,14 @@ namespace DynamicEwMod.UI
         private readonly Border _spectrumBadge;
         private readonly TextBlock _spectrumBadgeText;
         private readonly TextBlock _spectrumSourceText;
+        private readonly Border _passiveInterceptCard;
+        private readonly TextBlock _passiveInterceptText;
+        private readonly TextBlock _passiveInterceptDetails;
+        private readonly Button _passiveInterceptDetailsButton;
+        private readonly List<(EwPassiveIntercepts.Contact Contact, bool Live)> _passiveIntercepts =
+            new List<(EwPassiveIntercepts.Contact, bool)>();
+        private readonly StringBuilder _passiveInterceptSummary = new StringBuilder();
+        private readonly StringBuilder _passiveInterceptDetail = new StringBuilder();
         private readonly TextBlock _spectrumLossText;
         private readonly TextBlock _spectrumEmiText;
         private readonly TextBlock _spectrumDatalinkText;
@@ -1017,7 +1025,34 @@ namespace DynamicEwMod.UI
             bool mountRacetrackInRightCol = showRacetrackCard && !isOffensiveEwAircraft;
             bool mountRacetrackInLeftCol = showRacetrackCard && isOffensiveEwAircraft;
 
-            leftCol.Children.Add(MakeCard(specStack, marginBottom: (mountRacetrackInLeftCol || showShotCallerCard) ? 8f : 0f));
+            leftCol.Children.Add(MakeCard(specStack, marginBottom: 8f));
+
+            var passiveStack = new StackPanel();
+            passiveStack.Children.Add(new TextBlock
+            {
+                Text = "Passive intercepts", Foreground = BrushTextLight, FontSize = 11f,
+                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0f, 0f, 0f, 4f)
+            });
+            _passiveInterceptText = new TextBlock
+            {
+                Foreground = BrushTextLight, FontSize = 11f, TextWrapping = TextWrapping.Wrap
+            };
+            _passiveInterceptDetails = new TextBlock
+            {
+                Foreground = BrushTextMuted, FontSize = 10.5f, TextWrapping = TextWrapping.Wrap,
+                Visibility = Visibility.Collapsed
+            };
+            _passiveInterceptDetailsButton = MakeSegmentedButton("Intercept details", () =>
+            {
+                _passiveInterceptDetails.Visibility = _passiveInterceptDetails.Visibility == Visibility.Visible
+                    ? Visibility.Collapsed : Visibility.Visible;
+            }, "Intercept details", "Shows the observation progress for each displayed jammer.");
+            _passiveInterceptDetailsButton.HorizontalAlignment = HorizontalAlignment.Left;
+            passiveStack.Children.Add(_passiveInterceptText);
+            passiveStack.Children.Add(_passiveInterceptDetailsButton);
+            passiveStack.Children.Add(_passiveInterceptDetails);
+            _passiveInterceptCard = MakeCard(passiveStack, marginBottom: (mountRacetrackInLeftCol || showShotCallerCard) ? 8f : 0f);
+            leftCol.Children.Add(_passiveInterceptCard);
 
             if (mountRacetrackInLeftCol && unit is Aircraft acLeftUnit)
             {
@@ -2373,15 +2408,16 @@ namespace DynamicEwMod.UI
                 return;
 
             _lastStatusRefresh = unscaledNow;
+            RefreshPassiveIntercepts();
 
             bool jammed = EwUnitStateManager.EvaluateLiveIncomingJammers(
                 _unit,
                 _primarySearchRadar,
                 in _primaryProfile,
                 out int jamCount,
-                out string jamSrc,
+                out _,
                 out float jamBrg,
-                out float jamDistNm,
+                out _,
                 out float corrLossPct,
                 out float jamElevDeg,
                 out float lookUnderLossPct);
@@ -2399,9 +2435,7 @@ namespace DynamicEwMod.UI
                 _spectrumBadge.Background = BrushRed;
                 _spectrumBadgeText.Text = $"JAMMED @ {jamBrg:000}°";
                 _spectrumBadgeText.Foreground = BrushTextLight;
-                _spectrumSourceText.Text = jamDistNm > 0.1f
-                    ? $"{jamSrc} · Brg {jamBrg:000}° · {jamDistNm:0.0} nm ({jamCount} active)"
-                    : $"{jamSrc} · Brg {jamBrg:000}° ({jamCount} active)";
+                _spectrumSourceText.Text = $"Hostile jamming · Brg {jamBrg:000}° ({jamCount} active)";
                 if (jamElevDeg >= 3.0f)
                 {
                     string luVerdict = lookUnderLossPct < 15f
@@ -2500,6 +2534,97 @@ namespace DynamicEwMod.UI
 
             RefreshSurgeAndEscortReadout();
             RefreshHeaderAndMeters();
+        }
+
+        private static string InterceptBand(EwPassiveIntercepts.Contact c) =>
+            c.Band == Globals.Frequency.Undefined ? "Band unconfirmed" : c.Band.ToString().Replace("_", " ");
+
+        private static string InterceptStatus(EwPassiveIntercepts.Contact c, bool live, double now)
+        {
+            int percent = (int)(c.Progress * 100f);
+            if (live)
+                return c.Classified ? "Emitter classified" : c.Progress > 0f ? $"Identifying {percent}%" : "Signal detected";
+            string age = $"Last heard {Math.Max(0d, now - c.LastHeard):0} s ago";
+            return c.Classified ? age : $"{age} · Paused {percent}%";
+        }
+
+        private void RefreshPassiveIntercepts()
+        {
+            _passiveInterceptCard.Visibility = EwConfig.EnableMod && EwPassiveIntercepts.HasPassiveReceiver(_unit)
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (_passiveInterceptCard.Visibility == Visibility.Collapsed)
+                return;
+
+            bool listening = EwPassiveIntercepts.GetForUnit(_unit, _passiveIntercepts);
+            _passiveInterceptDetailsButton.Visibility = _passiveIntercepts.Count > 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (_passiveIntercepts.Count == 0)
+            {
+                _passiveInterceptText.Text = listening ? "No jammer intercepts" : "Passive receiver inactive";
+                _passiveInterceptDetails.Text = "";
+                _passiveInterceptDetails.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            _passiveIntercepts.Sort(static (a, b) =>
+            {
+                int byLive = b.Live.CompareTo(a.Live);
+                return byLive != 0 ? byLive : b.Contact.LastHeard.CompareTo(a.Contact.LastHeard);
+            });
+            _passiveInterceptSummary.Clear();
+            _passiveInterceptDetail.Clear();
+            double now = GameTime.missionElapsedTime;
+            if (!listening)
+                _passiveInterceptSummary.Append("Passive receiver inactive");
+            int groups = 0, otherLive = 0, otherSilent = 0;
+            for (int i = 0; i < _passiveIntercepts.Count; i++)
+            {
+                var (first, live) = _passiveIntercepts[i];
+                int previous = 0;
+                while (previous < i && _passiveIntercepts[previous].Contact.Platform != first.Platform)
+                    previous++;
+                if (previous != i)
+                    continue;
+                if (++groups > 4)
+                {
+                    if (live) otherLive++;
+                    else otherSilent++;
+                    continue;
+                }
+
+                int emitters = 0;
+                string platform = first.PlatformName;
+                for (int j = i; j < _passiveIntercepts.Count; j++)
+                {
+                    var (c, current) = _passiveIntercepts[j];
+                    if (c.Platform != first.Platform)
+                        continue;
+                    emitters++;
+                    platform ??= c.PlatformName;
+                    if (_passiveInterceptDetail.Length != 0)
+                        _passiveInterceptDetail.AppendLine();
+                    _passiveInterceptDetail.Append($"{groups}.{emitters} · {c.Bearing:000}° · ")
+                        .Append(c.EmitterName ?? "Unknown jammer").Append(" · ")
+                        .Append(InterceptStatus(c, current, now)).Append(" · ").Append(InterceptBand(c));
+                }
+                if (_passiveInterceptSummary.Length != 0)
+                    _passiveInterceptSummary.AppendLine();
+                _passiveInterceptSummary.Append($"{groups}. {first.EmitterName ?? "Unknown jammer"} · {first.Bearing:000}°");
+                if (platform != null)
+                    _passiveInterceptSummary.Append(" · ").Append(platform);
+                else if (first.Classified)
+                    _passiveInterceptSummary.Append(" · Platform unknown");
+                if (emitters > 1)
+                    _passiveInterceptSummary.Append($" (+{emitters - 1} more)");
+                _passiveInterceptSummary.AppendLine().Append(InterceptStatus(first, live, now))
+                    .Append(" · ").Append(InterceptBand(first));
+            }
+            if (otherLive > 0)
+                _passiveInterceptSummary.AppendLine().Append($"+{otherLive} active");
+            if (otherSilent > 0)
+                _passiveInterceptSummary.AppendLine().Append($"+{otherSilent} earlier");
+            _passiveInterceptText.Text = _passiveInterceptSummary.ToString();
+            _passiveInterceptDetails.Text = _passiveInterceptDetail.ToString();
         }
 
         private void RefreshSurgeAndEscortReadout()

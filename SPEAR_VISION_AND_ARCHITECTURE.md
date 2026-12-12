@@ -109,4 +109,6 @@ The approved [CEC diagnostics design](docs/CEC/MODULE_DAMAGE_DISCOVERY.md) place
 
 The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary repository for the four built-ins, their data and offline suites. Standalone repositories remain separate release targets.
 
+The [first ESM pass](docs/EW/README.md#first-esm-pass) was accepted on 2026-12-12. It covers delayed jammer identification and the Passive intercepts card. The remaining EW roadmap stays open.
+
 The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/Shared/AIO_INTEGRATION.md).

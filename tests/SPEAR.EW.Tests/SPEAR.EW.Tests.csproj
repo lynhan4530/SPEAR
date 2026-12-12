@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../src/SPEAR.EW/State/InterceptProgress.cs" Link="State/InterceptProgress.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Data\EwTypes.cs" Link="Data\EwTypes.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Data\EwTableDatabase.cs" Link="Data\EwTableDatabase.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Physics\EwPhysicsMath.cs" Link="Physics\EwPhysicsMath.cs" />
