@@ -1,35 +1,72 @@
-﻿# SPEAR contributor guide
+# SPEAR contributor guide
 
-SPEAR is a modular realism suite for *Sea Power: Naval Combat in the Missile Age*. Start with [SPEAR Vision and Architecture](SPEAR_VISION_AND_ARCHITECTURE.md) for pillar responsibilities, rollout stages, and open decisions. The four-mod AIO is in development. Check the current tree before citing a build command, test case, or implemented feature.
+SPEAR is the primary development repository for the four-mod *Sea Power* all-in-one (AIO) package. RCS, IR, CEC and EW are built into one `SPEAR.Game.dll`. Start fixes and features here unless the user specifically targets a standalone edition.
 
-## Work in roadmap order
+## Start a new chat
 
-- **Stage 1.** Ship the four existing mods in one SPEAR package. Integrate in the order below, preserving gameplay, data, and settings. Verify the finished AIO with all four standalone copies disabled. During migration, each built-in must yield when its standalone copy owns the same hooks.
+1. Work from the SPEAR root (`G:\Project\SPEAR` on this machine). Check `git status --short` and the relevant diffs. Preserve existing edits, untracked files and newly dropped documents.
+2. Read the [blueprint](SPEAR_VISION_AND_ARCHITECTURE.md) for scope and the [changelog](CHANGELOG.md) for recent work. Check the current code and scripts before claiming a feature is implemented, tested, pushed or released.
+3. Find the affected pillar below. Read its README and list its folder recursively, including new files that the README may not yet mention. Read the relevant design notes, data loaders and tests before editing. For work spanning pillars, check each affected folder and the [AIO integration notes](docs/Shared/AIO_INTEGRATION.md).
+4. Follow the current user request. Resolve routine questions from the tree. Ask when conflicting requirements would change the intended gameplay, edition or scope.
 
-  | Pillar | Primary development checkout | Standalone checkout |
-  | --- | --- | --- |
-  | RCS | SPEAR, under `src/SPEAR.RCS` and `data/rcs_tables` | `G:\Project\SP_DynamicRCS` |
-  | IR | `G:\Project\DynamicIR` | `G:\Project\DynamicIR` |
-  | CEC | `G:\Project\CEC_mod` | `G:\Project\CEC_mod` |
-  | EW | `G:\Project\DynamicEW` | `G:\Project\DynamicEW` |
+## Find a module
 
-- **Stage 2.** Bring Radar and Seeker onto the shared Core after the four-mod release. Keep the Seeker prototype available for this stage.
-- **Stage 3.** Extend EW with player warnings, then add Guns and CIC as independent pillars. CIC must honor the game's OODA difficulty settings.
+Paths are relative to SPEAR. Standalone checkout names are relative to `G:\Project\`.
 
-Move primary development to SPEAR as each pillar is integrated. Make shared Core, package, and cross-pillar changes in SPEAR. Use a standalone checkout for its own releases or hotfixes. If a fix belongs in both editions, port and verify it in both repositories. Update this table when a pillar changes ownership. Record accepted changes to scope or rollout in the blueprint.
+| Pillar and docs | Live source | Data and entry points | Standalone checkout |
+| --- | --- | --- | --- |
+| [RCS](docs/RCS/README.md) | [SPEAR.RCS](src/SPEAR.RCS/) | [RCS CSVs](data/rcs_tables/), `Core/RcsTables.cs`, `DynamicRcsPlugin.cs` | `SP_DynamicRCS` |
+| [IR](docs/IR/README.md) | [SPEAR.IR](src/SPEAR.IR/) | [Thermal catalogs](src/SPEAR.IR/Thermal/), `DynamicIrPlugin.cs` | `DynamicIR` |
+| [CEC](docs/CEC/README.md) | [SPEAR.CEC](src/SPEAR.CEC/) | `CecDataTables.g.cs`, `CecExternalProfileLoader.cs`, `CecPlugin.cs` | `CEC_mod` |
+| [EW](docs/EW/README.md) | [SPEAR.EW](src/SPEAR.EW/) | [EW CSVs](data/ew_tables/), `Data/EwTableDatabase.cs`, `EwPlugin.cs` | `DynamicEW` |
 
-## Engineering conventions
+Use sibling checkouts for standalone releases, hotfixes and comparison. If a fix is needed in both editions, port and verify it in both. Avoid overwriting SPEAR adaptations with a bulk copy. Check imported revisions in the AIO notes before comparing against newer standalone work.
 
-- Target Unity 2022.3 Mono and .NET Standard 2.1 for the plugin, with BepInEx 5.4.21, Harmony 2.2, and Anchor Chain. Use .NET 8 for offline tests.
-- Put shared classification, per-tick environment and geometry caches, Harmony entry points, settings, and diagnostics in Core. Classify vanilla and Workshop content at load time using game data. Leave their `.ini` files untouched.
-- Give each behavior one owner. Route shared hooks through Core and detect loaded standalone plugins so each effect is applied once. Keep all eight pillars independently switchable. A disabled pillar should incur zero update cost.
-- Keep hot loops on the main thread and allocation-free. Reuse per-tick results and avoid LINQ, closures, heap allocations, and per-frame raycasts in update paths.
-- Use the shared F10 hub for settings, presets, and diagnostics. Integrate player controls with the native game UI. Check existing standalone UI registrations before choosing a window ID or menu slot.
-- Verify game symbols and data fields against the target build and representative game or Workshop content. Cite public sources for factual claims and label gameplay estimates in design notes. Explain player-visible changes in plain English.
+### Where data comes from
 
-## Verify playable changes
+- **RCS** ships loose CSVs for aircraft, stores, missiles and vessels. [The packaging script](scripts/build-package.ps1) lists them explicitly. Keep that list and the loader in sync. See [RCS integration](docs/RCS/INTEGRATION.md).
+- **IR** keeps its built-in profiles in `ThermalProfileCatalog.cs` and equipment entries in `DircmEquipmentCatalog.cs`. Both compile into the DLL.
+- **CEC** uses a generated table. Its source CSVs and generator still live in `G:\Project\CEC_mod\data\cec_tables\` and `G:\Project\CEC_mod\tools\generate_cec_tables.py`. The generator writes to the standalone checkout and emits `CecMod`. For a SPEAR-only change, regenerate in an isolated copy and preserve the `SPEAR.CEC` namespace. Never hand-edit generated rows. The [profile template](workshop/cec_profiles.template.ini) illustrates optional mod overrides in `cec_profiles.ini` or `cec/*.ini`.
+- **EW** embeds CSVs via [SPEAR.Game.csproj](src/SPEAR.Game/SPEAR.Game.csproj). Rebuild after edits. Check resource names against the loader.
+- Treat `dist/`, `bin/` and `obj/` as generated output. Edit the sources above. Keep vanilla and Workshop content files untouched.
 
-1. Finish the agreed integration before starting in-game QA. Before staging, run the applicable offline checks and record the build under test.
-2. Batch the in-game checks through the SeaPowerAgyMCP declarative `run_qa.ps1` runner. For each migrated pillar, verify the built-in behavior, its disabled state, and ownership when the standalone is also enabled. Compare the built-in and standalone in the same fixture.
-3. Keep physics at or below 10× during checks. Inspect error logs, compare FPS under the same scenario, and inspect screenshots for visible changes. Report pass/fail and measured results. Identify any checks that could not run.
-4. Keep development bridges and QA tools outside Workshop staging folders. Use SPEAR-specific build artifacts and test cases as they become available.
+## Documentation and roadmap
+
+Use the [docs index](docs/README.md). New SPEAR notes belong directly in `docs/<Pillar>/`. Link them from that pillar’s README. Keep Core, packaging and cross-pillar notes in [Shared](docs/Shared/) and link from the affected pillars.
+
+Each built-in has a `Standalone/` snapshot. Look in `Standalone/docs/kb/` for background and in the snapshot root for historical plans and changelogs. EW phase plans live under `Standalone/Task/`. Preserve imported originals. Their build instructions, paths and feature claims may be outdated. Verify them against SPEAR. Files in documentation folders are references and do not feed the build.
+
+- **Stage 1** covers the integrated RCS → IR → CEC → EW package. Preserve gameplay, settings and compatibility. Verify the full AIO with all standalone copies disabled.
+- **Stage 2** brings [Radar](docs/Radar/) and [Seeker](docs/Seeker/) onto Core after the four-mod release. Keep the [prototype](docs/Shared/RADAR_AND_SEEKER.md) opt-in and off by default.
+- **Stage 3** extends EW with player warnings and adds [Guns](docs/Guns/) and [CIC](docs/CIC/). CIC must honor the game’s OODA difficulty settings.
+
+Record accepted scope or rollout changes in the blueprint, player-visible changes in the changelog, and new paths or ownership changes here. Cite public sources for factual claims and label gameplay estimates.
+
+## Shared code and runtime
+
+- [SPEAR.Core](src/SPEAR.Core/) holds game-independent classification and activation logic. Keep shared per-tick environment and geometry caches here. Classify vanilla and Workshop content at load time.
+- [SPEAR.Game](src/SPEAR.Game/) hosts game integration. Start with `SpearPlugin.cs` for startup, `CompanionLoaders.cs` for loader integration, `PillarHooks.cs` for patch registration, `PillarSettings.cs` for settings and `PillarMenu.cs` for UI. The game project compiles Core and pillar sources together.
+- Give each behavior one owner. Coordinate shared hooks in the host. Each built-in yields its hooks and UI to an active standalone counterpart. Keep all pillars independently switchable with zero update work while disabled.
+- Open **F10 → SPEAR** or **Ctrl+Shift+F8** for diagnostics and restart toggles. Settings live in `BepInEx/config/com.spear.seapower.cfg` under the game root. Standalone settings can seed initial values. Integrate player controls with native UI and check existing window IDs and menu slots.
+- Target Unity 2022.3 Mono, .NET Standard 2.1, BepInEx 5.4.21, Harmony 2.2 and Anchor Chain. Verify symbols and fields against the target game build. Keep hot loops on the main thread and allocation-free. Reuse per-tick results and avoid LINQ, closures and per-frame raycasts.
+
+## Build and verify
+
+Run from the repository root in PowerShell. Choose the check that fits the change.
+
+```powershell
+# Offline Core checks only (.NET 8)
+dotnet run --project .\tests\SPEAR.Core.Tests -c Release
+
+# Release build, Core checks and local package in dist\SPEAR
+.\scripts\build-package.ps1
+```
+
+The package script accepts `-GameDir` and `-AnchorChainDll`. Check the DLL, [Workshop metadata](workshop/_info.ini), CEC template and RCS tables before staging. Packaging does not install or publish the mod. Core checks alone do not verify pillar gameplay. For documentation-only work, check links, paths and the diff.
+
+1. Finish the agreed implementation before starting live QA. Run applicable offline checks, record the build under test and batch gameplay checks. Avoid stopping for approval between routine fixes and retests.
+2. Use SeaPowerAgyMCP for live checks. Verify the QA connection and current mission before changing game state. If unavailable, report the blocker and continue offline work. Avoid desktop automation and preserve unrelated sessions.
+3. Pair each [QA case](tests/qa/) with its matching mission INI in the game’s user mission folder. Use `G:\Project\SeaPowerAgyMCP\scripts\run_qa.ps1` with `-File` and the JSON path. Choose `SPEAR-RCS-Integration`, `SPEAR-AIO-IR` or `SPEAR-AIO-Network` (CEC/EW). Reserve `SPEAR-Seeker-Classification` for prototype work.
+4. For IR/EW reports, see the [QA bridge instructions](docs/Shared/AIO_INTEGRATION.md#verify) and [bridge build script](scripts/build-qa-bridge.ps1). Keep QA tools, bridge binaries, logs and backups outside the distribution.
+5. Compare the same fixture with standalone ownership, disabled pillars, mixed toggles and the full AIO. Restart after ownership or toggle changes. Check logs for duplicate patches and errors, compare FPS under matching conditions, keep physics at or below 10× and inspect screenshots for UI changes.
+6. Restore temporary QA config, load order and bridge changes. Report what changed, where players can find it, checks run, measured results and anything unverified. Distinguish local build, live verification and publication.

@@ -1,11 +1,13 @@
 # SPEAR — Sea Power: Enhanced All-Domain Realism
 
-> **Project Status:** Stage 1 development  
+> **Project Status:** Stage 1 integration verified locally<br>
 > **Architecture:** ACE3-Style Modular All-In-One Realism Suite (Shared Core + 8 Toggleable Pillars)  
 > **Target Game:** *Sea Power: Naval Combat in the Missile Age* (Unity 2022.3 Mono, `.NET Standard 2.1`, BepInEx 5.4.21, Harmony 2.2, Anchor Chain)  
 > **Design Philosophy:** Zero `.ini` overrides · Real-world physics & doctrine first · Zero-GC hot loops · Per-pillar ON/OFF toggles
 
 ---
+
+[Browse documentation by mod](docs/README.md)
 
 ## 1. Vision — Why SPEAR Exists
 
@@ -81,11 +83,11 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 2. **Integrate DynamicIR, CEC, and DynamicEW in that order.** Preserve each standalone's gameplay and settings during the move. Verify EW against the other built-in pillars when it joins.
 3. **Verify the AIO release.** One install supplies all four features with independent toggles. Run the release profile with all four standalone copies disabled. Check transition profiles separately and yield hook ownership to an enabled standalone copy of a built-in pillar.
 
-See [the DynamicRCS integration notes](docs/RCS_INTEGRATION.md) for the first package and its verification.
+See [the four-mod integration notes](docs/Shared/AIO_INTEGRATION.md) for source revisions, settings, packaging, and QA.
 
 ### Stage 2 — Radar and Seeker
 
-Design the shared classification, per-tick environment and geometry data, and hook ownership for Radar and Seeker. Preserve the existing Seeker prototype and use it when resuming this work. Extend Core as the two pillars need it. Verify them independently and with the four built-in pillars in an ExtendedGuidance-free profile. [Radar and Seeker foundation notes](docs/STAGE_1_FOUNDATION.md)
+Design the shared classification, per-tick environment and geometry data, and hook ownership for Radar and Seeker. Preserve the existing Seeker prototype and use it when resuming this work. Extend Core as the two pillars need it. Verify them independently and with the four built-in pillars in an ExtendedGuidance-free profile. [Radar and Seeker foundation notes](docs/Shared/RADAR_AND_SEEKER.md)
 
 ### Stage 3 — Full All-Domain Expansion
 - Add **RWR & Missile Launch Warnings** into `SPEAR.EW`.

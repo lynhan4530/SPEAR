@@ -1,5 +1,15 @@
 # SPEAR changelog
 
+## 0.3.0 — 2026-12-12
+
+- Integrated DynamicIR, CEC, and DynamicEW alongside DynamicRCS. One SPEAR installation supplies all four pillars. The shared settings menu shows active ownership and controls which pillars register on the next restart.
+- Preserved the RCS and EW tables, CEC profile import, IR equipment catalog, and the standalone-derived tuning defaults. EW connects to the active CEC implementation.
+- Passed nine Sea Power QA cases across standalone, disabled, mixed, and fully integrated profiles. All four pillars yielded to the corresponding standalone in the baseline. With standalone copies disabled, SPEAR registered 17 RCS, 18 IR, 31 CEC, and 62 EW patched methods with zero patch errors.
+- Matched all five RCS loadout records, both IR catalog results, and the network participant and link counts against the standalone run. Core, thermal, and EW calibration checks and all 12 CEC profile checks passed.
+- Verified the shared settings menu and its RCS Diagnostics button in-game. The direct RCS shortcut remains unreliable in the tested load profile.
+
+See [four-mod integration](docs/Shared/AIO_INTEGRATION.md) for the imported revisions, settings, and QA workflow.
+
 ## 0.2.0 — 2026-12-12
 
 - Made the four-mod AIO the first release milestone. The integration order is RCS, IR, CEC, then EW. Radar and Seeker follow the first release.
@@ -8,4 +18,4 @@
 - Kept the Seeker classification prototype available through `[Seeker] EnablePrototype`, which defaults to off.
 - Verified the standalone baseline, the disabled profile, and the built-in profile in Sea Power. The five fixture aircraft produced identical RCS diagnostics in the standalone and built-in runs. The built-in registered 17 patched methods with zero patch errors. The build with the updated shortcut passed the automated fixture again. Manual verification of the updated shortcut is pending.
 
-See the [RCS integration notes](docs/RCS_INTEGRATION.md) for packaging, configuration, and the QA fixture.
+See the [RCS integration notes](docs/RCS/INTEGRATION.md) for packaging, configuration, and the QA fixture.

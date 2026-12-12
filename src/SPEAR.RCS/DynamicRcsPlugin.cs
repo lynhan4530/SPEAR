@@ -8,7 +8,7 @@ using DynamicRcsMod.Bridges;
 using DynamicRcsMod.Core;
 using DynamicRcsMod.UI;
 using HarmonyLib;
-using UnityEngine;
+using SPEAR.Game;
 
 namespace DynamicRcsMod
 {
@@ -28,36 +28,13 @@ namespace DynamicRcsMod
                 return;
 
             Log = logger;
-            PatchErrors.Clear();
             DynamicRcsConfig.Initialize(config);
 
             string assemblyDir = Path.GetDirectoryName(typeof(DynamicRcsPlugin).Assembly.Location);
             RcsTables.Initialize(assemblyDir);
-            _harmony = new Harmony(OwnerId);
-            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(DynamicRcsPlugin).Assembly))
-            {
-                if (type?.Namespace == null ||
-                    !type.Namespace.StartsWith("DynamicRcsMod.", StringComparison.Ordinal) ||
-                    !type.IsDefined(typeof(HarmonyPatch), inherit: true))
-                    continue;
-
-                try
-                {
-                    _harmony.CreateClassProcessor(type).Patch();
-                }
-                catch (Exception ex)
-                {
-                    PatchErrors.Add(type.Name);
-                    Log.LogError($"[RCS] Harmony patch failed for {type.FullName}: {ex}");
-                }
-            }
-
-            if (PatchErrors.Count != 0)
-            {
-                Shutdown();
-                Log.LogError("[RCS] Built-in initialization failed. RCS hooks were rolled back.");
+            _harmony = PillarHooks.Install("RCS", OwnerId, typeof(DynamicRcsPlugin), logger, PatchErrors);
+            if (_harmony == null)
                 return;
-            }
 
             try
             {
@@ -69,11 +46,7 @@ namespace DynamicRcsMod
             }
 
             DynamicRcsOverlay.EnsureHostExists();
-            int patchedMethods = 0;
-            foreach (var method in _harmony.GetPatchedMethods())
-                patchedMethods++;
-
-            Log.LogInfo($"[RCS] Built-in DynamicRCS active. Patch owner: {OwnerId}. Game methods patched: {patchedMethods}. Patch errors: 0.");
+            PillarHooks.ReportActive("RCS", _harmony, logger);
         }
 
         internal static void Shutdown()

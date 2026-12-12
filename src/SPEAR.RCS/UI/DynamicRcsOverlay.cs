@@ -133,18 +133,6 @@ namespace DynamicRcsMod.UI
                 _lastDmDrawFrame = Time.frameCount;
             }
 
-            Event e = Event.current;
-            if (e != null &&
-                e.type == EventType.KeyDown &&
-                e.keyCode == KeyCode.F9 &&
-                e.control &&
-                e.shift &&
-                DynamicRcsConfig.EnableF10Overlay?.Value != false)
-            {
-                ToggleOpen();
-                e.Use();
-            }
-
             if (Singleton<InputHandler>.InstanceExists() && Singleton<InputHandler>.Instance.menuOpen)
             {
                 SetMouseOverStatic(false);

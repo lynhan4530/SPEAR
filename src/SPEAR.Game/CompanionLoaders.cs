@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Reflection;
 using BepInEx.Bootstrap;
-using DynamicRcsMod;
 using HarmonyLib;
 using SeaPower;
 
@@ -43,10 +42,9 @@ namespace SPEAR.Game
             return !_keelReady;
         }
 
-        internal static bool StandaloneRcsOwnsHooks()
+        internal static bool StandaloneOwnsHooks(string standaloneId, string assemblyFile)
         {
-            if (Harmony.HasAnyPatches(DynamicRcsPlugin.StandaloneId) ||
-                Chainloader.PluginInfos.ContainsKey(DynamicRcsPlugin.StandaloneId))
+            if (Harmony.HasAnyPatches(standaloneId) || Chainloader.PluginInfos.ContainsKey(standaloneId))
                 return true;
 
             // Older Anchor Chain versions can start enabled Workshop plugins after
@@ -58,7 +56,7 @@ namespace SPEAR.Game
             foreach (SearchDirectory entry in directories)
             {
                 if (entry?.IsChecked == true && entry.DirectoryInfo != null &&
-                    File.Exists(Path.Combine(entry.DirectoryInfo.FullName, "DynamicRcsMod.dll")))
+                    File.Exists(Path.Combine(entry.DirectoryInfo.FullName, assemblyFile)))
                     return true;
             }
 

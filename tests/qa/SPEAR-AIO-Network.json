@@ -1,0 +1,73 @@
+{
+  "id": "SPEAR-AIO-Network",
+  "name": "Phase 1 Corridor, Off-Axis, Era Contrast & Burn-Through",
+  "phase": "AIO",
+  "tags": ["vanilla", "smoke", "p1"],
+  "missionPath": "SPEAR-AIO-Network.ini",
+  "requireDynamicEw": true,
+  "steps": [
+    { "action": "snapshot_suite_health", "alias": "health" },
+    { "action": "toggle_map_overlay", "enabled": true, "scope": "Ship" },
+    { "action": "order_jam", "sourceUnit": "Tu-16P", "targetUnit": "Ticonderoga" },
+    { "action": "wait_mission_seconds", "seconds": 15, "timeScale": 5.0, "pauseAfter": true },
+    { "action": "snapshot_ew", "unit": "Ticonderoga", "alias": "tico_balanced" },
+    { "action": "snapshot_ew", "unit": "Spruance", "alias": "spruance_balanced" },
+    { "action": "set_radar_posture", "unit": "Ticonderoga", "mode": "BurnThrough" },
+    { "action": "snapshot_ew", "unit": "Ticonderoga", "alias": "tico_burn" },
+    { "action": "screenshot", "label": "burn_through", "selectUnit": "Ticonderoga", "mapMode": "map", "openEwTab": true }
+  ],
+  "assertions": [
+    {
+      "id": "health_ok",
+      "description": "DynamicEW loaded cleanly with 0 patch errors",
+      "kind": "suite_health",
+      "snapshot": "health",
+      "requireDynamicEwLoaded": true,
+      "maxPatchErrors": 0,
+      "minRadarEntries": 500,
+      "minEcmEntries": 100,
+      "warnOnBurnThroughHazard": true
+    },
+    {
+      "id": "tico_jammed_balanced",
+      "description": "Ticonderoga SPY-1A sees standoff jamming loss in Balanced mode",
+      "kind": "ew_metric",
+      "snapshot": "tico_balanced",
+      "radarFilter": "SPY-1A",
+      "metric": "corridorLossPct",
+      "min": 20.0
+    },
+    {
+      "id": "era_contrast",
+      "description": "Spruance legacy SPS-40 suffers greater corridor loss than Ticonderoga SPY-1A",
+      "kind": "ew_compare",
+      "leftSnapshot": "spruance_balanced",
+      "leftRadarFilter": "SPS-40",
+      "rightSnapshot": "tico_balanced",
+      "rightRadarFilter": "SPY-1A",
+      "metric": "corridorLossPct",
+      "operator": "gt",
+      "minDelta": 1.0
+    },
+    {
+      "id": "burn_through_reduces_loss",
+      "description": "Switching Ticonderoga SPY-1A to BurnThrough reduces corridor loss",
+      "kind": "ew_compare",
+      "leftSnapshot": "tico_burn",
+      "leftRadarFilter": "SPY-1A",
+      "rightSnapshot": "tico_balanced",
+      "rightRadarFilter": "SPY-1A",
+      "metric": "corridorLossPct",
+      "operator": "lt",
+      "minDelta": 1.0
+    },
+    {
+      "id": "perf_and_logs",
+      "description": "Healthy FPS and zero bridge or DynamicEW errors",
+      "kind": "perf_and_logs",
+      "minFps": 10.0,
+      "maxBridgeErrors": 0,
+      "maxDynamicEwErrors": 0
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+#nullable disable
+using System.Collections.Generic;
+using DynamicEwMod.Config;
+using DynamicEwMod.Data;
+using DynamicEwMod.Physics;
+using DynamicEwMod.State;
+using HarmonyLib;
+using SeaPower;
+using UnityEngine;
+
+namespace DynamicEwMod.Patches
+{
+    [HarmonyPatch(typeof(ECM), "SelfScreenNoisePower")]
+    internal static class SelfScreenEmconPatch
+    {
+        [HarmonyPriority(Priority.High)]
+        private static bool Prefix(ObjectBase target, Globals.Frequency frequency, float jamResistance, ref float __result)
+        {
+            if (!EwConfig.EnableMod)
+                return true;
+
+            float effJr = jamResistance;
+            SensorSystemRadar currentRadar = EwEvalContext.CurrentRadar;
+            if (currentRadar?._radar?._rp != null)
+            {
+                CachedRadarMeta radarMeta = EwUnitStateManager.GetOrCreateRadarMeta(
+                    currentRadar._radar._rp,
+                    currentRadar._type == SensorSystemRadar.RadarType.Targeting);
+                if (radarMeta != null && radarMeta.Profile.BaseJamResistance > effJr)
+                    effJr = radarMeta.Profile.BaseJamResistance;
+            }
+
+            __result = ComputeSelfScreenNoisePower(target, frequency, effJr);
+            return false;
+        }
+
+        internal static float ComputeSelfScreenNoisePower(ObjectBase target, Globals.Frequency frequency, float effectiveJamResistance)
+        {
+            if (target == null || target._obp == null || target._obp._ecmSystems == null)
+                return 0f;
+
+            float total = 0f;
+            List<SensorSystemECM> ecmSystems = target._obp._ecmSystems;
+            JammerEnergyMode jammerMode = EwUnitStateManager.GetEffectiveJammerMode(target);
+            ObjectBase radarHost = EwEvalContext.CurrentRadar?._baseObject;
+
+            for (int i = 0; i < ecmSystems.Count; i++)
+            {
+                SensorSystemECM sEcm = ecmSystems[i];
+                if (!EwUnitStateManager.IsJammerRadiatingNoise(sEcm))
+                    continue;
+
+                ECMParameters ep = sEcm._ecm._ep;
+                if (!ep._frequencies.Contains(frequency))
+                    continue;
+
+                if (radarHost != null &&
+                    (ep._type == ECMParameters.ECMType.Offensive || ep._type == ECMParameters.ECMType.Universal) &&
+                    (sEcm.Jams.Value || sEcm._associatedTarget != null || sEcm._geoPositionTargeted))
+                {
+                    float halfFov = (ep._jamConeFov > 1f ? ep._jamConeFov : 30f) * 0.5f;
+                    if (!EwMultiPodAndSurgeManager.TryMatchAnyBeamForVictim(sEcm, target, radarHost.transform.position, halfFov, out _, out _))
+                        continue;
+                }
+
+                CachedEcmMeta ecmMeta = EwUnitStateManager.GetOrCreateEcmMeta(ep);
+                EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
+                EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
+                float residual = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effectiveJamResistance, arch);
+                if (residual <= 0f)
+                    continue;
+
+                float bandFactor = 1.0f;
+                if (EwConfig.EnableFiniteBandPower && ecmMeta != null)
+                {
+                    bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(sEcm, target, frequency, in ecmMeta.Profile);
+                }
+
+                Vector3 victimPos = radarHost != null ? radarHost.transform.position : sEcm.SensorPosition + Vector3.forward * 100f;
+                float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
+                    sEcm, target, in ecmProfile, victimPos, includeBankAnd3D: radarHost != null, out float clampedPeakKw);
+                float baseSelfPower = ep._noiseJamPower > 0f ? ep._noiseJamPower : clampedPeakKw;
+                total += baseSelfPower * combinedMult * 1000f * ep._gainFactor * residual * bandFactor;
+            }
+
+            return total;
+        }
+    }
+
+    [HarmonyPatch(typeof(ObjectBase), "HasNoiseJammer")]
+    internal static class HasNoiseJammerPatch
+    {
+        private static bool Prefix(ObjectBase __instance, List<Globals.Frequency> frequencies, bool requireRadiating, ref bool __result)
+        {
+            if (!EwConfig.EnableMod)
+                return true;
+
+            __result = false;
+            var ecms = __instance?._obp?._ecmSystems;
+            if (ecms == null)
+                return false;
+
+            for (int i = 0; i < ecms.Count; i++)
+            {
+                SensorSystemECM ecm = ecms[i];
+                if (!EwUnitStateManager.IsJammerRadiatingNoise(ecm))
+                    continue;
+
+                if (frequencies == null)
+                {
+                    __result = true;
+                    return false;
+                }
+
+                var ecmFreqs = ecm._ecm._ep._frequencies;
+                for (int j = 0; j < ecmFreqs.Count; j++)
+                {
+                    if (frequencies.Contains(ecmFreqs[j]))
+                    {
+                        __result = true;
+                        return false;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+}
