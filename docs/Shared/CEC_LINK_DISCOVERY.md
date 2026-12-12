@@ -4,6 +4,8 @@
 
 In [CEC 01](../CEC/CEC_MANUAL_TEST.md), the EW card showed “Clear (3/3 peers linked)” while CEC showed “Link health unknown” (player images 4–6). The first number comes from exactly the same variable as the second. It is a count of peers EW evaluated. There is no independent observation of three established connections in that text.
 
+**Feasibility verdict.** SPEAR can show a game-authored capability alongside its own profile and EW assessment. The inspected build does not provide a verified way to report that a particular peer session failed or recovered because of damage. A new SPEAR simulation is technically possible but remains outside the approved diagnostics scope. See [the registration audit](#registration-audit) and [project rules](#project-rules).
+
 ## Trace of the displayed values
 
 | Surface | Evidence | What it establishes |
@@ -46,6 +48,32 @@ Each matrix listed IDs 1, 12, 53 and 54 with three peers apiece and zero disrupt
 **Independent inventory.** The probe inspected the four unit instances, their four parameter objects, one shared taskforce and its one SensorSystemsLink. It examined game-assembly instance fields through base classes, including private fields. It screened names, declared types with two unit references, collection element types and selected dictionary key shapes. It read candidate value types and collection counts where available. Each sample covered 2,773 field occurrences including 504 collection fields. All three returned the same 118 distinct candidate descriptions.
 
 No candidate established a peer session with two endpoints and a lifetime. The inventory did not recursively inspect collection contents, trace callbacks or inspect native memory. No unit selection command was available, so selection changes were not tested. No independent loss or recovery event was observed. Connection state remains **unknown**.
+
+## Registration audit
+
+**Offline follow-up on 2026-12-12.** Same assembly hash as above, SPEAR 60f2fe6. Examined managed field references across the assembly, then read the relevant method bodies with ILSpy. This pass did not launch the game or run automated tests. The live samples above belong to the earlier run.
+
+| Question | Installed game evidence | Conclusion |
+|---|---|---|
+| Does a game-owned object exist? | `ObjectBaseLoader.LoadCombatSystems` constructs a `CombatSystem` for each resolved section and registers it in `_combatSystems` and `_systemsDictionary`. `CombatSystem.LoadFromInI` reads the system library. | Yes, a configured object can exist independently of the sensor list. A dictionary entry alone establishes no connection. |
+| Is this an ordinary damage participant? | `CombatSystem` derives from `BaseSystem`, but its loader omits the `_systems.Add` call present in `loadSensorSystems`. `ObjectsManager.SetFinalSettings` iterates `_systems` for compartment registration. `ObjectBase.SaveStateToFile` and `LoadStateFromFile` also iterate `_systems` for ordinary system condition. | No registration of these combat-system objects in that lifecycle was found. Reading an inherited default condition would give false confidence. A separately registered `VesselControlCenterSystem` is a different object. No authoritative mapping from it was found. |
+| Are the game attributes live health signals? | `ObjectBaseLoader.LoadCombatSystems` aggregates configuration into platform fields. `ReactionTime.DatalinkTier` caches a resolved value and can derive one when no explicit value exists. `ReactionTime.IsDatalinkSource` reads the platform flag. `EngagementBoardViewModel.BuildDatalinkText` uses those accessors. | These are platform attributes. The inspected accessors do not read component condition or identify a peer. No damage-driven refresh of the aggregate was found. The native tier and SPEAR CEC tier are separate classifications. |
+| Could a generic dictionary be the missing connection? | A second metadata pass checked types with multiple unit references or endpoint-like names plus state or time fields, and dictionary/tuple declarations with multiple unit-like types. `Taskforce._orientedContacts` is keyed by a contact. `PlottingTable.LocalVehicles` associates an object with its vehicle representation. | Neither represents a pair of communicating peers with session state. Arbitrary packed IDs, reflection, third-party runtime patches and native code remain outside this evidence. |
+
+### Coverage and defaults
+
+In the installed `StreamingAssets/original` data, a read-only scan of top-level INIs excluding variant and squadron files found numbered combat-system sections in 145 of 295 vessel files and 55 of 144 aircraft files. None of the 200 sections explicitly set `ModuleType`, `Integrity` or `Repairable`. This is a count of files and section keys, not a count of loaded instances. Workshop coverage was not sampled.
+
+In the [CEC 01 fixture](../../tests/manual/SPEAR-CEC-01-Equipment-Diagnostics.ini), three definitions contained one such section with only a system name. The fishing boat had none. The three referenced library records in `original/systems/combatsystems.ini` declared both datalink keys. `CombatSystemRecord` makes both optional, and its source flag defaults to true. A positive flag alone cannot certify that equipment is fitted. The [SPEAR default platform profile](../../src/SPEAR.CEC/CecDataTables.g.cs#L92) is a separate fallback.
+
+## Project rules
+
+The [blueprint](../../SPEAR_VISION_AND_ARCHITECTURE.md#L29) and [contributor guide](../../AGENTS.md#L39) permit diagnostics under the [approved decision](../../SPEAR_VISION_AND_ARCHITECTURE.md#L108). They do not require all game mechanics to have native equivalents. They do require evidence, clear estimates, compatible ownership and preservation of existing gameplay in this milestone.
+
+- **Within scope:** Report authored, derived, fallback and unknown separately where provenance is available. Retain unknown where it is not. A profile, an on/off count or an EW result cannot establish connection health.
+- **Outside this milestone:** Reinterpreting another module as a terminal, adding an object to native damage or save lists, or changing gameplay based on assumed equipment associations. A separate model would need explicit scope approval and public evidence for its assumptions. A label alone does not justify an arbitrary rule.
+- **Architecture:** Keep engine reads in the game integration layer. Core can hold game-independent data. CEC owns its compatibility assessment, EW owns its disruption assessment. Neither should require the other to be active. Keep standalone ownership, zero work while disabled, main-thread cached reads and unchanged game and Workshop files.
+- **Reopen the native question** if a game-owned record can be shown to associate two endpoints with a current session and a condition transition tied to an independently identified component. A new platform field alone would change the capability report only.
 
 ## Reporting recommendation
 
