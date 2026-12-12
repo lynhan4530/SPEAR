@@ -29,10 +29,26 @@ Inspected the local Unity Mono assembly `Sea Power_Data/Managed/Seapower-Scripts
 | `SeapowerUI.MapUnitViewModel.OnUnitDatalinkTick` | The constructor subscribes to Vehicle.Updated. The callback invalidates the contact display and Dispose unsubscribes. It does not carry peer identity or a connection result. |
 | `ObjectBaseParameters` and `CombatSystem` | Datalink tier and source fields describe attributes of one object. Neither identifies a connected counterpart. |
 
-**Limit of the finding.** No persistent peer session or connected, lost or restored event was found in these paths. A generic callback, differently named structure or native implementation could escape this search. The metadata scan cannot rule those out. The QA bridge reported MainMenu, uninitialized, zero units. Its retained CEC 01 path was not an active mission. No live pair observation was possible and the game was left unchanged.
+**Limit of the finding.** No persistent peer session or connected, lost or restored event was found in these paths. A generic callback, differently named structure or native implementation could escape this search. The metadata scan cannot rule those out. During the initial review the QA bridge reported MainMenu, uninitialized, zero units. Its retained CEC 01 path was not an active mission. No live pair observation was possible and the game was left unchanged.
+
+## Runtime follow-up · 2026-12-12
+
+Ran [CEC 01](../CEC/CEC_MANUAL_TEST.md) through seapower-qa. The installed bridge initially reported that DynamicEwMod.dll was not loaded. A temporary AIO bridge sampled native objects on the game thread independently before each EW matrix query. Logs confirmed built-in CEC and EW with 31 and 65 methods patched and zero patch errors for both. The original bridge, contracts and symbols were restored and hash-checked.
+
+| Paused sample | Tick | Taskforce identity hash | SensorSystemsLink identity hash | EW peers per unit |
+|---|---:|---:|---:|---:|
+| Initial | 380 | -1763511768 | -310416928 | 3 |
+| After 20.05 mission seconds at 2× | 1409 | -1763511768 | -310416928 | 3 |
+| Reload | 1700 | 1800064592 | -1706500000 | 3 |
+
+Each matrix listed IDs 1, 12, 53 and 54 with three peers apiece and zero disruptions, including the fallback-profile Shrimp Boat. These are 12 directed listings. The shared object identities changed on reload while IDs repeated. Reset any future observation history on mission changes. Runtime identity hashes are diagnostic only.
+
+**Independent inventory.** The probe inspected the four unit instances, their four parameter objects, one shared taskforce and its one SensorSystemsLink. It examined game-assembly instance fields through base classes, including private fields. It screened names, declared types with two unit references, collection element types and selected dictionary key shapes. It read candidate value types and collection counts where available. Each sample covered 2,773 field occurrences including 504 collection fields. All three returned the same 118 distinct candidate descriptions.
+
+No candidate established a peer session with two endpoints and a lifetime. The inventory did not recursively inspect collection contents, trace callbacks or inspect native memory. No unit selection command was available, so selection changes were not tested. No independent loss or recovery event was observed. Connection state remains **unknown**.
 
 ## Reporting recommendation
 
 - For the screenshot case, use **EW clear · 3 peers evaluated**. Use **No peers evaluated** for a valid empty result and **Unavailable** when the evaluation did not run. This requires a separate evaluation status.
 - Keep CEC compatibility, EW status and observed connection state separate. Reserve **Connected** for a current game observation that identifies both endpoints. Never infer **Disconnected** from a missing row, a model result or a stale snapshot.
-- If further runtime research is authorized, first look for an independent game-owned record with both unit IDs and a session lifetime or timestamp. Compare that record across selection changes and mission reloads. A repeated EW matrix query cannot supply that evidence. If none is found, treat any future SPEAR connection state as a simulation and obtain gameplay approval separately.
+- Require independent endpoint identities and a session lifetime before reporting observed transitions. Treat any SPEAR-owned session model as a simulation requiring separate gameplay approval.
