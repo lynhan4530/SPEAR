@@ -6,18 +6,22 @@ In [CEC 01](../CEC/CEC_MANUAL_TEST.md), the EW card showed “Clear (3/3 peers l
 
 **Feasibility verdict.** SPEAR can show a game-authored capability alongside its own profile and EW assessment. The inspected build does not provide a verified way to report that a particular peer session failed or recovered because of damage. A new SPEAR simulation is technically possible but remains outside the approved diagnostics scope. See [the registration audit](#registration-audit) and [project rules](#project-rules).
 
+## Reporting update
+
+The original screenshot and trace below describe the earlier build. The [CEC panel](../../src/SPEAR.CEC/CecDebugOverlay.cs) now reads the loaded platform tier and lists game records separately from the SPEAR profile. Missing game records remain unknown. The [EW card](../../src/SPEAR.EW/UI/EwUnitStatusTabPatch.cs) uses a shared availability check, labels peer counts as evaluations and distinguishes skipped from empty results. No simulation, gameplay or QA interface changed. [Manual checks](../CEC/CEC_MANUAL_TEST.md#reporting-follow-up) are pending.
+
 ## Trace of the displayed values
 
 | Surface | Evidence | What it establishes |
 |---|---|---|
-| CEC | [Selected platform](../../src/SPEAR.CEC/CecDebugOverlay.cs#L257) | “Link health unknown” is constant. Equipment counts describe local entries. No connection query populates that label. |
+| CEC | [Selected platform](../../src/SPEAR.CEC/CecDebugOverlay.cs#L256) | “Link health unknown” is constant. Equipment counts describe local entries. No connection query populates that label. |
 | CEC pair evaluation | [EvaluateInteraction](../../src/SPEAR.CEC/CecCapability.cs#L419) and [EW bridge](../../src/SPEAR.EW/Compat/CecEwBridge.cs#L113) | A pair can receive a compatibility classification. That result is not an observation of a session. |
-| EW peer list | [Evaluation](../../src/SPEAR.EW/State/EwDatalinkManager.cs#L218) and [count](../../src/SPEAR.EW/State/EwDatalinkManager.cs#L296) | The list is rebuilt from the taskforce. A peer is excluded for incompatibility only when CEC is active and the query resolves as incompatible. Without that assessment, inclusion does not even certify compatibility. |
+| EW peer list | [Evaluation](../../src/SPEAR.EW/State/EwDatalinkManager.cs#L223) and [count](../../src/SPEAR.EW/State/EwDatalinkManager.cs#L301) | The list is rebuilt from the taskforce. A peer is excluded for incompatibility only when CEC is active and the query resolves as incompatible. Without that assessment, inclusion does not even certify compatibility. |
 | EW state | [Record and cache](../../src/SPEAR.EW/State/EwDatalinkManager.cs#L33) | The display record contains a name and model results. The pair cache stores a disruption flag and expiry. Neither records a successful exchange or a transition between connected and disconnected. |
-| EW card | [Readout](../../src/SPEAR.EW/UI/EwUnitStatusTabPatch.cs#L2524) | The clear branch prints `dlTotalPeers` twice. The separate [sharing check](../../src/SPEAR.EW/Compat/CecEwBridge.cs#L145) is not the source of that numerator. |
+| EW card | [Readout](../../src/SPEAR.EW/UI/EwUnitStatusTabPatch.cs#L2531) | The original clear branch printed `dlTotalPeers` twice. The separate [sharing check](../../src/SPEAR.EW/Compat/CecEwBridge.cs#L145) is not the source of that numerator. |
 | QA matrix | SeaPowerAgyMCP a13a8ec, `src/SeaPowerTestBridge/DynamicEwReflectionAdapter.cs`, lines 312–375 | The adapter invokes the same EW evaluation, skips zero-peer rows and exports peer names. Agreement checks the reporting path only. A missing row cannot prove disconnection. The [AIO bridge builder](../../scripts/build-qa-bridge.ps1#L22) adapts assembly selection. |
 
-A second ambiguity affects zero peers. The [evaluator](../../src/SPEAR.EW/State/EwDatalinkManager.cs#L229) initializes counts to zero before early returns. The [card](../../src/SPEAR.EW/UI/EwUnitStatusTabPatch.cs#L2529) can show “Standalone / Clear” for an unavailable evaluation. The evaluator's Boolean return reports disruption, so false alone cannot distinguish unavailable from evaluated and clear.
+A second ambiguity affects zero peers. The [evaluator](../../src/SPEAR.EW/State/EwDatalinkManager.cs#L234) initializes counts to zero before early returns. The [card](../../src/SPEAR.EW/UI/EwUnitStatusTabPatch.cs#L2536) previously showed “Standalone / Clear” for an unavailable evaluation. The evaluator's Boolean return reports disruption, so false alone cannot distinguish unavailable from evaluated and clear.
 
 ## Installed game assembly
 

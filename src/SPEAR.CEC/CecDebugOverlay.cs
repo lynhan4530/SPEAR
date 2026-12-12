@@ -18,6 +18,7 @@ namespace SPEAR.CEC
 
         public static bool IsOpen = false;
         private static bool _showEquipment;
+        private static bool _showGameConfiguration;
 
         private static Rect _windowRect = new Rect(720f, 60f, 540f, 620f);
         private static Vector2 _scrollPos = Vector2.zero;
@@ -247,8 +248,6 @@ namespace SPEAR.CEC
                     var profile = CecCapability.GetPlatformProfile(selected);
                     var profileSource = CecCapability.GetPlatformProfileSource(selected);
                     var network = CecCapability.GetPlatformNetwork(selected);
-                    bool airEmcon = CecCapability.IsPlatformInAirRadarEmcon(selected);
-                    bool surfEmcon = CecCapability.IsPlatformInSurfaceRadarEmcon(selected);
 
                     GUILayout.Label($"<b>Unit:</b> {selected.FullIDData()} ({iniName})");
                     var status = ObserveEquipment(selected);
@@ -257,6 +256,7 @@ namespace SPEAR.CEC
                     GUILayout.Label($"<b>Observed</b>\n{status.Summary()}\nLink health unknown", GUILayout.Width(240f));
                     GUILayout.EndHorizontal();
                     GUILayout.Label($"<b>Network:</b> {network}  |  <b>Gateway:</b> {(profile.IsGateway ? "<color=lime>YES</color>" : "No")}");
+                    DrawGameConfiguration(selected);
                     if (status.Known > 0)
                     {
                         if (GUILayout.Button(_showEquipment ? "Hide sensor details" : "Show sensor details"))
@@ -264,10 +264,6 @@ namespace SPEAR.CEC
                         if (_showEquipment) DrawEquipment(selected);
                     }
                     
-                    string emconAirStr = airEmcon ? "<color=yellow>ACTIVE (RADARS OFF)</color>" : "<color=lime>RADARS ON</color>";
-                    string emconSurfStr = surfEmcon ? "<color=yellow>ACTIVE (RADARS OFF)</color>" : "<color=lime>RADARS ON</color>";
-                    GUILayout.Label($"<b>Air EMCON:</b> {emconAirStr}  |  <b>Surface EMCON:</b> {emconSurfStr}");
-
                     // Radars list
                     DrawRadarSummary(selected);
                 }
@@ -409,6 +405,40 @@ namespace SPEAR.CEC
             }
         }
 
+        // Use the game's merged records, including Workshop overrides. These are
+        // configuration values only. Never infer a connection from inherited system state.
+        private static void DrawGameConfiguration(ObjectBase platform)
+        {
+            var data = platform._obp;
+            var systems = data?._combatSystems;
+            GUILayout.Label(CecEquipmentStatus.GameSummary(systems?.Count, data?._datalinkTier));
+            if (systems == null || systems.Count == 0) return;
+
+            if (GUILayout.Button(_showGameConfiguration ? "Hide game configuration" : "Show game configuration"))
+                _showGameConfiguration = !_showGameConfiguration;
+            if (!_showGameConfiguration) return;
+
+            GUILayout.Label("Game tiers and SPEAR tiers use different scales. These entries describe configuration only.");
+            for (int i = 0; i < systems.Count; i++)
+            {
+                var system = systems[i];
+                string key = system?._systemName;
+                string label = string.IsNullOrEmpty(key) ? "Unnamed" : key.Replace('<', '‹').Replace('>', '›');
+                var record = string.IsNullOrEmpty(key) ? null : SystemLibraries.CombatSystems.Get(key);
+                if (record == null)
+                {
+                    GUILayout.Label($"#{i + 1}   {label}   |   Record unknown");
+                    continue;
+                }
+
+                string tier = record.IsAuthored("DatalinkTier") && record.DatalinkTier >= 0
+                    ? record.DatalinkTier.ToString() : "Not specified";
+                string source = record.IsAuthored("DatalinkSource")
+                    ? (record.DatalinkSource ? "Yes" : "No") : "Default (not specified)";
+                GUILayout.Label($"#{i + 1}   {label}   |   Game tier: {tier}   |   Source flag: {source}");
+            }
+        }
+
         private static CecEquipmentStatus ObserveEquipment(ObjectBase platform)
         {
             var status = new CecEquipmentStatus();
@@ -442,7 +472,6 @@ namespace SPEAR.CEC
             var obp = platform?._obp;
             if (obp == null) return;
 
-            int airTotal = obp._airSearchRadars?.Count ?? 0;
             int airOn = 0;
             if (obp._airSearchRadars != null)
             {
@@ -453,7 +482,6 @@ namespace SPEAR.CEC
                 }
             }
 
-            int surfTotal = obp._surfaceSearchRadars?.Count ?? 0;
             int surfOn = 0;
             if (obp._surfaceSearchRadars != null)
             {
@@ -480,7 +508,10 @@ namespace SPEAR.CEC
                 }
             }
 
-            GUILayout.Label($"<b>Air Search:</b> {airOn}/{airTotal} Active  |  <b>Surface:</b> {surfOn}/{surfTotal} Active  |  <b>FCR:</b> {fcrOn}/{fcrTotal} Active");
+            string airState = CecEquipmentStatus.ActivityLabel(obp._airSearchRadars?.Count, airOn);
+            string surfaceState = CecEquipmentStatus.ActivityLabel(obp._surfaceSearchRadars?.Count, surfOn);
+            string fcrState = CecEquipmentStatus.ActivityLabel(obp._sensorSystems == null ? (int?)null : fcrTotal, fcrOn);
+            GUILayout.Label($"<b>Air Search:</b> {airState}  |  <b>Surface:</b> {surfaceState}  |  <b>FCR:</b> {fcrState}");
 
             if (obp._sensorSystems != null && obp._sensorSystems.Count > 0)
             {

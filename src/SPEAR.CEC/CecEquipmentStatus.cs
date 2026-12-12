@@ -29,6 +29,20 @@ namespace SPEAR.CEC
             return Unknown == 0 ? counts : counts + $"\n{Unknown} unknown";
         }
 
+        internal static string GameSummary(int? entries, int? tier)
+        {
+            string count = entries?.ToString() ?? "Unknown";
+            string configured = !tier.HasValue ? "Unknown" : tier.Value < 0 ? "Fallback (no configured tier)" : tier.Value.ToString();
+            return $"<b>Game configuration</b>  |  Records: {count}  |  Game tier: {configured}";
+        }
+
+        internal static string ActivityLabel(int? count, int active)
+        {
+            if (!count.HasValue) return "Unknown";
+            if (count.Value == 0) return "N/A";
+            return $"{active}/{count.Value} Active";
+        }
+
         internal static string ReachLabel(float miles)
         {
             if (float.IsPositiveInfinity(miles)) return "Unlimited (Fallback assumption)";

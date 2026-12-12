@@ -16,6 +16,8 @@ Add CEC design notes, reference files, and test reports directly to this folder.
 
 Select a platform and press **Alt+F10** or **Ctrl+F10**. **Configured** shows the profile source, tier and links. **Observed** summarizes the current sensor list. Open **Show sensor details** to see individual entries. See the [display conventions and acceptance checks](MODULE_DAMAGE_DISCOVERY.md#diagnostics-implementation).
 
+**Game configuration** shows the selected unit's loaded record count and platform tier. **Show game configuration** expands its library entries, including Workshop contributions. The game and SPEAR use different tier scales. An omitted source flag is marked as a default. **Link health unknown** remains independent of both configuration and EW results.
+
 ## Generate CEC tables
 
 Edit the [seven CSVs](../../data/cec_tables/) in SPEAR. Run `python tools/generate_cec_tables.py --verify` for CSV diagnostics, then `python tools/generate_cec_tables.py` to regenerate and `python tools/generate_cec_tables.py --check` to check parity without writing. Commit the generated [SPEAR.CEC source](../../src/SPEAR.CEC/CecDataTables.g.cs) with its inputs. The [external profile template](../../workshop/cec_profiles.template.ini) remains optional.

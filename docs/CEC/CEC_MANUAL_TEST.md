@@ -40,4 +40,16 @@ The configured profile stayed the same across images 7–10. Each snapshot accou
 | 9 | 5 | 0 | 3 | 5 |
 | 10 | 5 | 1 | 0 | 7 |
 
-One display issue remains outside the accepted cases. Images 5 and 6 show “RADARS ON” beside a category with 0/0 entries. Consider “N/A” for an empty category. The evidence covers the diagnostics display only. Link health remains unknown.
+Images 5 and 6 showed “RADARS ON” beside a category with 0/0 entries. The reporting follow-up addresses this separately from the accepted build.
+
+## Reporting follow-up
+
+The 11 passes above apply to the earlier build. These checks are pending on the new build. Reuse CEC 01 unless the row specifies a different fixture. Use **Alt+F10** or **Ctrl+F10** for CEC and the **Electronic Warfare** tab for EW.
+
+| ID | Action | Expected | Result |
+|---|---|---|---|
+| R1 | Select the cruiser. Expand **Show game configuration** and **Show sensor details**. | Separate headings for the game records, SPEAR configuration and observed counts. Game records do not claim link health. | Pending |
+| R2 | Switch between the aircraft and fishing boat. | Empty categories read N/A. The stock boat has zero game records and a fallback profile. No stale expanded rows. | Pending |
+| R3 | Hover over **Datalink / CEC** on a clear pass. | The card counts evaluated peers. The tooltip lists EW assessments without a connected claim. | Pending |
+| R4 | In a Workshop scenario, select a unit with multiple game records or a cross-package library entry. | One row per loaded slot. Missing records read unknown. An omitted source flag reads default. Long labels wrap without overlap. | Pending |
+| R5 | Compare a single-unit scenario with an unavailable assessment when that setting is disabled. | A valid empty assessment reads No peers evaluated. A skipped assessment reads Unavailable. Tooltip agrees. | Pending |

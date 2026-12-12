@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CEC diagnostics now show the game's configuration separately from the SPEAR profile and observed equipment. Empty categories show N/A. The Electronic Warfare card and tooltip describe peers evaluated for disruption without claiming an established connection. [Manual follow-up](docs/CEC/CEC_MANUAL_TEST.md#reporting-follow-up) is pending.
+
 - Added side-by-side configured profiles and observed sensor counts to CEC diagnostics (Alt+F10 or Ctrl+F10). Expand **Show sensor details** to inspect individual entries. Estimates and default profiles carry a **Fallback** label. The player passed all 11 [CEC manual checks](docs/CEC/CEC_MANUAL_TEST.md).
 
 - Added **Radio Routine → Electronic Warfare → Passive intercepts** for passive ESM units. Jammer reception starts as **Unknown jammer** and classification progresses while heard. The card groups emitters by platform, shows identification progress and retains silent entries for two minutes by default. Independent platform identification is preserved.
