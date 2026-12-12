@@ -2,7 +2,7 @@
 
 **2026-12-12 · SPEAR dbdb05b · Source-only findings**
 
-Sea Power tracks individual system condition separately from whether a system is on. SPEAR reads both values in several places, but its **CEC Tier** and **Datalinks** labels describe the selected profile. Those labels can remain unchanged when the active system count falls. A repaired system can also remain off. No live transition was observed.
+Sea Power tracks individual system condition separately from whether a system is on. SPEAR reads both values in several places, but its **CEC Tier** and **Datalinks** labels describe the selected profile. Those labels can remain unchanged when the active system count falls. A repaired system can also remain off. This initial review was offline. See the [subsequent player acceptance](CEC_MANUAL_TEST.md#screenshot-observations).
 
 ## Evidence
 
@@ -22,7 +22,7 @@ The [historical engine reference](Standalone/docs/kb/03_GAME_ENGINE_REFERENCE.md
 
 - [Profile and sensor fallback](../../src/SPEAR.CEC/CecCapability.cs#L561) accepts a SATCOM profile flag before inspecting runtime entries. The name-based scan skips destroyed or inoperable entries. A positive profile result can therefore persist without a usable matching entry.
 - [Mast height](../../src/SPEAR.CEC/CecCapability.cs#L583) returns a negative sentinel for a missing collection. With a present collection but no qualifying entry, supported platform types can receive a position-based estimate with a minimum height. [Reach](../../src/SPEAR.CEC/CecCapability.cs#L518) also has unbounded results for vessel pairs or a positive SATCOM check after validating heights. A numeric estimate or unbounded result is insufficient evidence of working hardware.
-- [Diagnostics](../../src/SPEAR.CEC/CecDebugOverlay.cs#L246) can therefore show configured links, zero active entries and positive reach together. This is a possible combination inferred from code. Actual UI behavior during a failure remains unverified.
+- [Diagnostics](../../src/SPEAR.CEC/CecDebugOverlay.cs#L246) can therefore show configured links, zero active entries and positive reach together. This is a possible combination inferred from code. The later screenshots show changing equipment states but do not establish this specific combination.
 
 ## Lifecycle and reporting recommendations
 
@@ -59,8 +59,8 @@ The investigation above describes the original revision. The [updated overlay](.
 - **Show sensor details** reports one state per entry. Destroyed takes precedence over inoperable, then on or off. The panel shows current values only. A recovered entry that remains off reads **Off**. No repair history or cause is inferred.
 - **Fallback** marks default profiles, nearest-contact substitution and modeled values used in place of direct observations. A horizon or reach estimate carries the label even when it uses a measured position. Unlimited reach describes a model assumption. Missing mast or reach data shows **Unknown**. Link health remains unknown because there is no verified per-link mapping.
 
-### Offline verification and deferred live checks
+### Offline verification and player acceptance
 
 The isolated build based on dbdb05b passed table parity and the Core, IR, EW and CEC suites. The [16 CEC tests](../../tests/SPEAR.CEC.Tests/Program.cs) include four checks for state precedence, repeated and missing entries, recovery while off and estimate labels. The compiler reported MSB3277 reference conflicts for System.IO.Compression and System.Net.Http in the game project and System.Threading.Channels in the CEC tests. These runs exclude pending EW changes in the main checkout.
 
-EW testing is complete. The [combined manual test](CEC_MANUAL_TEST.md) is pending player acceptance. Capture the selected platform panel collapsed and expanded. Check column wrapping, scrolling, repeated names, fallback and unknown labels, switching selection and reopening the panel. Compare independent observations of off, unavailable and recovered states where available. Leave any unobserved transitions unverified.
+The player passed all 11 [manual checks](CEC_MANUAL_TEST.md) on 2026-12-12. The screenshots show separate states for repeated names and a change from Inoperable to Off while the configured profile stayed unchanged. The player confirmed the repair and estimate checks. Mapping individual entries to link health remains open.
