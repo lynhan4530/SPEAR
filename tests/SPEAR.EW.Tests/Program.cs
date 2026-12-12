@@ -1,0 +1,1478 @@
+using System;
+using DynamicEwMod.Data;
+using DynamicEwMod.Physics;
+
+namespace EwCalibrationTest
+{
+    internal static class Program
+    {
+        private static int _failures;
+
+        private static int Main()
+        {
+            Console.WriteLine("=== SP_DynamicEW Phase 1 & Phase 2 Offline Calibration & Zero-GC Suite ===");
+
+            EwTableDatabase.Initialize(Console.WriteLine, typeof(Program).Assembly);
+
+            Check1_TablesAndBandNormalization();
+            Check2_DirectionalMainlobeVsSidelobe();
+            Check3_EraStandoffBalance();
+            Check4_FiniteBandDilution();
+            Check5_EnergyModesAndColdWarLockout();
+            Check6_ZeroGcHotPath();
+
+            Check7_MissileEccmTableAndSpotChecks();
+            Check8_MissingBonusNormalization();
+            Check9_ContinuousBurnThroughAndDeceptiveSoftKill();
+            Check10_ChaffJammerSynergy();
+            Check11_SloppyHojAndAutoShutoffEmcon();
+            Check12_Phase2ZeroGcHotPath();
+
+            Check13_EscortCoverDefaultsAndClamping();
+            Check14_EscortBubbleInsideVsStraggler();
+            Check15_SmartMultiPodThreatBandFocusing();
+            Check16_JammerSurgeThermalLifecycle();
+            Check17_Phase3ZeroGcHotPath();
+
+            Check18_DatalinkTierJammingResistance();
+            Check19_CrossBearingTriangulationGdop();
+            Check20_MultiPodEsmBandParity();
+            Check21_Phase4ZeroGcHotPath();
+            Check22_RealisticEraBacklobeEmi();
+
+            Check23_Phase5TableHygiene();
+            Check24_RatAirspeedFuelAndAltitudeBus();
+            Check25_True3DGeometryAndLookUnder();
+            Check26_EraSurgeAndWorkshopErpClamping();
+            Check27_MultiBeamAesaAndDecmSalvoSaturation();
+            Check28_Phase5ZeroGcHotPath();
+            Check29_ArmProfileAndRegressionGuards();
+
+            Check30_RacetrackGeometryAndColdSideTurns();
+            Check31_RacetrackStaggerPairingCounterRotateAndAltClamp();
+            Check32_DualPodBankMaskingFollowCarrierAndAiStandoff();
+            Check33_ShotCallerDeconflictionAndBandSplit();
+            Check34_ShipBacklobeEmiMitigation();
+            Check35_Phase6ZeroGcHotPath();
+            Check36_RacetrackPlacementAndRangeMath();
+            Check37_RacetrackDriftCornerSyncAndApplyStart();
+
+            Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
+            return _failures == 0 ? 0 : 1;
+        }
+
+        private static void Assert(bool cond, string label, string detail)
+        {
+            if (cond)
+            {
+                Console.WriteLine($"[PASS] {label}: {detail}");
+            }
+            else
+            {
+                _failures++;
+                Console.WriteLine($"[FAIL] {label}: {detail}");
+            }
+        }
+
+        private static void Check1_TablesAndBandNormalization()
+        {
+            Assert(EwTableDatabase.RadarEntryCount >= 1000, "Check1.RadarCount", $"{EwTableDatabase.RadarEntryCount} unique radars");
+            Assert(EwTableDatabase.EcmEntryCount >= 180, "Check1.EcmCount", $"{EwTableDatabase.EcmEntryCount} unique ECMs");
+
+            Assert(EwTableDatabase.TryNormalizeBandString("I-Band", out var b1) && b1 == "X-Band", "Check1.I-Band", b1);
+            Assert(EwTableDatabase.TryNormalizeBandString("D-Band", out var b2) && b2 == "L-Band", "Check1.D-Band", b2);
+            Assert(EwTableDatabase.TryNormalizeBandString("E-Band", out var b3) && b3 == "S-Band", "Check1.E-Band", b3);
+            Assert(EwTableDatabase.TryNormalizeBandString("F-Band", out var b4) && b4 == "S-Band", "Check1.F-Band", b4);
+            Assert(EwTableDatabase.TryNormalizeBandString("G-Band", out var b5) && b5 == "C-Band", "Check1.G-Band", b5);
+            Assert(EwTableDatabase.TryNormalizeBandString("X-Band,Ku-Band", out var b6) && b6 == "X-Band", "Check1.Multi", b6);
+            Assert(EwTableDatabase.TryNormalizeBandString("UHF", out var b7) && b7 == "UHF-Band", "Check1.UHF", b7);
+            Assert(EwTableDatabase.TryNormalizeBandString("Ka-Band # squawk", out var b8) && b8 == "Ka-Band", "Check1.Comment", b8);
+            Assert(!EwTableDatabase.TryNormalizeBandString("Visible+IR", out _), "Check1.OpticalIR", "Unmapped as expected");
+
+            var ljg346 = EwTableDatabase.GetRadarProfile("LJG-346", 0.2f, false);
+            var type346P2027 = EwTableDatabase.GetRadarProfile("Type 346A (P2027)", 0.35f, false);
+            var aps138 = EwTableDatabase.GetRadarProfile("AN/APS-138", 0f, false);
+            var sps49 = EwTableDatabase.GetRadarProfile("SPS-49", 0f, false);
+            Assert(ljg346.Tier == RadarEccmTier.AESA && ljg346.CanElectronicSteer, "Check1.LJG346", $"Tier={ljg346.Tier}, Steer={ljg346.CanElectronicSteer}");
+            Assert(type346P2027.Tier == RadarEccmTier.AESA && type346P2027.CanElectronicSteer, "Check1.Type346P2027", $"Tier={type346P2027.Tier}, Steer={type346P2027.CanElectronicSteer}");
+            Assert(aps138.Tier == RadarEccmTier.Monopulse && sps49.Tier == RadarEccmTier.Monopulse,
+                "Check1.E2cAndSps49Monopulse", $"APS-138={aps138.Tier}, SPS-49={sps49.Tier}");
+        }
+
+        private static void Check2_DirectionalMainlobeVsSidelobe()
+        {
+            var mech = RadarEwProfile.FromTier(RadarEccmTier.LegacyMechanical, 0f);
+            var aesa = RadarEwProfile.FromTier(RadarEccmTier.AESA, 0f);
+
+            float boresight = EwPhysicsMath.ComputeAngularAttenuation(0f, 2.0f, in mech);
+            float mech90 = EwPhysicsMath.ComputeAngularAttenuation(90f, 2.0f, in mech);
+            float aesa90 = EwPhysicsMath.ComputeAngularAttenuation(90f, 2.0f, in aesa);
+
+            Assert(Math.Abs(boresight - 1.0f) < 0.001f, "Check2.Boresight", $"atten={boresight:0.000}");
+            Assert(mech90 > aesa90 * 100f, "Check2.SidelobeContrast", $"Mech90={mech90:0.00000}, AESA90={aesa90:0.0000000}");
+
+            // Check 90 deg off-axis retention against a tactical 2 kW standoff jammer at 120 km
+            double distUnity = 120000.0 / EwPhysicsMath.UnityToMeters;
+            double distSqUnity = distUnity * distUnity;
+            double jamGain = Math.Pow(10.0, 0.5); // 5 dB
+
+            double mechNoise90 = EwPhysicsMath.ComputeStandoffNoiseFactor(2.0, jamGain, EwPhysicsMath.ComputeEffectiveEccmResidual(1f, mech.BaseJamResistance), 2.0 / 6.0, mech90, distSqUnity);
+            double aesaNoise90 = EwPhysicsMath.ComputeStandoffNoiseFactor(2.0, jamGain, EwPhysicsMath.ComputeEffectiveEccmResidual(1f, aesa.BaseJamResistance), 2.0 / 6.0, aesa90, distSqUnity);
+
+            double mechBaseRange = 180000.0;
+            double aesaBaseRange = 300000.0;
+            double mechRange90 = EwPhysicsMath.ComputeCombinedBurnThroughMeters(mechNoise90, 0.0, 25.0, 1200.0, Math.Pow(10.0, 3.6), 3.0, 1.0, mechBaseRange);
+            double aesaRange90 = EwPhysicsMath.ComputeCombinedBurnThroughMeters(aesaNoise90, 0.0, 25.0, 1200.0, Math.Pow(10.0, 4.2), 3.0, 1.0, aesaBaseRange);
+
+            double mechRet = mechRange90 / mechBaseRange;
+            double aesaRet = aesaRange90 / aesaBaseRange;
+            Assert(mechRet >= 0.45 && mechRet <= 0.90, "Check2.MechOffAxisRetention", $"{mechRet * 100:0.0}% retained (flank bleed visible)");
+            Assert(aesaRet >= 0.99, "Check2.AesaOffAxisRetention", $"{aesaRet * 100:0.0}% retained");
+        }
+
+        private static void Check3_EraStandoffBalance()
+        {
+            var mech = EwTableDatabase.GetRadarProfile("SPS-40", 0f, false);
+            var pesa = EwTableDatabase.GetRadarProfile("SPY-1A", 0f, false);
+            var aesa = EwTableDatabase.GetRadarProfile("Type 346A", 0f, false);
+            var buket = EwTableDatabase.GetEcmProfile("Buket_OECM", false);
+            var ngj = EwTableDatabase.GetEcmProfile("AN/ALQ-249", false);
+
+            // Real Vanilla Tu-16P (Buket_OECM: 15 kW, 5 dB, 7 bands, Barrage) at 34 nm (63 km) vs 50 m^2 target
+            double distUnity = 63000.0 / EwPhysicsMath.UnityToMeters;
+            double distSqUnity = distUnity * distUnity;
+            double buketGain = Math.Pow(10.0, 0.5); // 5 dB
+            float buketBand = EwPhysicsMath.ComputeBandPowerFactor(7, in buket, JammerEnergyMode.Wide, true);
+
+            double mechNoise = EwPhysicsMath.ComputeStandoffNoiseFactor(15.0, buketGain, EwPhysicsMath.ComputeEffectiveEccmResidual(0.25f, mech.BaseJamResistance, buket.Architecture), buketBand, 1.0, distSqUnity);
+            double pesaNoise = EwPhysicsMath.ComputeStandoffNoiseFactor(15.0, buketGain, EwPhysicsMath.ComputeEffectiveEccmResidual(0.25f, pesa.BaseJamResistance, buket.Architecture), buketBand, 1.0, distSqUnity);
+            double aesaNoise = EwPhysicsMath.ComputeStandoffNoiseFactor(15.0, buketGain, EwPhysicsMath.ComputeEffectiveEccmResidual(0.25f, aesa.BaseJamResistance, buket.Architecture), buketBand, 1.0, distSqUnity);
+
+            double ngjBand = EwPhysicsMath.ComputeBandPowerFactor(6, in ngj, JammerEnergyMode.Wide, true);
+            double aesaVsNgjNoise = EwPhysicsMath.ComputeStandoffNoiseFactor(25.0, Math.Pow(10.0, 1.2), EwPhysicsMath.ComputeEffectiveEccmResidual(1.0f, aesa.BaseJamResistance, ngj.Architecture), ngjBand, 1.0, distSqUnity);
+
+            double mechBase = 407400.0;
+            double spyBase = 463000.0;
+            double mechBt = EwPhysicsMath.ComputeCombinedBurnThroughMeters(mechNoise, 0.0, 50.0, 255.0, Math.Pow(10.0, 3.6), 3.0, 1.0, mechBase);
+            double pesaBt = EwPhysicsMath.ComputeCombinedBurnThroughMeters(pesaNoise, 0.0, 50.0, 4000.0, Math.Pow(10.0, 4.4), 3.0, 1.0, spyBase);
+            double aesaBt = EwPhysicsMath.ComputeCombinedBurnThroughMeters(aesaNoise, 0.0, 50.0, 4000.0, Math.Pow(10.0, 4.4), 3.0, 1.0, spyBase);
+            double aesaVsNgjBt = EwPhysicsMath.ComputeCombinedBurnThroughMeters(aesaVsNgjNoise, 0.0, 50.0, 4000.0, Math.Pow(10.0, 4.4), 3.0, 1.0, spyBase);
+
+            double mechLoss = 1.0 - (mechBt / mechBase);
+            double pesaLoss = 1.0 - (pesaBt / spyBase);
+            double aesaLoss = 1.0 - (aesaBt / spyBase);
+            double aesaNgjLoss = 1.0 - (aesaVsNgjBt / spyBase);
+
+            Assert(mechLoss >= 0.80, "Check3.ColdWarMainlobeLoss", $"{mechLoss * 100:0.0}% loss (Cold War heavy blind)");
+            Assert(pesaLoss >= 0.55 && pesaLoss <= 0.85, "Check3.Spy1aVsBuket", $"{pesaLoss * 100:0.0}% loss (PESA moderate)");
+            Assert(aesaLoss < pesaLoss && aesaLoss <= 0.70, "Check3.AesaVsColdWar", $"AESA={aesaLoss * 100:0.0}% < PESA={pesaLoss * 100:0.0}%");
+            Assert(aesaNgjLoss > aesaLoss + 0.15, "Check3.ModernNgjVsAesa", $"NGJ={aesaNgjLoss * 100:0.0}% > Buket={aesaLoss * 100:0.0}%");
+        }
+
+        private static void Check4_FiniteBandDilution()
+        {
+            var barrage = EwTableDatabase.GetEcmProfile("Buket_OECM", false);
+            var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
+            var ngj = EwTableDatabase.GetEcmProfile("AN/ALQ-249", false);
+
+            float fBar = EwPhysicsMath.ComputeBandPowerFactor(9, in barrage, JammerEnergyMode.Wide, true);
+            float f99 = EwPhysicsMath.ComputeBandPowerFactor(6, in alq99, JammerEnergyMode.Wide, true);
+            float fNgj3 = EwPhysicsMath.ComputeBandPowerFactor(3, in ngj, JammerEnergyMode.Wide, true);
+            float fSpot = EwPhysicsMath.ComputeBandPowerFactor(6, in alq99, JammerEnergyMode.Spot, true);
+            float fSpotOff = EwPhysicsMath.ComputeBandPowerFactor(6, in alq99, JammerEnergyMode.Spot, false);
+
+            float expected99 = (float)Math.Sqrt(2.0 / 6.0);
+            Assert(Math.Abs(fBar - 0.35f) < 0.001f, "Check4.Barrage9", $"factor={fBar:0.000}");
+            Assert(Math.Abs(f99 - expected99) < 0.001f, "Check4.Alq99", $"factor={f99:0.000}");
+            Assert(Math.Abs(fNgj3 - 1.0f) < 0.001f, "Check4.MultiBeamAesa3", $"factor={fNgj3:0.000}");
+            Assert(fSpot > f99 && fSpot <= 1.0f, "Check4.SpotFocus", $"spot={fSpot:0.000} > wide={f99:0.000}");
+            Assert(Math.Abs(fSpotOff - (f99 * 0.25f)) < 0.001f, "Check4.SpotOffBand", $"off={fSpotOff:0.000} == 0.25*wide");
+        }
+
+        private static void Check5_EnergyModesAndColdWarLockout()
+        {
+            var aesa = RadarEwProfile.FromTier(RadarEccmTier.AESA, 0f);
+            var pesa = RadarEwProfile.FromTier(RadarEccmTier.PESA, 0f);
+            var lpi = RadarEwProfile.FromTier(RadarEccmTier.LPI, 0f);
+            var mech = RadarEwProfile.FromTier(RadarEccmTier.LegacyMechanical, 0f);
+
+            EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.BurnThrough, in aesa, true, out float sigBurn, out _, out float esmBurn);
+            EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.BurnThrough, in aesa, false, out _, out float rngFlankAesa, out _);
+            EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.BurnThrough, in pesa, false, out float sigPesa, out float rngFlankPesa, out float esmPesa);
+            EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.BurnThrough, in lpi, false, out _, out float rngFlankLpi, out float esmLpiBurn);
+            EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.Lpi, in aesa, false, out _, out float rngLpi, out float esmLpi);
+            EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.BurnThrough, in mech, true, out float sigMech, out float rngMech, out float esmMech);
+
+            double burnGain = Math.Pow(sigBurn, 0.25); // ~1.368 -> +37%
+            Assert(burnGain >= 1.25 && burnGain <= 1.42, "Check5.BurnThroughGain", $"+{(burnGain - 1.0) * 100:0.0}%");
+            Assert(Math.Abs(rngFlankAesa - 0.78f) < 0.01f && Math.Abs(rngFlankPesa - 0.62f) < 0.01f && rngFlankLpi >= 0.79f,
+                "Check5.BurnFlankEraDiff", $"PESA={rngFlankPesa:0.00}, AESA={rngFlankAesa:0.00}, LPI={rngFlankLpi:0.00}");
+            Assert(esmPesa > esmBurn && esmBurn > esmLpiBurn,
+                "Check5.BurnEsmEraDiff", $"PESA={esmPesa:0.00}x, AESA={esmBurn:0.00}x, LPI={esmLpiBurn:0.00}x");
+            Assert(rngLpi < 0.80f && esmLpi < 0.30f, "Check5.LpiStealth", $"rng={rngLpi:0.00}, esm={esmLpi:0.00}");
+            Assert(Math.Abs(sigMech - 1.0f) < 0.001f && Math.Abs(rngMech - 1.0f) < 0.001f && Math.Abs(esmMech - 1.0f) < 0.001f,
+                "Check5.ColdWarLockout", "Mechanical dish locked at 1.0");
+        }
+
+        private static void Check6_ZeroGcHotPath()
+        {
+            var profile = RadarEwProfile.FromTier(RadarEccmTier.AESA, 0.2f);
+            var ecm = EcmEwProfile.FromArchitecture(EcmArchitecture.MultiBeamAESA, 3);
+
+            // Warmup JIT
+            for (int i = 0; i < 100; i++)
+            {
+                float att = EwPhysicsMath.ComputeAngularAttenuation(12f, 2f, in profile);
+                float bf = EwPhysicsMath.ComputeBandPowerFactor(6, in ecm, JammerEnergyMode.Spot, true);
+                EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.BurnThrough, in profile, true, out float sm, out float rm, out _);
+                double nf = EwPhysicsMath.ComputeStandoffNoiseFactor(100.0, 10.0, 0.15, bf, att, 1000000.0);
+                _ = EwPhysicsMath.ComputeCombinedBurnThroughMeters(nf, 50.0, 5.0, 1000.0 * sm, 10000.0, 3.0, 1.0, 300000.0 * rm);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                float att = EwPhysicsMath.ComputeAngularAttenuation(12f, 2f, in profile);
+                float bf = EwPhysicsMath.ComputeBandPowerFactor(6, in ecm, JammerEnergyMode.Spot, true);
+                EwPhysicsMath.ComputeRadarModeFactors(RadarEnergyMode.BurnThrough, in profile, true, out float sm, out float rm, out _);
+                double nf = EwPhysicsMath.ComputeStandoffNoiseFactor(100.0, 10.0, 0.15, bf, att, 1000000.0);
+                sink += EwPhysicsMath.ComputeCombinedBurnThroughMeters(nf, 50.0, 5.0, 1000.0 * sm, 10000.0, 3.0, 1.0, 300000.0 * rm);
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            long alloc = after - before;
+
+            Assert(alloc == 0 && sink > 0, "Check6.ZeroGC", $"allocated={alloc} bytes over 10,000 iterations");
+        }
+
+        private static void Check7_MissileEccmTableAndSpotChecks()
+        {
+            Assert(EwTableDatabase.MissileEntryCount >= 490, "Check7.MissileCount", $"{EwTableDatabase.MissileEntryCount} unique RF/Command/ARM missiles");
+            Assert(EwTableDatabase.MissingBonusNonArmMissileCount >= 30, "Check7.MissingNonArmCount", $"{EwTableDatabase.MissingBonusNonArmMissileCount} missing-bonus non-ARM RF/Command");
+            Assert(EwTableDatabase.MissingBonusMissileCount >= 60, "Check7.MissingTotalCount", $"{EwTableDatabase.MissingBonusMissileCount} total missing-bonus RF/Command/ARM");
+
+            // Exact table spot checks across all 4 SeekerEccmTier eras
+            Assert(EwTableDatabase.TryGetMissileProfile("wp_40n6", out var p40n6) && p40n6.Tier == SeekerEccmTier.AESA_Imaging && p40n6.WasMissingIniBonus,
+                "Check7.40N6", $"Tier={p40n6.Tier}, Missing={p40n6.WasMissingIniBonus}, DefAJB={p40n6.DefaultAntiJammerBonus:0.00}");
+            Assert(EwTableDatabase.TryGetMissileProfile("wp_48n6e3", out var p48n6) && p48n6.Tier == SeekerEccmTier.ModernMonopulse && p48n6.WasMissingIniBonus,
+                "Check7.48N6E3", $"Tier={p48n6.Tier}, Missing={p48n6.WasMissingIniBonus}, DefAJB={p48n6.DefaultAntiJammerBonus:0.00}");
+            Assert(EwTableDatabase.TryGetMissileProfile("wp_9m96e", out var p9m96) && p9m96.Tier == SeekerEccmTier.ModernMonopulse && p9m96.WasMissingIniBonus,
+                "Check7.9M96E", $"Tier={p9m96.Tier}, Missing={p9m96.WasMissingIniBonus}, DefAJB={p9m96.DefaultAntiJammerBonus:0.00}");
+            Assert(EwTableDatabase.TryGetMissileProfile("usn_siaw", out var pSiaw) && pSiaw.Tier == SeekerEccmTier.AESA_Imaging && pSiaw.WasMissingIniBonus,
+                "Check7.SIAW", $"Tier={pSiaw.Tier}, Missing={pSiaw.WasMissingIniBonus}, DefAJB={pSiaw.DefaultAntiJammerBonus:0.00}");
+            Assert(EwTableDatabase.TryGetMissileProfile("uk_brimstone_mmw_heli", out var pBrim) && pBrim.Tier == SeekerEccmTier.ModernMonopulse && pBrim.WasMissingIniBonus,
+                "Check7.BrimstoneMMW", $"Tier={pBrim.Tier}, Missing={pBrim.WasMissingIniBonus}");
+            Assert(EwTableDatabase.TryGetMissileProfile("usa_agm-114l_misaka", out var pHell) && pHell.Tier == SeekerEccmTier.ModernMonopulse && pHell.WasMissingIniBonus,
+                "Check7.AGM114L", $"Tier={pHell.Tier}, Missing={pHell.WasMissingIniBonus}");
+
+            Assert(EwTableDatabase.TryGetMissileProfile("wp_ss-n-2", out var pStyx) && pStyx.Tier == SeekerEccmTier.ConicalScan,
+                "Check7.Styx", $"Tier={pStyx.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("fr_mm-38", out var pMm38) && pMm38.Tier == SeekerEccmTier.EarlyMonopulse,
+                "Check7.ExocetMM38", $"Tier={pMm38.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("fr_am-39", out var pAm39) && pAm39.Tier == SeekerEccmTier.EarlyMonopulse,
+                "Check7.ExocetAM39", $"Tier={pAm39.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("usn_rgm-84a", out var pHpnA) && pHpnA.Tier == SeekerEccmTier.EarlyMonopulse,
+                "Check7.HarpoonA", $"Tier={pHpnA.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("usn_rgm-84d", out var pHpnD) && pHpnD.Tier == SeekerEccmTier.ModernMonopulse,
+                "Check7.HarpoonD", $"Tier={pHpnD.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("b-2_lrasm", out var pLrasm) && pLrasm.Tier == SeekerEccmTier.AESA_Imaging,
+                "Check7.LRASM", $"Tier={pLrasm.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("rfn_3m55", out var pOniks) && pOniks.Tier == SeekerEccmTier.ModernMonopulse,
+                "Check7.Oniks3M55", $"Tier={pOniks.Tier}");
+            var pBrahMos = EwTableDatabase.ResolveMissileProfile("ind_brahmos", 0.55f, false);
+            Assert(pBrahMos.Tier == SeekerEccmTier.ModernMonopulse, "Check7.BrahMosFallback", $"Tier={pBrahMos.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("usn_rim-174a", out var pSm6) && pSm6.Tier == SeekerEccmTier.AESA_Imaging,
+                "Check7.SM6", $"Tier={pSm6.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("eu_meteor", out var pMeteor) && pMeteor.Tier == SeekerEccmTier.AESA_Imaging,
+                "Check7.Meteor", $"Tier={pMeteor.Tier}");
+
+            // Strict IR isolation: IR missiles must NEVER appear in the RF missile ECCM table
+            Assert(!EwTableDatabase.TryGetMissileProfile("usn_aim-9m", out _), "Check7.IrExcludedAim9m", "AIM-9M absent from RF table");
+            Assert(!EwTableDatabase.TryGetMissileProfile("knm_penguin_mk2", out _), "Check7.IrExcludedPenguin", "Penguin Mk2 absent from RF table");
+            Assert(!EwTableDatabase.TryGetMissileProfile("wp_aa-8", out _), "Check7.IrExcludedAA8", "AA-8 absent from RF table");
+            Assert(!EwTableDatabase.TryGetMissileProfile("knm_nsm_1a", out _), "Check7.IrExcludedNsm", "NSM (IR) absent from RF table");
+
+            // Modern Workshop missile audit spot checks
+            Assert(EwTableDatabase.TryGetMissileProfile("usaf_aim-120c-8", out var p120c8) && p120c8.Tier == SeekerEccmTier.AESA_Imaging,
+                "Check7.AIM120C8", $"Tier={p120c8.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("ko_Hycore", out var pHycore) && pHycore.Tier == SeekerEccmTier.AESA_Imaging,
+                "Check7.KoHycore", $"Tier={pHycore.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("plaaf_yj-21", out var pYj21) && pYj21.Tier == SeekerEccmTier.AESA_Imaging,
+                "Check7.YJ21", $"Tier={pYj21.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("pla_yj-12b", out var pYj12b) && pYj12b.Tier == SeekerEccmTier.ModernMonopulse,
+                "Check7.YJ12B", $"Tier={pYj12b.Tier}");
+            Assert(EwTableDatabase.TryGetMissileProfile("fr_mica-ng-em", out var pMicaNg) && pMicaNg.Tier == SeekerEccmTier.AESA_Imaging,
+                "Check7.MicaNG", $"Tier={pMicaNg.Tier}");
+        }
+
+        private static void Check8_MissingBonusNormalization()
+        {
+            var p40n6 = EwTableDatabase.ResolveMissileProfile("wp_40n6", 1.0f, false);
+            var p48n6 = EwTableDatabase.ResolveMissileProfile("wp_48n6e3", 1.0f, false);
+            var p9m96 = EwTableDatabase.ResolveMissileProfile("wp_9m96e", 1.0f, false);
+            var pSiaw = EwTableDatabase.ResolveMissileProfile("usn_siaw", 1.0f, false);
+            var pLrasm = EwTableDatabase.ResolveMissileProfile("b-2_lrasm", 0.85f, false);
+            var pMm38 = EwTableDatabase.ResolveMissileProfile("fr_mm-38", 0.10f, false);
+
+            float eff40n6 = TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.0f, in p40n6);
+            float eff48n6 = TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.0f, in p48n6);
+            float eff9m96 = TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.0f, in p9m96);
+            float effSiaw = TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.0f, in pSiaw);
+            float effLrasm = TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.85f, in pLrasm);
+            float effMm38 = TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.10f, in pMm38);
+
+            Assert(Math.Abs(eff40n6 - 0.72f) < 0.001f, "Check8.40N6Normalized", $"1.00 -> {eff40n6:0.00}");
+            Assert(Math.Abs(eff48n6 - 0.45f) < 0.001f, "Check8.48N6E3Normalized", $"1.00 -> {eff48n6:0.00}");
+            Assert(Math.Abs(eff9m96 - 0.45f) < 0.001f, "Check8.9M96ENormalized", $"1.00 -> {eff9m96:0.00}");
+            Assert(Math.Abs(effSiaw - 0.72f) < 0.001f, "Check8.SIAWNormalized", $"1.00 -> {effSiaw:0.00}");
+            Assert(Math.Abs(effLrasm - 0.85f) < 0.001f, "Check8.InBandPreservedLRASM", $"0.85 -> {effLrasm:0.00}");
+            Assert(Math.Abs(effMm38 - 0.10f) < 0.001f, "Check8.InBandPreservedMM38", $"0.10 -> {effMm38:0.00}");
+
+            // Workshop extreme AJB outlier clamping into verified real-world tier bands
+            var pYj12b = EwTableDatabase.ResolveMissileProfile("pla_yj-12b", 1.30f, false);
+            var pLrasmLow = EwTableDatabase.ResolveMissileProfile("usaf_agm-158c_f-2a", 0.20f, false);
+            var p12ssm = EwTableDatabase.ResolveMissileProfile("jp_12ssm", 0.01f, false);
+            var pMicaNg = EwTableDatabase.ResolveMissileProfile("fr_mica-ng-em", 0.15f, false);
+            var pSm40 = EwTableDatabase.ResolveMissileProfile("fr__sm40", 0.05f, false);
+            var pYj83 = EwTableDatabase.ResolveMissileProfile("pla_yj-83", 0.08f, false);
+            var pKh35Hi = EwTableDatabase.ResolveMissileProfile("su_kh-35", 0.95f, false);
+            var pKh35Lo = EwTableDatabase.ResolveMissileProfile("su_kh-35_LQS", 0.01f, false);
+            var p120c8 = EwTableDatabase.ResolveMissileProfile("usaf_aim-120c-8", 0.20f, false);
+            var pHycore = EwTableDatabase.ResolveMissileProfile("ko_Hycore", 0.15f, false);
+
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.30f, in pYj12b) - 0.65f) < 0.001f,
+                "Check8.ClampYJ12B", $"1.30 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.30f, in pYj12b):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.20f, in pLrasmLow) - 0.58f) < 0.001f,
+                "Check8.ClampAGM158C", $"0.20 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.20f, in pLrasmLow):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.01f, in p12ssm) - 0.32f) < 0.001f,
+                "Check8.Clamp12SSM", $"0.01 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.01f, in p12ssm):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.15f, in pMicaNg) - 0.58f) < 0.001f,
+                "Check8.ClampMicaNG", $"0.15 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.15f, in pMicaNg):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.05f, in pSm40) - 0.58f) < 0.001f,
+                "Check8.ClampSM40", $"0.05 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.05f, in pSm40):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.08f, in pYj83) - 0.32f) < 0.001f,
+                "Check8.ClampYJ83", $"0.08 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.08f, in pYj83):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.95f, in pKh35Hi) - 0.65f) < 0.001f,
+                "Check8.ClampKh35High", $"0.95 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.95f, in pKh35Hi):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.01f, in pKh35Lo) - 0.32f) < 0.001f,
+                "Check8.ClampKh35Low", $"0.01 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.01f, in pKh35Lo):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.20f, in p120c8) - 0.58f) < 0.001f,
+                "Check8.ClampAIM120C8", $"0.20 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.20f, in p120c8):0.00}");
+            Assert(Math.Abs(TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.15f, in pHycore) - 0.58f) < 0.001f,
+                "Check8.ClampHycore", $"0.15 -> {TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.15f, in pHycore):0.00}");
+        }
+
+        private static void Check9_ContinuousBurnThroughAndDeceptiveSoftKill()
+        {
+            var pConical = MissileEwProfile.FromTier(SeekerEccmTier.ConicalScan);
+            var pEarly = MissileEwProfile.FromTier(SeekerEccmTier.EarlyMonopulse);
+            var pModern = MissileEwProfile.FromTier(SeekerEccmTier.ModernMonopulse);
+            var pAesa = MissileEwProfile.FromTier(SeekerEccmTier.AESA_Imaging);
+
+            Assert(Math.Abs(TerminalEwMath.SurfaceDeceptionMaxRangeNmi - 4.8f) < 0.01f &&
+                   Math.Abs(TerminalEwMath.AirDeceptionMaxRangeNmi - 4.0f) < 0.01f,
+                "Check9.TightenedEnvelopes",
+                $"Surf={TerminalEwMath.SurfaceDeceptionMaxRangeNmi:0.0} nmi, Air={TerminalEwMath.AirDeceptionMaxRangeNmi:0.0} nmi");
+
+            // Continuous SSJ burn-through monotonicity across seeker generations
+            double baseSeekerMax = 25000.0;
+            double vanillaJammed = 6000.0;
+            float btConical = TerminalEwMath.ComputeSeekerBurnThroughMeters(baseSeekerMax, vanillaJammed, in pConical, 0.00f);
+            float btEarly = TerminalEwMath.ComputeSeekerBurnThroughMeters(baseSeekerMax, vanillaJammed, in pEarly, 0.20f);
+            float btModern = TerminalEwMath.ComputeSeekerBurnThroughMeters(baseSeekerMax, vanillaJammed, in pModern, 0.45f);
+            float btAesa = TerminalEwMath.ComputeSeekerBurnThroughMeters(baseSeekerMax, vanillaJammed, in pAesa, 0.72f);
+
+            Assert(btConical < btEarly && btEarly < btModern && btModern < btAesa && btAesa <= baseSeekerMax,
+                "Check9.BurnThroughMonotonic",
+                $"Conical={btConical:0}m < Early={btEarly:0}m < Modern={btModern:0}m < AESA={btAesa:0}m");
+
+            // Real flight-time cumulative solo soft-kill probabilities through 4.8 nmi surface envelope:
+            // ~25s subsonic (Mach 0.9), ~9s supersonic (Mach 2.5), ~3.5s hypersonic (Mach 6)
+            float skStyx = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.45f, EcmArchitecture.Deceptive, in pConical, 0.00f, 25f);
+            float skExo = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.45f, EcmArchitecture.Deceptive, in pEarly, 0.15f, 25f);
+            float skHpn = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.45f, EcmArchitecture.Deceptive, in pModern, 0.45f, 25f);
+            float skSsn22 = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.45f, EcmArchitecture.Deceptive, in pModern, 0.45f, 9f);
+            float skLrasm = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.45f, EcmArchitecture.Deceptive, in pAesa, 0.72f, 25f);
+            float skYj21 = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.45f, EcmArchitecture.Deceptive, in pAesa, 0.72f, 3.5f);
+
+            float skHpnDrfm = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.85f, EcmArchitecture.MultiBeamAESA, in pModern, 0.45f, 25f);
+            float skYj12Drfm = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.85f, EcmArchitecture.MultiBeamAESA, in pModern, 0.45f, 9f);
+            float skLrasmDrfm = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.85f, EcmArchitecture.MultiBeamAESA, in pAesa, 0.72f, 25f);
+            float skYj21Drfm = TerminalEwMath.ComputeSoftKillCumulativeProbability(0.85f, EcmArchitecture.MultiBeamAESA, in pAesa, 0.72f, 3.5f);
+
+            Assert(skStyx > skExo && skExo > skHpn && skHpn > skLrasm && skLrasm > skYj21,
+                "Check9.RealFlightTimeEraOrder",
+                $"SLQ-32: Styx(25s)={skStyx * 100:0.0}% > Exo(25s)={skExo * 100:0.0}% > Hpn(25s)={skHpn * 100:0.0}% > LRASM(25s)={skLrasm * 100:0.0}% > YJ-21(3.5s)={skYj21 * 100:0.0}%");
+            Assert(skStyx >= 0.65f && skStyx <= 0.80f && skExo >= 0.35f && skExo <= 0.50f && skHpn >= 0.15f && skHpn <= 0.28f && skLrasm >= 0.07f && skLrasm <= 0.15f,
+                "Check9.Slq32Calibration",
+                $"Styx={skStyx * 100:0.0}%, Exo={skExo * 100:0.0}%, Hpn={skHpn * 100:0.0}%, SS-N-22(9s)={skSsn22 * 100:0.0}%, LRASM={skLrasm * 100:0.0}%, YJ-21={skYj21 * 100:0.0}%");
+            Assert(skHpnDrfm >= 0.38f && skHpnDrfm <= 0.55f && skLrasmDrfm >= 0.22f && skLrasmDrfm <= 0.35f && skYj12Drfm > skSsn22 * 2f && skYj21Drfm > skYj21 * 2f,
+                "Check9.Slq32V7DrfmCalibration",
+                $"SLQ-32(V)7 DRFM: Hpn(25s)={skHpnDrfm * 100:0.0}%, YJ-12(9s)={skYj12Drfm * 100:0.0}%, LRASM(25s)={skLrasmDrfm * 100:0.0}%, YJ-21(3.5s)={skYj21Drfm * 100:0.0}%");
+
+            // Range coupling: peak mid-terminal leverage (2.4 nmi) > close-in burn-through (0.20 nmi); 0 outside 4.8 nmi envelope
+            float pullMid = TerminalEwMath.ComputeDeceptionPullRatePerSecond(0.45f, EcmArchitecture.Deceptive, in pEarly, 0.15f, 2.4f, TerminalEwMath.SurfaceDeceptionMaxRangeNmi);
+            float pullClose = TerminalEwMath.ComputeDeceptionPullRatePerSecond(0.45f, EcmArchitecture.Deceptive, in pEarly, 0.15f, 0.20f, TerminalEwMath.SurfaceDeceptionMaxRangeNmi);
+            float pullOut = TerminalEwMath.ComputeDeceptionPullRatePerSecond(0.45f, EcmArchitecture.Deceptive, in pEarly, 0.15f, 5.5f, TerminalEwMath.SurfaceDeceptionMaxRangeNmi);
+            Assert(pullMid > pullClose * 4f && pullOut == 0f, "Check9.RangeCoupling", $"mid={pullMid:0.000}/s, close={pullClose:0.000}/s, out(5.5nmi)={pullOut:0.000}/s");
+
+            // Wide-miss horizontal steering offsets (no 3 nmi sea-dive) & lock-break duration
+            float surfMissConical = TerminalEwMath.ComputeWideMissOffsetMeters(in pConical, EcmArchitecture.Deceptive, isTargetAirborne: false, fuzeProximityMeters: 15f);
+            float surfMissAesa = TerminalEwMath.ComputeWideMissOffsetMeters(in pAesa, EcmArchitecture.Deceptive, isTargetAirborne: false, fuzeProximityMeters: 15f);
+            float airMiss = TerminalEwMath.ComputeWideMissOffsetMeters(in pModern, EcmArchitecture.Deceptive, isTargetAirborne: true, fuzeProximityMeters: 25f);
+            float lbConical = TerminalEwMath.ComputeLockBreakDurationSeconds(in pConical, EcmArchitecture.Deceptive);
+            float lbAesa = TerminalEwMath.ComputeLockBreakDurationSeconds(in pAesa, EcmArchitecture.Deceptive);
+
+            Assert(surfMissConical >= 215f && surfMissConical <= 440f && surfMissAesa >= 215f && surfMissConical > surfMissAesa,
+                "Check9.SurfaceWideMiss", $"Conical={surfMissConical:0}m > AESA={surfMissAesa:0}m");
+            Assert(airMiss >= 25f * 2.5f + 65f, "Check9.AirborneWideMiss", $"airMiss={airMiss:0}m (>= fuze*2.5+65)");
+            Assert(lbConical > lbAesa && lbAesa >= 0.5f, "Check9.LockBreakDuration", $"Conical={lbConical:0.00}s > AESA={lbAesa:0.00}s");
+
+            // Regression (#22): Non-soft-killed GateWalking stays inside ship hull (<= 0.08u / ~5.4m) and fades to exact 0m <= 0.85 nmi
+            float gwFar = TerminalEwMath.ComputeGateWalkOffsetUnity(1.0f, 2.5f, isAirborne: false);
+            float gwMid = TerminalEwMath.ComputeGateWalkOffsetUnity(1.0f, 1.275f, isAirborne: false);
+            float gwBurn = TerminalEwMath.ComputeGateWalkOffsetUnity(1.0f, 0.85f, isAirborne: false);
+            float gwClose = TerminalEwMath.ComputeGateWalkOffsetUnity(1.0f, 0.30f, isAirborne: false);
+            float gwAir = TerminalEwMath.ComputeGateWalkOffsetUnity(1.0f, 2.5f, isAirborne: true);
+
+            Assert(gwFar <= 0.0801f && gwFar * TerminalEwMath.MetersPerUnity < 5.5f && gwMid < gwFar && gwBurn == 0f && gwClose == 0f && gwAir <= 0.1201f,
+                "Check9.GateWalkZeroAtBurnThrough",
+                $"2.5nm={gwFar * TerminalEwMath.MetersPerUnity:0.00}m, 1.28nm={gwMid * TerminalEwMath.MetersPerUnity:0.00}m, <=0.85nm={gwBurn:0.000}m (airMax={gwAir * TerminalEwMath.MetersPerUnity:0.00}m)");
+            Assert(TerminalEwMath.IsLockBreakCoastAllowed(2.0f) && !TerminalEwMath.IsLockBreakCoastAllowed(1.5f) && !TerminalEwMath.IsLockBreakCoastAllowed(0.8f),
+                "Check9.LockBreakRangeGate", "Allowed > 1.5 nmi only");
+        }
+
+        private static void Check10_ChaffJammerSynergy()
+        {
+            var pConical = MissileEwProfile.FromTier(SeekerEccmTier.ConicalScan);
+            var pEarly = MissileEwProfile.FromTier(SeekerEccmTier.EarlyMonopulse);
+            var pModern = MissileEwProfile.FromTier(SeekerEccmTier.ModernMonopulse);
+            var pAesa = MissileEwProfile.FromTier(SeekerEccmTier.AESA_Imaging);
+
+            // Standard ship chaff (0.45) vs Harpoon D (antiChaff=0.40): chaff-only vs jam+chaff vs jam+Nulka
+            float chaffOnlyHpn = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.40f, 0f, 0f, in pModern, isPoweredDecoy: false);
+            float jamChaffHpn = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.40f, 0.80f, 0.40f, in pModern, isPoweredDecoy: false);
+            float jamNulkaHpn = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.40f, 0.80f, 0.40f, in pModern, isPoweredDecoy: true);
+
+            Assert(jamChaffHpn > chaffOnlyHpn + 0.25f, "Check10.JamChaffBoost", $"chaffOnly={chaffOnlyHpn * 100:0.0}% -> jam+chaff={jamChaffHpn * 100:0.0}%");
+            Assert(jamNulkaHpn > jamChaffHpn, "Check10.PoweredDecoyBoost", $"Nulka={jamNulkaHpn * 100:0.0}% > chaff={jamChaffHpn * 100:0.0}%");
+
+            // Era ordering under identical jam+chaff engagement
+            float sConical = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.25f, 0.75f, 0.30f, in pConical, false);
+            float sEarly = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.25f, 0.75f, 0.30f, in pEarly, false);
+            float sModern = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.25f, 0.75f, 0.30f, in pModern, false);
+            float sAesa = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.25f, 0.75f, 0.30f, in pAesa, false);
+            Assert(sConical > sEarly && sEarly > sModern && sModern > sAesa,
+                "Check10.ChaffEraOrder",
+                $"Conical={sConical * 100:0.0}% > Early={sEarly * 100:0.0}% > Modern={sModern * 100:0.0}% > AESA={sAesa * 100:0.0}%");
+
+            // Explicit anti-chaff immunity (> 0.999) respected
+            float immune = TerminalEwMath.ComputeChaffSynergySpoofChance(0.70f, 1.0f, 1.0f, 1.0f, in pConical, true);
+            Assert(immune == 0f, "Check10.AntiChaffImmunity", $"spoof={immune:0.00}");
+
+            // ExtendedGuidance physical 3D chaff synergy scaling: unjammed 1.0x baseline vs jammed boost
+            TerminalEwMath.ComputeEgChaffSynergyScales(0f, 0f, in pModern, false, out float baseRcs, out float baseSpread, out float baseAntiCm);
+            TerminalEwMath.ComputeEgChaffSynergyScales(0.80f, 0.40f, in pModern, false, out float jamRcs, out float jamSpread, out float jamAntiCm);
+            TerminalEwMath.ComputeEgChaffSynergyScales(0.80f, 0.40f, in pModern, true, out float nulkaRcs, out _, out _);
+            Assert(Math.Abs(baseRcs - 1.0f) < 0.001f && Math.Abs(baseSpread - 1.0f) < 0.001f && Math.Abs(baseAntiCm - 1.0f) < 0.001f,
+                "Check10.EgUnjammedBaseline", $"rcs={baseRcs:0.00}x, spread={baseSpread:0.00}x, antiCM={baseAntiCm:0.00}x");
+            Assert(jamRcs > 2.5f && jamSpread < 0.80f && jamAntiCm < 0.55f && nulkaRcs > jamRcs,
+                "Check10.EgJamChaffScales", $"chaffRcs={jamRcs:0.00}x, nulkaRcs={nulkaRcs:0.00}x, spread={jamSpread:0.00}x, antiCM={jamAntiCm:0.00}x");
+        }
+
+        private static void Check11_SloppyHojAndAutoShutoffEmcon()
+        {
+            var pConical = MissileEwProfile.FromTier(SeekerEccmTier.ConicalScan);
+            var pEarly = MissileEwProfile.FromTier(SeekerEccmTier.EarlyMonopulse);
+            var pModern = MissileEwProfile.FromTier(SeekerEccmTier.ModernMonopulse);
+            var pAesa = MissileEwProfile.FromTier(SeekerEccmTier.AESA_Imaging);
+
+            // Sloppy HOJ angular error across tiers and air vs surface
+            float errConical = TerminalEwMath.ComputeHojAngularErrorDeg(in pConical, 6.0f, isAirborneTarget: true);
+            float errEarly = TerminalEwMath.ComputeHojAngularErrorDeg(in pEarly, 6.0f, isAirborneTarget: true);
+            float errModern = TerminalEwMath.ComputeHojAngularErrorDeg(in pModern, 6.0f, isAirborneTarget: true);
+            float errAesa = TerminalEwMath.ComputeHojAngularErrorDeg(in pAesa, 6.0f, isAirborneTarget: true);
+            float errSurfModern = TerminalEwMath.ComputeHojAngularErrorDeg(in pModern, 6.0f, isAirborneTarget: false);
+
+            Assert(errConical > errEarly && errEarly > errModern && errModern > errAesa && errAesa >= 2.5f,
+                "Check11.HojErrorOrder",
+                $"Conical={errConical:0.0}° > Early={errEarly:0.0}° > Modern={errModern:0.0}° > AESA={errAesa:0.0}°");
+            Assert(errModern > errSurfModern, "Check11.HojAirPenalty", $"air={errModern:0.0}° > surf={errSurfModern:0.0}°");
+
+            float retConical = TerminalEwMath.ComputeHojAirborneHitRetention(in pConical);
+            float retAesa = TerminalEwMath.ComputeHojAirborneHitRetention(in pAesa);
+            Assert(retConical < retAesa && retAesa <= 0.50f, "Check11.HojAirRetention", $"Conical={retConical * 100:0}% < AESA={retAesa * 100:0}%");
+
+            // Defensive ECM auto-shutoff timer logic
+            bool beforeDelay = TerminalEwMath.ShouldAutoShutoffDefensiveEcm(105.0, 100.0, 6.0f, isManuallyOverridden: false, hasOffensiveTask: false);
+            bool afterDelay = TerminalEwMath.ShouldAutoShutoffDefensiveEcm(106.1, 100.0, 6.0f, isManuallyOverridden: false, hasOffensiveTask: false);
+            bool manualKeepOn = TerminalEwMath.ShouldAutoShutoffDefensiveEcm(120.0, 100.0, 6.0f, isManuallyOverridden: true, hasOffensiveTask: false);
+            bool offensiveTask = TerminalEwMath.ShouldAutoShutoffDefensiveEcm(120.0, 100.0, 6.0f, isManuallyOverridden: false, hasOffensiveTask: true);
+
+            Assert(!beforeDelay && afterDelay && !manualKeepOn && !offensiveTask,
+                "Check11.DefensiveAutoShutoff",
+                $"before={beforeDelay}, after={afterDelay}, manual={manualKeepOn}, offensive={offensiveTask}");
+        }
+
+        private static void Check12_Phase2ZeroGcHotPath()
+        {
+            // Warmup JIT
+            for (int i = 0; i < 100; i++)
+            {
+                EwTableDatabase.TryGetMissileProfile("wp_40n6", out var pHit);
+                var pMiss = EwTableDatabase.ResolveMissileProfile("ind_brahmos", 0.55f, false);
+                float ajb = TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.0f, in pHit);
+                _ = pMiss.ClampAntiJammerBonus(1.30f);
+                _ = TerminalEwMath.ComputeSeekerBurnThroughMeters(25000.0, 6000.0, in pHit, ajb);
+                _ = TerminalEwMath.ComputeDeceptionPullRatePerSecond(0.45f, EcmArchitecture.Deceptive, in pHit, ajb, 2.4f, 4.8f);
+                _ = TerminalEwMath.ComputeSoftKillHazardPerSecond(0.45f, EcmArchitecture.Deceptive, in pMiss, 0.55f, 2.4f, 4.8f);
+                _ = TerminalEwMath.ComputeWideMissOffsetMeters(in pHit, EcmArchitecture.MultiBeamAESA, false, 15f);
+                _ = TerminalEwMath.ComputeLockBreakDurationSeconds(in pHit, EcmArchitecture.Deceptive);
+                _ = TerminalEwMath.ComputeGateWalkOffsetUnity(0.75f, 1.2f, false);
+                _ = TerminalEwMath.IsLockBreakCoastAllowed(1.8f);
+                _ = TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.40f, 0.75f, 0.35f, in pMiss, true);
+                TerminalEwMath.ComputeEgChaffSynergyScales(0.75f, 0.35f, in pMiss, false, out _, out _, out _);
+                _ = TerminalEwMath.ComputeHojAngularErrorDeg(in pMiss, 5.0f, true);
+                _ = TerminalEwMath.ComputeHojAirborneHitRetention(in pHit);
+                _ = TerminalEwMath.ShouldAutoShutoffDefensiveEcm(110.0, 100.0, 6.0f, false, false);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                EwTableDatabase.TryGetMissileProfile("wp_40n6", out var pHit);
+                var pMiss = EwTableDatabase.ResolveMissileProfile("ind_brahmos", 0.55f, false);
+                float ajb = TerminalEwMath.ComputeEffectiveAntiJammerBonus(1.0f, in pHit);
+                sink += pMiss.ClampAntiJammerBonus(1.30f);
+                sink += TerminalEwMath.ComputeSeekerBurnThroughMeters(25000.0, 6000.0, in pHit, ajb);
+                sink += TerminalEwMath.ComputeDeceptionPullRatePerSecond(0.45f, EcmArchitecture.Deceptive, in pHit, ajb, 2.4f, 4.8f);
+                sink += TerminalEwMath.ComputeSoftKillHazardPerSecond(0.45f, EcmArchitecture.Deceptive, in pMiss, 0.55f, 2.4f, 4.8f);
+                sink += TerminalEwMath.ComputeWideMissOffsetMeters(in pHit, EcmArchitecture.MultiBeamAESA, false, 15f);
+                sink += TerminalEwMath.ComputeLockBreakDurationSeconds(in pHit, EcmArchitecture.Deceptive);
+                sink += TerminalEwMath.ComputeGateWalkOffsetUnity(0.75f, 1.2f, false);
+                if (TerminalEwMath.IsLockBreakCoastAllowed(1.8f))
+                    sink += 1.0;
+                sink += TerminalEwMath.ComputeChaffSynergySpoofChance(0.45f, 0.40f, 0.75f, 0.35f, in pMiss, true);
+                TerminalEwMath.ComputeEgChaffSynergyScales(0.75f, 0.35f, in pMiss, false, out float rcsM, out float spS, out float acR);
+                sink += rcsM + spS + acR;
+                sink += TerminalEwMath.ComputeHojAngularErrorDeg(in pMiss, 5.0f, true);
+                sink += TerminalEwMath.ComputeHojAirborneHitRetention(in pHit);
+                if (TerminalEwMath.ShouldAutoShutoffDefensiveEcm(110.0, 100.0, 6.0f, false, false))
+                    sink += 1.0;
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            long alloc = after - before;
+
+            Assert(alloc == 0 && sink > 0, "Check12.Phase2ZeroGC", $"allocated={alloc} bytes over 10,000 iterations (table hit + fallback miss + outlier clamp + EG chaff + terminal math)");
+        }
+
+        private static void Check13_EscortCoverDefaultsAndClamping()
+        {
+            var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
+            var buket = EwTableDatabase.GetEcmProfile("Buket_OECM", false);
+            var ngj = EwTableDatabase.GetEcmProfile("AN/ALQ-249", false);
+            var b52g = EwTableDatabase.GetEcmProfile("B-52G_OECM", false);
+            var slq32v7 = EwTableDatabase.GetEcmProfile("eu_AN/SLQ-32(V7)", false);
+            var neptune = EwTableDatabase.GetEcmProfile("NEPTUNE_MAJES_FDI_1", false);
+            var slq32 = EwTableDatabase.GetEcmProfile("AN/SLQ-32", true);
+
+            float cAlq99 = EcmEwProfile.ResolveEffectiveCoverRangeNm(0f, in alq99, true);
+            float cBuket = EcmEwProfile.ResolveEffectiveCoverRangeNm(0f, in buket, true);
+            float cNgj = EcmEwProfile.ResolveEffectiveCoverRangeNm(0f, in ngj, true);
+            float cB52g = EcmEwProfile.ResolveEffectiveCoverRangeNm(0f, in b52g, true);
+            float cV7 = EcmEwProfile.ResolveEffectiveCoverRangeNm(60f, in slq32v7, true);
+            float cNep = EcmEwProfile.ResolveEffectiveCoverRangeNm(3f, in neptune, true);
+            float cDef = EcmEwProfile.ResolveEffectiveCoverRangeNm(20f, in slq32, false);
+
+            Assert(Math.Abs(cAlq99 - 8.0f) < 0.01f && Math.Abs(cBuket - 8.0f) < 0.01f,
+                "Check13.EscortDefaults", $"ALQ-99={cAlq99:0.0}nm, Buket={cBuket:0.0}nm");
+            Assert(Math.Abs(cNgj - 12.0f) < 0.01f && Math.Abs(cB52g - 5.0f) < 0.01f,
+                "Check13.ModernVsBomber", $"NGJ={cNgj:0.0}nm, B-52G={cB52g:0.0}nm");
+            Assert(Math.Abs(cV7 - 20.0f) < 0.01f && Math.Abs(cNep - 3.0f) < 0.01f && Math.Abs(cDef) < 0.001f,
+                "Check13.ClampingAndDefensiveZero", $"SLQ32V7={cV7:0.0}nm (clamped), Neptune={cNep:0.0}nm, Def={cDef:0.0}nm");
+        }
+
+        private static void Check14_EscortBubbleInsideVsStraggler()
+        {
+            var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
+            var topPair = EwTableDatabase.GetRadarProfile("Top_Pair", 0f, false);
+            var spy1a = EwTableDatabase.GetRadarProfile("SPY-1A", 0f, false);
+
+            float coverNm = EcmEwProfile.ResolveEffectiveCoverRangeNm(0f, in alq99, true); // 8.0 nm
+            float couplingInside = EscortAndSurgeMath.ComputeEscortCoupling(2.5f, coverNm);
+            float couplingMid = EscortAndSurgeMath.ComputeEscortCoupling(5.5f, coverNm);
+            float couplingOutside = EscortAndSurgeMath.ComputeEscortCoupling(10.0f, coverNm);
+
+            Assert(couplingInside > 0.85f && couplingMid > 0.40f && couplingMid < couplingInside && couplingOutside == 0f,
+                "Check14.RadialTaper", $"2.5nm={couplingInside:0.00}, 5.5nm={couplingMid:0.00}, 10nm={couplingOutside:0.00}");
+
+            // Simulate 10 m^2 striker vs Slava Top_Pair (L-band, 3000 kW, 42 dB, 600 km, LegacyMechanical -16 dB)
+            // Tight wingman (0.8 nm) & in-corridor (2.5 nm, 2.0 deg off-axis) vs off-axis straggler (10 nm, 12 deg)
+            double distUnity = 70000.0 / EwPhysicsMath.UnityToMeters;
+            double distSqUnity = distUnity * distUnity;
+            double alqGain = Math.Pow(10.0, 0.5); // 5 dB
+            float bandF = EscortAndSurgeMath.ComputeSmartBandPowerFactor(6, 4, 2, in alq99, JammerEnergyMode.Spot, true, 2);
+
+            float tightWing = EscortAndSurgeMath.ComputeTightFormationCoupling(0.8f);
+            float sideCorr = EscortAndSurgeMath.ComputeEscortCoupling(2.5f, coverNm);
+            float tightCorr = EscortAndSurgeMath.ComputeTightFormationCoupling(2.5f); // 0.0 beyond 1.2 nm
+
+            float topPairCorrBase = EwPhysicsMath.ComputeAngularAttenuation(2.0f, 4.1f, in topPair);
+            float topPairStragBase = EwPhysicsMath.ComputeAngularAttenuation(12.0f, 4.1f, in topPair);
+            float effAngWing = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(topPairStragBase, tightWing, couplingInside, in topPair, 1.0f);
+            float effAngCorr = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(topPairCorrBase, tightCorr, sideCorr, in topPair, 1.0f);
+            float effAngOut = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(topPairStragBase, 0f, couplingOutside, in topPair, 1.0f);
+
+            float resSlava = EwPhysicsMath.ComputeEffectiveEccmResidual(1.0f, topPair.BaseJamResistance, alq99.Architecture);
+            double noiseWing = EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, resSlava, bandF, effAngWing, distSqUnity);
+            double noiseCorr = EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, resSlava, bandF, effAngCorr, distSqUnity);
+            double noiseOut = EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, resSlava, bandF, effAngOut, distSqUnity);
+            double ssjWing = EscortAndSurgeMath.ComputeEscortSelfScreenEquivalentPower(11.0f, (float)alqGain, resSlava, bandF, tightWing, 1.0f);
+
+            double detWing = EwPhysicsMath.ComputeCombinedBurnThroughMeters(noiseWing, ssjWing, 10.0, 3000.0, Math.Pow(10.0, 4.2), 3.0, 1.0, 600000.0);
+            double detCorr = EwPhysicsMath.ComputeCombinedBurnThroughMeters(noiseCorr, 0.0, 10.0, 3000.0, Math.Pow(10.0, 4.2), 3.0, 1.0, 600000.0);
+            double detOut = EwPhysicsMath.ComputeCombinedBurnThroughMeters(noiseOut, 0.0, 10.0, 3000.0, Math.Pow(10.0, 4.2), 3.0, 1.0, 600000.0);
+
+            float resSpy = EwPhysicsMath.ComputeEffectiveEccmResidual(1.0f, spy1a.BaseJamResistance, alq99.Architecture);
+            float spyWideBase = EwPhysicsMath.ComputeAngularAttenuation(12.0f, 1.8f, in spy1a);
+            float spyAngWing = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(spyWideBase, tightWing, couplingInside, in spy1a, 1.0f);
+            double spyNoiseWing = EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, resSpy, bandF, spyAngWing, distSqUnity);
+            double spySsjWing = EscortAndSurgeMath.ComputeEscortSelfScreenEquivalentPower(11.0f, (float)alqGain, resSpy, bandF, tightWing, 1.0f);
+            double spyDetWing = EwPhysicsMath.ComputeCombinedBurnThroughMeters(spyNoiseWing, spySsjWing, 10.0, 4000.0, Math.Pow(10.0, 4.4), 3.0, 1.0, 463000.0);
+
+            Assert(detOut > detWing * 2.0 && detOut > detCorr * 2.0,
+                "Check14.InsideVsStraggler", $"Top_Pair tight={detWing / 1852.0:0.1}nm, corr={detCorr / 1852.0:0.1}nm << straggler={detOut / 1852.0:0.1}nm (SPY-1A tight={spyDetWing / 1852.0:0.1}nm)");
+
+            // Narrow-beam Slava Top_Dome (0.6 deg, PESA -34 dB):
+            // 1) Tight wingman (0.8 nm) gets strong cover (improved further under Surge)
+            // 2) Wide off-axis fighter (4.5 nm / 12 deg) is NOT magically mainlobe-blinded (real PESA sidelobes!)
+            var topDome = EwTableDatabase.GetRadarProfile("Top_Dome", 0f, true);
+            float resDome = EwPhysicsMath.ComputeEffectiveEccmResidual(1.0f, topDome.BaseJamResistance, alq99.Architecture);
+            float domeTightBase = EwPhysicsMath.ComputeAngularAttenuation(0.5f, 0.6f, in topDome);
+            float domeAngTight = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(domeTightBase, tightWing, couplingInside, in topDome, 1.0f);
+            double domeNoiseTight = EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, resDome, bandF, domeAngTight, distSqUnity);
+            double domeSsjTight = EscortAndSurgeMath.ComputeEscortSelfScreenEquivalentPower(11.0f, (float)alqGain, resDome, bandF, tightWing, 1.0f);
+            double domeDetTight = EwPhysicsMath.ComputeCombinedBurnThroughMeters(domeNoiseTight, domeSsjTight, 5.0, 1000.0, Math.Pow(10.0, 5.5), 3.0, 1.0, 170000.0);
+
+            float domeAngTightSurge = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(domeTightBase, tightWing, couplingInside, in topDome, 1.85f);
+            double domeNoiseSurge = EwPhysicsMath.ComputeStandoffNoiseFactor(11.0 * 1.85, alqGain, resDome, bandF, domeAngTightSurge, distSqUnity);
+            double domeSsjSurge = EscortAndSurgeMath.ComputeEscortSelfScreenEquivalentPower(11.0f, (float)alqGain, resDome, bandF, tightWing, 1.85f);
+            double domeDetSurge = EwPhysicsMath.ComputeCombinedBurnThroughMeters(domeNoiseSurge, domeSsjSurge, 5.0, 1000.0, Math.Pow(10.0, 5.5), 3.0, 1.0, 170000.0);
+
+            float sideWide = EscortAndSurgeMath.ComputeEscortCoupling(4.5f, coverNm);
+            float tightWide = EscortAndSurgeMath.ComputeTightFormationCoupling(4.5f); // 0.0
+            float domeWideBase = EwPhysicsMath.ComputeAngularAttenuation(12.0f, 0.6f, in topDome);
+            float domeAngWide = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(domeWideBase, tightWide, sideWide, in topDome, 1.0f);
+            double domeNoiseWide = EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, resDome, bandF, domeAngWide, distSqUnity);
+            double domeDetWide = EwPhysicsMath.ComputeCombinedBurnThroughMeters(domeNoiseWide, 0.0, 5.0, 1000.0, Math.Pow(10.0, 5.5), 3.0, 1.0, 170000.0);
+
+            Assert(domeDetTight / 1852.0 < 35.0 && domeDetSurge < domeDetTight && domeDetWide > domeDetTight * 2.5,
+                "Check14.TopDomeBubbleAndSurge", $"Top_Dome tight={domeDetTight / 1852.0:0.0}nm, Surge={domeDetSurge / 1852.0:0.0}nm, wideOffAxis={domeDetWide / 1852.0:0.0}nm");
+        }
+
+        private static void Check15_SmartMultiPodThreatBandFocusing()
+        {
+            // Bit 3 = L-Band (search), Bit 5 = C-Band (FCR), Bit 6 = X-Band (FCR/Seeker), Bit 7 = Ku-Band (Seeker)
+            uint t1Fcr = (1u << 6) | (1u << 7);
+            uint t2Search = (1u << 3) | (1u << 4);
+            uint sel2 = EscortAndSurgeMath.SelectPriorityBandsBitmask(t1Fcr, t2Search, 2);
+            uint sel3 = EscortAndSurgeMath.SelectPriorityBandsBitmask(t1Fcr, t2Search, 3);
+
+            Assert(sel2 == t1Fcr && EscortAndSurgeMath.CountBits(sel3) == 3 && (sel3 & t1Fcr) == t1Fcr,
+                "Check15.PrioritySelection", $"2-slot=0x{sel2:X}, 3-slot=0x{sel3:X}");
+
+            var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
+            var buket = EwTableDatabase.GetEcmProfile("Buket_OECM", false);
+
+            // 3x ALQ-99 pods (2 corridor pods = 4 sim bands, 1 secondary) vs 3 threat bands
+            float f3Pod = EscortAndSurgeMath.ComputeSmartBandPowerFactor(6, 4, 2, in alq99, JammerEnergyMode.Spot, true, 3);
+            float fBuketFocus = EscortAndSurgeMath.ComputeSmartBandPowerFactor(7, 1, 1, in buket, JammerEnergyMode.Spot, true, 1);
+            float fBuketEmpty = EscortAndSurgeMath.ComputeSmartBandPowerFactor(7, 1, 1, in buket, JammerEnergyMode.Spot, false, 1);
+
+            Assert(f3Pod >= 0.99f && fBuketFocus > fBuketEmpty * 3.0f,
+                "Check15.MultiPodAndFocus", $"EA6B-2Pod={f3Pod:0.00}x, BuketFocus={fBuketFocus:0.00}x vs Empty={fBuketEmpty:0.00}x");
+        }
+
+        private static void Check16_JammerSurgeThermalLifecycle()
+        {
+            float heat = 0f;
+            bool surging = true;
+            bool overheated = false;
+
+            Assert(Math.Abs(EscortAndSurgeMath.GetThermalPowerMultiplier(true, false) - 1.85f) < 0.001f &&
+                   Math.Abs(EscortAndSurgeMath.GetThermalEsmMultiplier(true, false) - 1.85f) < 0.001f,
+                "Check16.SurgeMultipliers", "1.85x jam power & 1.85x ESM power");
+
+            for (int i = 0; i < 45; i++)
+                EscortAndSurgeMath.StepThermalState(ref heat, ref surging, ref overheated, true, 1.0f);
+
+            Assert(overheated && !surging && Math.Abs(heat - 1.0f) < 0.02f &&
+                   Math.Abs(EscortAndSurgeMath.GetThermalPowerMultiplier(surging, overheated) - 0.70f) < 0.001f,
+                "Check16.OverheatTripAt45s", $"heat={heat:0.00}, surging={surging}, overheated={overheated}");
+
+            for (int i = 0; i < 24; i++)
+                EscortAndSurgeMath.StepThermalState(ref heat, ref surging, ref overheated, true, 1.0f);
+
+            Assert(!overheated && heat <= 0.35f,
+                "Check16.CooldownRecovery", $"heat={heat:0.00}, overheated={overheated}");
+
+            // Early manual shutoff cools cleanly without lockout
+            heat = 0.50f;
+            surging = false;
+            overheated = false;
+            EscortAndSurgeMath.StepThermalState(ref heat, ref surging, ref overheated, true, 5.0f);
+            Assert(!overheated && heat < 0.40f,
+                "Check16.EarlyManualShutoff", $"heat={heat:0.00}, overheated={overheated}");
+        }
+
+        private static void Check17_Phase3ZeroGcHotPath()
+        {
+            var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
+            var topDome = EwTableDatabase.GetRadarProfile("Top_Dome", 0f, true);
+            float heat = 0.25f;
+            bool surging = true;
+            bool overheated = false;
+
+            for (int i = 0; i < 100; i++)
+            {
+                float cov = EcmEwProfile.ResolveEffectiveCoverRangeNm(0f, in alq99, true);
+                float cpl = EscortAndSurgeMath.ComputeEscortCoupling(3.0f, cov);
+                float tcpl = EscortAndSurgeMath.ComputeTightFormationCoupling(0.8f);
+                float ang = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(0.05f, tcpl, cpl, in topDome, 1.85f);
+                _ = EscortAndSurgeMath.ComputeEscortSelfScreenEquivalentPower(11f, 3.16f, 0.5f, 1.0f, tcpl, 1.85f);
+                uint mask = EscortAndSurgeMath.SelectPriorityBandsBitmask(0xC0u, 0x08u, 4);
+                int bits = EscortAndSurgeMath.CountBits(mask);
+                _ = EscortAndSurgeMath.ComputeSmartBandPowerFactor(6, 4, 2, in alq99, JammerEnergyMode.Spot, true, bits);
+                EscortAndSurgeMath.StepThermalState(ref heat, ref surging, ref overheated, true, 0.02f);
+                _ = EscortAndSurgeMath.GetThermalPowerMultiplier(surging, overheated) + ang;
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                float cov = EcmEwProfile.ResolveEffectiveCoverRangeNm(0f, in alq99, true);
+                float cpl = EscortAndSurgeMath.ComputeEscortCoupling(3.0f, cov);
+                float tcpl = EscortAndSurgeMath.ComputeTightFormationCoupling(0.8f);
+                float ang = EscortAndSurgeMath.ComputeEffectiveEscortAngularAtten(0.05f, tcpl, cpl, in topDome, 1.85f);
+                sink += EscortAndSurgeMath.ComputeEscortSelfScreenEquivalentPower(11f, 3.16f, 0.5f, 1.0f, tcpl, 1.85f);
+                uint mask = EscortAndSurgeMath.SelectPriorityBandsBitmask(0xC0u, 0x08u, 4);
+                int bits = EscortAndSurgeMath.CountBits(mask);
+                sink += EscortAndSurgeMath.ComputeSmartBandPowerFactor(6, 4, 2, in alq99, JammerEnergyMode.Spot, true, bits);
+                EscortAndSurgeMath.StepThermalState(ref heat, ref surging, ref overheated, true, 0.001f);
+                sink += EscortAndSurgeMath.GetThermalPowerMultiplier(surging, overheated) + ang;
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            long alloc = after - before;
+
+            Assert(alloc == 0 && sink > 0, "Check17.Phase3ZeroGC", $"allocated={alloc} bytes over 10,000 iterations (escort bubble + multi-pod + thermal)");
+        }
+
+        private static void Check18_DatalinkTierJammingResistance()
+        {
+            var tier3 = DatalinkEwProfile.FromDatalinkStandard(EwDatalinkFlags.Link11, 3);
+            var tier2 = DatalinkEwProfile.FromDatalinkStandard(EwDatalinkFlags.Link16, 2);
+            var tier1 = DatalinkEwProfile.FromDatalinkStandard(EwDatalinkFlags.Usg2Cec, 1);
+            var tier0 = DatalinkEwProfile.FromDatalinkStandard(EwDatalinkFlags.SatcomUplink, 1);
+
+            Assert(tier3.Tier == DatalinkJamTier.Tier3_LegacyNarrowband &&
+                   tier2.Tier == DatalinkJamTier.Tier2_FhssTactical &&
+                   tier1.Tier == DatalinkJamTier.Tier1_DirectionalLpi &&
+                   tier0.Tier == DatalinkJamTier.Tier0_SatcomImmune,
+                "Check18.TierClassification", $"T3={tier3.Tier}, T2={tier2.Tier}, T1={tier1.Tier}, T0={tier0.Tier}");
+
+            // Identical standoff jammer (ALQ-99: 11 kW, gain=3.16, bandFactor=0.8) at 40 km, link=60 km, on-axis
+            float load3 = NetworkEwMath.ComputeDatalinkJamLoad(in tier3, 60f, 40f, 11f, 3.16f, 0.8f, 1.0f, EcmArchitecture.Deceptive, 0f, 15f, 0f);
+            float load2 = NetworkEwMath.ComputeDatalinkJamLoad(in tier2, 60f, 40f, 11f, 3.16f, 0.8f, 1.0f, EcmArchitecture.Deceptive, 0f, 15f, 0f);
+            float load1 = NetworkEwMath.ComputeDatalinkJamLoad(in tier1, 60f, 40f, 11f, 3.16f, 0.8f, 1.0f, EcmArchitecture.Deceptive, 0f, 15f, 0f);
+            float load0 = NetworkEwMath.ComputeDatalinkJamLoad(in tier0, 60f, 40f, 11f, 3.16f, 0.8f, 1.0f, EcmArchitecture.Deceptive, 0f, 15f, 0f);
+
+            Assert(load3 > load2 * 10f && load2 > load1 * 10f && load1 > load0 * 10f && load3 >= 1.0f,
+                "Check18.MonotonicResistance", $"T3={load3:0.00} >> T2={load2:0.000} >> T1={load1:0.0000} >> T0={load0:0.000000}");
+
+            // Close-range NGJ (75 kW, Surge 1.85x) at 12 km stresses Link 16, while off-axis (60 deg) USG-2 CEC stays resilient
+            float ngjTier2 = NetworkEwMath.ComputeDatalinkJamLoad(in tier2, 80f, 12f, 75f, 5.0f, 1.0f, 1.85f, EcmArchitecture.MultiBeamAESA, 0f, 15f, 0f);
+            float ngjTier1OffAxis = NetworkEwMath.ComputeDatalinkJamLoad(in tier1, 80f, 12f, 75f, 5.0f, 1.0f, 1.85f, EcmArchitecture.MultiBeamAESA, 0f, 15f, 60f);
+
+            Assert(ngjTier2 > 1.0f && ngjTier1OffAxis < 0.35f,
+                "Check18.CloseNgjVsOffAxisCec", $"Link16={ngjTier2:0.00} (jammed) vs Usg2Cec@60deg={ngjTier1OffAxis:0.000} (clear)");
+
+            // Omnidirectional Link 16 peer link (90 deg off link axis) vs directional Tier 1 USG-2 CEC (60 deg off link axis) under 2x NGJ at 40 km
+            float peerLink16 = 2.0f * NetworkEwMath.ComputeDatalinkJamLoad(in tier2, 80f, 40f, 75f, 5.62f, 1.0f, 1.0f, EcmArchitecture.MultiBeamAESA, 0f, 15f, 90f);
+            float peerCec = 2.0f * NetworkEwMath.ComputeDatalinkJamLoad(in tier1, 80f, 40f, 75f, 5.62f, 1.0f, 1.0f, EcmArchitecture.MultiBeamAESA, 0f, 15f, 60f);
+            Assert(peerLink16 > 10.0f && peerCec < 0.05f,
+                "Check18.OmniLink16VsDirectionalCec", $"Link16@90deg={peerLink16:0.00} (jammed) vs USG2-CEC@60deg={peerCec:0.0000} (clear)");
+        }
+
+        private static void Check19_CrossBearingTriangulationGdop()
+        {
+            const double DegToRad = Math.PI / 180.0;
+            double trueX = 0.0;
+            double trueZ = 100000.0; // 100 km North
+            double sigma = 3.0 * DegToRad;
+
+            // 1) Wide 90-degree cross-bearing (SW and SE receivers at (-50 km, 50 km) and (+50 km, 50 km))
+            var wideObs = new StrobeObservation[3];
+            wideObs[0] = new StrobeObservation { RxX = -50000.0, RxZ = 50000.0, BearingRad = Math.Atan2(trueX - (-50000.0), trueZ - 50000.0), BearingStdDevRad = sigma };
+            wideObs[1] = new StrobeObservation { RxX = 50000.0, RxZ = 50000.0, BearingRad = Math.Atan2(trueX - 50000.0, trueZ - 50000.0), BearingStdDevRad = sigma };
+            var solWide = NetworkEwMath.SolveStrobeTriangulation(wideObs, 2, -50000.0, 50000.0);
+            double wideErrM = Math.Sqrt((solWide.FixX - trueX) * (solWide.FixX - trueX) + (solWide.FixZ - trueZ) * (solWide.FixZ - trueZ));
+
+            // 2) Narrow ~11.4-degree cross-bearing (receivers close together at (-10 km, 0) and (+10 km, 0))
+            var narrowObs = new StrobeObservation[2];
+            narrowObs[0] = new StrobeObservation { RxX = -10000.0, RxZ = 0.0, BearingRad = Math.Atan2(trueX - (-10000.0), trueZ), BearingStdDevRad = sigma };
+            narrowObs[1] = new StrobeObservation { RxX = 10000.0, RxZ = 0.0, BearingRad = Math.Atan2(trueX - 10000.0, trueZ), BearingStdDevRad = sigma };
+            var solNarrow = NetworkEwMath.SolveStrobeTriangulation(narrowObs, 2, -10000.0, 0.0);
+
+            // 3) Collinear < 5 deg rejection
+            var colObs = new StrobeObservation[2];
+            colObs[0] = new StrobeObservation { RxX = -1000.0, RxZ = 0.0, BearingRad = Math.Atan2(1000.0, 100000.0), BearingStdDevRad = sigma };
+            colObs[1] = new StrobeObservation { RxX = 1000.0, RxZ = 0.0, BearingRad = Math.Atan2(-1000.0, 100000.0), BearingStdDevRad = sigma };
+            var solCol = NetworkEwMath.SolveStrobeTriangulation(colObs, 2, 0.0, 0.0);
+
+            // 4) 3-receiver improvement: 2 ships south at (-50 km, 20 km) & (+50 km, 20 km) + East-flank E-2C at (+60 km, 100 km)
+            var twoShipObs = new StrobeObservation[3];
+            twoShipObs[0] = new StrobeObservation { RxX = -50000.0, RxZ = 20000.0, BearingRad = Math.Atan2(trueX - (-50000.0), trueZ - 20000.0), BearingStdDevRad = sigma };
+            twoShipObs[1] = new StrobeObservation { RxX = 50000.0, RxZ = 20000.0, BearingRad = Math.Atan2(trueX - 50000.0, trueZ - 20000.0), BearingStdDevRad = sigma };
+            var sol2Ship = NetworkEwMath.SolveStrobeTriangulation(twoShipObs, 2, -50000.0, 20000.0);
+
+            twoShipObs[2] = new StrobeObservation { RxX = 60000.0, RxZ = 100000.0, BearingRad = Math.Atan2(trueX - 60000.0, trueZ - 100000.0), BearingStdDevRad = 2.0 * DegToRad };
+            var sol3Rx = NetworkEwMath.SolveStrobeTriangulation(twoShipObs, 3, -50000.0, 20000.0);
+
+            Assert(solWide.Valid && wideErrM < 50.0 && solWide.RangeErrorMeters < 5000f,
+                "Check19.Wide90DegFix", $"err={wideErrM:0.1}m, RangeErr={solWide.RangeErrorMeters:0}m, Cross={solWide.MaxCrossAngleDeg:0.0}°, GDOP={solWide.Gdop:0.00}");
+            Assert(solNarrow.Valid && solNarrow.RangeErrorMeters > solWide.RangeErrorMeters * 4.0f && solNarrow.Gdop > solWide.Gdop * 3.0f,
+                "Check19.NarrowVsWideGdop", $"NarrowRangeErr={solNarrow.RangeErrorMeters:0}m (GDOP={solNarrow.Gdop:0.0}) >> WideRangeErr={solWide.RangeErrorMeters:0}m (GDOP={solWide.Gdop:0.0})");
+            Assert(!solCol.Valid, "Check19.CollinearReject", $"Valid={solCol.Valid} for <5 deg cross angle");
+            Assert(sol3Rx.Valid && sol3Rx.RangeErrorMeters < sol2Ship.RangeErrorMeters && sol3Rx.Gdop < sol2Ship.Gdop,
+                "Check19.ThreeReceiverTighten", $"3Rx RangeErr={sol3Rx.RangeErrorMeters:0}m (GDOP={sol3Rx.Gdop:0.2}) < 2Ship={sol2Ship.RangeErrorMeters:0}m (GDOP={sol2Ship.Gdop:0.2})");
+        }
+
+        private static void Check20_MultiPodEsmBandParity()
+        {
+            var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
+            float wide = EscortAndSurgeMath.ComputeSmartBandPowerFactor(6, 4, 2, in alq99, JammerEnergyMode.Wide, true, 2);
+            float focused = EscortAndSurgeMath.ComputeSmartBandPowerFactor(6, 4, 2, in alq99, JammerEnergyMode.Spot, true, 2);
+            float unfocused = EscortAndSurgeMath.ComputeSmartBandPowerFactor(6, 4, 2, in alq99, JammerEnergyMode.Spot, false, 2);
+
+            Assert(focused > wide && focused > unfocused * 4.0f,
+                "Check20.MultiPodEsmParity", $"Wide={wide:0.00}x, Focused={focused:0.00}x, Unfocused={unfocused:0.00}x");
+        }
+
+        private static void Check21_Phase4ZeroGcHotPath()
+        {
+            var tier2 = DatalinkEwProfile.FromDatalinkStandard(EwDatalinkFlags.Link16, 2);
+            var obs = new StrobeObservation[3];
+            obs[0] = new StrobeObservation { RxX = -50000.0, RxZ = 50000.0, BearingRad = 0.785398, BearingStdDevRad = 0.05236 };
+            obs[1] = new StrobeObservation { RxX = 50000.0, RxZ = 50000.0, BearingRad = -0.785398, BearingStdDevRad = 0.05236 };
+            obs[2] = new StrobeObservation { RxX = 80000.0, RxZ = 80000.0, BearingRad = -1.3258, BearingStdDevRad = 0.0349 };
+
+            for (int i = 0; i < 100; i++)
+            {
+                _ = NetworkEwMath.ClassifyDatalinkTier(EwDatalinkFlags.Link16, 2);
+                float ld = NetworkEwMath.ComputeDatalinkJamLoad(in tier2, 60f, 30f, 11f, 3.16f, 0.8f, 1.0f, EcmArchitecture.Deceptive, 5f, 15f, 10f);
+                _ = NetworkEwMath.ShouldDropLinkPacket(ld, 12345, i * 0.1);
+                _ = NetworkEwMath.SolveStrobeTriangulation(obs, 3, -50000.0, 50000.0);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                var t = NetworkEwMath.ClassifyDatalinkTier(EwDatalinkFlags.Link16, 2);
+                float ld = NetworkEwMath.ComputeDatalinkJamLoad(in tier2, 60f, 30f, 11f, 3.16f, 0.8f, 1.0f, EcmArchitecture.Deceptive, 5f, 15f, 10f);
+                bool drop = NetworkEwMath.ShouldDropLinkPacket(ld, 12345, i * 0.05);
+                var sol = NetworkEwMath.SolveStrobeTriangulation(obs, 3, -50000.0, 50000.0);
+                float emi = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(180f, 15f, EcmArchitecture.Spot);
+                sink += (int)t + ld + (drop ? 1.0 : 0.0) + sol.RangeErrorMeters + emi;
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            long alloc = after - before;
+
+            Assert(alloc == 0 && sink > 0, "Check21.Phase4ZeroGC", $"allocated={alloc} bytes over 10,000 iterations (datalink + triangulation)");
+        }
+
+        private static void Check22_RealisticEraBacklobeEmi()
+        {
+            float inBeamCw = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(0f, 15f, EcmArchitecture.Spot);
+            float inBeamAesa = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(0f, 15f, EcmArchitecture.MultiBeamAESA);
+            float rearBarrage = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(180f, 15f, EcmArchitecture.Barrage);
+            float rearSpot = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(180f, 15f, EcmArchitecture.Spot);
+            float rearAesa = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(180f, 15f, EcmArchitecture.MultiBeamAESA);
+
+            Assert(Math.Abs(inBeamCw - 1.0f) < 1e-4f && Math.Abs(inBeamAesa - 0.251f) < 1e-3f,
+                "Check22.InBeamRflContrast", $"CW={inBeamCw:0.000}, AESA={inBeamAesa:0.000}");
+            Assert(rearBarrage > rearSpot * 8.0f && rearSpot > rearAesa * 100.0f,
+                "Check22.RearBacklobeEraSeparation", $"Barrage={rearBarrage:0.00000} > Spot={rearSpot:0.00000} >> AESA={rearAesa:0.0000000}");
+
+            // Full burn-through evaluation (J/S=30, RCS=50 m^2):
+            // 1) EA-6B (3x ALQ-99, Spot, rear 180 deg) -> Oklahoma City SPS-43 (LegacyMechanical, 9 nm)
+            double sps43BaseM = 550000.0;
+            double okCityDistUnity = (9.0 * 1852.0) / EwPhysicsMath.UnityToMeters;
+            float resMechSpot = EwPhysicsMath.ComputeEffectiveEccmResidual(0.45f, 0.0f, EcmArchitecture.Spot);
+            double alq99RearNoise = 3.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, Math.Pow(10.0, 0.5), resMechSpot, 0.82, rearSpot, okCityDistUnity * okCityDistUnity);
+            double sps43BtM = EwPhysicsMath.ComputeCombinedBurnThroughMeters(alq99RearNoise, 0.0, 50.0, 180.0, Math.Pow(10.0, 3.7), 30.0, 1.0, sps43BaseM);
+            double sps43LossPct = (1.0 - sps43BtM / sps43BaseM) * 100.0;
+
+            // 2) EA-6B (3x ALQ-99, Spot, rear 180 deg) -> Ticonderoga SPY-1A (PESA, 22 nm)
+            double spy1aBaseM = 463000.0;
+            double ticoDistUnity = (22.0 * 1852.0) / EwPhysicsMath.UnityToMeters;
+            float resPesaSpot = EwPhysicsMath.ComputeEffectiveEccmResidual(0.45f, 0.50f, EcmArchitecture.Spot);
+            double spy1aRearNoise = 3.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, Math.Pow(10.0, 0.5), resPesaSpot, 0.82, rearSpot, ticoDistUnity * ticoDistUnity);
+            double spy1aBtM = EwPhysicsMath.ComputeCombinedBurnThroughMeters(spy1aRearNoise, 0.0, 50.0, 4000.0, Math.Pow(10.0, 4.4), 30.0, 1.0, spy1aBaseM);
+            double spy1aLossPct = (1.0 - spy1aBtM / spy1aBaseM) * 100.0;
+
+            // 3) Modern EA-18G (2x NGJ, MultiBeamAESA, rear 180 deg) -> Burke SPY-6 (AESA, 15 nm) & E-2D APY-9 (AESA, 30 nm)
+            double aesaBaseM = 463000.0;
+            float resAesaNgj = EwPhysicsMath.ComputeEffectiveEccmResidual(0.30f, 0.74f, EcmArchitecture.MultiBeamAESA);
+            double burkeDistUnity = (15.0 * 1852.0) / EwPhysicsMath.UnityToMeters;
+            double e2dDistUnity = (30.0 * 1852.0) / EwPhysicsMath.UnityToMeters;
+            double spy6Noise = 2.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(75.0, Math.Pow(10.0, 0.75), resAesaNgj, 1.0, rearAesa, burkeDistUnity * burkeDistUnity);
+            double apy9Noise = 2.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(75.0, Math.Pow(10.0, 0.75), resAesaNgj, 1.0, rearAesa, e2dDistUnity * e2dDistUnity);
+            double spy6BtM = EwPhysicsMath.ComputeCombinedBurnThroughMeters(spy6Noise, 0.0, 50.0, 10000.0, Math.Pow(10.0, 4.5), 30.0, 1.0, aesaBaseM);
+            double apy9BtM = EwPhysicsMath.ComputeCombinedBurnThroughMeters(apy9Noise, 0.0, 50.0, 1000.0, Math.Pow(10.0, 4.1), 30.0, 1.0, aesaBaseM);
+            double spy6LossPct = (1.0 - spy6BtM / aesaBaseM) * 100.0;
+            double apy9LossPct = (1.0 - apy9BtM / aesaBaseM) * 100.0;
+
+            Assert(sps43LossPct > 50.0 && spy1aLossPct < 1.0,
+                "Check22.ColdWarVsPesaRearBacklobe", $"SPS-43@9nm=-{sps43LossPct:0.1}%, SPY-1A@22nm=-{spy1aLossPct:0.1}%");
+            Assert(spy6LossPct < 1.0 && apy9LossPct < 1.0,
+                "Check22.ModernAesaCleanRear", $"SPY-6@15nm=-{spy6LossPct:0.1}%, APY-9@30nm=-{apy9LossPct:0.1}%");
+
+            // 4) Workshop J/S = 3.0 verification:
+            //    (a) EA-18G NGJ (75 kW, rear -70 dB w/ -30 dB RFL) -> SPS-49(V)5 (Monopulse, 19.6 nm) < 1%
+            float resMonoAesa = EwPhysicsMath.ComputeEffectiveEccmResidual(0.30f, 0.25f, EcmArchitecture.MultiBeamAESA);
+            double sps49DistUnity = (19.6 * 1852.0) / EwPhysicsMath.UnityToMeters;
+            double sps49NgjNoise = EwPhysicsMath.ComputeStandoffNoiseFactor(75.0, Math.Pow(10.0, 0.75), resMonoAesa, 1.0, rearAesa, sps49DistUnity * sps49DistUnity);
+            double sps49NgjBtM = EwPhysicsMath.ComputeCombinedBurnThroughMeters(sps49NgjNoise, 0.0, 50.0, 360.0, Math.Pow(10.0, 4.1), 3.0, 1.0, aesaBaseM);
+            double sps49NgjLossPct = (1.0 - sps49NgjBtM / aesaBaseM) * 100.0;
+
+            //    (b) EA-6B (3x ALQ-99) Focused on Fire Ctrl (-25 dB off-band filter = 0.003f) -> E-2C AN/APS-138 (46.7 nm, J/S=3.0) < 1%
+            double e2cDistUnity = (46.7 * 1852.0) / EwPhysicsMath.UnityToMeters;
+            float e2cFlankSpot = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(105f, 15f, EcmArchitecture.Spot) * 0.003f;
+            float resMonoSpot = EwPhysicsMath.ComputeEffectiveEccmResidual(0.45f, 0.25f, EcmArchitecture.Spot);
+            double e2cFocusedNoise = 3.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, Math.Pow(10.0, 0.5), resMonoSpot, 0.20, e2cFlankSpot, e2cDistUnity * e2cDistUnity);
+            double e2cFocusedBtM = EwPhysicsMath.ComputeCombinedBurnThroughMeters(e2cFocusedNoise, 0.0, 50.0, 1000.0, Math.Pow(10.0, 4.1), 3.0, 1.0, aesaBaseM);
+            double e2cFocusedLossPct = (1.0 - e2cFocusedBtM / aesaBaseM) * 100.0;
+
+            Assert(sps49NgjLossPct < 1.0 && e2cFocusedLossPct < 1.0,
+                "Check22.WorkshopJs3Clean", $"NgjVsSps49V5=-{sps49NgjLossPct:0.1}%, Ea6bFocusedVsE2c=-{e2cFocusedLossPct:0.1}%");
+        }
+
+        private static void Check23_Phase5TableHygiene()
+        {
+            var sps49 = EwTableDatabase.GetRadarProfile("SPS-49", 0f, false);
+            var sps40 = EwTableDatabase.GetRadarProfile("SPS-40", 0f, false);
+            var topSteer = EwTableDatabase.GetRadarProfile("Top_Steer", 0f, false);
+            var spy1a = EwTableDatabase.GetRadarProfile("SPY-1A", 0f, false);
+            var spy6 = EwTableDatabase.GetRadarProfile("eu_SPY-6(V1)", 0f, false);
+            var type346a = EwTableDatabase.GetRadarProfile("LJG-346A", 0f, false);
+
+            Assert(!sps49.Is3DPencilBeam && sps49.VerticalBeamWidthDeg >= 25f &&
+                   !sps40.Is3DPencilBeam && !topSteer.Is3DPencilBeam,
+                "Check23.2DFanRadars", $"SPS49={sps49.Is3DPencilBeam}/{sps49.VerticalBeamWidthDeg:0}deg");
+            Assert(spy1a.Is3DPencilBeam && spy1a.VerticalBeamWidthDeg <= 4.0f &&
+                   spy6.Is3DPencilBeam && spy6.VerticalBeamWidthDeg <= 3.5f &&
+                   type346a.Is3DPencilBeam && type346a.VerticalBeamWidthDeg <= 3.5f,
+                "Check23.3DPencilRadars", $"SPY1A={spy1a.VerticalBeamWidthDeg:0.0}deg, SPY6={spy6.VerticalBeamWidthDeg:0.0}deg");
+
+            var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
+            var alq249 = EwTableDatabase.GetEcmProfile("AN/ALQ-249", false);
+            var buket = EwTableDatabase.GetEcmProfile("Buket_OECM", false);
+            var b52 = EwTableDatabase.GetEcmProfile("B-52G_OECM", false);
+            var slq32 = EwTableDatabase.GetEcmProfile("eu_AN/SLQ-32(V7)", false);
+
+            Assert(alq99.PowerSource == JammerPowerSource.AirborneRatPod &&
+                   alq249.PowerSource == JammerPowerSource.AirborneRatPod &&
+                   buket.PowerSource == JammerPowerSource.AirborneInternalGen &&
+                   b52.PowerSource == JammerPowerSource.AirborneInternalGen &&
+                   slq32.PowerSource == JammerPowerSource.ShipOrLand,
+                "Check23.EcmPowerSources", $"ALQ99={alq99.PowerSource}, Buket={buket.PowerSource}, SLQ32={slq32.PowerSource}");
+        }
+
+        private static void Check24_RatAirspeedFuelAndAltitudeBus()
+        {
+            float rat180 = AirborneAnd3DEwMath.ComputeRatPowerMultiplier(JammerPowerSource.AirborneRatPod, 180f);
+            float rat240 = AirborneAnd3DEwMath.ComputeRatPowerMultiplier(JammerPowerSource.AirborneRatPod, 240f);
+            float rat400 = AirborneAnd3DEwMath.ComputeRatPowerMultiplier(JammerPowerSource.AirborneRatPod, 400f);
+            float gen180 = AirborneAnd3DEwMath.ComputeRatPowerMultiplier(JammerPowerSource.AirborneInternalGen, 180f);
+
+            Assert(Math.Abs(rat180 - 0.75f) < 0.01f && Math.Abs(rat240 - 0.85f) < 0.01f &&
+                   Math.Abs(rat400 - 1.00f) < 0.01f && Math.Abs(gen180 - 1.00f) < 0.01f,
+                "Check24.RatAirspeedCurve", $"180kt={rat180:0.00}, 240kt={rat240:0.00}, 400kt={rat400:0.00}, Gen={gen180:0.00}");
+
+            float fuelEco = AirborneAnd3DEwMath.ComputePodFuelDragMultiplier(JammerPowerSource.AirborneRatPod, true, AirbornePodStrategy.EcoLoiter, false, 2);
+            float fuelNorm = AirborneAnd3DEwMath.ComputePodFuelDragMultiplier(JammerPowerSource.AirborneRatPod, true, AirbornePodStrategy.AutoSplit, false, 2);
+            float fuelSurge = AirborneAnd3DEwMath.ComputePodFuelDragMultiplier(JammerPowerSource.AirborneRatPod, true, AirbornePodStrategy.AutoSplit, true, 3);
+            float fuelGen = AirborneAnd3DEwMath.ComputePodFuelDragMultiplier(JammerPowerSource.AirborneInternalGen, true, AirbornePodStrategy.AutoSplit, false, 1);
+
+            Assert(Math.Abs(fuelEco - 1.03f) < 0.005f && fuelNorm >= 1.08f && fuelNorm <= 1.12f &&
+                   fuelSurge >= 1.22f && fuelSurge <= 1.26f && Math.Abs(fuelGen - 1.04f) < 0.005f,
+                "Check24.PodFuelDrag", $"Eco={fuelEco:0.00}x, Norm={fuelNorm:0.00}x, Surge={fuelSurge:0.00}x, Gen={fuelGen:0.00}x");
+
+            AirborneAnd3DEwMath.ComputeAltitudeCoolingModifiers(30000f, out float hiHeat, out float hiCool);
+            AirborneAnd3DEwMath.ComputeAltitudeCoolingModifiers(2000f, out float loHeat, out float loCool);
+            AirborneAnd3DEwMath.ComputeBusThermalModifiers(AirframeEwBusClass.TacticalFighterBus, true, out float busOnHeat, out _);
+            AirborneAnd3DEwMath.ComputeBusThermalModifiers(AirframeEwBusClass.TacticalFighterBus, false, out float busQuietHeat, out _);
+
+            Assert(hiHeat < loHeat && hiCool > loCool && busQuietHeat < busOnHeat,
+                "Check24.AltitudeAndBusThermal", $"30k={hiHeat:0.00}/{hiCool:0.00}, 2k={loHeat:0.00}/{loCool:0.00}, Quiet={busQuietHeat:0.00} vs RadarOn={busOnHeat:0.00}");
+        }
+
+        private static void Check25_True3DGeometryAndLookUnder()
+        {
+            float lvl = AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(1000f, 0f, 0f, true, EcmArchitecture.Spot);
+            float nadirSpot = AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(100f, -1000f, 0f, true, EcmArchitecture.Spot);
+            float steepNgj = AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(450f, -1000f, 0f, true, EcmArchitecture.MultiBeamAESA);
+            float steepSpot = AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(450f, -1000f, 0f, true, EcmArchitecture.Spot);
+
+            Assert(Math.Abs(lvl - 1.0f) < 0.001f && nadirSpot <= 0.015f && steepNgj > steepSpot,
+                "Check25.OverheadConeOfSilence", $"lvl={lvl:0.00}, nadirSpot={nadirSpot:0.000}, -65deg NGJ={steepNgj:0.00} vs Spot={steepSpot:0.00}");
+
+            // Overhead 30,000 ft Spot jammer aiming horizontal North over friendly ship (0.6 nm North / 0.0 nm / 0.6 nm South)
+            float alt30kM = 30000f * 0.3048f; // 9144 m
+            float off06NmM = 0.6f * 1852f;    // 1111.2 m
+            double overheadProductNorth = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(
+                (float)(Math.Acos(Math.Clamp(off06NmM / Math.Sqrt(off06NmM * off06NmM + alt30kM * alt30kM), -1.0, 1.0)) * (180.0 / Math.PI)),
+                15f, EcmArchitecture.Spot) * AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(0f, -alt30kM, -off06NmM, true, EcmArchitecture.Spot);
+            double overheadProductSouth = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(
+                (float)(Math.Acos(Math.Clamp(-off06NmM / Math.Sqrt(off06NmM * off06NmM + alt30kM * alt30kM), -1.0, 1.0)) * (180.0 / Math.PI)),
+                15f, EcmArchitecture.Spot) * AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(0f, -alt30kM, off06NmM, true, EcmArchitecture.Spot);
+            float rearTx = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(180f, 15f, EcmArchitecture.Spot);
+            Assert(overheadProductNorth < 1e-4 && overheadProductSouth < 1e-4 && rearTx < 0.01f,
+                "Check25.OverheadAndRearFriendlyEmi", $"N={overheadProductNorth:0.000000}, S={overheadProductSouth:0.000000}, rear={rearTx:0.0000}");
+
+            // 2D SPS-49 vs 3D SPY-6 looking at sea-skimmer under 32,000 ft jammer at 25 nm on exact same azimuth
+            var sps49 = EwTableDatabase.GetRadarProfile("SPS-49", 0f, false);
+            var spy6 = EwTableDatabase.GetRadarProfile("eu_SPY-6(V1)", 0f, false);
+            float distM = 25f * 1852f;
+            float jamAltM = 32000f * 0.3048f; // ~9753 m (~12.4 deg elevation)
+            float att2D = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(distM, 5f, 0f, distM, jamAltM, 0f, 3.0f, in sps49);
+            float att3D = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(distM, 5f, 0f, distM, jamAltM, 0f, 1.5f, in spy6);
+
+            // Also verify 10-deg elevation look-under separation between 3D Pencil (1.7 deg) and 2D Fan (30 deg)
+            var sps40 = EwTableDatabase.GetRadarProfile("SPS-40", 0f, false);
+            var spy1a = EwTableDatabase.GetRadarProfile("SPY-1A", 0f, false);
+            float elev10Y = (float)(distM * Math.Tan(10.0 * Math.PI / 180.0));
+            float lu2D10 = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(distM, 0f, 0f, distM, elev10Y, 0f, 19.0f, in sps40);
+            float lu3D10 = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(distM, 0f, 0f, distM, elev10Y, 0f, 1.7f, in spy1a);
+
+            double sepDb = 10.0 * Math.Log10(Math.Max(att2D, 1e-8) / Math.Max(att3D, 1e-8));
+            Assert(att2D > 0.30f && att3D < 0.001f && sepDb > 30.0 && lu2D10 > 0.30f && lu3D10 < 0.002f,
+                "Check25.2DFanVs3DPencilLookUnder", $"SPS49={att2D:0.000}, SPY6={att3D:0.000000}, sep={sepDb:0.1} dB, 10deg_SPS40={lu2D10:0.000}/SPY1A={lu3D10:0.0000}");
+
+            // Verify 3x AN/ALQ-99 at 30,000 ft aiming North over Ticonderoga SPS-49 (overhead 0..3.86 nm) and SPY-1A (0..20 nm)
+            float[] flyoverNm = { 0.0f, 3.86f, 6.0f, 10.0f, 20.0f };
+            double sps49MaxM = 250.0 * 1852.0;
+            double sps49PeakKw = 280.0;
+            double sps49Gain = Math.Pow(10.0, 3.9);
+            var spy1aFull = EwTableDatabase.GetRadarProfile("SPY-1A", 0f, false);
+            double spy1aMaxM = 250.0 * 1852.0;
+            double spy1aPeakKw = 4000.0;
+            double spy1aGain = Math.Pow(10.0, 4.4);
+            float alqGain = (float)Math.Pow(10.0, 0.5);
+            float alqResSps49 = EwPhysicsMath.ComputeEffectiveEccmResidual(0.45f, 0.25f, EcmArchitecture.Spot);
+            float alqResSpy1a = EwPhysicsMath.ComputeEffectiveEccmResidual(0.45f, 0.50f, EcmArchitecture.Spot);
+            float alqBand = EwPhysicsMath.ComputeBandPowerFactor(6, new EcmEwProfile(EcmArchitecture.Spot, 2), JammerEnergyMode.Wide, false);
+            double worstAllSps49 = 0.0;
+            double worstSpy1a = 0.0;
+            for (int f = 0; f < flyoverNm.Length; f++)
+            {
+                float hM = flyoverNm[f] * 1852f;
+                float slantSqUnity = (float)((hM * hM + (double)alt30kM * alt30kM) / (EwPhysicsMath.UnityToMeters * EwPhysicsMath.UnityToMeters));
+                float aimDot = hM > 1e-3f ? (float)(-hM / Math.Sqrt((double)hM * hM + (double)alt30kM * alt30kM)) : 0f;
+                float angDeg = (float)(Math.Acos(Math.Clamp(aimDot, -1f, 1f)) * (180.0 / Math.PI));
+                float tx = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(angDeg, 15f, EcmArchitecture.Spot);
+                float elev3d = AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(0f, -alt30kM, -hM, true, EcmArchitecture.Spot);
+
+                float radElevSps49 = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(0f, 0f, Math.Max(1f, hM), 0f, alt30kM, Math.Max(1f, hM), 3.3f, in sps49);
+                double n49 = 3.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, alqResSps49, alqBand, tx * elev3d * radElevSps49, slantSqUnity);
+                double bt49 = EwPhysicsMath.ComputeCombinedBurnThroughMeters(n49, 0.0, 50.0, sps49PeakKw, sps49Gain, 3.0, 1.0, sps49MaxM);
+                double loss49 = (1.0 - bt49 / sps49MaxM) * 100.0;
+                if (loss49 > worstAllSps49) worstAllSps49 = loss49;
+
+                float radElevSpy1a = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(0f, 0f, Math.Max(1f, hM), 0f, alt30kM, Math.Max(1f, hM), 1.7f, in spy1aFull);
+                double n1a = 3.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, alqResSpy1a, alqBand, tx * elev3d * radElevSpy1a, slantSqUnity);
+                double bt1a = EwPhysicsMath.ComputeCombinedBurnThroughMeters(n1a, 0.0, 50.0, spy1aPeakKw, spy1aGain, 3.0, 1.0, spy1aMaxM);
+                double loss1a = (1.0 - bt1a / spy1aMaxM) * 100.0;
+                if (loss1a > worstSpy1a) worstSpy1a = loss1a;
+            }
+            float alt2kM = 2000f * 0.3048f;
+            float south10M = 10f * 1852f;
+            float southSqUnity = (float)((south10M * south10M + (double)alt2kM * alt2kM) / (EwPhysicsMath.UnityToMeters * EwPhysicsMath.UnityToMeters));
+            float lowTx = EwPhysicsMath.ComputeFriendlyEmiTxCoupling(0f, 15f, EcmArchitecture.Spot);
+            float lowElev = AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(0f, -alt2kM, south10M, true, EcmArchitecture.Spot);
+            float lowRadElev = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(0f, 0f, south10M, 0f, alt2kM, south10M, 3.3f, in sps49);
+            double lowNoise = 3.0 * EwPhysicsMath.ComputeStandoffNoiseFactor(11.0, alqGain, alqResSps49, alqBand, lowTx * lowElev * lowRadElev, southSqUnity);
+            double lowBt = EwPhysicsMath.ComputeCombinedBurnThroughMeters(lowNoise, 0.0, 50.0, sps49PeakKw, sps49Gain, 3.0, 1.0, sps49MaxM);
+            double lowLoss = (1.0 - lowBt / sps49MaxM) * 100.0;
+            Assert(worstAllSps49 < 5.0 && worstSpy1a < 1.0 && lowLoss > 50.0,
+                "Check25.Sps49OverheadFlyoverVsCoAltEmi", $"sps49All=-{worstAllSps49:0.1}%, spy1aAll=-{worstSpy1a:0.1}%, low10nmNorth=-{lowLoss:0.1}%");
+
+            float wingsLvl = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.95f, 0.31f, 0f, 0f, 1f, 0f, 0f);
+            float bank60 = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.50f, 0.866f, 0.866f, 0f, 1f, 0f, 0f);
+            float bank85 = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.087f, 0.996f, 0.996f, 0f, 1f, 0f, 0f);
+            Assert(Math.Abs(wingsLvl - 1.0f) < 0.001f && bank60 > 0.20f && bank60 < 0.30f && bank85 >= 0.06f && bank85 < 0.08f,
+                "Check25.BankMasking", $"lvl={wingsLvl:0.00}, 60deg={bank60:0.000}, 85deg={bank85:0.000}");
+        }
+
+        private static void Check26_EraSurgeAndWorkshopErpClamping()
+        {
+            EscortAndSurgeMath.GetSurgeThermalProfile(EcmArchitecture.Barrage, out float bDur, out float bCool, out float bThr);
+            EscortAndSurgeMath.GetSurgeThermalProfile(EcmArchitecture.Spot, out float sDur, out float sCool, out float sThr);
+            EscortAndSurgeMath.GetSurgeThermalProfile(EcmArchitecture.MultiBeamAESA, out float aDur, out float aCool, out float aThr);
+
+            Assert(bDur < sDur && sDur < aDur && bCool > sCool && sCool > aCool && bThr < sThr && sThr < aThr,
+                "Check26.EraSurgeProfiles", $"Tube={bDur}s/{bCool}s/{bThr:0.00}x, Spot={sDur}s/{sCool}s/{sThr:0.00}x, GaN={aDur}s/{aCool}s/{aThr:0.00}x");
+
+            // AN/ALQ-249 (75 kW, 7.5 dB -> 421.8 kW ERP) untouched; eu_AN/SLQ-32(V7) (3000 kW, 15 dB -> 94,868 kW) soft-clamped < 6000 kW
+            float ngjGain = (float)Math.Pow(10.0, 0.75);
+            float ngjClampedErp = AirborneAnd3DEwMath.ComputeClampedJammerPeakPowerKw(75f, ngjGain, true, EcmArchitecture.MultiBeamAESA) * ngjGain;
+            float slqGain = (float)Math.Pow(10.0, 1.5);
+            float slqClampedErp = AirborneAnd3DEwMath.ComputeClampedJammerPeakPowerKw(3000f, slqGain, false, EcmArchitecture.MultiBeamAESA) * slqGain;
+            float netGain = (float)Math.Pow(10.0, 4.0);
+            float netClampedErp = AirborneAnd3DEwMath.ComputeClampedJammerPeakPowerKw(400f, netGain, false, EcmArchitecture.MultiBeamAESA) * netGain;
+
+            Assert(Math.Abs(ngjClampedErp - 75f * ngjGain) < 0.5f &&
+                   slqClampedErp > 5500f && slqClampedErp <= 6000f &&
+                   netClampedErp > 5900f && netClampedErp <= 6000f,
+                "Check26.WorkshopErpClamp", $"NGJ={ngjClampedErp:0.1}kW, SLQ32V7={slqClampedErp:0.0}kW, Nettuno={netClampedErp:0.0}kW");
+        }
+
+        private static void Check27_MultiBeamAesaAndDecmSalvoSaturation()
+        {
+            float b1 = AirborneAnd3DEwMath.ComputeMultiBeamPowerFactor(1);
+            float b2 = AirborneAnd3DEwMath.ComputeMultiBeamPowerFactor(2);
+            float b3 = AirborneAnd3DEwMath.ComputeMultiBeamPowerFactor(3);
+            double r2 = Math.Pow(b2, 0.25);
+            double r3 = Math.Pow(b3, 0.25);
+
+            Assert(Math.Abs(b1 - 1.0f) < 0.001f &&
+                   b2 > 0.36f && b2 < 0.40f &&
+                   b3 > 0.20f && b3 < 0.23f &&
+                   r2 > 0.76 && r2 < 0.81 &&
+                   r3 > 0.66 && r3 < 0.71,
+                "Check27.MultiBeamCognitiveBlend", $"1B={b1:0.00}, 2B={b2:0.000}(R={r2*100:0}%), 3B={b3:0.000}(R={r3*100:0}%)");
+
+            int capLegacy = AirborneAnd3DEwMath.ComputeDecmChannelCapacity(EcmArchitecture.Deceptive, 1);
+            int capDrfm = AirborneAnd3DEwMath.ComputeDecmChannelCapacity(EcmArchitecture.MultiBeamAESA, 3);
+            float satLegacy8 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(8, capLegacy);
+            float satDrfm8 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(8, capDrfm);
+            float satSingle = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(1, capLegacy);
+
+            Assert(capLegacy == 2 && capDrfm == 6 &&
+                   Math.Abs(satSingle - 1.0f) < 0.001f &&
+                   Math.Abs(satLegacy8 - 0.25f) < 0.001f &&
+                   Math.Abs(satDrfm8 - 0.75f) < 0.001f,
+                "Check27.DecmSalvoSaturation", $"Cap={capLegacy} vs {capDrfm}, 8-msl={satLegacy8:0.00}x vs {satDrfm8:0.00}x");
+        }
+
+        private static void Check28_Phase5ZeroGcHotPath()
+        {
+            var spy6 = EwTableDatabase.GetRadarProfile("eu_SPY-6(V1)", 0f, false);
+
+            for (int i = 0; i < 100; i++)
+            {
+                _ = AirborneAnd3DEwMath.ComputeRatPowerMultiplier(JammerPowerSource.AirborneRatPod, 280f);
+                _ = AirborneAnd3DEwMath.ComputeClampedJammerPeakPowerKw(3000f, 31.6f, false, EcmArchitecture.MultiBeamAESA);
+                _ = AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(1000f, -600f, 200f, true, EcmArchitecture.MultiBeamAESA);
+                _ = AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(5000f, 10f, 0f, 5000f, 9000f, 0f, 1.5f, in spy6);
+                _ = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.5f, 0.866f, 0.866f, 0f, 1f, 0f, 0f);
+                _ = AirborneAnd3DEwMath.ComputeMultiBeamPowerFactor(3);
+                _ = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(8, 2);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                sink += AirborneAnd3DEwMath.ComputeRatPowerMultiplier(JammerPowerSource.AirborneRatPod, 280f);
+                sink += AirborneAnd3DEwMath.ComputeClampedJammerPeakPowerKw(3000f, 31.6f, false, EcmArchitecture.MultiBeamAESA);
+                sink += AirborneAnd3DEwMath.ComputeJammer3DElevationFactor(1000f, -600f, 200f, true, EcmArchitecture.MultiBeamAESA);
+                sink += AirborneAnd3DEwMath.ComputeRadar3DAngularAttenuation(5000f, 10f, 0f, 5000f, 9000f, 0f, 1.5f, in spy6);
+                sink += AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.5f, 0.866f, 0.866f, 0f, 1f, 0f, 0f);
+                sink += AirborneAnd3DEwMath.ComputeMultiBeamPowerFactor(3);
+                sink += AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(8, 2);
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            long alloc = after - before;
+            Assert(alloc == 0 && sink > 0.0, "Check28.Phase5ZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check29_ArmProfileAndRegressionGuards()
+        {
+            MissileEwProfile agm88g = EwTableDatabase.ResolveMissileProfile("usn_agm-88g", 1.0f, isAntiRadiation: true);
+            MissileEwProfile agm88e = EwTableDatabase.ResolveMissileProfile("usn_agm-88e", 0.60f, isAntiRadiation: true);
+            MissileEwProfile harpoon = EwTableDatabase.ResolveMissileProfile("usn_rgm-84d", 0.45f, isAntiRadiation: false);
+
+            TerminalEwMath.ComputeEgChaffSynergyScales(
+                0.80f, 0.40f, in harpoon, isPoweredDecoy: false,
+                out float harpoonRcsMult, out _, out float harpoonAntiCmRet);
+
+            Assert(agm88g.IsAntiRadiation && agm88e.IsAntiRadiation && !harpoon.IsAntiRadiation &&
+                   agm88g.Tier != SeekerEccmTier.ConicalScan &&
+                   agm88e.Tier >= SeekerEccmTier.ModernMonopulse &&
+                   agm88g.DefaultAntiJammerBonus > 0f &&
+                   agm88e.DefaultAntiJammerBonus > 0f &&
+                   harpoonRcsMult > 1.5f && harpoonAntiCmRet < 0.85f,
+                "Check29.ArmProfiles",
+                $"AGM-88G={agm88g.Tier} (ARM={agm88g.IsAntiRadiation}, AJB={agm88g.DefaultAntiJammerBonus:0.00}), " +
+                $"AGM-88E={agm88e.Tier} (ARM={agm88e.IsAntiRadiation}, AJB={agm88e.DefaultAntiJammerBonus:0.00}), " +
+                $"HarpoonChaff={harpoonRcsMult:0.00}x/antiCM={harpoonAntiCmRet:0.00}x");
+
+            // Warm up and verify 0-byte GC on terminal ARM/RF burn-through & HOJ helpers.
+            for (int i = 0; i < 100; i++)
+            {
+                _ = TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.60f, in agm88e);
+                _ = TerminalEwMath.ComputeHojAngularErrorDeg(in agm88e, 15.0f, isAirborneTarget: false);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                sink += TerminalEwMath.ComputeEffectiveAntiJammerBonus(0.60f, in agm88e);
+                sink += TerminalEwMath.ComputeHojAngularErrorDeg(in agm88e, 15.0f, isAirborneTarget: false);
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            long alloc = after - before;
+            Assert(alloc == 0 && sink > 0.0, "Check29.ArmHotPathZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check30_RacetrackGeometryAndColdSideTurns()
+        {
+            RacetrackAndShotCallerMath.GetPresetDimensionsNm(RacetrackSizePreset.Tight, out float tL, out float tW);
+            RacetrackAndShotCallerMath.GetPresetDimensionsNm(RacetrackSizePreset.Standard, out float sL, out float sW);
+            RacetrackAndShotCallerMath.GetPresetDimensionsNm(RacetrackSizePreset.Wide, out float wL, out float wW);
+            Assert(tL == 12f && tW == 4f && sL == 20f && sW == 5f && wL == 35f && wW == 8f,
+                "Check30.Presets", $"Tight={tL}x{tW}, Std={sL}x{sW}, Wide={wL}x{wW}");
+
+            float anchorX = 0f, anchorZ = 0f;
+            float threatX = 0f, threatZ = 50f * RacetrackAndShotCallerMath.NmiToUnity;
+            RacetrackAndShotCallerMath.ComputeSmartAxisAndColdNormal(
+                anchorX, anchorZ,
+                hasThreat: true, threatX, threatZ,
+                isFollowAnchor: false, 0f, 0f,
+                RacetrackOrientationMode.Auto, 0f, 0f, 0f,
+                out float legX, out float legZ, out float coldX, out float coldZ);
+
+            float dot = legX * coldX + legZ * coldZ;
+            RacetrackAndShotCallerMath.ComputeRacetrackCornersUnity(
+                anchorX, anchorZ, legX, legZ, coldX, coldZ, sL, sW, coldTurn: true, out var corners);
+
+            float dHot1Sq = (corners.Wp1X - threatX) * (corners.Wp1X - threatX) + (corners.Wp1Z - threatZ) * (corners.Wp1Z - threatZ);
+            float dCold3Sq = (corners.Wp3X - threatX) * (corners.Wp3X - threatX) + (corners.Wp3Z - threatZ) * (corners.Wp3Z - threatZ);
+            Assert(Math.Abs(dot) < 0.001f && dCold3Sq > dHot1Sq,
+                "Check30.ColdTurnBroadside", $"dot={dot:0.0000}, dColdSq={dCold3Sq:0} > dHotSq={dHot1Sq:0}");
+
+            // AimPoint broadside check
+            float aimX = 40f * RacetrackAndShotCallerMath.NmiToUnity, aimZ = 0f;
+            RacetrackAndShotCallerMath.ComputeSmartAxisAndColdNormal(
+                anchorX, anchorZ, false, 0f, 0f, false, 0f, 0f,
+                RacetrackOrientationMode.AimPoint, 0f, aimX, aimZ,
+                out float aLegX, out float aLegZ, out float aColdX, out float aColdZ);
+            Assert(Math.Abs(aLegX) < 0.01f && aColdX < -0.99f,
+                "Check30.AimPointColdNormal", $"leg=({aLegX:0.00},{aLegZ:0.00}), cold=({aColdX:0.00},{aColdZ:0.00})");
+        }
+
+        private static void Check31_RacetrackStaggerPairingCounterRotateAndAltClamp()
+        {
+            // 2 aircraft Trail -> solo 0%/50%
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(0, 2, RacetrackPattern.Trail, false, 25000f, 2000f, 1500f, 42000f, out var s0);
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(1, 2, RacetrackPattern.Trail, false, 25000f, 2000f, 1500f, 42000f, out var s1);
+            Assert(s0.ElementCount == 2 && s0.ElementSize == 1 && s1.StartCornerIndex != s0.StartCornerIndex && s0.Clockwise && s1.Clockwise,
+                "Check31.Trail2", $"E0 corner={s0.StartCornerIndex}, E1 corner={s1.StartCornerIndex}");
+
+            // 5 aircraft -> 2+2+1 Counter-Rotate with Stagger Altitude
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(0, 5, RacetrackPattern.CounterRotate, true, 25000f, 2000f, 1500f, 42000f, out var p0);
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(1, 5, RacetrackPattern.CounterRotate, true, 25000f, 2000f, 1500f, 42000f, out var p1);
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(2, 5, RacetrackPattern.CounterRotate, true, 25000f, 2000f, 1500f, 42000f, out var p2);
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(4, 5, RacetrackPattern.CounterRotate, true, 25000f, 2000f, 1500f, 42000f, out var p4);
+            Assert(p0.ElementCount == 3 && p0.ElementSize == 2 && p1.IsPairedFollower && p1.TargetAltFeet == p0.TargetAltFeet &&
+                   p2.ElementSize == 2 && !p2.Clockwise && p2.TargetAltFeet == 27000f &&
+                   p4.ElementSize == 1 && p4.Clockwise && p4.TargetAltFeet == 23000f,
+                "Check31.Paired5CounterRotate",
+                $"E0({p0.ElementSize})={p0.TargetAltFeet:0} CW={p0.Clockwise}, E1({p2.ElementSize})={p2.TargetAltFeet:0} CW={p2.Clockwise}, E2({p4.ElementSize})={p4.TargetAltFeet:0} CW={p4.Clockwise}");
+
+            // Low-altitude & ceiling clamping
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(2, 4, RacetrackPattern.CounterRotate, true, 2000f, 2000f, 1500f, 42000f, out var lowClamp);
+            RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(1, 4, RacetrackPattern.CounterRotate, true, 41000f, 2000f, 1500f, 42000f, out var highClamp);
+            Assert(lowClamp.TargetAltFeet >= 1500f && highClamp.TargetAltFeet <= 42000f,
+                "Check31.AltClamping", $"low={lowClamp.TargetAltFeet:0} (>=1500), high={highClamp.TargetAltFeet:0} (<=42000)");
+        }
+
+        private static void Check32_DualPodBankMaskingFollowCarrierAndAiStandoff()
+        {
+            float legAesa60 = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.5f, 0.866f, 0.866f, 0f, 1f, 0f, 0f, EcmArchitecture.MultiBeamAESA);
+            float legBarr60 = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.5f, 0.866f, 0.866f, 0f, 1f, 0f, 0f, EcmArchitecture.Barrage);
+            Assert(legAesa60 > legBarr60 * 1.5f && legAesa60 > 0.45f,
+                "Check32.DualPodBankMasking", $"MultiBeamAESA@60deg={legAesa60:0.000} vs Barrage={legBarr60:0.000}");
+
+            RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.Ahead, 0f, 1f, 0f, 0f, out float ax, out float az);
+            RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.Port, 0f, 1f, 0f, 0f, out float px, out float pz);
+            // CustomLastWaypoint heading rotation check: carrier heading East (fwd=(1,0), right=(0,-1)), custom 10nm ahead (+Z_local) -> +10nm East (+X_world)
+            RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.CustomLastWaypoint, 1f, 0f, 0f, 10f * RacetrackAndShotCallerMath.NmiToUnity, out float cx, out float cz);
+            Assert(az > 25f * RacetrackAndShotCallerMath.NmiToUnity && px < -20f * RacetrackAndShotCallerMath.NmiToUnity &&
+                   Math.Abs(cx - 10f * RacetrackAndShotCallerMath.NmiToUnity) < 0.1f && Math.Abs(cz) < 0.1f,
+                "Check32.FollowCarrierOffsets", $"AheadZ={az * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm, PortX={px * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm, CustomEast=({cx * RacetrackAndShotCallerMath.UnityToNmi:0.1},{cz * RacetrackAndShotCallerMath.UnityToNmi:0.1})nm");
+
+            RacetrackAndShotCallerMath.ComputeEnemyAiStandoffDecision(15f, 80f, 30f, out bool back, out bool fwd, out float desired, out var p1);
+            RacetrackAndShotCallerMath.ComputeEnemyAiStandoffDecision(85f, 80f, 20f, out bool back2, out bool fwd2, out _, out _);
+            RacetrackAndShotCallerMath.ComputeEnemyAiStandoffDecision(30f, 35f, 20f, out _, out _, out _, out var pTight);
+            Assert(back && !fwd && desired >= 36f && p1 == RacetrackSizePreset.Standard &&
+                   !back2 && fwd2 && pTight == RacetrackSizePreset.Tight,
+                "Check32.EnemyAiStandoff", $"shiftBack={back}, desired={desired:0.0}nm, shiftFwd={fwd2}, shortRangePreset={pTight}");
+        }
+
+        private static void Check33_ShotCallerDeconflictionAndBandSplit()
+        {
+            JammerFocusBand b1 = RacetrackAndShotCallerMath.SelectSingleThreatBandSplit(1, false, JammerFocusBand.FireControl);
+            JammerFocusBand b2 = RacetrackAndShotCallerMath.SelectSingleThreatBandSplit(1, false, JammerFocusBand.AirSearch);
+            JammerFocusBand b3 = RacetrackAndShotCallerMath.SelectSingleThreatBandSplit(2, true, JammerFocusBand.FireControl);
+            Assert(b1 == JammerFocusBand.AirSearch && b2 == JammerFocusBand.FireControl && b3 == JammerFocusBand.MissileSeekers,
+                "Check33.SingleThreatBandSplit", $"b1={b1}, b2={b2}, b3={b3}");
+        }
+
+        private static void Check34_ShipBacklobeEmiMitigation()
+        {
+            RacetrackAndShotCallerMath.EvaluateShipShotCallerAssignment(
+                6.0f, 6.0f, true, 5.5f, false, true, false, true, true,
+                out var outerRole, out var outerBand, out var outerStatus, out _);
+
+            RacetrackAndShotCallerMath.EvaluateShipShotCallerAssignment(
+                1.2f, 6.0f, false, 1.2f, false, true, false, true, true,
+                out var escRole, out var escBand, out var escStatus, out _);
+
+            RacetrackAndShotCallerMath.EvaluateShipShotCallerAssignment(
+                1.0f, 1.5f, false, 1.0f, true, true, true, true, false,
+                out _, out _, out var warnStatus, out float penalty);
+
+            Assert(outerRole == ShotCallerRole.OuterPicket && outerBand == JammerFocusBand.AirSearch && outerStatus == ShotCallerBacklobeStatus.Clear &&
+                   escRole == ShotCallerRole.CloseEscort && escBand == JammerFocusBand.FireControl && escStatus == ShotCallerBacklobeStatus.BacklobeSafe &&
+                   warnStatus == ShotCallerBacklobeStatus.TightFormationWarning && penalty >= 50f,
+                "Check34.ShipBacklobeMitigation",
+                $"Outer=({outerRole},{outerBand},{outerStatus}), Close=({escRole},{escBand},{escStatus}), TightWarn=({warnStatus},pen={penalty:0})");
+        }
+
+        private static void Check35_Phase6ZeroGcHotPath()
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                RacetrackAndShotCallerMath.ComputeSmartAxisAndColdNormal(0f, 0f, true, 1000f, 2000f, false, 0f, 0f, RacetrackOrientationMode.Auto, 0f, 0f, 0f, out float lx, out float lz, out float cx, out float cz);
+                RacetrackAndShotCallerMath.ComputeRacetrackCornersUnity(0f, 0f, lx, lz, cx, cz, 20f, 5f, true, out _);
+                RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(1, 5, RacetrackPattern.CounterRotate, true, 25000f, 2000f, 1500f, 42000f, out _);
+                RacetrackAndShotCallerMath.EvaluateShipShotCallerAssignment(1.2f, 6f, false, 1.2f, false, true, false, true, true, out _, out _, out _, out _);
+                _ = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.5f, 0.866f, 0.866f, 0f, 1f, 0f, 0f, EcmArchitecture.MultiBeamAESA);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                RacetrackAndShotCallerMath.ComputeSmartAxisAndColdNormal(0f, 0f, true, 1000f, 2000f, false, 0f, 0f, RacetrackOrientationMode.Auto, 0f, 0f, 0f, out float lx, out float lz, out float cx, out float cz);
+                RacetrackAndShotCallerMath.ComputeRacetrackCornersUnity(0f, 0f, lx, lz, cx, cz, 20f, 5f, true, out var c);
+                RacetrackAndShotCallerMath.ComputeFormationSlotAllocation(1, 5, RacetrackPattern.CounterRotate, true, 25000f, 2000f, 1500f, 42000f, out var sl);
+                RacetrackAndShotCallerMath.EvaluateShipShotCallerAssignment(1.2f, 6f, false, 1.2f, false, true, false, true, true, out _, out _, out _, out float pen);
+                sink += c.Wp1X + sl.TargetAltFeet + pen + AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(0.5f, 0.866f, 0.866f, 0f, 1f, 0f, 0f, EcmArchitecture.MultiBeamAESA);
+            }
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            long alloc = after - before;
+            Assert(alloc == 0 && sink != 0.0, "Check35.Phase6ZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check36_RacetrackPlacementAndRangeMath()
+        {
+            // Adjustable Follow Carrier standoff distance (15 / 60 / clamped bounds)
+            RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.Ahead, 60f, 0f, 1f, 0f, 0f, out float a60x, out float a60z);
+            RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.Port, 40f, 0f, 1f, 0f, 0f, out float p40x, out float p40z);
+            RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.Starboard, 15f, 0f, 1f, 0f, 0f, out float s15x, out float s15z);
+            RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.Ahead, 2f, 0f, 1f, 0f, 0f, out _, out float minClampZ);
+            Assert(Math.Abs(a60z * RacetrackAndShotCallerMath.UnityToNmi - 60f) < 0.05f && Math.Abs(a60x) < 0.05f &&
+                   Math.Abs(p40x * RacetrackAndShotCallerMath.UnityToNmi + 40f) < 0.05f && p40z > 0f &&
+                   Math.Abs(s15x * RacetrackAndShotCallerMath.UnityToNmi - 15f) < 0.05f && s15z > 0f &&
+                   Math.Abs(minClampZ * RacetrackAndShotCallerMath.UnityToNmi - 8f) < 0.05f,
+                "Check36.FollowCarrierCustomRange",
+                $"Ahead60={a60z * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm, Port40X={p40x * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm, Stbd15X={s15x * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm, MinClamp={minClampZ * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm");
+
+            // Standoff anchor from clicked enemy/map point along reference vector & coincident fallback
+            float tgtZ = 100f * RacetrackAndShotCallerMath.NmiToUnity;
+            RacetrackAndShotCallerMath.ComputeStandoffAnchorFromTargetUnity(0f, tgtZ, 0f, 0f, 180f, 60f, out float stX, out float stZ);
+            float distFromTgtNm = (float)Math.Sqrt(stX * stX + (stZ - tgtZ) * (stZ - tgtZ)) * RacetrackAndShotCallerMath.UnityToNmi;
+            RacetrackAndShotCallerMath.ComputeStandoffAnchorFromTargetUnity(0f, tgtZ, 0f, tgtZ, 90f, 80f, out float fbX, out float fbZ);
+            Assert(Math.Abs(distFromTgtNm - 60f) < 0.05f && Math.Abs(stZ * RacetrackAndShotCallerMath.UnityToNmi - 40f) < 0.05f &&
+                   Math.Abs(fbX * RacetrackAndShotCallerMath.UnityToNmi - 80f) < 0.05f && Math.Abs(fbZ - tgtZ) < 0.05f,
+                "Check36.StandoffFromTargetAnchor",
+                $"Dist={distFromTgtNm:0.0}nm, AnchorZ={stZ * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm, FallbackEastX={fbX * RacetrackAndShotCallerMath.UnityToNmi:0.0}nm");
+
+            // Zero-GC check over 10,000 iterations
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                RacetrackAndShotCallerMath.ComputeFollowCarrierOffsetUnity(RacetrackFleetStation.Port, 40f, 0f, 1f, 0f, 0f, out float ox, out float oz);
+                RacetrackAndShotCallerMath.ComputeStandoffAnchorFromTargetUnity(0f, tgtZ, 0f, 0f, 180f, 60f, out float ax, out float az);
+                sink += ox + oz + ax + az;
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(alloc == 0 && sink != 0.0, "Check36.RacetrackPlacementZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check37_RacetrackDriftCornerSyncAndApplyStart()
+        {
+            // Bugfix 1: Never recapture cold-side EwRT_* waypoints or overwrite an existing logical center on re-entry
+            bool skipEwRtWp = !RacetrackAndShotCallerMath.ShouldRecaptureAnchorFromWaypoint(hasLiveCenter: true, wpCount: 1, frontWpIsEwRt: true);
+            bool acceptPlayerWp = RacetrackAndShotCallerMath.ShouldRecaptureAnchorFromWaypoint(hasLiveCenter: true, wpCount: 1, frontWpIsEwRt: false);
+            bool skipMultiWp = !RacetrackAndShotCallerMath.ShouldRecaptureAnchorFromWaypoint(hasLiveCenter: true, wpCount: 3, frontWpIsEwRt: false);
+            bool keepExistingCenter = !RacetrackAndShotCallerMath.ShouldRecaptureAnchorFromPosition(hasLiveCenter: true);
+            bool captureFirstTime = RacetrackAndShotCallerMath.ShouldRecaptureAnchorFromPosition(hasLiveCenter: false);
+            Assert(skipEwRtWp && acceptPlayerWp && skipMultiWp && keepExistingCenter && captureFirstTime,
+                "Check37.ZeroColdSideAnchorDrift",
+                $"skipEwRt={skipEwRtWp}, acceptPlayer={acceptPlayerWp}, keepCenter={keepExistingCenter}, captureFirst={captureFirstTime}");
+
+            // Bugfix 2: TryParseRacetrackCornerIndex parses EwRT_WP1..4 -> 0..3 and rejects non-corner tags
+            bool p1 = RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_WP1", out int c1) && c1 == 0;
+            bool p2 = RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_WP2", out int c2) && c2 == 1;
+            bool p3 = RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_WP3", out int c3) && c3 == 2;
+            bool p4 = RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_WP4", out int c4) && c4 == 3;
+            bool rAnchor = !RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_Anchor", out _);
+            bool rPlayer = !RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("wp", out _);
+            bool rBadIdx = !RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_WP5", out _) &&
+                           !RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_WP0", out _) &&
+                           !RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex(null, out _);
+            Assert(p1 && p2 && p3 && p4 && rAnchor && rPlayer && rBadIdx,
+                "Check37.CornerIndexQueueSync",
+                $"WP1..4=({c1},{c2},{c3},{c4}), rejectsNonCorners={rAnchor && rPlayer && rBadIdx}");
+
+            // Bugfix 4 + Explicit Apply/Start across all 3 anchor modes + Active refresh
+            var actRefresh = RacetrackAndShotCallerMath.ResolveApplyStartAction(RacetrackAnchorMode.FollowCarrier, isGroupActive: true, hasLiveCenter: true, hasAimPoint: false, hasCarrierAnchor: true);
+            var actFollow = RacetrackAndShotCallerMath.ResolveApplyStartAction(RacetrackAnchorMode.FollowCarrier, isGroupActive: false, hasLiveCenter: true, hasAimPoint: false, hasCarrierAnchor: true);
+            var actStandoffSet = RacetrackAndShotCallerMath.ResolveApplyStartAction(RacetrackAnchorMode.Standoff, isGroupActive: false, hasLiveCenter: false, hasAimPoint: true, hasCarrierAnchor: false);
+            var actStandoffPick = RacetrackAndShotCallerMath.ResolveApplyStartAction(RacetrackAnchorMode.Standoff, isGroupActive: false, hasLiveCenter: false, hasAimPoint: false, hasCarrierAnchor: false);
+            var actFixedExisting = RacetrackAndShotCallerMath.ResolveApplyStartAction(RacetrackAnchorMode.FixedMapPoint, isGroupActive: false, hasLiveCenter: true, hasAimPoint: false, hasCarrierAnchor: false);
+            var actFixedCapture = RacetrackAndShotCallerMath.ResolveApplyStartAction(RacetrackAnchorMode.FixedMapPoint, isGroupActive: false, hasLiveCenter: false, hasAimPoint: false, hasCarrierAnchor: false);
+            Assert(actRefresh == RacetrackApplyAction.RefreshActive &&
+                   actFollow == RacetrackApplyAction.StartAtFollowCarrier &&
+                   actStandoffSet == RacetrackApplyAction.StartAtStandoff &&
+                   actStandoffPick == RacetrackApplyAction.EnterStandoffMapPick &&
+                   actFixedExisting == RacetrackApplyAction.StartAtExistingCenter &&
+                   actFixedCapture == RacetrackApplyAction.CaptureCurrentAndStart,
+                "Check37.ApplyStartActionResolution",
+                $"Active={actRefresh}, Follow={actFollow}, StandoffSet={actStandoffSet}, StandoffPick={actStandoffPick}, FixedEx={actFixedExisting}, FixedCap={actFixedCapture}");
+
+            // Zero-GC check over 10,000 iterations
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int sink = 0;
+            for (int i = 0; i < 10000; i++)
+            {
+                if (RacetrackAndShotCallerMath.TryParseRacetrackCornerIndex("EwRT_WP3", out int idx))
+                    sink += idx;
+                if (RacetrackAndShotCallerMath.ShouldRecaptureAnchorFromWaypoint(true, 1, false))
+                    sink++;
+                sink += (int)RacetrackAndShotCallerMath.ResolveApplyStartAction(RacetrackAnchorMode.FollowCarrier, false, true, false, true);
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(alloc == 0 && sink > 0, "Check37.RacetrackFixesZeroGc10k", $"allocated={alloc} bytes");
+        }
+    }
+}

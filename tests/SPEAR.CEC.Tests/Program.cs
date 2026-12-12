@@ -1,0 +1,621 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using SPEAR.CEC;
+
+namespace CecMod.Tests
+{
+    internal static class Program
+    {
+        private static int _passed;
+        private static int _failed;
+
+        private static int Main()
+        {
+            Console.WriteLine("=== CecMod v0.9.7 External Profile Loader Unit Tests ===");
+
+            Run("BasicParsingAndSourceTags", TestBasicParsingAndSourceTags);
+            Run("DirectoryScanAndPriorityOrder", TestDirectoryScanAndPriorityOrder);
+            Run("BuiltInProtectionAndOverrideToggle", TestBuiltInProtectionAndOverrideToggle);
+            Run("CopyFromBuiltInAndChainedInheritance", TestCopyFromBuiltInAndChainedInheritance);
+            Run("CopyFromCycleAndMissingTargetGuards", TestCopyFromCycleAndMissingTargetGuards);
+            Run("DoctrinalSanityClampingRadars", TestDoctrinalSanityClampingRadars);
+            Run("DoctrinalSanityClampingPlatforms", TestDoctrinalSanityClampingPlatforms);
+            Run("DoctrinalSanityClampingMissiles", TestDoctrinalSanityClampingMissiles);
+            Run("BomCommentsQuotesAliasesAndTypoTolerance", TestBomCommentsQuotesAliasesAndTypoTolerance);
+            Run("P2027KeyNormalization", TestP2027KeyNormalization);
+            Run("EnableExternalProfilesDisabled", TestEnableExternalProfilesDisabled);
+            Run("LookupFastPathPerformance", TestLookupFastPathPerformance);
+
+            Console.WriteLine();
+            Console.WriteLine($"Results: {_passed} passed, {_failed} failed.");
+            return _failed == 0 ? 0 : 1;
+        }
+
+        private static void Run(string name, Action test)
+        {
+            CecConfig.ResetForTests(enableExternalProfiles: true, allowExternalOverrides: false);
+            CecExternalProfileLoader.ResetForTests(markLoaded: false);
+            try
+            {
+                test();
+                _passed++;
+                Console.WriteLine($"  [PASS] {name}");
+            }
+            catch (Exception ex)
+            {
+                _failed++;
+                Console.WriteLine($"  [FAIL] {name}: {ex.Message}");
+            }
+        }
+
+        private static void Assert(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidOperationException(message);
+        }
+
+        private static void AssertEqual<T>(T expected, T actual, string label)
+        {
+            if (!EqualityComparer<T>.Default.Equals(expected, actual))
+                throw new InvalidOperationException($"{label}: expected '{expected}', got '{actual}'");
+        }
+
+        private static void TestBasicParsingAndSourceTags()
+        {
+            string ini = @"
+[Platform:custom_ddg_x]
+DisplayName = Future Destroyer X
+CecTier = Tier1
+Datalinks = Usg2Cec, Link16
+SarhIllumFamily = UsNatoXBandCw
+IsGateway = true
+
+[Radar:AN/SPY-99X]
+DisplayName = SPY-99X AESA
+CecTier = Tier1
+Datalinks = Usg2Cec, Link16
+IsMfr = true
+
+[Missile:custom_sam_1]
+DisplayName = Custom SAM-1
+CecTier = Tier1
+GuidanceFamily = ARH
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("MyCustomMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            AssertEqual(0, summary.Warnings.Count, "Warnings");
+            AssertEqual(1, summary.PlatformCount, "PlatformCount");
+            AssertEqual(1, summary.RadarCount, "RadarCount");
+            AssertEqual(1, summary.MissileCount, "MissileCount");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("custom_ddg_x", out var p), "Platform found");
+            AssertEqual("Future Destroyer X", p.DisplayName, "Platform DisplayName");
+            AssertEqual(CecTier.Tier1, p.CecTier, "Platform Tier");
+            AssertEqual(DatalinkStandard.Usg2Cec | DatalinkStandard.Link16, p.Datalinks, "Platform Datalinks");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, p.SarhIllumFamily, "Platform SARH");
+            AssertEqual(true, p.IsGateway, "Platform IsGateway");
+
+            var pSrc = CecExternalProfileLoader.GetPlatformProfileSource("CUSTOM_DDG_X");
+            AssertEqual(ProfileSourceKind.External, pSrc.Kind, "Platform source kind");
+            AssertEqual("External: MyCustomMod", pSrc.DisplayTag, "Platform source tag");
+
+            var builtInSrc = CecExternalProfileLoader.GetPlatformProfileSource("usn_ddg_burke_f2a_079");
+            AssertEqual(ProfileSourceKind.BuiltIn, builtInSrc.Kind, "Built-in source kind");
+            AssertEqual("Built-in", builtInSrc.DisplayTag, "Built-in source tag");
+
+            var defaultSrc = CecExternalProfileLoader.GetPlatformProfileSource("totally_unknown_ship_123");
+            AssertEqual(ProfileSourceKind.DefaultTier3, defaultSrc.Kind, "Default source kind");
+            AssertEqual("Default Tier 3", defaultSrc.DisplayTag, "Default source tag");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("AN/SPY-99X", out var r), "Radar found");
+            AssertEqual(true, r.IsMfr, "Radar IsMfr");
+            AssertEqual(false, r.IsAwacs, "Radar IsAwacs");
+            AssertEqual("External: MyCustomMod", CecExternalProfileLoader.GetRadarProfileSource("AN/SPY-99X").DisplayTag, "Radar source tag");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("custom_sam_1", out var m), "Missile found");
+            AssertEqual(GuidanceFamily.ARH, m.GuidanceFamily, "Missile GuidanceFamily");
+            AssertEqual(true, m.AllowLaunchOnRemote, "Missile smart default LOR");
+            AssertEqual(true, m.AllowMidCourseHandoff, "Missile smart default Handoff");
+            AssertEqual("External: MyCustomMod", CecExternalProfileLoader.GetMissileProfileSource("custom_sam_1").DisplayTag, "Missile source tag");
+        }
+
+        private static void TestDirectoryScanAndPriorityOrder()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), "CecModTests_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                string modHigh = Path.Combine(tempRoot, "ModHigh");
+                string modLow = Path.Combine(tempRoot, "ModLow");
+                Directory.CreateDirectory(Path.Combine(modHigh, "cec"));
+                Directory.CreateDirectory(Path.Combine(modLow, "cec"));
+
+                // ModLow (lower priority, index 1) defines shared_ddg as Tier2 and low_only as Tier2
+                File.WriteAllText(Path.Combine(modLow, "cec_profiles.ini"), @"
+[Platform:shared_ddg]
+CecTier = Tier2
+Datalinks = Link16
+
+[Platform:low_only]
+CecTier = Tier2
+Datalinks = Link16
+", Encoding.UTF8);
+
+                // ModLow/cec/a.ini and z.ini verify alphabetical precedence within same mod
+                File.WriteAllText(Path.Combine(modLow, "cec", "a_base.ini"), @"
+[Platform:intra_mod_order]
+CecTier = Tier3
+Datalinks = Link11
+", Encoding.UTF8);
+                File.WriteAllText(Path.Combine(modLow, "cec", "z_override.ini"), @"
+[Platform:intra_mod_order]
+CecTier = Tier2
+Datalinks = Link16
+", Encoding.UTF8);
+
+                // ModHigh (higher priority, index 0) overrides shared_ddg to Tier1 and copies from ModLow's low_only
+                File.WriteAllText(Path.Combine(modHigh, "cec_profiles.ini"), @"
+[Platform:shared_ddg]
+CecTier = Tier1
+Datalinks = Usg2Cec, Link16
+
+[Platform:cross_mod_child]
+CopyFrom = low_only
+IsGateway = true
+", Encoding.UTF8);
+
+                // Pass directories highest-priority-first (index 0 = ModHigh, index 1 = ModLow) + duplicate of ModHigh at bottom
+                var dirs = new[]
+                {
+                    new ExternalModDirectory("HighPriorityMod", modHigh),
+                    new ExternalModDirectory("LowPriorityMod", modLow),
+                    new ExternalModDirectory("DuplicateHighShouldKeepTopSlot", modHigh)
+                };
+
+                var summary = CecExternalProfileLoader.LoadFromDirectories(dirs, allowExternalOverrides: false);
+                AssertEqual(0, summary.Warnings.Count, "Warnings");
+                AssertEqual(4, summary.LoadedFileCount, "LoadedFileCount");
+                AssertEqual(2, summary.ScannedModCount, "Deduplicated ScannedModCount");
+
+                Assert(CecExternalProfileLoader.TryGetPlatformProfile("shared_ddg", out var shared), "shared_ddg found");
+                AssertEqual(CecTier.Tier1, shared.CecTier, "High priority mod wins");
+                AssertEqual("External: HighPriorityMod", CecExternalProfileLoader.GetPlatformProfileSource("shared_ddg").DisplayTag, "High priority source");
+
+                Assert(CecExternalProfileLoader.TryGetPlatformProfile("intra_mod_order", out var intra), "intra_mod_order found");
+                AssertEqual(CecTier.Tier2, intra.CecTier, "z_override.ini beats a_base.ini");
+
+                Assert(CecExternalProfileLoader.TryGetPlatformProfile("cross_mod_child", out var child), "cross_mod_child found");
+                AssertEqual(CecTier.Tier2, child.CecTier, "Cross-mod CopyFrom inherited Tier2");
+                AssertEqual(DatalinkStandard.Link16, child.Datalinks, "Cross-mod CopyFrom inherited Link16");
+                AssertEqual(true, child.IsGateway, "Cross-mod child override IsGateway");
+            }
+            finally
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+
+        private static void TestBuiltInProtectionAndOverrideToggle()
+        {
+            string ini = @"
+[Platform:usn_ddg_burke_f2a_079]
+CecTier = Tier3
+Datalinks = Link11
+
+[Radar:eu_SPY-1D(V)]
+CecTier = Tier3
+
+[Missile:usn_rim-174a]
+CecTier = Tier3
+
+[Platform:child_of_burke]
+CopyFrom = usn_ddg_burke_f2a_079
+";
+
+            // 1. Default AllowExternalOverrides=false protects all built-ins
+            var blocked = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("RogueMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            AssertEqual(3, blocked.BlockedOverrideCount, "BlockedOverrideCount");
+            AssertEqual(0, blocked.AppliedOverrideCount, "AppliedOverrideCount");
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("usn_ddg_burke_f2a_079", out var burke), "Burke exists");
+            AssertEqual(CecTier.Tier1, burke.CecTier, "Built-in Burke protected as Tier1");
+            AssertEqual("Built-in", CecExternalProfileLoader.GetPlatformProfileSource("usn_ddg_burke_f2a_079").DisplayTag, "Built-in source");
+
+            // Child copying from Burke must inherit the genuine built-in Tier1, NOT the blocked Tier3 override
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("child_of_burke", out var child), "child_of_burke found");
+            AssertEqual(CecTier.Tier1, child.CecTier, "Child inherits genuine built-in Tier1");
+
+            // 2. AllowExternalOverrides=true allows overrides explicitly
+            var allowed = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("OverrideMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: true);
+
+            AssertEqual(0, allowed.BlockedOverrideCount, "BlockedOverrideCount when allowed");
+            AssertEqual(3, allowed.AppliedOverrideCount, "AppliedOverrideCount when allowed");
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("usn_ddg_burke_f2a_079", out var burkeOverridden), "Overridden Burke exists");
+            AssertEqual(CecTier.Tier3, burkeOverridden.CecTier, "Overridden Burke is Tier3");
+            AssertEqual("External: OverrideMod (Override)", CecExternalProfileLoader.GetPlatformProfileSource("usn_ddg_burke_f2a_079").DisplayTag, "Override source tag");
+        }
+
+        private static void TestCopyFromBuiltInAndChainedInheritance()
+        {
+            string ini = @"
+; Forward reference: C -> B -> A -> built-in Burke
+[Platform:chain_c]
+CopyFrom = chain_b
+DisplayName = Chain C
+
+[Platform:chain_b]
+CopyFrom = chain_a
+IsGateway = true
+
+[Platform:chain_a]
+CopyFrom = usn_ddg_burke_f2a_079
+
+[Radar:custom_spy_clone]
+CopyFrom = eu_SPY-1D(V)
+DisplayName = Custom SPY Clone
+
+[Missile:custom_sm6_clone]
+CopyFrom = usn_rim-174a
+DisplayName = Custom SM-6 Clone
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("ChainMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            AssertEqual(0, summary.Warnings.Count, "Warnings");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("chain_c", out var c), "chain_c resolved");
+            AssertEqual("Chain C", c.DisplayName, "chain_c DisplayName");
+            AssertEqual(CecTier.Tier1, c.CecTier, "chain_c Tier1 from built-in");
+            AssertEqual(true, c.IsGateway, "chain_c IsGateway from chain_b");
+            Assert((c.Datalinks & DatalinkStandard.Usg2Cec) != 0, "chain_c Usg2Cec from built-in");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("chain_a", out var a), "chain_a resolved");
+            AssertEqual("chain_a", a.DisplayName, "Default DisplayName uses own ID, not copied parent display name");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("custom_spy_clone", out var r), "custom_spy_clone resolved");
+            AssertEqual(CecTier.Tier1, r.CecTier, "custom_spy_clone Tier1");
+            AssertEqual(true, r.IsMfr, "custom_spy_clone IsMfr");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("custom_sm6_clone", out var m), "custom_sm6_clone resolved");
+            AssertEqual(CecTier.Tier1, m.CecTier, "custom_sm6_clone Tier1");
+            AssertEqual(GuidanceFamily.ARH, m.GuidanceFamily, "custom_sm6_clone ARH");
+            AssertEqual(true, m.AllowLaunchOnRemote, "custom_sm6_clone LOR");
+        }
+
+        private static void TestCopyFromCycleAndMissingTargetGuards()
+        {
+            string ini = @"
+[Platform:self_cycle]
+CopyFrom = self_cycle
+
+[Platform:cycle_a]
+CopyFrom = cycle_b
+
+[Platform:cycle_b]
+CopyFrom = cycle_a
+
+[Radar:r_x]
+CopyFrom = r_y
+[Radar:r_y]
+CopyFrom = r_z
+[Radar:r_z]
+CopyFrom = r_x
+
+[Missile:missing_parent_child]
+CopyFrom = totally_nonexistent_missile_id
+
+[Missile:grandchild_of_missing]
+CopyFrom = missing_parent_child
+
+[Platform:valid_survivor]
+CecTier = Tier2
+Datalinks = Link16
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("BrokenMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            Assert(summary.Warnings.Count >= 6, $"Expected >=6 warnings, got {summary.Warnings.Count}");
+            Assert(!CecExternalProfileLoader.TryGetPlatformProfile("self_cycle", out _), "self_cycle skipped");
+            Assert(!CecExternalProfileLoader.TryGetPlatformProfile("cycle_a", out _), "cycle_a skipped");
+            Assert(!CecExternalProfileLoader.TryGetPlatformProfile("cycle_b", out _), "cycle_b skipped");
+            Assert(!CecExternalProfileLoader.TryGetRadarProfile("r_x", out _), "3-cycle radar skipped");
+            Assert(!CecExternalProfileLoader.TryGetMissileProfile("missing_parent_child", out _), "missing parent skipped");
+            Assert(!CecExternalProfileLoader.TryGetMissileProfile("grandchild_of_missing", out _), "grandchild of missing skipped");
+
+            // Valid entry in same file must still load!
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("valid_survivor", out var ok), "valid_survivor loaded");
+            AssertEqual(CecTier.Tier2, ok.CecTier, "valid_survivor Tier2");
+        }
+
+        private static void TestDoctrinalSanityClampingRadars()
+        {
+            string ini = @"
+[Radar:bad_awacs_cw]
+CecTier = Tier1
+Datalinks = Usg2Cec, Link16
+IsAwacs = true
+IsPureCwIlluminator = true
+SarhIllumFamily = UsNatoXBandCw
+
+[Radar:bad_synth]
+CecTier = Tier1
+Datalinks = Link16
+IsSyntheticDatalink = true
+IsAwacs = true
+IsPureCwIlluminator = true
+SarhIllumFamily = UsNatoXBandCw
+
+[Radar:bad_cw_mfr]
+CecTier = Tier2
+Datalinks = Link16
+IsPureCwIlluminator = true
+IsMfr = true
+SarhIllumFamily = UsNatoXBandCw
+
+[Radar:bad_tier0_dl]
+CecTier = Tier0
+Datalinks = Link16
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("ClampMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            Assert(summary.ClampedCount >= 7, $"Expected >=7 clamps, got {summary.ClampedCount}");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("bad_awacs_cw", out var awacs), "awacs loaded");
+            AssertEqual(true, awacs.IsAwacs, "AWACS remains true");
+            AssertEqual(false, awacs.IsPureCwIlluminator, "AWACS CW clamped false");
+            AssertEqual(SarhIllumFamily.None, awacs.SarhIllumFamily, "AWACS SARH clamped None");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("bad_synth", out var synth), "synth loaded");
+            AssertEqual(true, synth.IsSyntheticDatalink, "Synth remains true");
+            AssertEqual(false, synth.IsAwacs, "Synth AWACS clamped false");
+            AssertEqual(false, synth.IsPureCwIlluminator, "Synth CW clamped false");
+            AssertEqual(SarhIllumFamily.None, synth.SarhIllumFamily, "Synth SARH clamped None");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("bad_cw_mfr", out var cw), "cw loaded");
+            AssertEqual(true, cw.IsPureCwIlluminator, "CW remains true");
+            AssertEqual(false, cw.IsMfr, "CW MFR clamped false");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("bad_tier0_dl", out var t0), "t0 loaded");
+            AssertEqual(DatalinkStandard.None, t0.Datalinks, "Tier0 datalinks clamped None");
+        }
+
+        private static void TestDoctrinalSanityClampingPlatforms()
+        {
+            string ini = @"
+[Platform:bad_t0_plat]
+CecTier = Tier0
+Datalinks = Link16
+IsGateway = true
+
+[Platform:bad_t3_gw]
+CecTier = Tier3
+Datalinks = Link11
+IsGateway = true
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("ClampMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            AssertEqual(3, summary.ClampedCount, "Platform clamp count");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("bad_t0_plat", out var t0), "t0 plat loaded");
+            AssertEqual(DatalinkStandard.None, t0.Datalinks, "T0 datalinks clamped None");
+            AssertEqual(false, t0.IsGateway, "T0 gateway clamped false");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("bad_t3_gw", out var t3), "t3 plat loaded");
+            AssertEqual(false, t3.IsGateway, "T3 gateway clamped false");
+        }
+
+        private static void TestDoctrinalSanityClampingMissiles()
+        {
+            string ini = @"
+[Missile:bad_t0_msl]
+CecTier = Tier0
+GuidanceFamily = IR
+AllowLaunchOnRemote = true
+AllowMidCourseHandoff = true
+
+[Missile:bad_t3_msl]
+CecTier = Tier3
+GuidanceFamily = ARH
+AllowLaunchOnRemote = true
+AllowMidCourseHandoff = true
+
+[Missile:bad_t2_lor]
+CecTier = Tier2
+GuidanceFamily = ARH
+AllowLaunchOnRemote = true
+AllowMidCourseHandoff = true
+
+[Missile:bad_t1_sarh_lor]
+CecTier = Tier1
+GuidanceFamily = SARH
+AllowLaunchOnRemote = true
+RequiredSarhFamily = UsNatoXBandCw
+
+[Missile:bad_arh_with_sarh_fam]
+CecTier = Tier1
+GuidanceFamily = ARH
+RequiredSarhFamily = UsNatoXBandCw
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("ClampMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            AssertEqual(7, summary.ClampedCount, "Missile clamp count");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("bad_t0_msl", out var t0), "t0 msl");
+            AssertEqual(false, t0.AllowLaunchOnRemote, "T0 LOR clamped");
+            AssertEqual(false, t0.AllowMidCourseHandoff, "T0 Handoff clamped");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("bad_t3_msl", out var t3), "t3 msl");
+            AssertEqual(false, t3.AllowLaunchOnRemote, "T3 LOR clamped");
+            AssertEqual(false, t3.AllowMidCourseHandoff, "T3 Handoff clamped");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("bad_t2_lor", out var t2), "t2 msl");
+            AssertEqual(false, t2.AllowLaunchOnRemote, "T2 LOR clamped");
+            AssertEqual(true, t2.AllowMidCourseHandoff, "T2 Handoff allowed");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("bad_t1_sarh_lor", out var sarh), "t1 sarh");
+            AssertEqual(false, sarh.AllowLaunchOnRemote, "SARH blind LOR clamped");
+            AssertEqual(true, sarh.AllowMidCourseHandoff, "SARH handoff allowed");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, sarh.RequiredSarhFamily, "SARH family preserved");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("bad_arh_with_sarh_fam", out var arh), "arh");
+            AssertEqual(SarhIllumFamily.None, arh.RequiredSarhFamily, "ARH RequiredSarhFamily clamped None");
+        }
+
+        private static void TestBomCommentsQuotesAliasesAndTypoTolerance()
+        {
+            string ini = "\uFEFF" + @"
+; semicolon comment
+# hash comment
+// double-slash comment
+
+[Platform:bom_ship] ; trailing header comment
+Name = ""Destroyer #1 // Block II ; Quoted"" ; inline comment after quote
+tier = 1 # inline hash
+datalink = CEC | Link-16 + SATCOM // inline slash
+sarh_family = XBandCw
+gateway = yes
+unknown_typo_key = foo
+
+[Radar:AN/SPY-77/X]
+cec_tier = T2
+datalinks = MIDS
+mfr = 1
+
+[Missile:alias_msl]
+tier = Tier 1
+guidance = ActiveRadar
+lor = on
+handoff = true
+
+[MalformedSectionWithoutBracket
+BadKey = 1
+
+[Platform:after_malformed]
+MissingEqualsLine
+CecTier = Tier2
+Datalinks = Link16
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("TypoMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            // Warnings should be emitted for unknown_typo_key, MalformedSectionWithoutBracket, MissingEqualsLine
+            AssertEqual(3, summary.Warnings.Count, "Expected exactly 3 typo/malformed warnings");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("bom_ship", out var p), "bom_ship loaded despite BOM");
+            AssertEqual("Destroyer #1 // Block II ; Quoted", p.DisplayName, "Quoted special chars preserved");
+            AssertEqual(CecTier.Tier1, p.CecTier, "Tier alias 1");
+            AssertEqual(DatalinkStandard.Usg2Cec | DatalinkStandard.Link16 | DatalinkStandard.SatcomUplink, p.Datalinks, "Datalink aliases");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, p.SarhIllumFamily, "SARH alias");
+            AssertEqual(true, p.IsGateway, "Bool alias yes");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("AN/SPY-77/X", out var r), "Single-slash radar ID preserved");
+            AssertEqual(CecTier.Tier2, r.CecTier, "T2 alias");
+            AssertEqual(DatalinkStandard.Link16, r.Datalinks, "MIDS alias");
+            AssertEqual(true, r.IsMfr, "Bool alias 1");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("alias_msl", out var m), "alias_msl loaded");
+            AssertEqual(GuidanceFamily.ARH, m.GuidanceFamily, "ActiveRadar alias");
+            AssertEqual(true, m.AllowLaunchOnRemote, "LOR alias on");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("after_malformed", out var after), "Survivor after malformed section loaded");
+            AssertEqual(CecTier.Tier2, after.CecTier, "after_malformed Tier2");
+        }
+
+        private static void TestP2027KeyNormalization()
+        {
+            string ini = @"
+[Radar:Custom_AESA (P2027)]
+CecTier = Tier1
+Datalinks = Usg2Cec
+IsMfr = true
+";
+
+            CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("P2027Mod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            string norm = CecExternalProfileLoader.NormalizeKey("Custom_AESA (P2027)");
+            AssertEqual("Custom_AESA", norm, "NormalizeKey");
+            Assert(CecExternalProfileLoader.TryGetRadarProfile(norm, out var r), "Normalized lookup finds P2027 external radar");
+            AssertEqual(CecTier.Tier1, r.CecTier, "Normalized radar Tier1");
+            AssertEqual("External: P2027Mod", CecExternalProfileLoader.GetRadarProfileSource("Custom_AESA (P2027)").DisplayTag, "Source lookup normalizes P2027");
+        }
+
+        private static void TestEnableExternalProfilesDisabled()
+        {
+            CecConfig.ResetForTests(enableExternalProfiles: false, allowExternalOverrides: false);
+
+            string ini = @"
+[Platform:disabled_test_ship]
+CecTier = Tier1
+Datalinks = Usg2Cec
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("DisabledMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            AssertEqual(false, summary.Enabled, "Enabled flag false");
+            AssertEqual(0, summary.PlatformCount, "0 platforms loaded when disabled");
+            Assert(!CecExternalProfileLoader.TryGetPlatformProfile("disabled_test_ship", out _), "External profile not loaded when disabled");
+            AssertEqual("Default Tier 3", CecExternalProfileLoader.GetPlatformProfileSource("disabled_test_ship").DisplayTag, "Falls back to Default Tier 3");
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("usn_ddg_burke_f2a_079", out var burke), "Built-in still works when external disabled");
+            AssertEqual(CecTier.Tier1, burke.CecTier, "Built-in Tier1 intact");
+        }
+
+        private static void TestLookupFastPathPerformance()
+        {
+            string ini = @"
+[Platform:perf_custom_ddg]
+CecTier = Tier1
+Datalinks = Usg2Cec, Link16
+";
+            CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("PerfMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            // Warmup JIT
+            CecExternalProfileLoader.TryGetPlatformProfile("perf_custom_ddg", out _);
+            CecExternalProfileLoader.TryGetPlatformProfile("usn_ddg_burke_f2a_079", out _);
+
+            var sw = Stopwatch.StartNew();
+            int hits = 0;
+            for (int i = 0; i < 100000; i++)
+            {
+                if (CecExternalProfileLoader.TryGetPlatformProfile("perf_custom_ddg", out _)) hits++;
+                if (CecExternalProfileLoader.TryGetPlatformProfile("usn_ddg_burke_f2a_079", out _)) hits++;
+            }
+            sw.Stop();
+
+            AssertEqual(200000, hits, "All 200k hits");
+            Assert(sw.ElapsedMilliseconds < 250, $"200k O(1) lookups took too long: {sw.ElapsedMilliseconds} ms");
+            Console.WriteLine($"    (200,000 O(1) lookups completed in {sw.ElapsedMilliseconds} ms)");
+        }
+    }
+}
