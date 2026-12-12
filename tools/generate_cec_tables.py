@@ -81,62 +81,62 @@ def parse_tier(tier_str: str) -> str:
 def parse_datalinks(raw_str: str, entity_id: str = "") -> list:
     raw = (raw_str or "").strip()
     res = []
-    
+
     # Check dedicated SATCOM (exclude passive GPS weapon helpers like GPS_Receiver / GPS_Link)
     if "satcom" in raw.lower() or "satcom" in entity_id.lower():
         res.append("SatcomUplink")
-    
+
     # CEC / USG
     if re.search(r"usg-[23]|cec", raw, re.I):
         res.append("Usg2Cec")
-        
+
     # TTNT
     if "ttnt" in raw.lower():
         res.append("Ttnt")
-        
+
     # Link 16 / MIDS / JTIDS / Meteor
     if re.search(r"link\s*16|mids|jtids|meteor\s*datalink|k-jtdls|tidls|jdcs", raw, re.I):
         res.append("Link16")
-        
+
     # Link 11 / TADIL-A
     if re.search(r"link\s*11|tadil-a", raw, re.I):
         res.append("Link11")
-        
+
     # NatoEuroNaval
     if "natoeuronaval" in raw.lower():
         if "Link16" not in res:
             res.append("Link16")
         if "Link11" not in res:
             res.append("Link11")
-        
+
     # IFDL
     if "ifdl" in raw.lower():
         res.append("Ifdl")
-        
+
     # MADL
     if "madl" in raw.lower():
         res.append("Madl")
-        
+
     # JSIDLS
     if re.search(r"jsidls|pla tactical|directional aesa", raw, re.I):
         res.append("Jsidls")
-        
+
     # HN-900
     if re.search(r"hn-900|data link 4", raw, re.I):
         res.append("Hn900")
-        
+
     # Fort-TVM / RuNaval
     if re.search(r"fort-tvm", raw, re.I):
         res.append("RuFortTvm")
-        
+
     # RuNaval Tactical / C4I
     if re.search(r"runaval\s*(tactical|c4i)|e-801e", raw, re.I):
         res.append("RuNavalTactical")
-        
+
     # TKS-2 / APD-518
     if re.search(r"tks-2|apd-518|shmel|s-111", raw, re.I):
         res.append("Tks2Apd518")
-        
+
     return res
 
 def datalinks_to_csharp(flags: list) -> str:
@@ -175,7 +175,7 @@ def resolve_missile_sarh_family(row: dict, radar_guidance_map: dict) -> str:
     g_fam = row.get("GuidanceFamily", "").strip()
     if g_fam not in ["SARH", "TVM"]:
         return "None"
-    
+
     sensors = [s.strip() for s in row.get("LinkedSensors", "").split(";") if s.strip()]
     matched = [radar_guidance_map[s] for s in sensors if s in radar_guidance_map]
     if matched:
@@ -192,7 +192,7 @@ def resolve_missile_sarh_family(row: dict, radar_guidance_map: dict) -> str:
         if "UsNatoXBandCw" in matched:
             return "UsNatoXBandCw"
         return matched[0]
-        
+
     eid = row.get("EntityId", "").lower()
     arch = row.get("ArchitectureGroup", "").lower()
     if any(k in eid for k in ["rim-162", "rim-66", "rim-67", "rim-7", "aspide", "mim-23", "skyflash", "slyflash", "seadart"]) or "us / nato" in arch:
@@ -225,7 +225,7 @@ def escape_cs_string(s: str) -> str:
 
 def generate_code(is_verify: bool = False, check: bool = False):
     warnings = []
-    
+
     # 1. Parse Matrix
     matrix_csv = DATA_DIR / "02_Datalink_Compatibility_Matrix.csv"
     headers, matrix = load_matrix(matrix_csv)
@@ -458,7 +458,7 @@ def generate_code(is_verify: bool = False, check: bool = False):
         dl_list = parse_datalinks(r.get("DataLinkType", ""), eid)
         dl_cs = datalinks_to_csharp(dl_list)
         sarh_fam = parse_sarh_family(r.get("GuidanceFamily", ""))
-        
+
         # Gateway logic
         dl_lower = r.get("DataLinkType", "").lower()
         role_lower = r.get("CecRoleOrCapability", "").lower()
@@ -501,11 +501,11 @@ def generate_code(is_verify: bool = False, check: bool = False):
         dl_list = parse_datalinks(r.get("DataLinkType", ""), eid)
         dl_cs = datalinks_to_csharp(dl_list)
         sarh_fam = parse_sarh_family(r.get("GuidanceFamily", ""))
-        
+
         cap = r.get("CecRoleOrCapability", "")
         mfr_match = re.search(r"MFR:\s*(True|False)", cap, re.I)
         awacs_match = re.search(r"AWACS:\s*(True|False)", cap, re.I)
-        
+
         is_mfr = mfr_match and mfr_match.group(1).lower() == "true"
         is_awacs = awacs_match and awacs_match.group(1).lower() == "true"
         is_synth = r.get("DataLinkType", "").strip() == "Synthetic Net Node" or eid in SYNTHETIC_KNOWN or normalize_key(eid) in SYNTHETIC_KNOWN
@@ -549,7 +549,7 @@ def generate_code(is_verify: bool = False, check: bool = False):
         tier = parse_tier(r.get("CecTier", ""))
         g_fam = parse_guidance_family(r.get("GuidanceFamily", ""))
         req_sarh = resolve_missile_sarh_family(r, radar_guidance_map)
-        
+
         # Blind Launch on remote allowed for Tier 1 ARH/IR/ARM/Command
         allow_lor = (tier == "Tier1" and g_fam in ["ARH", "IR", "ARM", "Command"])
         # Mid-course handoff allowed for Tier 1 and Tier 2

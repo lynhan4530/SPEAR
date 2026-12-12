@@ -19,6 +19,8 @@ Use a load profile with all four standalone copies disabled for the integrated s
 
 ## Verify
 
+[Stage 1 benchmark and regression results](PERFORMANCE_BENCHMARK.md)
+
 Run [test-offline.ps1](../../scripts/test-offline.ps1) with Python 3 and .NET 8. CEC tests build the game project using the same game and loader paths as packaging. [Local generation](../CEC/README.md#generate-cec-tables) requires no standalone checkout.
 
 Use the RCS loadout, IR catalog, and CEC/EW network fixtures in `tests/qa`. Stage their missions in the game's user mission directory and run the cases with the SeaPowerAgyMCP runner. Run with all standalones enabled, all AIO pillars disabled, a mixed toggle profile, and all AIO pillars enabled with the standalones disabled.

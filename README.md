@@ -4,7 +4,7 @@ Stage 1 combines [DynamicRCS](docs/RCS/) for radar signatures, [DynamicIR](docs/
 
 ## Install and configure
 
-1. Use a compatible Sea Power installation with BepInEx 5.4.21, Harmony 2.2 and the Anchor Chain or Keel loader used by the standalone mods.
+1. Use a compatible Sea Power installation with BepInEx 5.4.x, Harmony 2.2 and the Anchor Chain or Keel loader used by the standalone mods.
 2. With the game closed, copy the complete built `dist/SPEAR` folder to `Sea Power_Data/StreamingAssets/SPEAR`. Enable SPEAR in the mod manager. Disable all four standalones for full integration. SPEAR yields each pillar to its active standalone counterpart.
 3. Open **F10 → SPEAR** or press **Ctrl+Shift+F8**. Check ownership and select **Diagnostics** beside an active pillar. Restart after changing enablement or load order.
 
@@ -23,5 +23,7 @@ python tools/generate_cec_tables.py --check
 Packaging repeats the offline checks and writes a local package. For a Core-only check without game assemblies, run `dotnet run --project tests/SPEAR.Core.Tests -c Release`. See [CEC generation](docs/CEC/README.md) and [live QA](docs/Shared/AIO_INTEGRATION.md).
 
 ## Roadmap
+
+See [Stage 1 performance and acceptance](docs/Shared/PERFORMANCE_BENCHMARK.md) for the four-profile comparison.
 
 Radar and Seeker follow in Stage 2, with the current prototype off by default. Stage 3 covers player warnings, Guns and CIC. See the [blueprint](SPEAR_VISION_AND_ARCHITECTURE.md), [documentation](docs/README.md), [changelog](CHANGELOG.md) and [contributor guide](AGENTS.md).

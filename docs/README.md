@@ -1,5 +1,7 @@
 # SPEAR documentation
 
+[Stage 1 performance and acceptance](Shared/PERFORMANCE_BENCHMARK.md)
+
 Drop files directly into the folder for the mod they cover. If a document covers multiple mods, keep one copy in [Shared](Shared/) and link to it from each relevant README.
 
 | Mod or topic | Folder |

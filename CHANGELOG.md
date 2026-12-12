@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Passed the nine-case regression matrix after a baseline rerun. The [four-profile benchmark](docs/Shared/PERFORMANCE_BENCHMARK.md) measured 106.37 FPS integrated and 108.04 FPS standalone.
+
 - Changed built-in RCS diagnostics to poll Ctrl+Shift+F9 once per press. Physical keyboard acceptance is pending. F10 → SPEAR → RCS Diagnostics remains available.
 - Moved CEC generation and the IR, EW and CEC offline suites into SPEAR. Packaging checks generated source and all four suites before staging.
 
