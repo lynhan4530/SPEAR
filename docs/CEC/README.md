@@ -11,6 +11,8 @@ Add CEC design notes, reference files, and test reports directly to this folder.
 
 ## Equipment diagnostics
 
+[CEC 01 manual test table](CEC_MANUAL_TEST.md) · [Mission INI](../../tests/manual/SPEAR-CEC-01-Equipment-Diagnostics.ini)
+
 Select a platform and press **Alt+F10** or **Ctrl+F10**. **Configured** shows the profile source, tier and links. **Observed** summarizes the current sensor list. Open **Show sensor details** to see individual entries. See the [display conventions and acceptance checks](MODULE_DAMAGE_DISCOVERY.md#diagnostics-implementation).
 
 ## Generate CEC tables
