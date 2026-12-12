@@ -62,9 +62,45 @@ No candidate established a peer session with two endpoints and a lifetime. The i
 
 ### Coverage and defaults
 
-In the installed `StreamingAssets/original` data, a read-only scan of top-level INIs excluding variant and squadron files found numbered combat-system sections in 145 of 295 vessel files and 55 of 144 aircraft files. None of the 200 sections explicitly set `ModuleType`, `Integrity` or `Repairable`. This is a count of files and section keys, not a count of loaded instances. Workshop coverage was not sampled.
+In the installed `StreamingAssets/original` data, a read-only scan of top-level INIs excluding variant and squadron files found numbered combat-system sections in 145 of 295 vessel files and 55 of 144 aircraft files. None of the 200 sections explicitly set `ModuleType`, `Integrity` or `Repairable`. This is a count of files and section keys, not a count of loaded instances. The [Workshop follow-up](#workshop-and-local-mod-audit) examines mod files separately.
 
 In the [CEC 01 fixture](../../tests/manual/SPEAR-CEC-01-Equipment-Diagnostics.ini), three definitions contained one such section with only a system name. The fishing boat had none. The three referenced library records in `original/systems/combatsystems.ini` declared both datalink keys. `CombatSystemRecord` makes both optional, and its source flag defaults to true. A positive flag alone cannot certify that equipment is fitted. The [SPEAR default platform profile](../../src/SPEAR.CEC/CecDataTables.g.cs#L92) is a separate fallback.
+
+## Workshop and local mod audit
+
+**2026-12-12 · Offline, installed content only.** Some mods supply additional configuration. None of the reviewed definitions or managed assembly references establishes a live peer session or proves that ordinary damage updates its state. In particular, a configured module can have initial values without ever participating in the damage lifecycle.
+
+### Inventory
+
+Read the 165 installed Workshop item directories under Steam app 1286220. Of these, 124 were marked enabled in the current `[LoadOrder]` section of `usersettings.ini`. Saved presets were excluded. These settings describe intended loading, not a verified running session. Of 118 Workshop items containing unit files in the paths below, 96 were marked enabled. Eight local StreamingAssets directories outside original and EntityScenes, including user, contributed no additional top-level unit INIs in these paths.
+
+| Root folder | Installed files | Files with numbered sections | Numbered sections | Enabled files | Enabled files with sections | Enabled sections |
+|---|---:|---:|---:|---:|---:|---:|
+| vessels | 764 | 478 | 484 | 540 | 348 | 348 |
+| aircraft | 676 | 219 | 308 | 523 | 129 | 148 |
+| land_units | 297 | 18 | 18 | 211 | 10 | 10 |
+| **Total** | **1,737** | **715** | **810** | **1,274** | **487** | **506** |
+
+Counted direct child INIs except variant and squadron sidecars. Each numbered `CombatSystemN` block counts once. All 810 declared `SystemName`. Four also declared `Collider`, two of those also declared `ModuleType`. No block declared `Integrity`, `Repairable` or `AlwaysRepairable`. The separate recursive search found 16 more files in legacy, test, retired or alternate paths. Those 16 sections supplied only a system name and are excluded from the table.
+
+These counts are physical files, not unique units. The 1,737 files have 1,687 distinct folder/filename combinations. Fifty combinations repeat across items. There are 93 files with directive markers (80 alias, seven extend, six copy), including 28 numbered sections in files with directives. Three sections lacked a matching positive local count covering that index. The scan did not assume these sections were instantiated, flatten inheritance or choose winners for conflicting files.
+
+### Exceptions to the vanilla pattern
+
+| Installed Workshop item | Observed declaration | Interpretation |
+|---|---|---|
+| EuroMod - Modern US Navy (3390330875) | Two vessel files add `Collider` beside `SystemName`. Both library references match EuroMod - Main Pack (3629144864). | Both packages are marked enabled. One filename also occurs in item 3461044389 with a name-only block. The effective definition depends on file resolution. |
+| Republic of China Armed Forces (3836580322) | Two vessel files add both `Collider` and `ModuleType`. Both names resolve in this package's split system library, with matching module records in the original library. | These are the strongest configuration examples. Both numbered blocks are declared locally without copy directives. No automatic damage registration follows from these keys. |
+
+The four sections above each have a single matching library record with both datalink attributes in the inspected files. The installed `SystemLibraries.CombatSystems` initializer calls `Utils.openVirtualIniFile`. It considers both `systems/combatsystems.ini` and `systems/combatsystems/*.ini` in enabled root layouts and merges section keys. Inspecting only the single-file libraries would miss the second item's matches.
+
+Across the enabled subset, 211 of 506 references matched their own package first in the audit, 111 matched original next, 176 matched another enabled package and eight had no literal match. This grouping is for provenance only. It does not reproduce game precedence. Of the 506 references, 193 had multiple candidate records. The eight unmatched references are four each in 3455404959 and 3587877691. They are unresolved offline, not confirmed load errors.
+
+### Does a mod change the engine path?
+
+- In the game assembly identified above, `BaseSystem.LoadBaseParameters` reads a nonempty module type and loads its parameters. `ObjectBaseLoader.LoadCombatSystems` neither calls `addColliderToSystemReference` nor appends these objects to `_systems`. The numbered blocks do not change those code paths. Inherited condition fields do not prove participation in damage, repair or save handling.
+- Inspected metadata from 147 Workshop and five local managed DLL files without executing the plugins. None referenced the native `SeaPower.CombatSystem` type directly. The targeted member-reference and literal-name checks found no direct combat-system registration override. Six files referenced the general system dictionary. That reference alone does not imply a new registration. Dynamically constructed reflection targets, external loaders, native code and runtime-generated objects remain unverified.
+- **Decision:** The same evidence standard applies to stock and modded content. A mod may supply richer authored metadata. Keep actual link health unknown absent an independent runtime association. Do not rewrite Workshop files, infer health from an inherited default or add package-specific gameplay exceptions from this audit.
 
 ## Project rules
 
