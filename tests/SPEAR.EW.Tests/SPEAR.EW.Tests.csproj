@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\SPEAR.EW\Data\EwTypes.cs" Link="Data\EwTypes.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Data\EwTableDatabase.cs" Link="Data\EwTableDatabase.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Physics\EwPhysicsMath.cs" Link="Physics\EwPhysicsMath.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Physics\TerminalEwMath.cs" Link="Physics\TerminalEwMath.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Physics\EscortAndSurgeMath.cs" Link="Physics\EscortAndSurgeMath.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Physics\NetworkEwMath.cs" Link="Physics\NetworkEwMath.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Physics\AirborneAnd3DEwMath.cs" Link="Physics\AirborneAnd3DEwMath.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Physics\RacetrackAndShotCallerMath.cs" Link="Physics\RacetrackAndShotCallerMath.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\data\ew_tables\radar_eccm_profiles.csv" LogicalName="DynamicEwMod.Data.radar_eccm_profiles.csv" />
+    <EmbeddedResource Include="..\..\data\ew_tables\ecm_system_profiles.csv" LogicalName="DynamicEwMod.Data.ecm_system_profiles.csv" />
+    <EmbeddedResource Include="..\..\data\ew_tables\missile_eccm_profiles.csv" LogicalName="DynamicEwMod.Data.missile_eccm_profiles.csv" />
+  </ItemGroup>
+
+</Project>

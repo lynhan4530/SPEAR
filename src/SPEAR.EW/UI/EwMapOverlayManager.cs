@@ -1,0 +1,951 @@
+#nullable disable
+using System;
+using System.Collections.Generic;
+using DynamicEwMod.Config;
+using DynamicEwMod.Data;
+using DynamicEwMod.Physics;
+using DynamicEwMod.State;
+using MapControl;
+using Noesis;
+using SeaPower;
+using SeapowerUI;
+using SeapowerUI.ViewModels;
+using UnityEngine;
+
+namespace DynamicEwMod.UI
+{
+    internal sealed class EwMapOverlayManager : MonoBehaviour
+    {
+        private EwMapRenderable _renderable;
+        private MapSourceSet _boundPrimary;
+        private MapSourceSet _boundSecondary;
+        private double _lastRebuildTime = -10.0;
+        private int _lastSelectedId = -1;
+        private bool _forceDirty = true;
+
+        private void OnEnable()
+        {
+            EwUnitStateManager.StateChanged += OnEwChanged;
+            EwUnitStateManager.MapOverlayChanged += OnEwChanged;
+        }
+
+        private void OnDisable()
+        {
+            EwUnitStateManager.StateChanged -= OnEwChanged;
+            EwUnitStateManager.MapOverlayChanged -= OnEwChanged;
+            DetachAll();
+        }
+
+        private void OnDestroy()
+        {
+            DetachAll();
+        }
+
+        private void OnEwChanged()
+        {
+            _forceDirty = true;
+        }
+
+        private void Update()
+        {
+            if (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt))
+            {
+                if (Input.GetKeyDown(KeyCode.E))
+                {
+                    EwConfig.EnableMapOverlay = !EwConfig.EnableMapOverlay;
+                    EwUnitStateManager.NotifyMapOverlayChanged();
+                }
+            }
+
+            if (EwRacetrackManager.IsAwaitingMapClick && Input.GetKeyDown(KeyCode.Escape))
+            {
+                EwRacetrackManager.CancelMapClickSelection();
+            }
+
+            MainGameViewModel mgvm = Globals._mainGameViewModel;
+            if (mgvm == null || Singleton<ObjectsManager>.Instance == null)
+            {
+                DetachAll();
+                return;
+            }
+
+            EwShotCallerManager.Tick((float)GameTime.missionElapsedTime);
+
+            if (_renderable == null)
+                _renderable = new EwMapRenderable();
+
+            MapSourceSet primary = mgvm.Map?.Sources;
+            MapSourceSet secondary = mgvm.SecondMap?.Sources;
+            SyncSourceBindings(primary, secondary);
+
+            EwBottomBarButton.Sync();
+
+            ObjectBase selected = EwUnitStateManager.UiFocusedUnit;
+            if (selected == null || selected.IsDestroyed)
+                selected = GetSelectedPlayerUnit(mgvm);
+
+            int selId = selected != null ? selected.UniqueID : -1;
+            if (selId != _lastSelectedId)
+            {
+                _lastSelectedId = selId;
+                _forceDirty = true;
+            }
+
+            double now = UnityEngine.Time.unscaledTime;
+            EwTriangulationManager.Tick(GameTime.missionElapsedTime);
+            if (_forceDirty || now - _lastRebuildTime >= 0.25 || now < _lastRebuildTime)
+            {
+                _lastRebuildTime = now;
+                _forceDirty = false;
+                _renderable.Rebuild(selected, GameTime.missionElapsedTime);
+            }
+        }
+
+        private void SyncSourceBindings(MapSourceSet primary, MapSourceSet secondary)
+        {
+            if (!ReferenceEquals(_boundPrimary, primary))
+            {
+                if (_boundPrimary != null && _renderable != null)
+                    _boundPrimary.Remove(_renderable);
+                _boundPrimary = primary;
+                if (_boundPrimary != null && _renderable != null)
+                {
+                    _boundPrimary.Add(_renderable);
+                    _forceDirty = true;
+                }
+            }
+
+            if (!ReferenceEquals(_boundSecondary, secondary))
+            {
+                if (_boundSecondary != null && _renderable != null)
+                    _boundSecondary.Remove(_renderable);
+                _boundSecondary = secondary;
+                if (_boundSecondary != null && _renderable != null)
+                {
+                    _boundSecondary.Add(_renderable);
+                    _forceDirty = true;
+                }
+            }
+        }
+
+        private void DetachAll()
+        {
+            if (_renderable != null)
+            {
+                _boundPrimary?.Remove(_renderable);
+                _boundSecondary?.Remove(_renderable);
+            }
+            _boundPrimary = null;
+            _boundSecondary = null;
+            EwBottomBarButton.Reset();
+        }
+
+        private static ObjectBase GetSelectedPlayerUnit(MainGameViewModel mgvm)
+        {
+            var sel = mgvm?.SelectedObject?.Value;
+            ObjectBase obj = (sel as ObjectBase) ?? (sel as Vehicle)?.Object;
+            if (obj == null || obj.IsDestroyed || !obj.IsPlayerObject)
+                return null;
+            return obj;
+        }
+    }
+
+    internal sealed class EwMapRenderable : MapRenderable
+    {
+        private const int MaxUnits = 16;
+        private const int MaxTriangulationLines = 24;
+        private const int MaxFollowTethers = 16;
+        private const int CircleSegments = 72;
+        private const double UnityToDegrees = 0.0006047522103382444;
+        private const float NmiToUnity = 27.559496f;
+        private const float RadToDeg = 57.29578f;
+
+        private sealed class UnitVisualSlot
+        {
+            internal bool Active;
+            internal bool ShowRadarEnvelope;
+            internal bool ShowBaselineDash;
+            internal bool ShowBurnThroughPie;
+            internal bool ShowEsmRing;
+            internal bool ShowHostileJamPie;
+            internal bool ShowOwnSojPie;
+            internal bool ShowSecondarySojPie;
+            internal bool ShowVirtualBeam2Pie;
+            internal bool ShowVirtualBeam3Pie;
+            internal bool ShowOwnSsjHalo;
+            internal bool ShowEscortBubble;
+
+            internal RadarEnergyMode RadarMode;
+            internal JammerEnergyMode JammerMode;
+            internal bool IsSurging;
+
+            internal readonly List<GeoPosition> RadarEnvelope = new List<GeoPosition>(CircleSegments);
+            internal readonly List<GeoPosition> BaselineRing = new List<GeoPosition>(CircleSegments);
+            internal readonly List<GeoPosition> EsmRing = new List<GeoPosition>(CircleSegments);
+            internal readonly List<GeoPosition> SsjHaloRing = new List<GeoPosition>(CircleSegments);
+            internal readonly List<GeoPosition> EscortBubbleRing = new List<GeoPosition>(CircleSegments);
+
+            internal PieGeometry BurnThroughPie;
+            internal PieGeometry HostileJamPie;
+            internal PieGeometry OwnSojPie;
+            internal PieGeometry SecondarySojPie;
+            internal PieGeometry VirtualBeam2Pie;
+            internal PieGeometry VirtualBeam3Pie;
+        }
+
+        private readonly UnitVisualSlot[] _slots;
+        private readonly List<ObjectBase> _candidateUnits = new List<ObjectBase>(16);
+        private readonly List<TriangulationStrobeLine> _strobeScratch = new List<TriangulationStrobeLine>(MaxTriangulationLines);
+        private readonly List<GeoPosition>[] _strobePoints;
+        private int _activeStrobeLineCount;
+        private readonly List<FollowTetherRenderData> _followTetherScratch = new List<FollowTetherRenderData>(MaxFollowTethers);
+        private readonly List<GeoPosition>[] _followTetherPoints;
+        private readonly List<GeoPosition>[] _followAnchorRings;
+        private int _activeFollowTetherCount;
+        private readonly List<GeoPosition> _aimPreviewRing = new List<GeoPosition>(CircleSegments);
+        private readonly List<GeoPosition> _aimPreviewCenterRing = new List<GeoPosition>(16);
+        private bool _showAimPreviewRing;
+        private bool _showAimPreviewCenterRing;
+        private readonly byte _alwaysVisibleLayer = GizmoLayerManager.StoreLayer("ALWAYS_VISIBLE");
+
+        private static readonly MapStroke StrokeRadarBalanced = MapStroke.From(
+            Noesis.Color.FromArgb(220, 56, 189, 248), Noesis.Color.FromArgb(220, 56, 189, 248), 1.8f);
+        private static readonly MapFill FillRadarBalanced = MapFill.From(
+            Noesis.Color.FromArgb(24, 56, 189, 248), Noesis.Color.FromArgb(28, 56, 189, 248));
+
+        private static readonly MapStroke StrokeRadarStealth = MapStroke.From(
+            Noesis.Color.FromArgb(220, 45, 212, 191), Noesis.Color.FromArgb(220, 45, 212, 191), 1.8f);
+        private static readonly MapFill FillRadarStealth = MapFill.From(
+            Noesis.Color.FromArgb(24, 45, 212, 191), Noesis.Color.FromArgb(28, 45, 212, 191));
+
+        private static readonly MapStroke StrokeBaselineDash = new MapStroke
+        {
+            R = 0.58f, G = 0.64f, B = 0.72f, A = 0.35f,
+            NightR = 0.58f, NightG = 0.64f, NightB = 0.72f, NightA = 0.35f,
+            Thickness = 1.2f,
+            DashLength = 6f,
+            GapLength = 6f
+        };
+
+        private static readonly MapStroke StrokeFollowTether = new MapStroke
+        {
+            R = 0.35f, G = 0.78f, B = 0.98f, A = 0.80f,
+            NightR = 0.35f, NightG = 0.78f, NightB = 0.98f, NightA = 0.80f,
+            Thickness = 1.6f,
+            DashLength = 8f,
+            GapLength = 6f
+        };
+
+        private static readonly MapStroke StrokeAimRangePreview = new MapStroke
+        {
+            R = 0.22f, G = 0.88f, B = 0.98f, A = 0.90f,
+            NightR = 0.22f, NightG = 0.88f, NightB = 0.98f, NightA = 0.90f,
+            Thickness = 1.8f,
+            DashLength = 10f,
+            GapLength = 6f
+        };
+        private static readonly MapFill FillAimRangePreview = MapFill.From(
+            Noesis.Color.FromArgb(18, 56, 189, 248), Noesis.Color.FromArgb(22, 56, 189, 248));
+
+        private static readonly MapStroke StrokeBurnThrough = MapStroke.From(
+            Noesis.Color.FromArgb(245, 251, 191, 36), Noesis.Color.FromArgb(245, 251, 191, 36), 2.2f);
+        private static readonly MapFill FillBurnThrough = MapFill.From(
+            Noesis.Color.FromArgb(52, 251, 191, 36), Noesis.Color.FromArgb(58, 251, 191, 36));
+
+        private static readonly MapStroke StrokeEsmStealth = new MapStroke
+        {
+            R = 0.13f, G = 0.77f, B = 0.37f, A = 0.75f,
+            NightR = 0.29f, NightG = 0.87f, NightB = 0.50f, NightA = 0.75f,
+            Thickness = 1.5f, DashLength = 9f, GapLength = 6f
+        };
+        private static readonly MapStroke StrokeEsmBalanced = new MapStroke
+        {
+            R = 0.96f, G = 0.62f, B = 0.04f, A = 0.62f,
+            NightR = 0.98f, NightG = 0.75f, NightB = 0.14f, NightA = 0.62f,
+            Thickness = 1.5f, DashLength = 9f, GapLength = 6f
+        };
+        private static readonly MapStroke StrokeEsmBurn = new MapStroke
+        {
+            R = 0.98f, G = 0.45f, B = 0.09f, A = 0.92f,
+            NightR = 0.98f, NightG = 0.57f, NightB = 0.24f, NightA = 0.92f,
+            Thickness = 2.2f, DashLength = 9f, GapLength = 6f
+        };
+
+        private static readonly MapStroke StrokeHostileJam = MapStroke.From(
+            Noesis.Color.FromArgb(180, 244, 63, 94), Noesis.Color.FromArgb(180, 244, 63, 94), 1.4f);
+        private static readonly MapFill FillHostileJam = MapFill.From(
+            Noesis.Color.FromArgb(28, 244, 63, 94), Noesis.Color.FromArgb(34, 244, 63, 94));
+
+        private static readonly MapStroke StrokeOwnJamWide = MapStroke.From(
+            Noesis.Color.FromArgb(165, 168, 85, 247), Noesis.Color.FromArgb(165, 168, 85, 247), 1.4f);
+        private static readonly MapFill FillOwnJamWide = MapFill.From(
+            Noesis.Color.FromArgb(24, 168, 85, 247), Noesis.Color.FromArgb(28, 168, 85, 247));
+
+        private static readonly MapStroke StrokeOwnJamFocused = MapStroke.From(
+            Noesis.Color.FromArgb(245, 192, 132, 252), Noesis.Color.FromArgb(245, 192, 132, 252), 2.3f);
+        private static readonly MapFill FillOwnJamFocused = MapFill.From(
+            Noesis.Color.FromArgb(52, 168, 85, 247), Noesis.Color.FromArgb(60, 168, 85, 247));
+
+        private static readonly MapStroke StrokeOwnJamSurge = MapStroke.From(
+            Noesis.Color.FromArgb(250, 251, 146, 60), Noesis.Color.FromArgb(250, 251, 146, 60), 2.6f);
+        private static readonly MapFill FillOwnJamSurge = MapFill.From(
+            Noesis.Color.FromArgb(64, 249, 115, 22), Noesis.Color.FromArgb(72, 249, 115, 22));
+
+        private static readonly MapStroke StrokeSecondaryJam = new MapStroke
+        {
+            R = 0.91f, G = 0.47f, B = 0.98f, A = 0.95f,
+            NightR = 0.91f, NightG = 0.47f, NightB = 0.98f, NightA = 0.95f,
+            Thickness = 2.0f, DashLength = 10f, GapLength = 5f
+        };
+        private static readonly MapFill FillSecondaryJam = MapFill.From(
+            Noesis.Color.FromArgb(44, 217, 70, 239), Noesis.Color.FromArgb(50, 217, 70, 239));
+
+        private static readonly MapStroke StrokeSecondaryJamSurge = new MapStroke
+        {
+            R = 0.98f, G = 0.57f, B = 0.24f, A = 0.98f,
+            NightR = 0.98f, NightG = 0.57f, NightB = 0.24f, NightA = 0.98f,
+            Thickness = 2.2f, DashLength = 10f, GapLength = 5f
+        };
+
+        private static readonly MapStroke StrokeEscortBubble = new MapStroke
+        {
+            R = 0.22f, G = 0.74f, B = 0.97f, A = 0.85f,
+            NightR = 0.22f, NightG = 0.74f, NightB = 0.97f, NightA = 0.85f,
+            Thickness = 1.8f, DashLength = 10f, GapLength = 5f
+        };
+        private static readonly MapFill FillEscortBubble = MapFill.From(
+            Noesis.Color.FromArgb(22, 56, 189, 248), Noesis.Color.FromArgb(26, 56, 189, 248));
+
+        private static readonly MapStroke StrokeTriangulationStrobe = new MapStroke
+        {
+            R = 0.96f, G = 0.78f, B = 0.24f, A = 0.72f,
+            NightR = 0.96f, NightG = 0.78f, NightB = 0.24f, NightA = 0.72f,
+            Thickness = 1.4f, DashLength = 8f, GapLength = 6f
+        };
+
+        internal EwMapRenderable()
+        {
+            _slots = new UnitVisualSlot[MaxUnits];
+            for (int i = 0; i < MaxUnits; i++)
+                _slots[i] = new UnitVisualSlot();
+
+            _strobePoints = new List<GeoPosition>[MaxTriangulationLines];
+            for (int i = 0; i < MaxTriangulationLines; i++)
+                _strobePoints[i] = new List<GeoPosition>(2);
+
+            _followTetherPoints = new List<GeoPosition>[MaxFollowTethers];
+            _followAnchorRings = new List<GeoPosition>[MaxFollowTethers];
+            for (int i = 0; i < MaxFollowTethers; i++)
+            {
+                _followTetherPoints[i] = new List<GeoPosition>(2);
+                _followAnchorRings[i] = new List<GeoPosition>(16);
+            }
+        }
+
+        private void RebuildRacetrackMapExtras()
+        {
+            _activeFollowTetherCount = 0;
+            _showAimPreviewRing = false;
+            _showAimPreviewCenterRing = false;
+
+            if (!EwConfig.EnableRacetrackOrbit)
+                return;
+
+            EwRacetrackManager.CopyFollowTethersForMap(_followTetherScratch);
+            for (int i = 0; i < _followTetherScratch.Count && i < MaxFollowTethers; i++)
+            {
+                GeoPosition carrierGeo = Utils.worldPositionFromUnityToLongLat(_followTetherScratch[i].CarrierPosUnity, Globals._currentCenterTile);
+                GeoPosition anchorGeo = Utils.worldPositionFromUnityToLongLat(_followTetherScratch[i].AnchorPosUnity, Globals._currentCenterTile);
+                _followTetherPoints[i].Clear();
+                _followTetherPoints[i].Add(carrierGeo);
+                _followTetherPoints[i].Add(anchorGeo);
+                anchorGeo.GridCircle(0.65f * NmiToUnity, _followAnchorRings[i], 16);
+                _activeFollowTetherCount++;
+            }
+
+            if (EwRacetrackManager.TryGetMapPickPreview(out GeoPosition aimOrigin, out float ringRangeNm, out bool showCenterMarker, out _))
+            {
+                aimOrigin.GridCircle(ringRangeNm * NmiToUnity, _aimPreviewRing, CircleSegments);
+                _showAimPreviewRing = _aimPreviewRing.Count > 2;
+                if (showCenterMarker)
+                {
+                    aimOrigin.GridCircle(0.85f * NmiToUnity, _aimPreviewCenterRing, 16);
+                    _showAimPreviewCenterRing = _aimPreviewCenterRing.Count > 2;
+                }
+            }
+        }
+
+        internal void Rebuild(ObjectBase selected, double now)
+        {
+            for (int i = 0; i < MaxUnits; i++)
+                _slots[i].Active = false;
+            _activeStrobeLineCount = 0;
+            _activeFollowTetherCount = 0;
+            _showAimPreviewRing = false;
+            _showAimPreviewCenterRing = false;
+
+            if (!EwConfig.EnableMod || !EwConfig.EnableMapOverlay)
+            {
+                RebuildRacetrackMapExtras();
+                MarkDirty();
+                return;
+            }
+
+            _candidateUnits.Clear();
+            EwMapScope scope = EwConfig.MapOverlayScope;
+            if (scope == EwMapScope.Ship)
+            {
+                if (selected != null && !selected.IsDestroyed && !(selected is WeaponBase))
+                    _candidateUnits.Add(selected);
+            }
+            else if (scope == EwMapScope.Group)
+            {
+                if (selected != null && !selected.IsDestroyed && !(selected is WeaponBase))
+                {
+                    _candidateUnits.Add(selected);
+                    if (selected is Vessel && selected.Formation != null)
+                    {
+                        var groupShips = new List<ObjectBase>(16);
+                        EwUnitStateManager.GetFormationShips(selected, groupShips, out _);
+                        for (int i = 0; i < groupShips.Count && _candidateUnits.Count < MaxUnits; i++)
+                        {
+                            ObjectBase gs = groupShips[i];
+                            if (gs != null && gs != selected && !_candidateUnits.Contains(gs))
+                                _candidateUnits.Add(gs);
+                        }
+                    }
+                    else if ((selected is Aircraft || selected is Helicopter) && selected.Formation != null)
+                    {
+                        var groupAir = new List<ObjectBase>(16);
+                        EwUnitStateManager.GetAirFormationMembers(selected, groupAir, out _);
+                        for (int i = 0; i < groupAir.Count && _candidateUnits.Count < MaxUnits; i++)
+                        {
+                            ObjectBase ga = groupAir[i];
+                            if (ga != null && ga != selected && !_candidateUnits.Contains(ga))
+                                _candidateUnits.Add(ga);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                if (selected != null && !selected.IsDestroyed && !(selected is WeaponBase))
+                    _candidateUnits.Add(selected);
+
+                var allUnits = Singleton<ObjectsManager>.Instance?._listOfAllPlayerObjects;
+                if (allUnits != null)
+                {
+                    for (int i = 0; i < allUnits.Count && _candidateUnits.Count < MaxUnits; i++)
+                    {
+                        ObjectBase u = allUnits[i];
+                        if (u == null || u.IsDestroyed || u is WeaponBase || u == selected)
+                            continue;
+                        if (u._obp == null)
+                            continue;
+                        int sensorCount = (u._obp._searchRadarSystems?.Count ?? 0) + (u._obp._ecmSystems?.Count ?? 0);
+                        if (sensorCount > 0)
+                            _candidateUnits.Add(u);
+                    }
+                }
+            }
+
+            int slotIdx = 0;
+            for (int i = 0; i < _candidateUnits.Count && slotIdx < MaxUnits; i++)
+            {
+                if (BuildSlot(_slots[slotIdx], _candidateUnits[i], now))
+                    slotIdx++;
+            }
+
+            if (EwConfig.EnableStrobeTriangulation && EwConfig.MapShowTriangulationStrobes)
+            {
+                EwTriangulationManager.CopyPlayerTelemetry(null, _strobeScratch, 0, MaxTriangulationLines);
+                for (int i = 0; i < _strobeScratch.Count && i < MaxTriangulationLines; i++)
+                {
+                    _strobePoints[i].Clear();
+                    _strobePoints[i].Add(_strobeScratch[i].ReceiverGeo);
+                    _strobePoints[i].Add(_strobeScratch[i].FixGeo);
+                    _activeStrobeLineCount++;
+                }
+            }
+
+            RebuildRacetrackMapExtras();
+
+            MarkDirty();
+        }
+
+        private static bool BuildSlot(UnitVisualSlot slot, ObjectBase unit, double now)
+        {
+            slot.ShowRadarEnvelope = false;
+            slot.ShowBaselineDash = false;
+            slot.ShowBurnThroughPie = false;
+            slot.ShowEsmRing = false;
+            slot.ShowHostileJamPie = false;
+            slot.ShowOwnSojPie = false;
+            slot.ShowSecondarySojPie = false;
+            slot.ShowVirtualBeam2Pie = false;
+            slot.ShowVirtualBeam3Pie = false;
+            slot.ShowOwnSsjHalo = false;
+            slot.ShowEscortBubble = false;
+            slot.IsSurging = false;
+
+            if (unit == null || unit.IsDestroyed || unit._obp == null)
+                return false;
+
+            GeoPosition pos = unit.Position.Value;
+            if (pos.IsInvalid())
+                return false;
+
+            SensorSystemRadar activeSearch = FindLongestActiveSearchRadar(unit, out RadarEwProfile radarProfile);
+            bool hasActiveRadar = activeSearch != null && activeSearch._radar?._rp != null && activeSearch._radar._rp._maxRange > 0f;
+
+            bool isJammed = EwUnitStateManager.EvaluateLiveIncomingJammers(
+                unit,
+                activeSearch,
+                in radarProfile,
+                out _,
+                out _,
+                out float jamBearingDeg,
+                out _,
+                out float corrLossPct);
+
+            float emiBrgDeg = 0f;
+            float emiLossPct = 0f;
+            bool hasEmi = hasActiveRadar && EwUnitStateManager.EvaluateLiveFriendlyEmi(
+                unit,
+                out _,
+                out _,
+                out emiBrgDeg,
+                out _,
+                out emiLossPct,
+                onlyRadar: activeSearch);
+
+            bool hasNotch = isJammed || hasEmi;
+            float notchBrg = isJammed && (!hasEmi || corrLossPct >= emiLossPct) ? jamBearingDeg : emiBrgDeg;
+            float notchLossPct = isJammed && (!hasEmi || corrLossPct >= emiLossPct) ? corrLossPct : emiLossPct;
+
+            if (hasActiveRadar)
+            {
+                float baseRange = activeSearch._radar._rp._maxRange;
+                RadarEnergyMode rMode = EwUnitStateManager.GetEffectiveRadarMode(unit, activeSearch, in radarProfile);
+                slot.RadarMode = rMode;
+
+                EwPhysicsMath.ComputeRadarModeFactors(rMode, in radarProfile, targetInJamCorridor: false, out _, out float flankMult, out float esmMult);
+                float flankRange = baseRange * flankMult;
+
+                if (EwConfig.MapShowRadarEnvelope)
+                {
+                    slot.ShowRadarEnvelope = true;
+                    float corridorRange = flankRange;
+                    if (hasNotch)
+                    {
+                        corridorRange = baseRange * Mathf.Clamp(1f - notchLossPct / 100f, 0.03f, 1.0f);
+                    }
+
+                    BuildNotchedEnvelope(pos, flankRange, corridorRange, hasNotch, notchBrg, slot.RadarEnvelope);
+
+                    if (rMode != RadarEnergyMode.Balanced)
+                    {
+                        slot.ShowBaselineDash = true;
+                        pos.GridCircle(baseRange, slot.BaselineRing, CircleSegments);
+                    }
+
+                    if (rMode == RadarEnergyMode.BurnThrough)
+                    {
+                        slot.ShowBurnThroughPie = true;
+                        float wedgeHeading = isJammed
+                            ? jamBearingDeg
+                            : Utils.UnityYawToTrueHeading(unit.transform.eulerAngles.y, pos);
+                        slot.BurnThroughPie = new PieGeometry
+                        {
+                            CenterLat = pos._latitude,
+                            CenterLon = pos._longitude,
+                            Heading = wedgeHeading,
+                            AngularWidth = 32f,
+                            RangeDegrees = (float)(corridorRange * UnityToDegrees)
+                        };
+                    }
+                }
+
+                if (EwConfig.MapShowEsmExposure)
+                {
+                    slot.ShowEsmRing = true;
+                    float esmRange = baseRange * 1.35f * Mathf.Sqrt(Mathf.Max(0.05f, esmMult));
+                    pos.GridCircle(esmRange, slot.EsmRing, CircleSegments);
+                }
+
+                if (EwConfig.MapShowJammerBeams && isJammed)
+                {
+                    slot.ShowHostileJamPie = true;
+                    slot.HostileJamPie = new PieGeometry
+                    {
+                        CenterLat = pos._latitude,
+                        CenterLon = pos._longitude,
+                        Heading = jamBearingDeg,
+                        AngularWidth = 30f,
+                        RangeDegrees = (float)(baseRange * 1.05f * UnityToDegrees)
+                    };
+                }
+            }
+
+            if (EwConfig.MapShowJammerBeams && unit._obp._ecmSystems != null)
+            {
+                JammerEnergyMode jMode = EwUnitStateManager.GetEffectiveJammerMode(unit);
+                slot.JammerMode = jMode;
+                EwMultiPodAndSurgeManager.GetThermalState(unit, out _, out bool isSurging, out _);
+                slot.IsSurging = isSurging;
+                List<SensorSystemECM> ecms = unit._obp._ecmSystems;
+
+                for (int i = 0; i < ecms.Count; i++)
+                {
+                    SensorSystemECM ecm = ecms[i];
+                    if (ecm == null || !EwUnitStateManager.IsSensorEffectivelyOn(ecm) || ecm._ecm?._ep == null)
+                        continue;
+
+                    ECMParameters ep = ecm._ecm._ep;
+                    bool isOff = (ecm.Jams.Value || ecm._associatedTarget != null || ecm._geoPositionTargeted) &&
+                        (ep._type == ECMParameters.ECMType.Offensive || ep._type == ECMParameters.ECMType.Universal);
+
+                    if (isOff)
+                    {
+                        float rangeMult = jMode == JammerEnergyMode.Spot ? 1.15f : 1.00f;
+                        if (isSurging) rangeMult *= 1.18f;
+                        if (EwUnitStateManager.GetEffectivePodStrategy(unit) == AirbornePodStrategy.EcoLoiter &&
+                            (unit is Aircraft || unit is Helicopter))
+                        {
+                            rangeMult *= 0.78f;
+                        }
+                        float fov = ep._jamConeFov > 1f ? ep._jamConeFov : 30f;
+                        if (jMode == JammerEnergyMode.Spot)
+                            fov = Mathf.Max(14f, fov * 0.65f);
+
+                        bool hasState = EwMultiPodAndSurgeManager.GetPodAndEscortSummary(unit, out UnitPodAndSurgeState pSt);
+                        if (EwMultiPodAndSurgeManager.IsManagedSecondaryPod(ecm))
+                        {
+                            if (!slot.ShowSecondarySojPie)
+                            {
+                                float secReachScale = 1.0f;
+                                if (hasState && unit is Aircraft ac)
+                                {
+                                    Vector3 secAim = EwMultiPodAndSurgeManager.GetJammerAimDir3D(ecm, ac);
+                                    float secBankMask = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(
+                                        ac.transform.up.y, ac.transform.right.x, ac.transform.right.y, ac.transform.right.z,
+                                        secAim.x, secAim.y, secAim.z,
+                                        pSt.PrimaryArchitecture);
+                                    secReachScale = Mathf.Pow(Mathf.Clamp(secBankMask, 0.05f, 1.0f), 0.25f) *
+                                                    Mathf.Pow(Mathf.Clamp(pSt.LiveRatPowerMult, 0.50f, 1.0f), 0.25f);
+                                }
+
+                                slot.ShowSecondarySojPie = true;
+                                slot.SecondarySojPie = new PieGeometry
+                                {
+                                    CenterLat = pos._latitude,
+                                    CenterLon = pos._longitude,
+                                    Heading = Utils.UnityYawToTrueHeading(ecm.HeadingOfJam.Value, pos),
+                                    AngularWidth = fov,
+                                    RangeDegrees = (float)(ep._maxRange * rangeMult * secReachScale * UnityToDegrees)
+                                };
+                            }
+                        }
+                        else if (!slot.ShowOwnSojPie)
+                        {
+                            float beamReachScale = 1.0f;
+                            bool hasVirtualBeams = hasState &&
+                                pSt.PrimaryJammer == ecm &&
+                                pSt.ActiveVirtualBeamCount >= 2;
+                            if (hasVirtualBeams)
+                            {
+                                beamReachScale = Mathf.Pow(AirborneAnd3DEwMath.ComputeMultiBeamPowerFactor(pSt.ActiveVirtualBeamCount), 0.25f);
+                            }
+                            float primAirScale = 1.0f;
+                            float ratAirScale = 1.0f;
+                            if (hasState && unit is Aircraft)
+                            {
+                                ratAirScale = Mathf.Pow(Mathf.Clamp(pSt.LiveRatPowerMult, 0.50f, 1.0f), 0.25f);
+                                primAirScale = Mathf.Pow(Mathf.Clamp(pSt.LiveBankMaskMult, 0.05f, 1.0f), 0.25f) * ratAirScale;
+                            }
+
+                            slot.ShowOwnSojPie = true;
+                            slot.OwnSojPie = new PieGeometry
+                            {
+                                CenterLat = pos._latitude,
+                                CenterLon = pos._longitude,
+                                Heading = Utils.UnityYawToTrueHeading(ecm.HeadingOfJam.Value, pos),
+                                AngularWidth = fov,
+                                RangeDegrees = (float)(ep._maxRange * rangeMult * beamReachScale * primAirScale * UnityToDegrees)
+                            };
+
+                            if (hasVirtualBeams && pSt.VirtualBeam2Target != null)
+                            {
+                                float b2AirScale = ratAirScale;
+                                if (unit is Aircraft ac2)
+                                {
+                                    float b2Mask = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(
+                                        ac2.transform.up.y, ac2.transform.right.x, ac2.transform.right.y, ac2.transform.right.z,
+                                        pSt.VirtualBeam2Dir3D.x, pSt.VirtualBeam2Dir3D.y, pSt.VirtualBeam2Dir3D.z,
+                                        hasState ? pSt.PrimaryArchitecture : EcmArchitecture.Barrage);
+                                    b2AirScale *= Mathf.Pow(Mathf.Clamp(b2Mask, 0.05f, 1.0f), 0.25f);
+                                }
+                                slot.ShowVirtualBeam2Pie = true;
+                                slot.VirtualBeam2Pie = new PieGeometry
+                                {
+                                    CenterLat = pos._latitude,
+                                    CenterLon = pos._longitude,
+                                    Heading = Utils.UnityYawToTrueHeading(pSt.VirtualBeam2HeadingDeg, pos),
+                                    AngularWidth = fov,
+                                    RangeDegrees = (float)(ep._maxRange * rangeMult * beamReachScale * b2AirScale * UnityToDegrees)
+                                };
+                            }
+                            if (hasVirtualBeams && pSt.ActiveVirtualBeamCount >= 3 && pSt.VirtualBeam3Target != null)
+                            {
+                                float b3AirScale = ratAirScale;
+                                if (unit is Aircraft ac3)
+                                {
+                                    float b3Mask = AirborneAnd3DEwMath.ComputeAirframeBankMaskingFactor(
+                                        ac3.transform.up.y, ac3.transform.right.x, ac3.transform.right.y, ac3.transform.right.z,
+                                        pSt.VirtualBeam3Dir3D.x, pSt.VirtualBeam3Dir3D.y, pSt.VirtualBeam3Dir3D.z,
+                                        hasState ? pSt.PrimaryArchitecture : EcmArchitecture.Barrage);
+                                    b3AirScale *= Mathf.Pow(Mathf.Clamp(b3Mask, 0.05f, 1.0f), 0.25f);
+                                }
+                                slot.ShowVirtualBeam3Pie = true;
+                                slot.VirtualBeam3Pie = new PieGeometry
+                                {
+                                    CenterLat = pos._latitude,
+                                    CenterLon = pos._longitude,
+                                    Heading = Utils.UnityYawToTrueHeading(pSt.VirtualBeam3HeadingDeg, pos),
+                                    AngularWidth = fov,
+                                    RangeDegrees = (float)(ep._maxRange * rangeMult * beamReachScale * b3AirScale * UnityToDegrees)
+                                };
+                            }
+
+                            if (EwConfig.MapShowEscortBubbles &&
+                                EwMultiPodAndSurgeManager.TryGetEscortBubbleInfo(ecm, out float coverNm))
+                            {
+                                slot.ShowEscortBubble = true;
+                                pos.GridCircle(coverNm * NmiToUnity, slot.EscortBubbleRing, CircleSegments);
+                            }
+                        }
+                    }
+                    else if (ep._noiseJamPower > 0f && !slot.ShowOwnSsjHalo)
+                    {
+                        slot.ShowOwnSsjHalo = true;
+                        float haloRadiusUnity = (jMode == JammerEnergyMode.Spot ? 52f : 30f) * NmiToUnity;
+                        pos.GridCircle(haloRadiusUnity, slot.SsjHaloRing, CircleSegments);
+                    }
+                }
+            }
+
+            slot.Active = slot.ShowRadarEnvelope || slot.ShowEsmRing || slot.ShowHostileJamPie || slot.ShowOwnSojPie || slot.ShowSecondarySojPie || slot.ShowVirtualBeam2Pie || slot.ShowVirtualBeam3Pie || slot.ShowOwnSsjHalo || slot.ShowEscortBubble;
+            return slot.Active;
+        }
+
+        private static void BuildNotchedEnvelope(
+            GeoPosition center,
+            float flankRangeUnity,
+            float corridorRangeUnity,
+            bool hasNotch,
+            float notchBearingDeg,
+            List<GeoPosition> into)
+        {
+            into.Clear();
+            Vector2 localCenter = Utils.longLatToLocal(center, Globals._currentCenterTile);
+            for (int i = 0; i < CircleSegments; i++)
+            {
+                float bearingDeg = 360f * i / CircleSegments;
+                float r = flankRangeUnity;
+                if (hasNotch)
+                {
+                    float delta = Mathf.Abs(Mathf.DeltaAngle(bearingDeg, notchBearingDeg));
+                    if (delta < 20f)
+                    {
+                        float t = Mathf.Clamp01((delta - 12f) / 8f);
+                        r = Mathf.Lerp(corridorRangeUnity, flankRangeUnity, t);
+                    }
+                }
+
+                float rad = bearingDeg / RadToDeg;
+                GeoPosition pt = Utils.worldPositionFromUnityToLongLat(
+                    new Vector3(localCenter.x + r * Mathf.Sin(rad), 0f, localCenter.y + r * Mathf.Cos(rad)),
+                    Globals._currentCenterTile);
+                pt._height = center._height;
+                into.Add(pt);
+            }
+        }
+
+        private static SensorSystemRadar FindLongestActiveSearchRadar(ObjectBase unit, out RadarEwProfile profile)
+        {
+            profile = RadarEwProfile.FromTier(RadarEccmTier.Monopulse, 0f);
+            SensorSystemRadar best = null;
+            float bestRange = -1f;
+            List<SensorSystemRadar> search = unit._obp._searchRadarSystems;
+            if (search == null)
+                return null;
+
+            for (int i = 0; i < search.Count; i++)
+            {
+                SensorSystemRadar r = search[i];
+                if (r == null || !EwUnitStateManager.IsSensorEffectivelyOn(r) || r._radar?._rp == null)
+                    continue;
+
+                if (r._radar._rp._maxRange > bestRange)
+                {
+                    bestRange = r._radar._rp._maxRange;
+                    best = r;
+                    CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(r._radar._rp, isTargetingRadar: false);
+                    profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, r._radar._rp._jamResistance);
+                }
+            }
+            return best;
+        }
+
+        protected override void Render(MapRenderContext ctx)
+        {
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                UnitVisualSlot s = _slots[i];
+                if (!s.Active)
+                    continue;
+
+                if (s.ShowHostileJamPie)
+                {
+                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in StrokeHostileJam).Fill(in FillHostileJam).Geometry(in s.HostileJamPie);
+                }
+
+                if (s.ShowOwnSojPie)
+                {
+                    bool focused = s.JammerMode == JammerEnergyMode.Spot;
+                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeOwnJamSurge : ref (focused ? ref StrokeOwnJamFocused : ref StrokeOwnJamWide));
+                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref (focused ? ref FillOwnJamFocused : ref FillOwnJamWide));
+                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in st)
+                        .Fill(in fl)
+                        .Geometry(in s.OwnSojPie);
+                }
+
+                if (s.ShowSecondarySojPie)
+                {
+                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeSecondaryJamSurge : ref StrokeSecondaryJam);
+                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref FillSecondaryJam);
+                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in st)
+                        .Fill(in fl)
+                        .Geometry(in s.SecondarySojPie);
+                }
+
+                if (s.ShowVirtualBeam2Pie)
+                {
+                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeSecondaryJamSurge : ref StrokeSecondaryJam);
+                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref FillSecondaryJam);
+                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in st)
+                        .Fill(in fl)
+                        .Geometry(in s.VirtualBeam2Pie);
+                }
+
+                if (s.ShowVirtualBeam3Pie)
+                {
+                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeSecondaryJamSurge : ref StrokeSecondaryJam);
+                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref FillSecondaryJam);
+                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in st)
+                        .Fill(in fl)
+                        .Geometry(in s.VirtualBeam3Pie);
+                }
+
+                if (s.ShowEscortBubble && s.EscortBubbleRing.Count > 0)
+                {
+                    ctx.Polygon(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in StrokeEscortBubble)
+                        .Fill(in FillEscortBubble)
+                        .Vertices(s.EscortBubbleRing);
+                }
+
+                if (s.ShowOwnSsjHalo && s.SsjHaloRing.Count > 0)
+                {
+                    bool focused = s.JammerMode == JammerEnergyMode.Spot;
+                    ref readonly MapStroke st = ref (focused ? ref StrokeOwnJamFocused : ref StrokeOwnJamWide);
+                    ref readonly MapFill fl = ref (focused ? ref FillOwnJamFocused : ref FillOwnJamWide);
+                    ctx.Polygon(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in st)
+                        .Fill(in fl)
+                        .Vertices(s.SsjHaloRing);
+                }
+
+                if (s.ShowBaselineDash && s.BaselineRing.Count > 0)
+                {
+                    ctx.Polygon(127).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in StrokeBaselineDash).Vertices(s.BaselineRing);
+                }
+
+                if (s.ShowRadarEnvelope && s.RadarEnvelope.Count > 0)
+                {
+                    bool stealth = s.RadarMode == RadarEnergyMode.Lpi;
+                    ref readonly MapStroke st = ref (stealth ? ref StrokeRadarStealth : ref StrokeRadarBalanced);
+                    ref readonly MapFill fl = ref (stealth ? ref FillRadarStealth : ref FillRadarBalanced);
+                    ctx.Polygon(127).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in st)
+                        .Fill(in fl)
+                        .Vertices(s.RadarEnvelope);
+                }
+
+                if (s.ShowBurnThroughPie)
+                {
+                    ctx.Pie(128).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in StrokeBurnThrough).Fill(in FillBurnThrough).Geometry(in s.BurnThroughPie);
+                }
+
+                if (s.ShowEsmRing && s.EsmRing.Count > 0)
+                {
+                    MapStroke esmStroke = s.RadarMode switch
+                    {
+                        RadarEnergyMode.Lpi => StrokeEsmStealth,
+                        RadarEnergyMode.BurnThrough => StrokeEsmBurn,
+                        _ => StrokeEsmBalanced
+                    };
+                    ctx.Polygon(128).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in esmStroke).Vertices(s.EsmRing);
+                }
+            }
+
+            for (int i = 0; i < _activeStrobeLineCount; i++)
+            {
+                if (_strobePoints[i].Count == 2)
+                {
+                    ctx.Polyline(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in StrokeTriangulationStrobe)
+                        .Vertices(_strobePoints[i]);
+                }
+            }
+
+            for (int i = 0; i < _activeFollowTetherCount; i++)
+            {
+                if (_followTetherPoints[i].Count == 2)
+                {
+                    ctx.Polyline(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in StrokeFollowTether)
+                        .Vertices(_followTetherPoints[i]);
+                }
+                if (_followAnchorRings[i].Count > 2)
+                {
+                    ctx.Polygon(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in StrokeFollowTether)
+                        .Vertices(_followAnchorRings[i]);
+                }
+            }
+
+            if (_showAimPreviewRing && _aimPreviewRing.Count > 2)
+            {
+                ctx.Polygon(128).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                    .Stroke(in StrokeAimRangePreview)
+                    .Fill(in FillAimRangePreview)
+                    .Vertices(_aimPreviewRing);
+            }
+            if (_showAimPreviewCenterRing && _aimPreviewCenterRing.Count > 2)
+            {
+                ctx.Polygon(129).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                    .Stroke(in StrokeAimRangePreview)
+                    .Vertices(_aimPreviewCenterRing);
+            }
+        }
+    }
+}

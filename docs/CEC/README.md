@@ -1,0 +1,29 @@
+# CEC_mod
+
+[All SPEAR documentation](../README.md)
+
+Add CEC design notes, reference files, and test reports directly to this folder.
+
+- [SPEAR source](../../src/SPEAR.CEC/)
+- [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
+- [Offline tests](../../tests/SPEAR.CEC.Tests/)
+
+## Generate CEC tables
+
+Edit the [seven CSVs](../../data/cec_tables/) in SPEAR. Run `python tools/generate_cec_tables.py --verify` for CSV diagnostics, then `python tools/generate_cec_tables.py` to regenerate and `python tools/generate_cec_tables.py --check` to check parity without writing. Commit the generated [SPEAR.CEC source](../../src/SPEAR.CEC/CecDataTables.g.cs) with its inputs. The [external profile template](../../workshop/cec_profiles.template.ini) remains optional.
+
+## Standalone documentation
+
+Snapshot from [CEC_mod](Standalone/) on 2026-12-12. Build instructions and links to source files may depend on the original checkout.
+
+- [Documentation and supporting files](Standalone/docs/)
+- [Knowledge base](Standalone/docs/kb/)
+- [Modder guide](Standalone/docs/MODDER_GUIDE.md)
+- [CHANGELOG.md](Standalone/CHANGELOG.md)
+- [HANDOVER.md](Standalone/HANDOVER.md)
+- [knowledge.md](Standalone/knowledge.md)
+- [README.md](Standalone/README.md)
+- [TASK_CEC_MODULE_DAMAGE.md](Standalone/TASK_CEC_MODULE_DAMAGE.md)
+- [TASK_DYNAMIC_RCS.md](Standalone/TASK_DYNAMIC_RCS.md)
+- [TASK_PLA_DATALINK_REFACTOR.md](Standalone/TASK_PLA_DATALINK_REFACTOR.md)
+- [test_case.md](Standalone/test_case.md)

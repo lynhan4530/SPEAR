@@ -1,0 +1,14 @@
+{
+  "id": "SPEAR-AIO-IR",
+  "name": "SPEAR IR catalog fixture",
+  "phase": "AIO",
+  "missionPath": "SPEAR-AIO-IR.ini",
+  "requireDynamicEw": false,
+  "steps": [
+    { "action": "wait_mission_seconds", "seconds": 2, "timeScale": 1, "pauseAfter": true },
+    { "action": "screenshot", "label": "ir_fixture", "selectUnit": "P-8A" }
+  ],
+  "assertions": [
+    { "id": "runtime_health", "kind": "perf_and_logs", "minFps": 10.0, "maxBridgeErrors": 0, "maxDynamicEwErrors": 0 }
+  ]
+}

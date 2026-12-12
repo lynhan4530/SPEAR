@@ -1,6 +1,6 @@
 # Radar and Seeker foundation
 
-This design and prototype carry forward to Stage 2 after the four-mod AIO. [SPEAR rollout roadmap](../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap)
+This design and prototype carry forward to Stage 2 after the four-mod AIO. [SPEAR rollout roadmap](../../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap)
 
 ## Standalone integration
 
@@ -42,6 +42,6 @@ dotnet build src/SPEAR.Game/SPEAR.Game.csproj -c Release
 
 The project defaults to the local Steam installation used by the sibling mods. Override `GameDir` or `AnchorChainDll` as needed. The module is compiled into the SPEAR game DLL so the same prototype can run from the AIO package.
 
-The prototype now defaults to disabled. Set `[Seeker] EnablePrototype = true` in `BepInEx/config/com.spear.seapower.cfg` and restart to run the [classification fixture](../tests/qa/SPEAR-Seeker-Classification.ini) through the [SeaPowerAgyMCP case](../tests/qa/SPEAR-Seeker-Classification.json). Check `BepInEx/LogOutput.log` for both classification results and their content sources. With the prototype off, expect zero SPEAR classification entries from the same mission.
+The prototype now defaults to disabled. Set `[Seeker] EnablePrototype = true` in `BepInEx/config/com.spear.seapower.cfg` and restart to run the [classification fixture](../../tests/qa/SPEAR-Seeker-Classification.ini) through the [SeaPowerAgyMCP case](../../tests/qa/SPEAR-Seeker-Classification.json). Check `BepInEx/LogOutput.log` for both classification results and their content sources. With the prototype off, expect zero SPEAR classification entries from the same mission.
 
 Use the Seeker slice to determine the first environment and geometry data to implement. When Radar joins, verify shared lookups, independent toggles, and coexistence with all four standalones.

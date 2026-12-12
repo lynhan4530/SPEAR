@@ -10,9 +10,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-package.ps1
 
 `dist/SPEAR` contains the SPEAR game DLL, four RCS tables, and Sea Power metadata. The game DLL includes Core, the RCS pillar, and the opt-in Seeker prototype. The local BepInEx development install uses the same DLL and tables in one directory.
 
-The `[RCS] Enabled` entry in `BepInEx/config/com.spear.seapower.cfg` controls registration on startup. Open SPEAR's RCS diagnostics with `Ctrl+Shift+F9` when RCS is active. CEC uses the Ctrl+F10 shortcut. The first bind of each RCS tuning setting uses a matching value from the standalone configuration if available. SPEAR stores its own values under the `RCS.` sections.
+The `[RCS] Enabled` entry in `BepInEx/config/com.spear.seapower.cfg` controls registration on startup. Open SPEAR with `Ctrl+Shift+F8` and select **Diagnostics** beside RCS. The built-in overlay polls **Ctrl+Shift+F9** once per press. Physical keyboard acceptance is pending. In a mission with diagnostics enabled, test left and right modifiers with F10 open and closed. Hold F9, release and press again. Expect one open and one close. Repeat with Alt held and with the overlay disabled. Neither should toggle the built-in window. Check the shared button independently. The first bind of each RCS tuning setting uses a matching value from the standalone configuration if available. SPEAR stores its own values under the `RCS.` sections.
 
-Run [the integration case](../tests/qa/SPEAR-RCS-Integration.json) after staging [the fixture](../tests/qa/SPEAR-RCS-Integration.ini) in the game's user missions folder. Compare three launch profiles using the same fixture.
+Run [the integration case](../../tests/qa/SPEAR-RCS-Integration.json) after staging [the fixture](../../tests/qa/SPEAR-RCS-Integration.ini) in the game's user missions folder. Compare three launch profiles using the same fixture.
 
 | Profile | Expected evidence |
 | --- | --- |
