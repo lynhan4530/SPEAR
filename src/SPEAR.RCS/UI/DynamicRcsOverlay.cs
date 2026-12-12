@@ -107,6 +107,16 @@ namespace DynamicRcsMod.UI
 
         private void Update()
         {
+            // Only the active built-in RCS creates this host. Poll once per press,
+            // independently of the order in which IMGUI windows consume events.
+            if (DynamicRcsConfig.EnableF10Overlay?.Value != false && Input.GetKeyDown(KeyCode.F9)
+                && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+                && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                && !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt))
+            {
+                ToggleOpen();
+            }
+
             if (!DM._allowDMHotkey)
             {
                 DM._allowDMHotkey = true;

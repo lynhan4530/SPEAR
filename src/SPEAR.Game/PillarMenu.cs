@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using BepInEx.Configuration;
 using DynamicEwMod.UI;
 using DynamicIrMod.UI;
-using DynamicRcsMod;
 using DynamicRcsMod.UI;
 using HarmonyLib;
 using SeaPower;
@@ -46,12 +45,6 @@ namespace SPEAR.Game
                 if (current.keyCode == KeyCode.F8)
                 {
                     _settingsOpen = !_settingsOpen;
-                    current.Use();
-                }
-                else if (current.keyCode == KeyCode.F9 && IsPillarActive(_rcsEnabled)
-                    && DynamicRcsConfig.EnableF10Overlay?.Value != false)
-                {
-                    DynamicRcsOverlay.ToggleOpen();
                     current.Use();
                 }
             }
