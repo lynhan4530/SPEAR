@@ -17,7 +17,7 @@ In **Electronic Warfare → Incoming Spectrum Picture**, hover over **Datalink /
 
 ## Live ELINT and RWR
 
-Open **Radio Routine → Electronic Warfare → ELINT** beside **3D Profile** on a friendly unit with a receiver. See the [controls and verification checklist](EPIC_3_ELINT.md) for the filter, window layout and remaining physical input checks.
+Open **Radio Routine → Electronic Warfare → ELINT** beside **3D Profile** on a friendly unit with a receiver. Use **Live**, **History**, and **All** to inspect active reports or the unit's mission-session ELINT journal, and select any row to view its timeline and add pins, labels, or notes. See the [controls and verification checklist](EPIC_3_ELINT.md) for the filter, window layout and remaining physical input checks.
 
 ## First ESM pass
 

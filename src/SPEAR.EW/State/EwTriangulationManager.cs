@@ -73,6 +73,7 @@ namespace DynamicEwMod.State
 
         internal static void Tick(double missionTime)
         {
+            EwElintJournal.Advance(missionTime);
             if (!EwConfig.EnableMod || !EwConfig.EnableStrobeTriangulation)
             {
                 PlayerFixes.Clear();
@@ -147,6 +148,10 @@ namespace DynamicEwMod.State
                 }
                 foreach (var pair in RadarHeads)
                     ProcessReports(world, isPlayerTf, pair.Key, missionTime, pair.Value);
+                // Capture fixes between scans even with the journal closed.
+                if (isPlayerTf)
+                    for (int i = 0; i < _tfUnitsScratch.Count; i++)
+                        EwPassiveIntercepts.SyncJournal(_tfUnitsScratch[i], missionTime);
                 RadarHeads.Clear();
                 RadarReports.Clear();
             }
