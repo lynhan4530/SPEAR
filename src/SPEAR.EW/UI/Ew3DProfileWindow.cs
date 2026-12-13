@@ -507,7 +507,7 @@ namespace DynamicEwMod.UI
             _cell2Col = coverNm > 0.1f ? ColCyan : ColTextMuted;
 
             _cell3Lbl = $"Belly Cone of Silence (-{coneCutoffDeg:0}°)";
-            _cell3Val = deadZoneNm > 0.1f ? $"{deadZoneNm:0.1} nm Ground Radius (0% EMI)" : "Low Altitude (<1k ft)";
+            _cell3Val = deadZoneNm > 0.1f ? $"{deadZoneNm:0.0} nm Ground Radius (0% EMI)" : "Low Altitude (<1k ft)";
             _cell3Col = ColGreen;
         }
 

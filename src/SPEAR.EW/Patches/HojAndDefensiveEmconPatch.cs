@@ -273,30 +273,39 @@ namespace DynamicEwMod.Patches
         [HarmonyPrefix]
         private static bool AiTryStartDefensiveJamPrefix(AI __instance)
         {
-            return AllowAiJamming(__instance);
+            return AllowAiJamming(__instance, allowRadarOffOffensive: false);
         }
 
         [HarmonyPatch(typeof(AI), "UpdateOffensiveAutoJam")]
         [HarmonyPrefix]
         private static bool AiUpdateOffensiveAutoJamPrefix(AI __instance)
         {
-            return AllowAiJamming(__instance);
+            return AllowAiJamming(__instance, allowRadarOffOffensive: true);
         }
 
         [HarmonyPatch(typeof(AI), "UpdateJammerPositioning")]
         [HarmonyPrefix]
         private static bool AiUpdateJammerPositioningPrefix(AI __instance)
         {
-            return AllowAiJamming(__instance);
+            return AllowAiJamming(__instance, allowRadarOffOffensive: true);
         }
 
-        private static bool AllowAiJamming(AI ai)
+        private static bool AllowAiJamming(AI ai, bool allowRadarOffOffensive)
         {
             if (!EwConfig.EnableMod || !EwConfig.EnableStrictDefensiveEmcon || ai == null || RefAiBaseObject == null)
                 return true;
 
             ObjectBase host = RefAiBaseObject(ai);
-            if (host != null && (host.Emcon.Value || ai._excludeFromAIRadarRoutine))
+            if (host == null)
+                return true;
+
+            // Explicit forced EMCON always blocks AI jamming.
+            if (ai._excludeFromAIRadarRoutine)
+                return false;
+
+            // Standoff EW aircraft normally fly with search radars off (Emcon.Value == true).
+            // Allow offensive auto-jamming/positioning unless forced EMCON was set.
+            if (!allowRadarOffOffensive && host.Emcon.Value)
                 return false;
 
             return true;

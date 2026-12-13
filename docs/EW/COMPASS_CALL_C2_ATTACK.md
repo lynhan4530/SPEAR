@@ -78,7 +78,7 @@ Capabilities=C2Attack
 DefaultEaMode=C2Attack
 ```
 
-- **ArrayGroup** groups slots on one host. The first active tasked slot supplies aim. The first operational face covering the bearing supplies the parameters. A damaged face leaves a gap where no other face covers that bearing. A group consumes one pod position and cannot split a second face off as a separate pod.
+- **ArrayGroup** groups slots on one host. The first active tasked slot supplies aim. The first operational face covering the bearing supplies the parameters. A group consumes one pod position and cannot split a second face off as a separate pod. (On surface/land hosts with component damage models, a damaged face leaves a gap where no other face covers that bearing; aircraft in *Sea Power* have no per-sensor component damage model.)
 - **SectorDeg** uses nose 0°, starboard +90°, port −90° and tail ±180°. The tail above also accepts `150,210`. Boundaries are inclusive. Mount order resolves overlaps. A span must exceed 0.1° and be at most 360°. An invalid sector warns and removes the sector restriction. An ungrouped system can also have a sector.
 - **CopyFrom** names a built-in or an already applied ECM entry. Missing parents skip that section with a warning. Bands clamp to 1–4, cover to 0–20 nmi and C2PowerScale to 0.5–1.5. Capabilities accepts comma-separated flags. Hybrid and C2Attack require the C2Attack flag in the resulting profile or revert to RadarEa. Receiver tiers are Analog, EarlyDigital and Wideband.
 - A capable airframe sets the default before the first capable mounted ECM. Known Compass Call IDs have a C2 Attack fallback. See [profile types](../../src/SPEAR.EW/Data/EwTypes.cs) for the enum names.
@@ -104,4 +104,4 @@ Query `TryGetEcmProfile(systemName, out profile)` or `HasC2AttackCapability(syst
 
 ## Verification
 
-[EW checks 54–57](../../tests/SPEAR.EW.Tests/Program.cs) cover math, sectors, receiver aliases, allocation measurement, parsing, override protection and registration replay. Gameplay acceptance is separate. Check a four-face aircraft with a silent hostile contact, turn through each sector, compare the displayed counts across all three modes, then check that losing a face removes only its coverage. Confirm the receiving badge clears when emissions stop, the mode survives a profile reload, and disabling C2 restores ordinary radar behavior.
+[EW checks 54–57](../../tests/SPEAR.EW.Tests/Program.cs) cover math, sectors, receiver aliases, allocation measurement, parsing, override protection and registration replay. Gameplay acceptance is separate. Check a four-face aircraft with a silent hostile contact, turn through each sector (confirming active face and range/power difference in F10), and compare the displayed counts and band bars across all three modes. Confirm the receiving badge clears when emissions stop, the mode survives a profile reload, and disabling C2 restores ordinary radar behavior.

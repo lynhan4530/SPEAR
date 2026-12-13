@@ -742,7 +742,26 @@ namespace DynamicEwMod.State
                 return true;
 
             ECMParameters ep = jammer._ecm._ep;
-            int totalBands = ep._frequencies != null ? ep._frequencies.Count : 1;
+            bool c2Only = EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack;
+            if (c2Only && !EwUnitStateManager.IsPrimaryC2Frequency(freq))
+                return false;
+
+            int totalBands = 0;
+            if (ep._frequencies != null)
+            {
+                if (c2Only)
+                {
+                    for (int i = 0; i < ep._frequencies.Count; i++)
+                    {
+                        if (EwUnitStateManager.IsPrimaryC2Frequency(ep._frequencies[i]))
+                            totalBands++;
+                    }
+                }
+                else
+                {
+                    totalBands = ep._frequencies.Count;
+                }
+            }
             if (totalBands <= 1)
                 return true;
 
@@ -750,7 +769,7 @@ namespace DynamicEwMod.State
                 return true;
 
             JammerFocusBand focusBand = EwUnitStateManager.GetEffectiveJammerFocusBand(jamHost);
-            if ((focusBand == JammerFocusBand.Auto || EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack) &&
+            if ((focusBand == JammerFocusBand.Auto || c2Only) &&
                 jamHost != null &&
                 _statesByUnitId.TryGetValue(jamHost.UniqueID, out UnitPodAndSurgeState st) &&
                 st.FocusedBandMask != 0u)
@@ -771,7 +790,26 @@ namespace DynamicEwMod.State
                 return 1.0f;
 
             ECMParameters ep = jammer._ecm._ep;
-            int totalBands = ep._frequencies != null ? ep._frequencies.Count : 1;
+            bool c2Only = EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack;
+            if (c2Only && !EwUnitStateManager.IsPrimaryC2Frequency(freq))
+                return 0f;
+
+            int totalBands = 0;
+            if (ep._frequencies != null)
+            {
+                if (c2Only)
+                {
+                    for (int i = 0; i < ep._frequencies.Count; i++)
+                    {
+                        if (EwUnitStateManager.IsPrimaryC2Frequency(ep._frequencies[i]))
+                            totalBands++;
+                    }
+                }
+                else
+                {
+                    totalBands = ep._frequencies.Count;
+                }
+            }
             if (totalBands < 1) totalBands = 1;
 
             JammerEnergyMode mode = EwUnitStateManager.GetEffectiveJammerMode(jamHost);
@@ -779,7 +817,7 @@ namespace DynamicEwMod.State
 
             if (!EwConfig.EnableSmartMultiPodFocusing || jamHost == null || !_statesByUnitId.TryGetValue(jamHost.UniqueID, out UnitPodAndSurgeState st))
             {
-                bool legacyFocus = totalBands <= 1 || (EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack
+                bool legacyFocus = totalBands <= 1 || (c2Only
                     ? EwUnitStateManager.IsPrimaryC2Frequency(freq) : EwUnitStateManager.DoesFrequencyMatchFocusBand(freq, focusBand));
                 return EwPhysicsMath.ComputeBandPowerFactor(totalBands, in profile, mode, legacyFocus);
             }
@@ -795,7 +833,7 @@ namespace DynamicEwMod.State
             {
                 isFocused = true;
             }
-            else if (focusBand == JammerFocusBand.Auto || EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack)
+            else if (focusBand == JammerFocusBand.Auto || c2Only)
             {
                 isFocused = st.FocusedBandMask == 0u || (st.FocusedBandMask & freqBit) != 0u;
             }
@@ -1222,7 +1260,6 @@ namespace DynamicEwMod.State
                 for (int i = 0; bands != null && i < bands.Count; i++)
                 {
                     if (EwUnitStateManager.IsPrimaryC2Frequency(bands[i])) t1Mask |= 1u << (int)bands[i];
-                    else t2Mask |= 1u << (int)bands[i];
                 }
             }
             st.FocusedBandMask = EscortAndSurgeMath.SelectPriorityBandsBitmask(

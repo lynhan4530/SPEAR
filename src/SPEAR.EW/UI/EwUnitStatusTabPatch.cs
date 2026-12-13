@@ -1466,19 +1466,33 @@ namespace DynamicEwMod.UI
                     int corrPods = hasAutoState ? Math.Max(1, pSt.CorridorPodCount) : 1;
                     int thrCount = hasAutoState ? EscortAndSurgeMath.CountBits(pSt.FocusedBandMask) : 0;
 
-                    bool focSearch = fb == JammerFocusBand.AirSearch || autoSearch || (fb == JammerFocusBand.Auto && thrCount == 0);
-                    bool focFc = fb == JammerFocusBand.FireControl || autoFc || (fb == JammerFocusBand.Auto && thrCount == 0);
-                    bool focSeeker = fb == JammerFocusBand.MissileSeekers || autoSeeker || (fb == JammerFocusBand.Auto && thrCount == 0);
+                    bool c2Only = EwUnitStateManager.GetEffectiveEaMode(_unit) == AirborneEaMode.C2Attack;
+                    int effectiveTotalBands = totalBands;
+                    if (c2Only && ep._frequencies != null)
+                    {
+                        int c2Count = 0;
+                        for (int bi = 0; bi < ep._frequencies.Count; bi++)
+                        {
+                            if (EwUnitStateManager.IsPrimaryC2Frequency(ep._frequencies[bi]))
+                                c2Count++;
+                        }
+                        if (c2Count > 0)
+                            effectiveTotalBands = c2Count;
+                    }
+
+                    bool focSearch = c2Only || fb == JammerFocusBand.AirSearch || autoSearch || (fb == JammerFocusBand.Auto && thrCount == 0);
+                    bool focFc = !c2Only && (fb == JammerFocusBand.FireControl || autoFc || (fb == JammerFocusBand.Auto && thrCount == 0));
+                    bool focSeeker = !c2Only && (fb == JammerFocusBand.MissileSeekers || autoSeeker || (fb == JammerFocusBand.Auto && thrCount == 0));
 
                     UpdateBandBar(_bandSearchVal, _bandSearchFill,
-                        EscortAndSurgeMath.ComputeSmartBandPowerFactor(totalBands, simBands, corrPods, in ecmProfile, jm, focSearch, thrCount),
+                        EscortAndSurgeMath.ComputeSmartBandPowerFactor(effectiveTotalBands, simBands, corrPods, in ecmProfile, jm, focSearch, thrCount),
                         jm == JammerEnergyMode.Spot && focSearch, jm);
                     UpdateBandBar(_bandFcVal, _bandFcFill,
-                        EscortAndSurgeMath.ComputeSmartBandPowerFactor(totalBands, simBands, corrPods, in ecmProfile, jm, focFc, thrCount),
-                        jm == JammerEnergyMode.Spot && focFc, jm);
+                        c2Only ? 0f : EscortAndSurgeMath.ComputeSmartBandPowerFactor(effectiveTotalBands, simBands, corrPods, in ecmProfile, jm, focFc, thrCount),
+                        !c2Only && jm == JammerEnergyMode.Spot && focFc, jm);
                     UpdateBandBar(_bandSeekerVal, _bandSeekerFill,
-                        EscortAndSurgeMath.ComputeSmartBandPowerFactor(totalBands, simBands, corrPods, in ecmProfile, jm, focSeeker, thrCount),
-                        jm == JammerEnergyMode.Spot && focSeeker, jm);
+                        c2Only ? 0f : EscortAndSurgeMath.ComputeSmartBandPowerFactor(effectiveTotalBands, simBands, corrPods, in ecmProfile, jm, focSeeker, thrCount),
+                        !c2Only && jm == JammerEnergyMode.Spot && focSeeker, jm);
                 });
             }
             rightCol.Children.Add(MakeCard(jamStack, marginBottom: 8f));
@@ -3925,6 +3939,14 @@ namespace DynamicEwMod.UI
 
         private static void UpdateBandBar(TextBlock valText, Border fill, float factor, bool isFocused, JammerEnergyMode jm)
         {
+            if (factor <= 0.001f)
+            {
+                valText.Text = "0% (inactive)";
+                valText.Foreground = BrushTextMuted;
+                fill.Width = 0f;
+                fill.Background = BrushTextMuted;
+                return;
+            }
             int pct = (int)Math.Round(Math.Clamp(factor, 0f, 1f) * 100f);
             valText.Text = $"{pct}% power";
             valText.Foreground = isFocused ? BrushPurple : (jm == JammerEnergyMode.Wide ? BrushTextLight : BrushTextMuted);

@@ -265,8 +265,15 @@ namespace DynamicEwMod.State
         {
             if (!EwConfig.EnableMod || !EwConfig.EnableC2Attack || (uint)mode > 2 ||
                 !HasUnitC2AttackCapability(unit) || (!isManual && HasManualEaModeOverride(unit))) return false;
+            AirborneEaMode prev = GetEffectiveEaMode(unit);
             if (isManual) _manualEaModeUnits.Add(unit.UniqueID);
             _perUnitEaModes[unit.UniqueID] = mode;
+            if (prev != mode && EwConfig.VerboseLogging)
+            {
+                EwPlugin.Log?.LogInfo(
+                    $"[DynamicEW][C2] EA mode {(isManual ? "manual" : "AI")}: {unit.DisplayNameShort} {prev} -> {mode}");
+            }
+            NotifyStateChanged();
             NotifyMapOverlayChanged();
             return true;
         }

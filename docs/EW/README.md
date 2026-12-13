@@ -7,7 +7,7 @@ Add EW design notes, reference files, and test reports directly to this folder.
 - [SPEAR source](../../src/SPEAR.EW/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
 - [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
-- [Compass Call C2 Attack, conformal arrays and external EW profiles](COMPASS_CALL_C2_ATTACK.md)
+- [Compass Call C2 Attack, conformal arrays and external EW profiles](COMPASS_CALL_C2_ATTACK.md) ([manual test sheet](COMPASS_CALL_MANUAL_TEST.md))
 - [EW tables](../../data/ew_tables/)
 - [Offline tests](../../tests/SPEAR.EW.Tests/)
 - [Epic 2 (Part A) — Counter-ARM, Blinking & 3-Gen ARMs](EPIC_2_COUNTER_ARM.md) ([manual test sheet](COUNTER_ARM_MANUAL_TEST.md))

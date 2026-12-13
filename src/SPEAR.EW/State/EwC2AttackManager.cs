@@ -1,4 +1,5 @@
 #nullable disable
+using System;
 using System.Collections.Generic;
 using DynamicEwMod.Compat;
 using DynamicEwMod.Config;
@@ -26,9 +27,43 @@ namespace DynamicEwMod.State
         }
     }
 
+    internal readonly struct C2OverlayVictimEntry
+    {
+        internal readonly int VictimId;
+        internal readonly string VictimName;
+        internal readonly float C2Load;
+        internal readonly C2DisruptionLevel Level;
+        internal readonly string DominantJammerName;
+        internal readonly string DominantFaceName;
+        internal readonly float RangeNm;
+        internal readonly AirborneEaMode JammerMode;
+
+        internal C2OverlayVictimEntry(
+            int victimId,
+            string victimName,
+            float c2Load,
+            C2DisruptionLevel level,
+            string dominantJammerName,
+            string dominantFaceName,
+            float rangeNm,
+            AirborneEaMode jammerMode)
+        {
+            VictimId = victimId;
+            VictimName = victimName;
+            C2Load = c2Load;
+            Level = level;
+            DominantJammerName = dominantJammerName;
+            DominantFaceName = dominantFaceName;
+            RangeNm = rangeNm;
+            JammerMode = jammerMode;
+        }
+    }
+
     internal static class EwC2AttackManager
     {
         private static readonly Dictionary<int, C2VictimSnapshot> _victimSnapshots = new(512);
+        private static readonly List<C2OverlayVictimEntry> _overlayVictims = new(64);
+        private static readonly Dictionary<int, (C2DisruptionLevel Level, string FaceName, AirborneEaMode Mode)> _lastLoggedVictims = new(64);
         private static readonly Dictionary<int, (int Total, int Isolated)> _jammerDisruptedCounts = new(64);
         // CAP and strike checks can run back-to-back. Each needs its own release opportunity.
         private static readonly Dictionary<int, (double Cap, double Strike)> _aiLaunchGateUntil = new(128);
@@ -39,11 +74,22 @@ namespace DynamicEwMod.State
         private static readonly List<int> _contributors = new(64);
         private static readonly List<SensorSystemECM> _jammers = new(64);
         private static double _last = double.NegativeInfinity;
+        private static double _lastVerboseLogTime = double.NegativeInfinity;
+        private static int _lastLoggedJammerCount = -1, _lastLoggedVictimCount = -1, _lastLoggedIsolatedCount = -1;
         private static bool Enabled => EwConfig.EnableMod && EwConfig.EnableC2Attack;
 
         internal static int ActiveC2JammerCount => _jammers.Count;
         internal static int TotalDisruptedUnits => _victimSnapshots.Count;
         internal static int TotalIsolatedUnits, TotalDelayedAiLaunches, TotalDeferredAlerts;
+
+        internal static void CopyOverlayVictims(List<C2OverlayVictimEntry> dst, int maxCount)
+        {
+            dst.Clear();
+            if (!Enabled || _overlayVictims.Count == 0 || maxCount <= 0) return;
+            int count = _overlayVictims.Count < maxCount ? _overlayVictims.Count : maxCount;
+            for (int i = 0; i < count; i++)
+                dst.Add(_overlayVictims[i]);
+        }
 
         internal static bool TryGetVictimState(ObjectBase unit, out C2VictimSnapshot snap)
         {
@@ -82,6 +128,7 @@ namespace DynamicEwMod.State
             _last = now;
             _jammers.Clear();
             _victimSnapshots.Clear();
+            _overlayVictims.Clear();
             _jammerDisruptedCounts.Clear();
             TotalIsolatedUnits = 0;
             var all = Singleton<ObjectsManager>.Instance?._listOfAllObjects;
@@ -112,10 +159,25 @@ namespace DynamicEwMod.State
                     EvaluateVictim(unit);
                 }
             FlushAlerts(now);
+            EmitVerboseTelemetry(now);
             _expired.Clear();
             foreach (var pair in _aiLaunchGateUntil)
                 if (GetLoad(pair.Key) < C2AttackMath.HeavyThreshold) _expired.Add(pair.Key);
             for (int i = 0; i < _expired.Count; i++) _aiLaunchGateUntil.Remove(_expired[i]);
+        }
+
+        private static bool HasFriendlyAircraftNearTarget(ObjectBase host, Vector3 targetPos, List<ObjectBase> all, float radiusSq)
+        {
+            for (int i = 0; i < all.Count; i++)
+            {
+                var friend = all[i];
+                if (friend == null || friend == host || friend.IsDestroyed || friend is not Aircraft ||
+                    friend._taskforce == null || (friend._taskforce != host._taskforce &&
+                    host._taskforce.RelationshipTo(friend._taskforce) != RelationsState.Friendly)) continue;
+                if ((friend.transform.position - targetPos).sqrMagnitude <= radiusSq)
+                    return true;
+            }
+            return false;
         }
 
         private static void EvaluateAiMode(ObjectBase host, SensorSystemECM jammer, List<ObjectBase> all, double now)
@@ -123,20 +185,34 @@ namespace DynamicEwMod.State
             if (host.IsPlayerObject || EwUnitStateManager.HasManualEaModeOverride(host) ||
                 (_aiModeNextEvalTime.TryGetValue(host.UniqueID, out double next) && now < next)) return;
             _aiModeNextEvalTime[host.UniqueID] = now + 20;
+            float radius = 40f * EscortAndSurgeMath.UnityPerNmi;
+            float radiusSq = radius * radius;
             var target = jammer._associatedTarget;
             var mode = AirborneEaMode.C2Attack;
             if (target != null && !target.IsDestroyed && target._obp != null && target._obp._aawCapability > 0)
             {
-                float radius = 40f * EscortAndSurgeMath.UnityPerNmi;
+                if (HasFriendlyAircraftNearTarget(host, target.transform.position, all, radiusSq))
+                    mode = AirborneEaMode.Hybrid;
+            }
+            else if (jammer._geoPositionTargeted)
+            {
                 for (int i = 0; i < all.Count; i++)
                 {
-                    var friend = all[i];
-                    if (friend == null || friend == host || friend.IsDestroyed || friend is not Aircraft ||
-                        friend._taskforce == null || (friend._taskforce != host._taskforce &&
-                        host._taskforce.RelationshipTo(friend._taskforce) != RelationsState.Friendly)) continue;
-                    if ((friend.transform.position - target.transform.position).sqrMagnitude > radius * radius) continue;
-                    mode = AirborneEaMode.Hybrid;
-                    break;
+                    var cand = all[i];
+                    if (cand == null || cand.IsDestroyed || cand._obp == null || cand._obp._aawCapability <= 0 ||
+                        cand._taskforce == null || cand._taskforce == host._taskforce ||
+                        host._taskforce.RelationshipTo(cand._taskforce) != RelationsState.Hostile) continue;
+                    Vector3 candPos = cand.transform.position;
+                    if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(jammer, host, candPos,
+                        out _, out var faceEp, out _, out _)) continue;
+                    float halfFov = (faceEp._jamConeFov > 1f ? faceEp._jamConeFov : 30f) * 0.5f;
+                    if (!EwMultiPodAndSurgeManager.TryMatchAnyBeamForVictim(jammer, host, candPos, halfFov, out _, out _))
+                        continue;
+                    if (HasFriendlyAircraftNearTarget(host, candPos, all, radiusSq))
+                    {
+                        mode = AirborneEaMode.Hybrid;
+                        break;
+                    }
                 }
             }
             if (EwUnitStateManager.GetEffectiveEaMode(host) != mode)
@@ -160,8 +236,11 @@ namespace DynamicEwMod.State
         {
             _contributors.Clear();
             Vector3 pos = victim.transform.position;
-            float total = 0, resilience = 0;
+            float total = 0, resilience = 0, bestLoad = 0f, bestDistUnity = 0f;
             bool satcom = false;
+            ObjectBase bestHost = null;
+            SensorSystemECM bestFace = null;
+            AirborneEaMode bestMode = AirborneEaMode.C2Attack;
             for (int i = 0; i < _jammers.Count; i++)
             {
                 var jammer = _jammers[i];
@@ -195,21 +274,40 @@ namespace DynamicEwMod.State
                     resilience = C2AttackMath.ComputeVictimResilience(tier, EwCounterArmManager.GetCrewSkillTier(victim),
                         SPEAR.CEC.CecModuleSimulation.GetState(victim).Factor);
                 }
+                AirborneEaMode hostMode = EwUnitStateManager.GetEffectiveEaMode(host);
                 float angle = EwMultiPodAndSurgeManager.GetBestBeamAngleDeg(jammer, host, pos, true);
                 float half = (ep._jamConeFov > 1 ? ep._jamConeFov : 30f) * .5f;
                 float emission = EwPhysicsMath.ComputeJammerOffBoresightEmission(angle, half, profile.Architecture);
                 float combined = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(face, host, in profile, pos, true, out float peak);
                 float load = C2AttackMath.ComputeJammerC2Contribution(peak, ep._gainFactor, profile.C2PowerScale,
-                    C2AttackMath.GetC2AttackModeMultiplier(EwUnitStateManager.GetEffectiveEaMode(host)),
+                    C2AttackMath.GetC2AttackModeMultiplier(hostMode),
                     best, 1f, combined, emission, dist * (float)(EwPhysicsMath.UnityToMeters / 1000), resilience);
                 if (load <= 0) continue;
                 total += load;
+                if (load > bestLoad)
+                {
+                    bestLoad = load;
+                    bestHost = host;
+                    bestFace = face;
+                    bestDistUnity = dist;
+                    bestMode = hostMode;
+                }
                 if (!_contributors.Contains(host.UniqueID)) _contributors.Add(host.UniqueID);
             }
             total = C2AttackMath.ClampVictimC2Load(total, satcom);
             if (total < C2AttackMath.LightThreshold) return;
             var snap = new C2VictimSnapshot(total);
             _victimSnapshots[victim.UniqueID] = snap;
+            string faceLabel = bestFace?._ecm?._ep?._systemName ?? bestFace?.DisplayName.Value ?? "?";
+            _overlayVictims.Add(new C2OverlayVictimEntry(
+                victim.UniqueID,
+                victim.DisplayNameShort ?? victim.name ?? "?",
+                snap.C2Load,
+                snap.Level,
+                bestHost?.DisplayNameShort ?? "?",
+                faceLabel,
+                bestDistUnity / EscortAndSurgeMath.UnityPerNmi,
+                bestMode));
             int isolated = snap.LocalPlotOnly ? 1 : 0;
             TotalIsolatedUnits += isolated;
             for (int i = 0; i < _contributors.Count; i++)
@@ -217,6 +315,51 @@ namespace DynamicEwMod.State
                 int id = _contributors[i];
                 _jammerDisruptedCounts.TryGetValue(id, out var count);
                 _jammerDisruptedCounts[id] = (count.Total + 1, count.Isolated + isolated);
+            }
+        }
+
+        private static void EmitVerboseTelemetry(double now)
+        {
+            if (!EwConfig.VerboseLogging || EwPlugin.Log == null) return;
+
+            bool changed = _jammers.Count != _lastLoggedJammerCount ||
+                _overlayVictims.Count != _lastLoggedVictimCount ||
+                TotalIsolatedUnits != _lastLoggedIsolatedCount;
+
+            if (!changed)
+            {
+                for (int i = 0; i < _overlayVictims.Count; i++)
+                {
+                    var e = _overlayVictims[i];
+                    if (!_lastLoggedVictims.TryGetValue(e.VictimId, out var prev) ||
+                        prev.Level != e.Level ||
+                        prev.Mode != e.JammerMode ||
+                        !string.Equals(prev.FaceName, e.DominantFaceName, StringComparison.Ordinal))
+                    {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+
+            bool periodic = (_overlayVictims.Count > 0 || _jammers.Count > 0) && now - _lastVerboseLogTime >= 10.0;
+            if (!changed && !periodic) return;
+
+            _lastVerboseLogTime = now;
+            _lastLoggedJammerCount = _jammers.Count;
+            _lastLoggedVictimCount = _overlayVictims.Count;
+            _lastLoggedIsolatedCount = TotalIsolatedUnits;
+            _lastLoggedVictims.Clear();
+
+            EwPlugin.Log.LogInfo(
+                $"[DynamicEW][C2] t={now:0.0}s jammers={_jammers.Count} disrupted={_overlayVictims.Count} isolated={TotalIsolatedUnits}");
+            int limit = _overlayVictims.Count < 16 ? _overlayVictims.Count : 16;
+            for (int i = 0; i < limit; i++)
+            {
+                var e = _overlayVictims[i];
+                _lastLoggedVictims[e.VictimId] = (e.Level, e.DominantFaceName, e.JammerMode);
+                EwPlugin.Log.LogInfo(
+                    $"[DynamicEW][C2]   victim={e.VictimName} load={e.C2Load:0.00} ({e.Level}) range={e.RangeNm:0.0}nm via {e.DominantJammerName}[{e.DominantFaceName}] mode={e.JammerMode}");
             }
         }
 
@@ -278,6 +421,9 @@ namespace DynamicEwMod.State
             int id = unit.UniqueID;
             if (_victimSnapshots.TryGetValue(id, out var snap) && snap.LocalPlotOnly) TotalIsolatedUnits--;
             _victimSnapshots.Remove(id);
+            _lastLoggedVictims.Remove(id);
+            for (int i = _overlayVictims.Count - 1; i >= 0; i--)
+                if (_overlayVictims[i].VictimId == id) _overlayVictims.RemoveAt(i);
             _jammerDisruptedCounts.Remove(id);
             _aiLaunchGateUntil.Remove(id);
             _pendingAlertSensorUntil.Remove(id);
@@ -290,7 +436,11 @@ namespace DynamicEwMod.State
         internal static void ClearAll()
         {
             _last = double.NegativeInfinity;
+            _lastVerboseLogTime = double.NegativeInfinity;
+            _lastLoggedJammerCount = _lastLoggedVictimCount = _lastLoggedIsolatedCount = -1;
             _victimSnapshots.Clear();
+            _overlayVictims.Clear();
+            _lastLoggedVictims.Clear();
             _jammerDisruptedCounts.Clear();
             _aiLaunchGateUntil.Clear();
             _pendingAlertSensorUntil.Clear();

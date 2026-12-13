@@ -38,6 +38,7 @@ namespace DynamicEwMod.UI
         private readonly List<TriangulatedFixRecord> _triFixScratch = new List<TriangulatedFixRecord>(10);
         private readonly List<RacetrackOverlaySummary> _racetrackScratch = new List<RacetrackOverlaySummary>(10);
         private readonly List<ShotCallerOverlaySummary> _shotCallerScratch = new List<ShotCallerOverlaySummary>(10);
+        private readonly List<C2OverlayVictimEntry> _c2VictimScratch = new List<C2OverlayVictimEntry>(16);
 
         private void Update()
         {
@@ -239,6 +240,58 @@ namespace DynamicEwMod.UI
                     }
                 }
 
+                if (EwUnitStateManager.HasUnitC2AttackCapability(sel))
+                {
+                    AirborneEaMode selEaMode = EwUnitStateManager.GetEffectiveEaMode(sel);
+                    bool selManual = EwUnitStateManager.HasManualEaModeOverride(sel);
+                    EwC2AttackManager.GetJammerDisruptedSummary(sel, out int c2Tot, out int c2Iso);
+                    GUILayout.Label(
+                        $"  • EA Mission: {selEaMode} (Manual={YesNo(selManual)}) | Disrupting {c2Tot} ({c2Iso} isolated)",
+                        EwGuiStyles.LabelText);
+
+                    var ecmSlots = sel._obp?._ecmSystems;
+                    if (ecmSlots != null)
+                    {
+                        for (int i = 0; i < ecmSlots.Count; i++)
+                        {
+                            SensorSystemECM slot = ecmSlots[i];
+                            if (slot == null || slot.IsDestroyed || slot.Inoperable.Value || !slot.Jams.Value ||
+                                slot._ecm?._ep == null || slot._ecm._ep._type == ECMParameters.ECMType.Defensive ||
+                                !EwMultiPodAndSurgeManager.IsCanonicalArrayGroupJammer(slot, sel))
+                                continue;
+
+                            ObjectBase assoc = slot._associatedTarget;
+                            if (assoc != null && !assoc.IsDestroyed)
+                            {
+                                Vector3 tgtPos = assoc.transform.position;
+                                float tgtRangeNm = (tgtPos - sel.transform.position).magnitude / Physics.EscortAndSurgeMath.UnityPerNmi;
+                                if (EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(slot, sel, tgtPos,
+                                    out SensorSystemECM activeFace, out ECMParameters faceEp, out _, out _))
+                                {
+                                    float faceRangeNm = faceEp._maxRange / Physics.EscortAndSurgeMath.UnityPerNmi;
+                                    GUILayout.Label(
+                                        $"  • Active Face -> {assoc.DisplayNameShort} ({tgtRangeNm:0.0}nm): {faceEp._systemName} (P={faceEp._peakPower:0}kW G={faceEp._gainFactor:0} R={faceRangeNm:0}nm)",
+                                        EwGuiStyles.LabelText);
+                                }
+                                else
+                                {
+                                    GUILayout.Label(
+                                        $"  • Active Face -> {assoc.DisplayNameShort} ({tgtRangeNm:0.0}nm): OUT OF SECTOR/RANGE",
+                                        EwGuiStyles.LabelAmber);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (EwC2AttackManager.TryGetVictimState(sel, out C2VictimSnapshot selC2))
+                {
+                    GUILayout.Label(
+                        $"  • C2 Disrupted: {selC2.Level} (Load={selC2.C2Load:0.00}, Orient=x{selC2.OrientMult:0.00}, LocalPlot={YesNo(selC2.LocalPlotOnly)})",
+                        selC2.LocalPlotOnly ? EwGuiStyles.LabelAmber : EwGuiStyles.LabelText);
+                }
+
                 if (EwCounterArmManager.TryGetUnitView(sel, GameTime.missionElapsedTime, out CounterArmUnitView caView))
                 {
                     GUILayout.Label($"  • Counter-ARM: Mode={caView.Mode} | Phase={caView.Phase} | Triage={caView.Triage} ({caView.RemainingSeconds:0.0}s)", EwGuiStyles.LabelText);
@@ -379,6 +432,27 @@ namespace DynamicEwMod.UI
                 }
             }
 
+            // Live C2 Attack Telemetry
+            GUILayout.Space(6f);
+            EwC2AttackManager.CopyOverlayVictims(_c2VictimScratch, 16);
+            GUILayout.Label(
+                $"Live C2 Attack Targets ({EwC2AttackManager.ActiveC2JammerCount} jammers | {EwC2AttackManager.TotalDisruptedUnits} disrupted | {EwC2AttackManager.TotalIsolatedUnits} isolated):",
+                EwGuiStyles.LabelHeader);
+            if (_c2VictimScratch.Count == 0)
+            {
+                GUILayout.Label("  (No units currently under C2 Attack disruption)", EwGuiStyles.LabelMuted);
+            }
+            else
+            {
+                for (int i = 0; i < _c2VictimScratch.Count; i++)
+                {
+                    C2OverlayVictimEntry v = _c2VictimScratch[i];
+                    GUILayout.Label(
+                        $"  • {v.VictimName}: {v.Level} (Load={v.C2Load:0.00}) @ {v.RangeNm:0.0}nm via {v.DominantJammerName}[{v.DominantFaceName}] ({v.JammerMode})",
+                        v.Level == C2DisruptionLevel.Severe ? EwGuiStyles.LabelAmber : EwGuiStyles.LabelText);
+                }
+            }
+
             // Phase 4 Networked EW & Triangulation Telemetry
             GUILayout.Space(6f);
             EwDatalinkManager.CopyOverlayTelemetry(_uplinkScratch, _peerJamScratch, 8);
@@ -408,7 +482,7 @@ namespace DynamicEwMod.UI
                 {
                     var f = _triFixScratch[i];
                     GUILayout.Label(
-                        $"  • TriFix: {f.JamHostName} ({f.ReceiverCount}x Rx, Cross={f.MaxCrossAngleDeg:0}°, GDOP={f.Gdop:0.0}, ±{f.RangeErrorNm:0.1}nm)",
+                        $"  • TriFix: {f.JamHostName} ({f.ReceiverCount}x Rx, Cross={f.MaxCrossAngleDeg:0}°, GDOP={f.Gdop:0.0}, ±{f.RangeErrorNm:0.0}nm)",
                         EwGuiStyles.LabelText);
                 }
             }

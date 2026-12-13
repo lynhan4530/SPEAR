@@ -214,7 +214,7 @@ namespace DynamicEwMod.Patches
                 }
             }
 
-            if (closestDistNm <= maxRangeNm * 1.05f)
+            if (owner._weaponStatus != ObjectBase.WeaponStatus.Hold && closestDistNm <= maxRangeNm * 1.05f)
             {
                 if (!primaryEcm.IsOn.Value)
                     primaryEcm.IsOn.Value = true;
