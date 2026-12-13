@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$TaskName,
 
@@ -187,8 +187,9 @@ $laneBullets
 ## Non-Negotiable Rules
 1. Edit ONLY files inside the Allowed Paths above. Do NOT modify ``src/SPEAR.Core/``, ``src/SPEAR.Game/``, ``CHANGELOG.md``, ``SPEAR_VISION_AND_ARCHITECTURE.md``, ``AGENTS.md``, or ``scripts/`` unless explicitly listed above.
 2. Target Unity 2022.3 Mono / .NET Standard 2.1. Keep hot simulation loops on the main thread and allocation-free (no LINQ, closures, or per-frame allocations).
-3. **Offline verification ONLY:** Run ``.\scripts\test-offline.ps1`` before finishing. Do **NOT** launch Sea Power, do **NOT** run ``run_qa_matrix.py`` or ``run_qa.ps1``, and do **NOT** call any ``seapower-qa`` MCP tools.
-4. Leave changes clean and ready for integrator diff review on branch ``$branchName``. Do **NOT** push or merge into ``main``.
+3. **Offline verification ONLY:** Do **NOT** launch Sea Power, do **NOT** run ``run_qa_matrix.py`` or ``run_qa.ps1``, and do **NOT** call any ``seapower-qa`` MCP tools.
+4. **Do NOT waste turns fighting Windows sandbox MSBuild restrictions:** The dispatcher automatically runs ``.\scripts\test-offline.ps1`` outside the sandbox immediately after you finish. Only run lightweight checks inside the sandbox if needed, and never create temporary NuGet configs in ``obj/``.
+5. Leave changes clean and ready for integrator diff review on branch ``$branchName``. Do **NOT** push or merge into ``main``.
 
 ---
 
@@ -197,8 +198,7 @@ $briefText
 
 $promptPath = Join-Path $runDir 'prompt.md'
 $lastMsgPath = Join-Path $runDir 'codex-last-message.md'
-$stdoutPath = Join-Path $runDir 'codex-stdout.log'
-$stderrPath = Join-Path $runDir 'codex-stderr.log'
+$stdoutPath = Join-Path $runDir 'codex-output.log'
 $diffPath = Join-Path $runDir 'diff.patch'
 $summaryPath = Join-Path $runDir 'summary.json'
 
@@ -209,16 +209,23 @@ $fullArgs = $argList + @('-o', $lastMsgPath, '-')
 $escapedArgs = ($fullArgs | ForEach-Object { Format-WinArg $_ }) -join ' '
 
 Write-Output "Dispatching Codex ($Model / $ReasoningEffort) in $worktreeDir ..."
-$proc = Start-Process -FilePath $codexPath `
-    -ArgumentList $escapedArgs `
-    -WorkingDirectory $worktreeDir `
-    -RedirectStandardInput $promptPath `
-    -RedirectStandardOutput $stdoutPath `
-    -RedirectStandardError $stderrPath `
-    -NoNewWindow -Wait -PassThru
-
-$codexExit = $proc.ExitCode
+[Console]::OutputEncoding = $utf8NoBom
+Push-Location -LiteralPath $worktreeDir
+try {
+    & cmd.exe /d /c "`"$codexPath`" $escapedArgs < `"$promptPath`" 2>&1" | Tee-Object -FilePath $stdoutPath
+    $codexExit = $LASTEXITCODE
+}
+finally {
+    Pop-Location
+}
 Write-Output "Codex exited with code $codexExit"
+
+$logContent = if (Test-Path -LiteralPath $stdoutPath) { [IO.File]::ReadAllText($stdoutPath) } else { '' }
+$quotaExceeded = $logContent -match "You['’]ve hit your usage limit|usage_limit_reached|rate_limit_exceeded|insufficient_quota"
+$statusLabel = if ($quotaExceeded) { 'quota_exceeded' } elseif ($codexExit -eq 0) { 'completed' } else { 'failed' }
+if ($quotaExceeded) {
+    Write-Output 'FALLBACK TRIGGERED: Codex hit its usage limit. Preserving partial worktree changes for Antigravity takeover.'
+}
 
 # Collect changed and untracked files in worktree
 $statusLines = @(& git -C $worktreeDir status --porcelain)
@@ -252,7 +259,7 @@ $diffText = (& git -C $worktreeDir diff $BaseRef) -join "`n"
 
 $offlinePassed = $null
 $offlineLogPath = Join-Path $runDir 'offline-tests.log'
-if (-not $SkipOfflineTests) {
+if (-not $SkipOfflineTests -and -not $quotaExceeded) {
     Write-Output "Running offline verification in $worktreeDir ..."
     $testScript = Join-Path $worktreeDir 'scripts\test-offline.ps1'
     $testProc = Start-Process -FilePath 'powershell.exe' `
@@ -266,6 +273,8 @@ if (-not $SkipOfflineTests) {
 }
 
 $summary = [ordered]@{
+    status             = $statusLabel
+    quotaExceeded      = $quotaExceeded
     taskName           = $TaskName
     pillar             = $Pillar
     branch             = $branchName
@@ -291,6 +300,7 @@ $summary = [ordered]@{
 [IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5), $utf8NoBom)
 
 Write-Output "=== CODEX DISPATCH SUMMARY ==="
+Write-Output "Status       : $statusLabel"
 Write-Output "Summary JSON : $summaryPath"
 Write-Output "Changed files: $($changedFiles.Count)"
 if ($outOfLane.Count -gt 0) {
@@ -298,6 +308,9 @@ if ($outOfLane.Count -gt 0) {
 }
 Write-Output "Offline tests: $offlinePassed"
 
+if ($quotaExceeded) {
+    exit 42
+}
 if ($codexExit -ne 0 -or $outOfLane.Count -gt 0 -or ($offlinePassed -eq $false)) {
     exit 1
 }

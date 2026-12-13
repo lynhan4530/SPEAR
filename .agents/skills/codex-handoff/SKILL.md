@@ -56,16 +56,19 @@ Defaults:
 - Pass `-ExtraAllowedPaths @("tests/manual/...")` only when the agreed design explicitly permits extra files.
 - Pass `-ReuseWorktree` for a follow-up fix pass on the same branch.
 
-### 4. Review & Gate
+### 4. Review, Fallback & Gate
 
 When the background task completes:
 1. Read `summary.json`, `codex-last-message.md`, and `diff.patch` from the reported `dist\codex-runs\<task>-<timestamp>\` directory.
-2. Check:
+2. **Automatic Quota-Limit Fallback (Exit Code `42` / `status == "quota_exceeded"`):**
+   - If Codex hits the 5-hour ChatGPT usage limit (`You've hit your usage limit` / `usage_limit_reached`), `codex-dispatch.ps1` skips redundant test runs, preserves all partial edits in the worktree, and exits with code **`42`**.
+   - Antigravity immediately takes over in the existing `G:\Project\SPEAR-wt-<TaskName>` worktree: audit any partial files Codex already wrote, finish the remaining Task Brief items directly, run `.\scripts\test-offline.ps1`, and proceed to Step 5 without waiting for quota reset.
+3. Otherwise check:
    - `codexExitCode == 0`
    - `outOfLaneFiles` is empty (revert or investigate any out-of-lane edits immediately)
    - `offlineTestsPassed == true`
-3. Audit `diff.patch` for Unity/Harmony lifecycle bugs, null-safety on Workshop content, zero-GC hot-loop discipline, and scope creep.
-4. For minor polish, fix directly in the worktree (or on integration); for substantive rework, write a focused follow-up brief and dispatch again with `-ReuseWorktree`.
+4. Audit `diff.patch` for Unity/Harmony lifecycle bugs, null-safety on Workshop content, zero-GC hot-loop discipline, and scope creep.
+5. For minor polish, fix directly in the worktree (or on integration); for substantive rework, write a focused follow-up brief and dispatch again with `-ReuseWorktree`.
 
 ### 5. Integrate & Clean Up
 
