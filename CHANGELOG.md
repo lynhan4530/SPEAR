@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a mission-session, per-unit **ELINT Journal** inside the [ELINT window](docs/EW/EPIC_3_ELINT.md#player-controls) with **Live**, **History**, and **All** tabs, frozen silent snapshots (respecting EMCON and CEC isolation), milestone timeline drawer, pinning (protected from 256-entry eviction), and clearly marked player labels/notes (offline-verified including 0-byte steady-state GC).
 - Removed the compile-time AnchorChain dependency and `AnchorChainEntry`; `SPEAR.Game.dll` now loads directly as a BepInEx plugin under Keel and builds with `-GameDir` only.
 - Fixed progressive CEC shared-track transitions so already-held shared tracks stay visible across band changes and repairs (delaying only new acquisitions, loss updates, and post-Offline/outgoing-Receive-Only reacquisitions), fixed 4-way sample-cache collisions, routed remote CW illuminator checks through `SharedTrackVisible`, and updated the missile HUD tier label to reflect degraded effective roles (offline-verified; live TC-06 re-check pending).
 - Fixed EW Look-through · Auto (`InPause`) to pause datalink, chaff-synergy, terminal, and EG bridge jamming alongside search-radar jamming, kept Receive-Only peers visible in intact ships' EW peer lists, hardened null-safety in `EwPassiveIntercepts`, aligned the EW tab summary with `"Receiver inactive"`, and cleared EW UI host/window state cleanly on shutdown (offline-verified).

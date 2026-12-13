@@ -18,6 +18,7 @@ namespace DynamicEwMod.State
         internal struct Contact
         {
             internal SensorSystem Emitter;
+            internal int EmitterKey;
             internal bool Radar;
             internal bool WarningOnly;
             internal string State;
@@ -176,7 +177,10 @@ namespace DynamicEwMod.State
             bool continuous = now <= receiver.FreshUntil;
             receiver.FreshUntil = now + Math.Max(1f, Math.Max(esm._ep._scanPeriod, updateRate) * 2f);
             if (!Listening(esm._parentESMSystem))
+            {
+                SyncJournal(esm._homeObject, now);
                 return;
+            }
             float rate = esm._homeObject._crew == null ? 1f :
                 esm._homeObject._crew._esmIdentificationSpeed * esm._ep._identificationRate;
             float elapsed = !continuous ? 0f : Math.Min(Math.Max(0f, interval), Math.Max(0f, updateRate)) * Math.Max(0f, rate);
@@ -194,10 +198,13 @@ namespace DynamicEwMod.State
                 }
             }
 
-            if (esm._ep._isRWR) return;
-            List<SensorSystemECM> incoming = esm._homeObject._ECMSystemsTryingToJamMe;
-            for (int i = 0; i < incoming.Count; i++)
-                Observe(esm, receiver, incoming[i], scan, now, elapsed, heardDirectly: false);
+            if (!esm._ep._isRWR)
+            {
+                List<SensorSystemECM> incoming = esm._homeObject._ECMSystemsTryingToJamMe;
+                for (int i = 0; i < incoming.Count; i++)
+                    Observe(esm, receiver, incoming[i], scan, now, elapsed, heardDirectly: false);
+            }
+            SyncJournal(esm._homeObject, now);
         }
 
         private static void Observe(ESM esm, Receiver receiver, SensorSystem emitter, ulong scan,
@@ -294,6 +301,38 @@ namespace DynamicEwMod.State
                 }
                 contact.Band = singleBand;
             }
+            EwElintJournal.Observe(esm._homeObject, target, ref contact, now, receiver.FreshUntil);
+        }
+
+        // A missed scan on one receiver must not silence another receiver's fresh report.
+        internal static ElintJournalStore SyncJournal(ObjectBase unit, double now)
+        {
+            var journal = EwElintJournal.ForUnit(unit, now);
+            if (journal == null) return null;
+            journal.BeginScan(now);
+            var sensors = unit._obp?._esmSystems;
+            if (sensors == null) return journal;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                for (int i = 0; i < sensors.Count; i++)
+                {
+                    var sensor = sensors[i];
+                    var esm = sensor?._esm;
+                    if (esm?._ep == null || esm._ep._isRWR != (pass == 1) || !Listening(sensor) ||
+                        !Receivers.TryGetValue(esm, out var r) || now < r.LastScan || now > r.FreshUntil)
+                        continue;
+                    for (int j = 0; j < r.Count; j++)
+                    {
+                        ref Contact c = ref r.Contacts[j];
+                        if (c.Scan != r.Scan) continue;
+                        var record = journal.MarkLive(c.EmitterKey, r.FreshUntil);
+                        if (record == null) continue;
+                        bool shared = !c.WarningOnly && EwTriangulationManager.HasFix(unit, c.Emitter?._baseObject);
+                        record.SetSource(shared ? SourceKind.SharedFix : SourceKind.Local, now);
+                    }
+                }
+            }
+            return journal;
         }
 
         private static string RadarState(ObjectBase unit, SensorSystemRadar radar)

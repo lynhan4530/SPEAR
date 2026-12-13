@@ -7,6 +7,7 @@ using DynamicEwMod.State;
 using SeaPower;
 using UnityEngine;
 using Report = DynamicEwMod.State.EwPassiveIntercepts.Contact;
+using Record = DynamicEwMod.State.ElintJournalStore.Record;
 
 namespace DynamicEwMod.UI
 {
@@ -30,6 +31,15 @@ namespace DynamicEwMod.UI
         private ObjectBase _last;
         private double _next;
         private bool _alertsOnly;
+        private JournalView _view = JournalView.Live;
+        private ElintJournalStore _journal;
+        private readonly List<Record> _history = new(ElintJournalStore.Capacity);
+        private readonly List<(int Key, bool Silent, string Status)> _rowInfo = new(64);
+        private int _selectedKey;
+        private Vector2 _detailsScroll;
+        private string _first, _lastHeard, _reporter, _platform;
+        private readonly string[] _timeline = new string[ElintJournalStore.TimelineLimit];
+        private int _eventCount;
 
         internal static void Toggle(ObjectBase unit)
         {
@@ -37,7 +47,7 @@ namespace DynamicEwMod.UI
             _unit = _open ? unit : null;
         }
 
-        private static bool Alert(string state) => state == "LOCK" || state == "LAUNCH";
+        private static bool Alert(string state) => ElintJournalStore.Alert(state);
 
         internal static string Summary(ObjectBase unit, ReceiverTier tier, float reception, List<(Report Contact, bool Live)> reports)
         {
@@ -55,17 +65,65 @@ namespace DynamicEwMod.UI
             return $"{label} · Look-through {reception:0%} · {count} live · {locks} LOCK · {launches} LAUNCH{warning}";
         }
 
+        private static string Clock(double seconds)
+        {
+            int t = (int)Math.Max(0, seconds);
+            return $"{t / 3600:00}:{t / 60 % 60:00}:{t % 60:00}";
+        }
+
+        private void AddRow(int key, bool silent, string[] cells)
+        {
+            string status = null;
+            if (_view != JournalView.Live)
+            {
+                var record = _journal?.Find(key);
+                status = silent
+                    ? (record != null ? $"Silent · Last heard {Clock(record.LastHeard)} · Last report above" : "Silent")
+                    : "Live";
+                if (record != null && record.Pinned) status += "   [PIN]";
+                if (!string.IsNullOrEmpty(record?.PersonalLabel)) status += "   My label · " + record.PersonalLabel;
+            }
+            _rowInfo.Add((key, silent, status));
+            _rows.Add(cells);
+        }
+
         private void Refresh()
         {
             _rows.Clear();
+            _rowInfo.Clear();
+            _history.Clear();
             _title = "ELINT   /   " + _unit.DisplayNameShort;
-            if (!EwPassiveIntercepts.HasReceiver(_unit, out var tier, out float reception))
-            {
-                _summary = "No receiver";
-                return;
-            }
+            double now = GameTime.missionElapsedTime;
+            _journal = EwPassiveIntercepts.SyncJournal(_unit, now);
+            bool receiver = EwPassiveIntercepts.HasReceiver(_unit, out var tier, out float reception);
             bool active = EwPassiveIntercepts.GetForUnit(_unit, _reports);
-            _summary = active ? Summary(_unit, tier, reception, _reports) : "Receiver inactive";
+            _summary = !receiver ? "No receiver" : active ? Summary(_unit, tier, reception, _reports) : "Receiver inactive";
+            if (receiver && _view != JournalView.History) AddLiveRows();
+            if (_journal != null && _view != JournalView.Live)
+            {
+                _journal.Query(JournalView.History, _alertsOnly, _history);
+                _history.Sort(static (a, b) => a.Pinned != b.Pinned
+                    ? b.Pinned.CompareTo(a.Pinned) : b.LastHeard.CompareTo(a.LastHeard));
+                foreach (var record in _history)
+                {
+                    var c = record.Snapshot;
+                    AddRow(c.EmitterKey, true, new[] {
+                        c.EmitterLabel, c.Classified ? "Known" : c.WarningOnly ? "RWR" : $"{(int)(100 * c.Progress)}%",
+                        $"{c.BearingDeg:000}°", c.BandLabel, c.State, c.StrengthLabel,
+                        c.Source == SourceKind.SharedFix ? "Shared fix" : "Bearing only"
+                    });
+                }
+            }
+            if (_selectedKey != 0)
+            {
+                var selected = _journal?.Find(_selectedKey);
+                if (selected == null) SelectRow(0);
+                else RefreshDetails(selected, now);
+            }
+        }
+
+        private void AddLiveRows()
+        {
             _reports.Sort(static (a, b) =>
             {
                 int rank = Alert(b.Contact.State).CompareTo(Alert(a.Contact.State));
@@ -76,15 +134,58 @@ namespace DynamicEwMod.UI
                 Report c = report.Contact;
                 if (!report.Live || (_alertsOnly && !Alert(c.State))) continue;
                 bool fix = !c.WarningOnly && EwTriangulationManager.HasFix(_unit, c.Emitter?._baseObject);
-                double relative = c.Signal / Math.Max(1e-30, Globals.RcsValues._minDetectableReturnPowerESM);
-                _rows.Add(new[] {
+                AddRow(c.EmitterKey, false, new[] {
                     c.Label, c.WarningOnly ? "RWR" : c.Classified ? "Known" : $"{(int)(100 * c.Progress)}%",
                     $"{(int)Math.Round(c.Bearing) % 360:000}°",
-                    c.Band == Globals.Frequency.Undefined ? "—" : c.Band.ToString().Replace("_", " "),
-                    c.State, c.Signal <= 0 ? "—" : relative >= 100 ? "Strong" : relative >= 10 ? "Medium" : "Weak",
+                    EwElintJournal.Band(c.Band), c.State, EwElintJournal.Strength(c.Signal),
                     fix ? "Shared fix" : "Bearing only"
                 });
             }
+        }
+
+        private void SelectRow(int key)
+        {
+            var record = key == 0 ? null : _journal?.Find(key);
+            _selectedKey = record != null ? key : 0;
+            _detailsScroll = Vector2.zero;
+            _next = 0;
+            if (record != null) RefreshDetails(record, GameTime.missionElapsedTime);
+        }
+
+        private void RefreshDetails(Record record, double now)
+        {
+            var c = record.Snapshot;
+            string source = c.Source == SourceKind.SharedFix ? "Shared fix" : "Local";
+            _first = $"First heard {Clock(record.FirstHeard)}  ·  {(_journal.IsLive(record) ? "Live" : "Silent")}";
+            _lastHeard = $"Last heard {Clock(record.LastHeard)}  ·  {Clock(now - record.LastHeard)} ago";
+            _reporter = $"Reporter  {c.ReporterName}  ·  {source}";
+            _platform = "Platform  " + (c.PlatformLabel ?? "Unknown");
+            _eventCount = record.EventCount;
+            for (int i = 0; i < _eventCount; i++)
+            {
+                var e = record.EventAt(_eventCount - 1 - i);
+                string label = e.Kind switch
+                {
+                    JournalEvent.StateChanged => e.State,
+                    JournalEvent.SharedFix => "Shared fix",
+                    JournalEvent.Detected => "Detected · " + e.State,
+                    JournalEvent.Reacquired => "Reacquired · " + e.State,
+                    _ => "Classified"
+                };
+                _timeline[i] = $"{Clock(e.Time)}  {label}";
+            }
+        }
+
+        private void ClearSelection(bool resetView = true)
+        {
+            _journal = null;
+            _selectedKey = 0;
+            _scroll = Vector2.zero;
+            _rows.Clear();
+            _rowInfo.Clear();
+            _history.Clear();
+            _reports.Clear();
+            if (resetView) _view = JournalView.Live;
         }
 
         private void OnDestroy() { _unit = null; _open = false; }
@@ -204,8 +305,7 @@ namespace DynamicEwMod.UI
                 if (_last != null)
                 {
                     _last = null;
-                    _rows.Clear();
-                    _reports.Clear();
+                    ClearSelection();
                 }
                 return;
             }
@@ -215,8 +315,7 @@ namespace DynamicEwMod.UI
                 ReleaseResize();
                 _open = false;
                 _unit = _last = null;
-                _reports.Clear();
-                _rows.Clear();
+                ClearSelection();
                 return;
             }
             if (hidden) { ReleaseResize(); return; }
@@ -227,7 +326,7 @@ namespace DynamicEwMod.UI
             double now = Time.unscaledTimeAsDouble;
             if (_last != _unit || now >= _next || now < _next - .4)
             {
-                if (_last != _unit) _scroll = Vector2.zero;
+                if (_last != _unit) ClearSelection(resetView: false);
                 _last = _unit;
                 _next = now + .35;
                 Refresh();
@@ -245,6 +344,48 @@ namespace DynamicEwMod.UI
             }
         }
 
+        private void Tab(float x, JournalView mode, string text)
+        {
+            if (GUI.Button(new Rect(x, 4, 54, 22), text,
+                mode == _view ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal) && mode != _view)
+            {
+                _view = mode;
+                _scroll = Vector2.zero;
+                SelectRow(0);
+            }
+        }
+
+        private void DrawDetails(Record record, float top, float height)
+        {
+            float w = _rect.width;
+            GUI.DrawTexture(new Rect(2, top, w - 4, 26), EwGuiStyles.TexHeaderBg);
+            GUI.Label(new Rect(12, top + 2, w - 202, 22), "Timeline & Notes", EwGuiStyles.LabelHeader);
+            if (GUI.Button(new Rect(w - 182, top + 2, 62, 22), record.Pinned ? "Unpin" : "Pin",
+                record.Pinned ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal))
+            {
+                record.Pinned = !record.Pinned;
+                _next = 0;
+            }
+            if (GUI.Button(new Rect(w - 114, top + 2, 104, 22), "Close details", EwGuiStyles.BtnNormal))
+                SelectRow(0);
+
+            // Keep the heading and close control accessible even at minimum window height.
+            float width = w - 32, left = width * .56f;
+            _detailsScroll = GUI.BeginScrollView(new Rect(6, top + 26, w - 12, height - 26),
+                _detailsScroll, new Rect(0, 0, width, Math.Max(124, _eventCount * 19)));
+            GUI.Label(new Rect(6, 0, left - 8, 18), _first, EwGuiStyles.LabelText);
+            GUI.Label(new Rect(6, 18, left - 8, 18), _lastHeard, EwGuiStyles.LabelText);
+            GUI.Label(new Rect(6, 36, left - 8, 18), _reporter, EwGuiStyles.LabelText);
+            GUI.Label(new Rect(6, 54, left - 8, 18), _platform, EwGuiStyles.LabelText);
+            GUI.Label(new Rect(6, 74, 88, 22), "Personal label", EwGuiStyles.LabelMuted);
+            GUI.Label(new Rect(6, 99, 88, 22), "My note", EwGuiStyles.LabelMuted);
+            record.PersonalLabel = GUI.TextField(new Rect(94, 74, left - 100, 22), record.PersonalLabel, ElintJournalStore.LabelLimit);
+            record.Note = GUI.TextField(new Rect(94, 99, left - 100, 22), record.Note, ElintJournalStore.NoteLimit);
+            for (int i = 0; i < _eventCount; i++)
+                GUI.Label(new Rect(left + 4, i * 19, width - left - 4, 19), _timeline[i], EwGuiStyles.LabelText);
+            GUI.EndScrollView();
+        }
+
         private void Draw(int id)
         {
             // Reserve the grip before the scroll view, whose control count can change during a drag.
@@ -256,22 +397,43 @@ namespace DynamicEwMod.UI
             GUI.color = previous;
             EwGuiStyles.DrawBorder(panel);
             GUI.DrawTexture(new Rect(0, 0, _rect.width, 30), EwGuiStyles.TexHeaderBg);
-            GUI.Label(new Rect(12, 3, _rect.width - 166, 23), _title, EwGuiStyles.LabelHeader);
+            GUI.Label(new Rect(12, 3, _rect.width - 340, 23), _title, EwGuiStyles.LabelHeader);
+            Tab(_rect.width - 322, JournalView.Live, "Live");
+            Tab(_rect.width - 264, JournalView.History, "History");
+            Tab(_rect.width - 206, JournalView.All, "All");
             if (GUI.Button(new Rect(_rect.width - 148, 4, 108, 22), _alertsOnly ? "Show all" : "Warnings only", EwGuiStyles.BtnNormal))
             {
                 _alertsOnly = !_alertsOnly;
                 _scroll = Vector2.zero;
-                _next = 0;
+                SelectRow(0);
             }
             if (GUI.Button(new Rect(_rect.width - 32, 4, 24, 22), "×", EwGuiStyles.BtnNormal)) Toggle(_unit);
             GUI.Label(new Rect(12, 32, _rect.width - 20, 22), _summary, EwGuiStyles.LabelText);
             float width = Mathf.Max(734, _rect.width - 28);
-            Rect body = new Rect(2, 80, _rect.width - 4, _rect.height - 104);
-            _scroll = GUI.BeginScrollView(body, _scroll, new Rect(0, 0, width, Math.Max(24, _rows.Count * 24)));
+            var selected = _selectedKey == 0 ? null : _journal?.Find(_selectedKey);
+            float details = selected == null ? 0 : Mathf.Min(152, _rect.height - 140);
+            Rect body = new Rect(2, 80, _rect.width - 4, _rect.height - 104 - details);
+            if (selected != null) DrawDetails(selected, body.yMax, details);
+            float rowHeight = _view == JournalView.Live ? 24 : 42;
+            _scroll = GUI.BeginScrollView(body, _scroll, new Rect(0, 0, width, Math.Max(24, _rows.Count * rowHeight)));
             if (_rows.Count == 0)
-                GUI.Label(new Rect(12, 0, 480, 22), _alertsOnly ? "No emitter-linked warnings" : "No live reports", EwGuiStyles.LabelMuted);
+                GUI.Label(new Rect(12, 0, 480, 22), _alertsOnly ? "No emitter-linked warnings" :
+                    _view == JournalView.Live ? "No live reports" : _view == JournalView.History ? "No silent reports" : "No reports",
+                    EwGuiStyles.LabelMuted);
             for (int i = 0; i < _rows.Count; i++)
-                Row(_rows[i], i * 24, width, Alert(_rows[i][4]) ? EwGuiStyles.LabelAmber : EwGuiStyles.LabelText);
+            {
+                var info = _rowInfo[i];
+                float y = i * rowHeight;
+                var bounds = new Rect(0, y, width, rowHeight);
+                if (_selectedKey != 0 && info.Key == _selectedKey) GUI.DrawTexture(bounds, EwGuiStyles.TexBtnHover);
+                if (GUI.Button(bounds, "", GUIStyle.none) && _journal?.Find(info.Key) != null)
+                    SelectRow(_selectedKey == info.Key ? 0 : info.Key);
+                Row(_rows[i], y, width, info.Silent ? EwGuiStyles.LabelMuted :
+                    Alert(_rows[i][4]) ? EwGuiStyles.LabelAmber : EwGuiStyles.LabelText);
+                if (info.Status != null)
+                    GUI.Label(new Rect(12, y + 20, width - 24, 20), info.Status,
+                        info.Silent ? EwGuiStyles.LabelMuted : EwGuiStyles.LabelText);
+            }
             GUI.EndScrollView();
 
             // Pin the header vertically and follow horizontal scrolling on narrow windows.
@@ -282,9 +444,9 @@ namespace DynamicEwMod.UI
             GUI.EndGroup();
             GUI.EndGroup();
             GUI.Label(new Rect(12, _rect.height - 23, _rect.width - 42, 21),
-                "Drag corner to resize · Double-click corner to reset", EwGuiStyles.LabelMuted);
+                "Select a row for details · Drag corner to resize · Double-click corner to reset", EwGuiStyles.LabelMuted);
             ResizeGrip(gripControl);
-            GUI.DragWindow(new Rect(0, 0, _rect.width - 155, 30));
+            GUI.DragWindow(new Rect(0, 0, _rect.width - 326, 30));
         }
     }
 }

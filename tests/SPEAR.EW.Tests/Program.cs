@@ -59,6 +59,7 @@ namespace EwCalibrationTest
             Check38_PassiveIntercepts();
             Check39_ReceiverProfiles();
             Check40_WindowPlacement();
+            Check41_ElintJournal();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
@@ -84,6 +85,105 @@ namespace EwCalibrationTest
             x = 0; y = 900;
             Assert(Fits(1920, 762, 648, ref x, ref y) && x == 0 && y == 900,
                 "ELINT.Manual", "Preserve separated positions");
+        }
+
+        private static void Check41_ElintJournal()
+        {
+            var store = new DynamicEwMod.State.ElintJournalStore();
+            var list = new System.Collections.Generic.List<DynamicEwMod.State.ElintJournalStore.Record>(16);
+
+            static DynamicEwMod.State.ElintObservation Obs(
+                int key, int plat, int brg, string state, bool classified, string label,
+                string platform = null, bool radar = true,
+                DynamicEwMod.State.SourceKind src = DynamicEwMod.State.SourceKind.Local) =>
+                new DynamicEwMod.State.ElintObservation
+                {
+                    EmitterKey = key,
+                    PlatformKey = plat,
+                    BearingDeg = brg,
+                    BandLabel = "X Band",
+                    State = state,
+                    StrengthLabel = "Medium",
+                    IsRadar = radar,
+                    WarningOnly = false,
+                    Classified = classified,
+                    Progress = classified ? 1f : 0.4f,
+                    EmitterLabel = label,
+                    PlatformLabel = platform,
+                    ReporterName = "Spruance",
+                    Source = src
+                };
+
+            // 1. First/last heard, snapshot immutability, independent emitters sharing a platform key
+            store.BeginScan(10);
+            var r1 = store.Observe(Obs(1, 100, 45, "SEARCH", false, "Top Plate"), 10, 14);
+            var r2 = store.Observe(Obs(2, 100, 45, "JAM", false, "Buket", radar: false), 10, 14);
+            Assert(r1.FirstHeard == 10 && r1.LastHeard == 10 && r1.Snapshot.EmitterLabel == "Unknown radar",
+                "Journal.FirstUnknown", "Unclassified radar stored as Unknown radar");
+            Assert(r2.Snapshot.EmitterLabel == "Unknown jammer" && r1.Snapshot.PlatformLabel == null && r2.Snapshot.PlatformLabel == null,
+                "Journal.Independent", "Separate emitter records on same platform do not invent identity");
+
+            // 2. Classification, state change, shared fix, and steady-state non-duplication
+            store.BeginScan(12);
+            store.MarkLive(1, 16);
+            store.Observe(Obs(1, 100, 47, "LOCK", true, "MR-760", platform: "Sovremenny",
+                src: DynamicEwMod.State.SourceKind.SharedFix), 12, 16);
+            Assert(r1.Snapshot.EmitterLabel == "MR-760" && r1.Snapshot.PlatformLabel == "Sovremenny"
+                && r1.Snapshot.Source == DynamicEwMod.State.SourceKind.SharedFix,
+                "Journal.Milestones", "Classification, platform snapshot, and shared fix recorded");
+            int eventsAfterMilestones = r1.EventCount;
+            Assert(eventsAfterMilestones == 4, "Journal.EventCount",
+                $"Expected 4 milestones (Detected, Classified, StateChanged, SharedFix), got {eventsAfterMilestones}");
+
+            // Repeat unchanged observation -> no duplicate timeline events
+            store.Observe(Obs(1, 100, 47, "LOCK", true, "MR-760", platform: null,
+                src: DynamicEwMod.State.SourceKind.SharedFix), 13, 17);
+            Assert(r1.EventCount == eventsAfterMilestones && r1.Snapshot.PlatformLabel == "Sovremenny",
+                "Journal.NoSpamAndKeepPlatform", "Unchanged scans do not spam timeline or erase known platform");
+
+            // 3. Silence & view filtering (Live / History / All + alertsOnly)
+            store.BeginScan(20); // neither emitter marked live -> both become silent
+            store.Query(DynamicEwMod.State.JournalView.Live, false, list);
+            Assert(list.Count == 0, "Journal.LiveEmpty", "Silent emitters leave Live view");
+            store.Query(DynamicEwMod.State.JournalView.History, false, list);
+            Assert(list.Count == 2, "Journal.HistoryCount", "Both silent emitters appear in History view");
+            store.Query(DynamicEwMod.State.JournalView.History, true, list);
+            Assert(list.Count == 1 && list[0].Snapshot.EmitterKey == 1,
+                "Journal.AlertsFilter", "Warnings-only filters to LOCK/LAUNCH");
+
+            // 4. Reacquisition after silence + timeline cap (16)
+            store.Observe(Obs(1, 100, 50, "LAUNCH", true, "MR-760"), 25, 30);
+            Assert(r1.EventCount == eventsAfterMilestones + 2,
+                "Journal.ReacquireAndLaunch", "Reacquired and StateChanged to LAUNCH recorded");
+            for (int k = 0; k < 25; k++)
+                store.Observe(Obs(1, 100, 50, (k & 1) == 0 ? "TRACK" : "LOCK", true, "MR-760"), 26 + k, 32 + k);
+            Assert(r1.EventCount == DynamicEwMod.State.ElintJournalStore.TimelineLimit,
+                "Journal.TimelineCap", "Timeline stays bounded at 16 events");
+
+            // 5. Pin, personal label/note capping, and bounded eviction protecting pinned silent records
+            r2.Pinned = true;
+            r2.PersonalLabel = new string('A', 80);
+            r2.Note = new string('B', 200);
+            Assert(r2.PersonalLabel.Length == DynamicEwMod.State.ElintJournalStore.LabelLimit
+                && r2.Note.Length == DynamicEwMod.State.ElintJournalStore.NoteLimit,
+                "Journal.AnnotationCap", "Personal label and note length-capped");
+            for (int id = 10; id < 10 + DynamicEwMod.State.ElintJournalStore.Capacity + 10; id++)
+                store.Observe(Obs(id, id + 1000, id % 360, "SEARCH", false, "Radar"), 60 + id * 0.01, 61 + id * 0.01);
+            Assert(store.Count == DynamicEwMod.State.ElintJournalStore.Capacity && store.Find(2) != null && store.Find(2).Pinned,
+                "Journal.EvictionProtectsPinned", "Capacity capped at 256 and pinned silent entry preserved");
+
+            // 6. Steady-state zero-GC observation check
+            var steady = Obs(10 + DynamicEwMod.State.ElintJournalStore.Capacity + 9, 9999, 120, "SEARCH", true, "MR-760", "Target");
+            store.Observe(steady, 500, 510);
+            long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++)
+                store.Observe(steady, 500 + i * 0.0001, 510 + i * 0.0001);
+            long deltaAlloc = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+            Assert(deltaAlloc == 0, "Journal.ZeroGc", $"Steady-state observations allocated {deltaAlloc} bytes");
+
+            // 7. Mission clock rollback clears store
+            store.Advance(1.0);
+            Assert(store.Count == 0, "Journal.ClockReset", "Clock rollback clears mission journal");
         }
 
         private static void Check39_ReceiverProfiles()
