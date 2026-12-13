@@ -104,7 +104,7 @@ namespace SPEAR.CEC
                 var settings = new SPEAR.Game.PillarSettings(config, "CEC", "com.cecmod.seapower");
 
                 _simulateRadarDamage = settings.Bind("Simulation", "RadarDamageDisablesLink", true,
-                    "SPEAR gameplay rule: any radar damage takes this unit offline for CEC peer interactions. Switching off alone has no effect.");
+                    "SPEAR gameplay rule: air-search damage progressively reduces CEC sharing and peer resistance. Switching off alone has no effect.");
 
                 _enableExternalProfilesEntry = settings.Bind(
                     ExternalProfilesSection,

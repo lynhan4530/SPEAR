@@ -32,9 +32,9 @@ Run `python tools/spear_qa.py check` from SPEAR to print the plan without contac
 | baseline | All four standalones with SPEAR yielding | RCS, Network, IR |
 | disabled | None | IR inactive |
 | mixed | Built-in CEC and EW | Network, IR inactive |
-| integrated | All four built-ins | ELINT, RCS, Network, IR |
+| integrated | All four built-ins | CEC 03, ELINT, RCS, Network, IR |
 
-The current plan runs ten cases across four profiles. The historical nine-case runs below predate ELINT. The [focused ELINT retest](../EW/EPIC_3_ELINT.md#window-placement-retest-on-2026-12-13) covers the additional case separately. The combined ten-case run remains pending.
+The current plan runs eleven cases across four profiles. The historical nine-case runs below predate ELINT and CEC 03. The [ELINT layout retest](../EW/EPIC_3_ELINT.md#window-placement-retest-on-2026-12-13) and the [twelve CEC 03 checks](../CEC/PROGRESSIVE_CEC_QA.md#automated-cec-03) ran separately. The combined eleven-case run remains pending.
 
 ### Unattended matrix
 
@@ -46,7 +46,9 @@ python -B tools/run_qa_matrix.py
 
 For a single integrated fixture, use `python -B tools/run_qa_matrix.py --case SPEAR-ELINT`. This stages only the requested mission, skips standalone comparison and writes `focused.json`. Replay it with `python -B tools/spear_qa.py replay dist/qa-<batch>/integrated integrated --case SPEAR-ELINT`. See [ELINT checks](../EW/EPIC_3_ELINT.md#automated-panel-check) for the limits of automated UI verification.
 
-The [matrix runner](../../tools/run_qa_matrix.py) creates a timestamped folder under `dist/qa-*`. Use `--batch <unique-name>` for a named run. It builds the package and development bridge, snapshots the files it will change, stages the registered fixtures and switches profiles. Each profile gets a fresh SeaPowerAgyMCP launch. The runner checks the process, mission and ownership, executes the matching cases through `run_qa.ps1`, then closes the QA session. It compares the four profiles and writes `matrix.json` only after verified restoration. Inspect the screenshots separately.
+Use `--case SPEAR-CEC-03` for the [twelve progressive CEC checks](../CEC/PROGRESSIVE_CEC_QA.md#automated-cec-03), including native damage, repair, timed traces and EW measurements. Only the temporary bridge contains these controls.
+
+The [matrix runner](../../tools/run_qa_matrix.py) creates a timestamped folder under `dist/qa-*`. Use `--batch <unique-name>` for a named run. It builds the package and development bridge, snapshots the files it will change, stages the selected fixtures and switches profiles. Each profile gets a fresh SeaPowerAgyMCP launch. The runner checks the process, mission and ownership, executes the matching cases through `run_qa.ps1`, then closes the QA session. It compares the four profiles and writes `matrix.json` only after verified restoration. Inspect the screenshots separately.
 
 The default setup uses this machine’s local SPEAR and SP_DynamicRCS installations, registered dependencies 3835527459, 3380210757 and 3737267013, and a configured standalone RCS DebugLogging key. Supply the existing standalone fixtures under `dist/standalone-baseline/SPEAR-QA-Baseline-{IR,CEC,EW}`, each with its DLL and `_info.ini`. These local inputs stay outside Git and the package. Override locations with `--game`, `--repo` (SeaPowerAgyMCP) or `--baseline`. The runner prefers PowerShell 7 and the Stage 3 MCP server for process control.
 

@@ -13,7 +13,7 @@ Add EW design notes, reference files, and test reports directly to this folder.
 
 ## Peer reporting
 
-In **Electronic Warfare → Incoming Spectrum Picture**, hover over **Datalink / CEC** for the EW assessment. The count covers peers evaluated for disruption. **No peers evaluated** means the assessment ran with an empty list. **Unavailable** means it could not run. Neither confirms connection loss. If built-in CEC reports a [simulated module outage](../CEC/README.md#simulated-cec-module), the card identifies radar damage separately from the EW assessment. See the [manual follow-up](../CEC/CEC_MANUAL_TEST.md#reporting-follow-up).
+In **Electronic Warfare → Incoming Spectrum Picture**, hover over **Datalink / CEC** for the EW assessment. The count covers peers evaluated for disruption. **No peers evaluated** means the assessment ran with an empty list. **Unavailable** means it could not run. Neither confirms connection loss. With built-in CEC, the tooltip shows [simulated air-search availability](../CEC/README.md#simulated-cec-module) when known. Each unit’s fraction scales its peer resistance. The card distinguishes a simulated outage from interference. See the [manual follow-up](../CEC/CEC_MANUAL_TEST.md#reporting-follow-up).
 
 ## Live ELINT and RWR
 

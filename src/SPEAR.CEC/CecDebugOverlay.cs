@@ -408,14 +408,21 @@ namespace SPEAR.CEC
 
         private static void DrawModuleSimulation(ObjectBase unit)
         {
-            string label = CecModuleSimulation.GetState(unit) switch
+            var state = CecModuleSimulation.GetState(unit);
+            if (!state.Known)
             {
-                CecModuleState.Damaged => "<color=orange>Offline (radar damage)</color>",
-                CecModuleState.NoDamage => "No radar damage",
-                CecModuleState.Disabled => "Simulation disabled",
-                _ => "Unknown (no radar data)"
-            };
-            GUILayout.Label($"<b>Simulated CEC module:</b> {label}");
+                GUILayout.Label(CecConfig.SimulateRadarDamage
+                    ? "<b>SPEAR simulation</b> · Air-search availability Unknown (unchanged)"
+                    : "<b>SPEAR simulation</b> · Disabled");
+                return;
+            }
+            var tier = CecCapability.GetPlatformProfile(unit).CecTier;
+            var role = state.Role(tier);
+            string label = role == CecRole.ReceiveOnly ? "Receive-Only" : role.ToString();
+            GUILayout.Label($"<b>SPEAR simulation</b> · Air-search availability {state.Factor:P1} ({state.Intact}/{state.Total})");
+            GUILayout.Label($"Configured {tier} → Effective {label}");
+            if (role != CecRole.Offline)
+                GUILayout.Label($"Peer resistance / range ×{state.Factor:0.###} · Track refresh +{state.Delay}s");
         }
 
         // Use the game's merged records, including Workshop overrides. These are

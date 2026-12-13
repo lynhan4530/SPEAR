@@ -60,12 +60,19 @@ $text = [IO.File]::ReadAllText($driver)
 $anchor = 'case "get_suite_health":'
 if ([regex]::Matches($text, $anchor).Count -ne 1) { throw 'Missing bridge dispatch anchor.' }
 $handler = @'
+case "spear_cec":
+                        CompleteOk(item, Deserialize<CecProbe>(req.PayloadJson).Run());
+                        return;
 case "spear_elint":
                         CompleteOk(item, Deserialize<ElintProbe>(req.PayloadJson).Run());
                         return;
                     case "get_suite_health":
 '@
-[IO.File]::WriteAllText($driver, $text.Replace($anchor, $handler))
+$tick = 'while (_queue.TryDequeue(out QueuedBridgeCommand cmd))'
+if ([regex]::Matches($text, [regex]::Escape($tick)).Count -ne 1) { throw 'Missing bridge update anchor.' }
+$text = $text.Replace($anchor, $handler).Replace($tick, "CecProbe.Tick();`n            $tick")
+[IO.File]::WriteAllText($driver, $text)
+Copy-Item (Join-Path $root 'tools\CecProbe.cs') (Join-Path $work 'SeaPowerTestBridge')
 Copy-Item (Join-Path $root 'tools\ElintProbe.cs') (Join-Path $work 'SeaPowerTestBridge')
 $projectFile = Join-Path $work 'SeaPowerTestBridge\SeaPowerTestBridge.csproj'
 dotnet build $projectFile -c Release "-p:GameDir=$GameDir" -clp:ErrorsOnly | Out-Host

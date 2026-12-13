@@ -3716,6 +3716,9 @@ namespace DynamicEwMod.UI
             string nextTitle = simulatedOutage
                 ? $"Simulated CEC offline — {unitName}"
                 : $"EW assessment — {unitName}";
+            var availability = SPEAR.CEC.CecModuleSimulation.GetState(_unit);
+            if (availability.Known)
+                nextTitle += $"\nSPEAR simulation · Air-search {availability.Factor:P1}";
             if (!string.Equals(_dlTipTitleText.Text, nextTitle, StringComparison.Ordinal))
                 _dlTipTitleText.Text = nextTitle;
 

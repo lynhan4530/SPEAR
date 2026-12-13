@@ -20,15 +20,25 @@ Select a platform and press **Alt+F10** or **Ctrl+F10**. **Configured** shows th
 
 ## Simulated CEC module
 
-**SPEAR gameplay assumption.** Treat any game-reported damage on a real radar entry as an outage of one virtual CEC module for that unit. This is a player-selected simplification. Neither the vanilla nor the Workshop audit established a physical association. See [the discovery evidence](../Shared/CEC_LINK_DISCOVERY.md).
+Open **Alt+F10** or **Ctrl+F10** and look for **SPEAR simulation**. [CEC](../../src/SPEAR.CEC/CecModuleSimulation.cs) counts distinct entries in the game's air-search list. A combined-role entry counts once. Surface-only, fire-control-only, helper and synthetic entries do not count. Reported damage of any grade or destruction removes an entry from the intact count until restored. Power state alone never changes the count.
 
-- **Alt+F10** or **Ctrl+F10** shows **Simulated CEC module** separately from the native health and SPEAR profile. The integrated EW card reports the simulated outage separately from jamming.
-- Light damage or worse on any qualifying radar counts, even if still on and even if another entry is intact. Turning equipment off or observing an unavailable flag without damage does not count. Known helper and synthetic entries are excluded. Missing radar data yields Unknown and leaves existing behavior in place.
-- [CEC](../../src/SPEAR.CEC/CecModuleSimulation.cs) reads current game condition on demand. A damaged unit is excluded from SPEAR CEC peer and gateway checks. Once no qualifying entry reports damage, the simulation stops blocking membership. Other eligibility checks still apply. A permanently destroyed entry keeps the outage active while it remains listed.
-- This does not write native damage, alter saved games or change the configured profile. There is no additional timer, random roll or state persisted by numeric unit ID. Actual connection health remains unknown.
+| Intact / total | Effective role | Added refresh delay |
+| --- | --- | --- |
+| All | Configured | 0 s |
+| More than half, fewer than all | Tier 1 → 2, Tier 2 → 3, Tier 3 → Receive-Only | 4 s |
+| Above zero through exactly half | Receive-Only | 12 s |
+| Zero intact | Offline | No sharing |
+| No qualifying entries | Unknown, existing behavior | Unchanged |
+
+Tier 0 remains offline. Bands use counts before rounding. Receive-Only can consume eligible peer tracks and cannot contribute or act as gateway. Existing eligibility rules still apply. Local observations and configured profiles stay unchanged. This is a gameplay estimate independent of [native link health](../Shared/CEC_LINK_DISCOVERY.md).
+
+Each endpoint's EW peer resistance scales by its own fraction. Existing immunity is preserved. Pair range uses the lower fraction once. For an otherwise unlimited pair, degradation uses the larger of the two existing platform range caps as its base. Full recovery restores unlimited reach. The longer endpoint delay applies once to changes in SPEAR shared track visibility, measured in mission seconds from the first observation. The timer runs on demand and pauses with the game. The bounded cache evicts the oldest record in a full bucket, so a displaced track must wait again.
+
 - To restore prior behavior, set `RadarDamageDisablesLink = false` under `[CEC.Simulation]` in `BepInEx/config/com.spear.seapower.cfg` and restart. The rule defaults to true for built-in CEC. It works independently of EW and is inactive if CEC is disabled or yields to standalone CEC.
 
-[CEC 02 manual test table](CEC_02_MODULE_DAMAGE.md) · [Mission INI](../../tests/manual/SPEAR-CEC-02-Module-Damage.ini) · [Additional coverage](CEC_MANUAL_TEST.md#simulated-module-follow-up). The player passed the module checks. The initial damage preset failed.
+[CEC 02 manual test table](CEC_02_MODULE_DAMAGE.md) · [Mission INI](../../tests/manual/SPEAR-CEC-02-Module-Damage.ini) · [Additional coverage](CEC_MANUAL_TEST.md#simulated-module-follow-up). The earlier passes apply only to the binary rule. The initial damage preset failed. Use the [CEC 03 mission and test table](PROGRESSIVE_CEC_QA.md) for progressive degradation.
+
+The [automated CEC 03 run](PROGRESSIVE_CEC_QA.md#automated-cec-03) checks all twelve cases in a dedicated integrated session and saves per-case evidence for offline replay.
 
 ## Generate CEC tables
 

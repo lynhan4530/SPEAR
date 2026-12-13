@@ -6,6 +6,11 @@
     "integrated": {"standalone": [], "builtin": ["RCS", "IR", "CEC", "EW"]}
   },
   "cases": {
+    "SPEAR-CEC-03": {
+      "requires": ["CEC", "EW"],
+      "profiles": ["integrated"],
+      "check": "cec03"
+    },
     "SPEAR-ELINT": {
       "requires": ["EW"],
       "profiles": ["integrated"],

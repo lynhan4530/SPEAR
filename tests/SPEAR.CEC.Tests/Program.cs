@@ -17,6 +17,11 @@ namespace CecMod.Tests
         {
             Console.WriteLine("=== SPEAR CEC profiles and diagnostics ===");
 
+            Run("ProgressiveRoles", TestProgressiveRoles);
+            Run("ProgressivePairLimits", TestProgressivePairLimits);
+            Run("ProgressiveRangeAndEw", TestProgressiveRangeAndEw);
+            Run("SharedTrackDelayAndRecovery", TestSharedTrackDelayAndRecovery);
+            Run("SharedTrackAllocation", TestSharedTrackAllocation);
             Run("EquipmentStatePrecedence", TestEquipmentStatePrecedence);
             Run("EquipmentMissingAndDuplicateEntries", TestEquipmentMissingAndDuplicateEntries);
             Run("EquipmentRecoveryWhileOff", TestEquipmentRecoveryWhileOff);
@@ -37,6 +42,77 @@ namespace CecMod.Tests
             Console.WriteLine();
             Console.WriteLine($"Results: {_passed} passed, {_failed} failed.");
             return _failed == 0 ? 0 : 1;
+        }
+
+        private static void TestProgressiveRoles()
+        {
+            var unknown = default(CecAvailability);
+            Assert(!unknown.Known && unknown.Factor == 1 && unknown.Delay == 0, "no air search");
+            for (int i = 0; i <= 3; i++)
+            {
+                var tier = (CecTier)i;
+                Assert(unknown.Role(tier) == (CecRole)i, "unknown preserves profile");
+                Assert(new CecAvailability(3, 3).Role(tier) == (CecRole)i, "full recovery");
+                Assert(new CecAvailability(0, 3).Role(tier) == CecRole.Offline, "zero intact");
+            }
+            var partial = new CecAvailability(501, 1000);
+            Assert(partial.Delay == 4 && partial.Role(CecTier.Tier1) == CecRole.Tier2, "unrounded ratio");
+            Assert(partial.Role(CecTier.Tier2) == CecRole.Tier3, "drop to tier three");
+            Assert(partial.Role(CecTier.Tier3) == CecRole.ReceiveOnly, "tier three floor");
+            Assert(partial.Role(CecTier.Tier0) == CecRole.Offline, "tier zero stays offline");
+            foreach (var a in new[] { new CecAvailability(1, 2), new CecAvailability(1, 100) })
+                Assert(a.Delay == 12 && a.Role(CecTier.Tier1) == CecRole.ReceiveOnly, "half or less");
+        }
+
+        private static void TestProgressivePairLimits()
+        {
+            var half = new CecAvailability(1, 2);
+            var partial = new CecAvailability(2, 3);
+            Assert(!half.CanSend(CecTier.Tier1) && !partial.CanSend(CecTier.Tier3), "receive only cannot relay");
+            Assert(half.Limit(InteractionTier.SatcomGlobal, CecTier.Tier1) == InteractionTier.Tier3_TrackRelay, "receive only receives");
+            Assert(partial.Limit(InteractionTier.Tier1_FullCec, CecTier.Tier1) == InteractionTier.Tier2_MidcourseRescue, "tier cap");
+            Assert(partial.Limit(InteractionTier.Tier2_CueOnly, CecTier.Tier1) == InteractionTier.Tier2_CueOnly, "no upgrade");
+            Assert(partial.Limit(InteractionTier.Incompatible, CecTier.Tier1) == InteractionTier.Incompatible, "no new links");
+        }
+
+        private static void TestProgressiveRangeAndEw()
+        {
+            Assert(CecAvailability.Range(80, 100, .5f) == 40, "finite range");
+            Assert(CecAvailability.Range(float.PositiveInfinity, 100, .75f) == 75, "unlimited fallback");
+            Assert(float.IsPositiveInfinity(CecAvailability.Range(float.PositiveInfinity, 100, 1)), "restore unlimited");
+            Assert(new CecAvailability(1, 2).PeerLoad(.5f) == 1, "half resistance");
+            Assert(default(CecAvailability).PeerLoad(.5f) == .5f, "unknown resistance");
+            Assert(float.IsFinite(new CecAvailability(0, 3).PeerLoad(0)), "no division by zero");
+        }
+
+        private static void TestSharedTrackDelayAndRecovery()
+        {
+            CecModuleSimulation.Reset();
+            bool Read(double t, bool seen, int delay) => CecModuleSimulation.Refresh(1, 2, 3, seen, t, delay);
+            Assert(!Read(10, true, 4) && !Read(13.999, true, 4) && Read(14, true, 4), "four seconds");
+            Assert(!CecModuleSimulation.Refresh(2, 1, 3, true, 14, 4), "direction isolated");
+            Assert(!CecModuleSimulation.Refresh(1, 2, 4, true, 14, 4), "target isolated");
+            CecModuleSimulation.InvalidateTracks(5);
+            Assert(Read(14, true, 4), "unrelated transition preserves the track");
+            CecModuleSimulation.InvalidateTracks(2);
+            Assert(!Read(14, true, 4) && Read(18, true, 4), "outage and partial recovery restart delay");
+            Assert(Read(19, false, 4) && !Read(23, false, 4), "delayed loss");
+            Assert(!Read(24, true, 12) && !Read(35.99, true, 12) && Read(36, true, 12), "twelve seconds");
+            Assert(!Read(36, false, 0) && Read(36, true, 0), "immediate recovery");
+            Assert(!Read(37, true, 4) && Read(41, true, 4) && !Read(1, true, 4), "clock reset");
+        }
+
+        private static void TestSharedTrackAllocation()
+        {
+            CecModuleSimulation.Reset();
+            CecModuleSimulation.Refresh(1, 2, 3, true, 0, 4);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100000; i++)
+            {
+                var a = new CecAvailability(2, 3);
+                CecModuleSimulation.Refresh(1, 2, i + 1, a.CanSend(CecTier.Tier1), i, a.Delay);
+            }
+            Assert(GC.GetAllocatedBytesForCurrentThread() == start, "steady state allocations");
         }
 
         private static void Run(string name, Action test)

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import uuid
+import cec_qa
 
 ROOT = Path(__file__).resolve().parents[1]
 QA = ROOT / "tests/qa"
@@ -89,7 +90,13 @@ def validate_case(case, name, spec, mission):
     require(health, f"{name}: missing performance and log assertion")
     if spec:
         require(case["requireDynamicEw"] == ("EW" in spec["requires"]), f"{name}: EW dependency mismatch")
-        require(spec["check"] in ("catalog", "network", "loadouts", "runner", "elint"), f"{name}: unknown check")
+        require(spec["check"] in ("catalog", "network", "loadouts", "runner", "elint", "cec03"), f"{name}: unknown check")
+        if name == "SPEAR-CEC-03" or spec["check"] == "cec03":
+            require(name == "SPEAR-CEC-03" and spec == {
+                "check": "cec03", "requires": ["CEC", "EW"], "profiles": ["integrated"]
+            }, "CEC 03 requires integrated CEC and EW")
+            source = ROOT / "tests/manual/SPEAR-CEC-03-Progressive-Degradation.ini"
+            require(mission == source.read_text(encoding="utf-8-sig"), "CEC 03 fixture differs from manual case")
         if spec["check"] == "elint":
             source = ROOT / "tests/manual/SPEAR-ESM-02-Live-ELINT.ini"
             require(mission == source.read_text(encoding="utf-8-sig"), "ELINT fixture differs from manual case")
@@ -302,6 +309,8 @@ def verify(matrix, profile, directory):
             results[name]["loadouts"] = loadouts(name, log)
         elif spec["check"] == "elint":
             results[name]["rows"] = check_elint(directory)
+        elif spec["check"] == "cec03":
+            results[name]["cases"] = cec_qa.verify(directory, read(directory / "inputs.json")["pid"])
     require(results.keys() == cases.keys(), f"Missing reports: {cases.keys() - results.keys()}")
     return results
 
@@ -322,7 +331,7 @@ def compare(matrix, directory):
 
 
 def bridge(command, **payload):
-    # SeaPowerAgyMCP BridgeProtocol, read-only supplemental queries.
+    # SeaPowerAgyMCP BridgeProtocol, including the temporary SPEAR QA commands.
     request = {"id": uuid.uuid4().hex, "command": command, "payloadJson": json.dumps(payload)}
     port = int(os.environ.get("SEAPOWER_BRIDGE_PORT", 17891))
     with socket.create_connection(("127.0.0.1", port), timeout=15) as client:
@@ -403,6 +412,8 @@ def live(matrix, profile, runner, game, batch, expected_pid=None):
                 save(directory / "network.json", bridge("get_datalink_matrix", sideFilter="Player"))
             elif spec["check"] == "elint":
                 capture_elint(directory, pid, previous)
+            elif spec["check"] == "cec03":
+                cec_qa.capture(directory, pid, previous, bridge, check_status)
     finally:
         (directory / "game.log").write_bytes(log.read_bytes())
     inputs["runnerCompleted"] = True

@@ -11,6 +11,8 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import spear_qa as qa
 import run_qa_matrix as batch
+import cec_qa as cec
+from fake_cec import FakeCec
 
 
 class QaTests(unittest.TestCase):
@@ -84,6 +86,8 @@ class QaTests(unittest.TestCase):
                 dict(unitName="b")]})
 
     def fake_bridge(self, command, **payload):
+        if self.mission == cec.MISSION:
+            return self.cec(command, **payload)
         if command == "get_game_status":
             return dict(processId=10, sceneState="InMission" if self.mission else "MainMenu",
                         currentMissionPath=self.mission, isPaused=True, unitCount=3)
@@ -147,6 +151,7 @@ class QaTests(unittest.TestCase):
 
     def run_profile(self, profile, runner):
         self.mission = None
+        self.cec = FakeCec()
         owners = self.matrix["profiles"][profile]
         self.active = "IR" in owners["builtin"] + owners["standalone"]
         log = []
@@ -172,6 +177,7 @@ class QaTests(unittest.TestCase):
         (game / "BepInEx").mkdir(exist_ok=True)
         (game / "BepInEx/LogOutput.log").write_text("\n".join(log), encoding="utf-8")
         with patch.object(qa, "ROOT", self.root), patch.object(qa, "bridge", self.fake_bridge), \
+                patch.object(cec, "time", self.cec), \
                 patch.object(qa.subprocess, "run", runner), patch.object(qa, "capture_elint", self.fake_elint), \
                 contextlib.redirect_stdout(io.StringIO()):
             qa.live(self.matrix, profile, Path(__file__), game, "test")
@@ -185,13 +191,14 @@ class QaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "runner failure"):
             qa.verify(self.matrix, "integrated", self.root / "dist/qa-test/integrated")
 
+    @patch.object(cec, "print", new=lambda *args: None, create=True)
     def test_matrix_and_drift(self):
         for profile in self.matrix["profiles"]:
             self.run_profile(profile, self.fake_runner)
         batch = self.root / "dist/qa-test"
         results = qa.compare(self.matrix, batch)
         self.assertEqual({p: len(r) for p, r in results.items()},
-                         {"baseline": 3, "disabled": 1, "mixed": 2, "integrated": 4})
+                         {"baseline": 3, "disabled": 1, "mixed": 2, "integrated": 5})
         log = batch / "integrated/game.log"
         log.write_bytes(log.read_bytes().replace(b"Clean=[1", b"Clean=[2"))
         with self.assertRaisesRegex(ValueError, "records differ"):
@@ -202,6 +209,103 @@ class QaTests(unittest.TestCase):
         qa.save(report, data)
         with self.assertRaisesRegex(ValueError, "unexpected IR"):
             qa.verify(self.matrix, "disabled", report.parent)
+
+class CecTests(unittest.TestCase):
+    def setUp(self):
+        # Synthetic verdicts must never appear as live results in a package build log.
+        output = patch.object(cec, "print", create=True)
+        output.start()
+        self.addCleanup(output.stop)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.folder = self.root / "cec03"
+        self.game = FakeCec()
+
+    def capture(self, bridge=None):
+        with patch.object(cec, "time", self.game):
+            cec.capture(self.root, 10, cec.MISSION, bridge or self.game, qa.check_status)
+        return qa.read(self.folder / "observations.json")
+
+    def test_timing_and_pause(self):
+        data = self.capture()
+        self.assertEqual(len(cec.verify(self.root, 10)), 12)
+        self.assertTrue(self.game.cleaned and not self.game.jamming)
+        for key, number, due in (("four", 6, 4), ("twelve", 8, 12)):
+            for index, value in ((8*due-1, data[key]["sender"]), (8*due, -1)):
+                with self.subTest(key=key, index=index):
+                    with patch.dict(data[key]["samples"][index], consort=value):
+                        with self.assertRaisesRegex(ValueError, "expected visibility"):
+                            cec.check_case(number, data, self.folder)
+            with patch.dict(data[key], pauseEnd=0):
+                with self.assertRaisesRegex(ValueError, "clock advanced"):
+                    cec.check_case(number, data, self.folder)
+            with patch.dict(data[key]["pausedPair"], consort=data[key]["sender"]):
+                with self.assertRaisesRegex(ValueError, "visible while paused"):
+                    cec.check_case(number, data, self.folder)
+            for change in (dict(source=False), dict(local=True), dict(consort=99)):
+                with patch.dict(data[key]["samples"][1], change):
+                    with self.assertRaises(cec.MissingEvidence):
+                        cec.check_case(number, data, self.folder)
+            with patch.dict(data[key]["samples"][1], delay=0):
+                with self.assertRaisesRegex(ValueError, "Band changed"):
+                    cec.check_case(number, data, self.folder)
+
+    def test_wrong_state_and_incomplete_evidence(self):
+        data = self.capture()
+        for number, obj, change, verdict in (
+                (1, data["baseline"], dict(selected=False), "INCONCLUSIVE"),
+                (2, data["on"]["radars"][0], dict(on=False), "INCONCLUSIVE"),
+                (3, data["control"]["radars"][-1], dict(grade="Light"), "INCONCLUSIVE"),
+                (4, data["unknown"], dict(known=True), "FAIL"),
+                (5, data["partial"]["radars"][2], dict(grade="No"), "INCONCLUSIVE"),
+                (7, data["far"], dict(inReach=True), "FAIL"),
+                (8, data["outgoing"], dict(consort=1), "FAIL"),
+                (9, data["half"], dict(role="Tier3"), "FAIL"),
+                (10, data["offlineIn"], dict(inReach=True), "FAIL"),
+                (11, data["recovered"], dict(consort=-1), "FAIL"),
+                (12, data["fullLoad"], dict(active=False), "INCONCLUSIVE"),
+                (12, data["reducedLoad"]["peer"], dict(scaled=1.5), "FAIL"),
+                (12, data["reducedLoad"], dict(worst=2), "FAIL")):
+            with self.subTest(tc=number, change=change), patch.dict(obj, change):
+                results = cec.write_results(self.folder, data)
+                self.assertEqual(results[f"TC-{number:02}"]["verdict"], verdict)
+        with self.assertRaisesRegex(ValueError, "Incomplete CEC"):
+            cec.verify(self.root, 11)
+        (self.folder / "partial.png").unlink()
+        with self.assertRaisesRegex(ValueError, "TC-05"):
+            cec.verify(self.root, 10)
+
+    def test_interrupt_cleans_damage_and_reports_all_cases(self):
+        def interrupted(command, **p):
+            if p.get("action") == "loads" and self.game.damaged:
+                raise ValueError("interrupted")
+            return self.game(command, **p)
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            self.capture(interrupted)
+        self.assertTrue(self.game.cleaned and not self.game.damaged and not self.game.jamming)
+        results = qa.read(self.folder / "results.json")
+        self.assertEqual(len(results), 12)
+        self.assertEqual(results["TC-12"]["verdict"], "INCONCLUSIVE")
+
+    def test_guard_before_mutation(self):
+        self.game.pid = 11
+        with self.assertRaisesRegex(ValueError, "process changed"):
+            self.capture()
+        self.assertFalse(self.game.power or self.game.damaged or self.game.cleaned)
+
+    def test_manual_session_is_never_a_fixture(self):
+        with self.assertRaisesRegex(ValueError, "dedicated fixture"):
+            cec.capture(self.root, 10, "_TempMission.ini", self.game, qa.check_status)
+        self.assertFalse(self.folder.exists())
+
+    def test_missing_cleanup_cannot_pass(self):
+        data = self.capture()
+        data["cleanup"]["restored"] = False
+        qa.save(self.folder / "observations.json", data)
+        with self.assertRaisesRegex(ValueError, "Incomplete CEC"):
+            cec.verify(self.root, 10)
+
 
 class MatrixTests(unittest.TestCase):
     def setUp(self):
