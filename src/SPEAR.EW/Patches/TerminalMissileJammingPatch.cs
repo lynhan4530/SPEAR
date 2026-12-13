@@ -305,9 +305,15 @@ namespace DynamicEwMod.Patches
                 if (ecm == null || ecm.IsDestroyed || ecm.Inoperable.Value || ecm._ecm?._ep == null)
                     continue;
 
-                ECMParameters ep = ecm._ecm._ep;
-                if (ep._type != ECMParameters.ECMType.Defensive && ep._type != ECMParameters.ECMType.Universal)
-                    continue;
+                var face = ecm;
+                var ep = ecm._ecm._ep;
+                if (ep._type != ECMParameters.ECMType.Defensive &&
+                    !EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(ecm, target, missile.transform.position,
+                        out face, out ep, out _, out _)) continue;
+                float share = ep._type == ECMParameters.ECMType.Defensive ? 1f :
+                    C2AttackMath.GetRadarEaPowerMultiplier(EwUnitStateManager.GetEffectiveEaMode(target));
+                if (share <= 0 || (ep._type == ECMParameters.ECMType.Offensive &&
+                    (ep._jamChance <= 0 || !ecm.Jams.Value))) continue;
 
                 if (!ep._frequencies.Contains(missileFreq))
                     continue;
@@ -338,11 +344,11 @@ namespace DynamicEwMod.Patches
                 {
                     CachedEcmMeta ecmMeta = EwUnitStateManager.GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Deceptive;
-                    float score = ep._jamChance * TerminalEwMath.ComputeJammerDeceptionFactor(arch);
+                    float score = share * ep._jamChance * TerminalEwMath.ComputeJammerDeceptionFactor(arch);
                     if (score > bestScore)
                     {
                         bestScore = score;
-                        bestActiveEcm = ecm;
+                        bestActiveEcm = face;
                     }
                 }
             }
@@ -403,6 +409,8 @@ namespace DynamicEwMod.Patches
                     float effAjb = TerminalEwMath.ComputeEffectiveAntiJammerBonus(missile._ap._antiJammerBonus, in profile);
 
                     float surgeDecMult = EwMultiPodAndSurgeManager.GetUnitSurgeDeceptionMult(currentTarget);
+                    if (ep._type != ECMParameters.ECMType.Defensive)
+                        surgeDecMult *= C2AttackMath.GetRadarEaPowerMultiplier(EwUnitStateManager.GetEffectiveEaMode(currentTarget));
                     int simBands = ecmMeta != null ? ecmMeta.Profile.SimultaneousBands : 1;
                     int decmCap = AirborneAnd3DEwMath.ComputeDecmChannelCapacity(arch, simBands);
                     int activeSalvo = !rec.HasPassedTarget

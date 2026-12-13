@@ -129,6 +129,20 @@ namespace DynamicEwMod.UI
             bool prevMap = EwConfig.EnableMapOverlay;
 
             EwConfig.EnableMod = GUILayout.Toggle(EwConfig.EnableMod, " Master Enable SP_DynamicEW");
+            bool c2 = EwConfig.EnableC2Attack;
+            bool external = EwConfig.EnableExternalEwProfiles;
+            bool overrides = EwConfig.AllowExternalEwOverrides;
+            EwConfig.EnableC2Attack = GUILayout.Toggle(c2, " C2 Attack");
+            EwConfig.EnableExternalEwProfiles = GUILayout.Toggle(external, " External EW Profiles");
+            EwConfig.AllowExternalEwOverrides = GUILayout.Toggle(overrides, " Allow external EW overrides of built-ins");
+            if (c2 != EwConfig.EnableC2Attack) EwUnitStateManager.NotifyMapOverlayChanged();
+            if (GUILayout.Button("Reload External Profiles") || external != EwConfig.EnableExternalEwProfiles ||
+                overrides != EwConfig.AllowExternalEwOverrides) EwExternalProfileLoader.Reload();
+            var profiles = EwExternalProfileLoader.Summary;
+            GUILayout.Label(profiles.ToString(), EwGuiStyles.LabelMuted);
+            for (int i = 0; i < profiles.Warnings.Count; i++)
+                GUILayout.Label(profiles.Warnings[i], EwGuiStyles.LabelText);
+            GUILayout.Label($"C2 Attack · {EwC2AttackManager.ActiveC2JammerCount} jammers · {EwC2AttackManager.TotalDisruptedUnits} disrupted · {EwC2AttackManager.TotalIsolatedUnits} isolated · {EwC2AttackManager.TotalDelayedAiLaunches} launch delays · {EwC2AttackManager.TotalDeferredAlerts} deferred alerts", EwGuiStyles.LabelMuted);
             EwConfig.EnableDirectionalJamming = GUILayout.Toggle(EwConfig.EnableDirectionalJamming, " Directional Mainlobe vs. Sidelobe Attenuation");
             EwConfig.EnableFiniteBandPower = GUILayout.Toggle(EwConfig.EnableFiniteBandPower, " Finite Jammer Band Power Dilution");
             EwConfig.EnableSearchRadarSelfScreening = GUILayout.Toggle(EwConfig.EnableSearchRadarSelfScreening, " Search Radar Self-Screening (R^2 Burn-Through)");

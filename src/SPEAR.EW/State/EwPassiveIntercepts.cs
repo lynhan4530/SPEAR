@@ -41,6 +41,7 @@ namespace DynamicEwMod.State
         {
             internal readonly Contact[] Contacts = new Contact[MaxJammers + MaxRadars];
             internal ReceiverTier Tier;
+            internal int Generation;
             internal readonly Dictionary<Globals.Frequency, float> Bands = new(32);
             internal double CachedAt = double.NegativeInfinity;
             internal int RadarCount;
@@ -53,13 +54,23 @@ namespace DynamicEwMod.State
         internal static void Initialize(ESM esm)
         {
             if (esm?._ep == null || esm._ep._isTargeting) return;
+            EwExternalProfileLoader.EnsureLoaded();
             var receiver = Receivers.GetValue(esm, static _ => new Receiver());
+            receiver.Generation = EwUnitStateManager.ProfileGeneration;
+            receiver.CachedAt = double.NegativeInfinity;
             receiver.Tier = EwTableDatabase.ReceiverProfile(esm._ep._systemName, esm._homeObject?._obp?._objectIniName);
             EwReceiverModel.Register(esm, receiver.Tier);
         }
 
+        private static bool TryReceiver(ESM esm, out Receiver receiver)
+        {
+            if (!Receivers.TryGetValue(esm, out receiver)) return false;
+            if (receiver.Generation != EwUnitStateManager.ProfileGeneration) Initialize(esm);
+            return true;
+        }
+
         internal static ReceiverTier Tier(ESM esm) =>
-            esm != null && Receivers.TryGetValue(esm, out var receiver) ? receiver.Tier : ReceiverTier.EarlyDigital;
+            esm != null && TryReceiver(esm, out var receiver) ? receiver.Tier : ReceiverTier.EarlyDigital;
 
         private static float Reception(ESM esm, Receiver receiver, Globals.Frequency band)
         {
@@ -79,7 +90,7 @@ namespace DynamicEwMod.State
 
         internal static bool AcceptEcho(ESM esm, SensorEcho echo)
         {
-            if (!Receivers.TryGetValue(esm, out var receiver) || echo._emittingSensorSystems == null)
+            if (!TryReceiver(esm, out var receiver) || echo._emittingSensorSystems == null)
                 return true;
             var list = echo._emittingSensorSystems;
             float best = 0f;
@@ -111,7 +122,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < sensors.Count; i++)
             {
                 var esm = sensors[i]?._esm;
-                if (esm == null || !Receivers.TryGetValue(esm, out var r)) continue;
+                if (esm == null || !TryReceiver(esm, out var r)) continue;
                 bool primary = IsPassiveReceiver(esm);
                 if (!found || (primary && !passive) || (primary == passive && r.Tier > tier)) tier = r.Tier;
                 passive |= primary;
@@ -147,7 +158,7 @@ namespace DynamicEwMod.State
 
         internal static void ObserveScan(ESM esm, float updateRate, List<SensorEcho> readings)
         {
-            if (!Receivers.TryGetValue(esm, out Receiver receiver))
+            if (!TryReceiver(esm, out Receiver receiver))
                 return;
 
             double now = GameTime.missionElapsedTime;

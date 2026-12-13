@@ -9,6 +9,27 @@ namespace DynamicEwMod.Config
         private static ConfigEntry<int> _interceptRetention;
         internal static int InterceptRetentionSeconds => System.Math.Clamp(_interceptRetention?.Value ?? 120, 1, 3600);
         private static ConfigEntry<bool> _enableMod;
+        private static ConfigEntry<bool> _enableC2, _external, _overrides;
+        private static bool _fallbackC2 = true, _fallbackExternal = true, _fallbackOverrides;
+
+        internal static bool EnableC2Attack
+        {
+            get => _enableC2?.Value ?? _fallbackC2;
+            set { if (_enableC2 != null) _enableC2.Value = value; else _fallbackC2 = value; }
+        }
+
+        internal static bool EnableExternalEwProfiles
+        {
+            get => _external?.Value ?? _fallbackExternal;
+            set { if (_external != null) _external.Value = value; else _fallbackExternal = value; }
+        }
+
+        internal static bool AllowExternalEwOverrides
+        {
+            get => _overrides?.Value ?? _fallbackOverrides;
+            set { if (_overrides != null) _overrides.Value = value; else _fallbackOverrides = value; }
+        }
+
         private static ConfigEntry<bool> _enableDirectionalJamming;
         private static ConfigEntry<bool> _enableFiniteBandPower;
         private static ConfigEntry<bool> _enableSearchRadarSelfScreening;
@@ -383,7 +404,9 @@ namespace DynamicEwMod.Config
                 return;
 
             var settings = new SPEAR.Game.PillarSettings(config, "EW", "com.dynamicew.seapower");
-
+            _enableC2 = config.Bind("EW", "EnableC2Attack", true, "Enable airborne C2 attack modes and disruption.");
+            _external = config.Bind("EW", "EnableExternalEwProfiles", true, "Read EW profiles from checked mods.");
+            _overrides = config.Bind("EW", "AllowExternalEwOverrides", false, "Allow INI replacement of built-in EW entries.");
             _enableMod = settings.Bind("General", "EnableMod", true, "Master enable for SP_DynamicEW.");
             _enableDirectionalJamming = settings.Bind("Physics", "EnableDirectionalJamming", true, "Enable mainlobe vs. sidelobe angular jamming attenuation.");
             _enableFiniteBandPower = settings.Bind("Physics", "EnableFiniteBandPower", true, "Divide jammer power across active frequency bands (with MultiBeamAESA exceptions).");

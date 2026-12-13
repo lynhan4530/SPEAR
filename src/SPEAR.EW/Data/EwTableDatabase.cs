@@ -238,6 +238,7 @@ namespace DynamicEwMod.Data
         {
             _radars.Clear();
             _ecms.Clear();
+            _airframes.Clear();
             _missiles.Clear();
             MissingBonusMissileCount = 0;
             MissingBonusNonArmMissileCount = 0;
@@ -250,6 +251,8 @@ namespace DynamicEwMod.Data
             LoadRadarCsv(asm, Path.Combine(asmDir, "ew_tables", "radar_eccm_profiles.csv"));
             LoadEcmCsv(asm, Path.Combine(asmDir, "ew_tables", "ecm_system_profiles.csv"));
             LoadMissileCsv(asm, Path.Combine(asmDir, "ew_tables", "missile_eccm_profiles.csv"));
+            _builtInEcms = new Dictionary<string, EcmEwProfile>(_ecms, StringComparer.OrdinalIgnoreCase);
+            _builtInReceivers = new Dictionary<string, ReceiverTier>(Receivers, StringComparer.OrdinalIgnoreCase);
 
             logInfo?.Invoke($"[DynamicEW] EwTableDatabase loaded {ReceiverCount} receiver profiles, {_radars.Count} radars, {_ecms.Count} ECMs, and {_missiles.Count} RF missiles ({MissingBonusNonArmMissileCount} missing-bonus RF/Command).");
         }
@@ -351,7 +354,11 @@ namespace DynamicEwMod.Data
                     powerSource = parsedPs;
                 }
 
-                _ecms[section] = EcmEwProfile.FromArchitecture(arch, simBands, defaultCoverNm, powerSource);
+                EcmCapabilities caps = default;
+                AirborneEaMode mode = default;
+                if (cols.Length > 9) Enum.TryParse(cols[9].Trim(), true, out caps);
+                if (cols.Length > 10) Enum.TryParse(cols[10].Trim(), true, out mode);
+                _ecms[section] = new EcmEwProfile(arch, simBands, defaultCoverNm, powerSource, caps, mode);
             }
         }
 
@@ -482,12 +489,60 @@ namespace DynamicEwMod.Data
             return RadarEwProfile.FromTier(fallbackTier, iniJamResistance, fallback3D, fallbackVbw);
         }
 
+        private static Dictionary<string, EcmEwProfile> _builtInEcms = new(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, ReceiverTier> _builtInReceivers = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, AirframeEwProfile> _airframes = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly string[] CompassNames = { "ea-37", "ec-37", "ea37", "ec37", "ec-130h", "ec130h",
+            "compass call", "compass_call", "saber_ea", "rivet_fire" };
+
+        public static bool IsKnownC2AttackPlatformName(string name) =>
+            !string.IsNullOrEmpty(name) && ContainsAnyArray(name, CompassNames);
+
+        public static bool TryGetRawEcmProfile(string systemName, out EcmEwProfile profile) =>
+            _ecms.TryGetValue(systemName ?? "", out profile);
+
+        public static bool TryGetAirframeProfile(string platformName, out AirframeEwProfile profile) =>
+            _airframes.TryGetValue(platformName ?? "", out profile);
+
+        internal static void ResetExternalEntries()
+        {
+            _ecms.Clear();
+            Receivers.Clear();
+            _airframes.Clear();
+            foreach (var pair in _builtInEcms) _ecms.Add(pair.Key, pair.Value);
+            foreach (var pair in _builtInReceivers) Receivers.Add(pair.Key, pair.Value);
+        }
+
+        internal static bool RegisterExternalEcm(string name, EcmEwProfile profile, bool allowOverride)
+        {
+            if (string.IsNullOrWhiteSpace(name) || (!allowOverride && _builtInEcms.ContainsKey(name))) return false;
+            _ecms[name] = profile;
+            return true;
+        }
+
+        internal static bool RegisterExternalReceiver(string name, ReceiverTier tier, bool allowOverride)
+        {
+            string key = ReceiverKey(name);
+            if (key.Length == 0 || (!allowOverride && _builtInReceivers.ContainsKey(key))) return false;
+            Receivers[key] = tier;
+            return true;
+        }
+
+        internal static void RegisterExternalAirframe(string name, AirframeEwProfile profile)
+        {
+            if (!string.IsNullOrWhiteSpace(name)) _airframes[name] = profile;
+        }
+
         public static EcmEwProfile GetEcmProfile(string systemName, bool isDefensiveOnly)
         {
             if (!string.IsNullOrEmpty(systemName) && _ecms.TryGetValue(systemName, out EcmEwProfile profile))
             {
                 return profile;
             }
+
+            if (!isDefensiveOnly && IsKnownC2AttackPlatformName(systemName))
+                return new EcmEwProfile(EcmArchitecture.MultiBeamAESA, 3, 12f, JammerPowerSource.AirborneInternalGen,
+                    EcmCapabilities.C2Attack, AirborneEaMode.C2Attack);
 
             if (isDefensiveOnly)
                 return EcmEwProfile.FromArchitecture(EcmArchitecture.Deceptive, 1, 0f);

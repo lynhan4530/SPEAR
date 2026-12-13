@@ -19,6 +19,7 @@ namespace DynamicEwMod.State
 
     internal sealed class CachedEcmMeta
     {
+        internal int Generation;
         internal EcmEwProfile Profile;
     }
 
@@ -88,6 +89,7 @@ namespace DynamicEwMod.State
 
         private static readonly string[] HeavyEwAirframeKeywords =
         {
+            "ea-37", "ec-37", "ea37", "ec37", "compass call", "compass_call", "y-9g", "il-22pp",
             "b-52", "tu-16", "tu-22", "tu-95", "tu-142",
             "y-8", "y-9", "ec-130", "rc-135", "ep-3",
             "p-3", "p-8", "il-20", "il-38", "an-12",
@@ -185,20 +187,128 @@ namespace DynamicEwMod.State
             return meta;
         }
 
+        private static int _profileCacheGen = 1;
+        internal static int ProfileGeneration => _profileCacheGen;
+        private static readonly Dictionary<int, AirborneEaMode> _perUnitEaModes = new(128);
+        private static readonly Dictionary<int, (int Count, bool Capable, AirborneEaMode Mode)> _defaultEaModes = new(512);
+        private static readonly HashSet<int> _manualEaModeUnits = new();
+
+        internal static void InvalidateProfileCaches()
+        {
+            _profileCacheGen++;
+            _airframeBusCache.Clear();
+            _defaultEaModes.Clear();
+            NotifyMapOverlayChanged();
+        }
+
+        internal static ObjectBase FindUnit(int id)
+        {
+            var all = Singleton<ObjectsManager>.Instance?._listOfAllObjects;
+            if (all != null)
+                for (int i = 0; i < all.Count; i++)
+                    if (all[i] != null && all[i].UniqueID == id) return all[i];
+            return null;
+        }
+
+        private static bool TryDefaultMode(ObjectBase unit, out AirborneEaMode mode)
+        {
+            mode = AirborneEaMode.RadarEa;
+            if (unit == null || unit.IsDestroyed || unit._obp == null) return false;
+            EwExternalProfileLoader.EnsureLoaded();
+            int count = unit._obp._ecmSystems?.Count ?? 0;
+            if (_defaultEaModes.TryGetValue(unit.UniqueID, out var cached) && cached.Count == count)
+            {
+                mode = cached.Mode;
+                return cached.Capable;
+            }
+            bool capable = ResolveDefaultMode(unit, out mode);
+            _defaultEaModes[unit.UniqueID] = (count, capable, mode);
+            return capable;
+        }
+
+        private static bool ResolveDefaultMode(ObjectBase unit, out AirborneEaMode mode)
+        {
+            mode = AirborneEaMode.RadarEa;
+            string id = unit._obp._objectIniName;
+            bool hasFrame = EwTableDatabase.TryGetAirframeProfile(id, out var frame);
+            if (hasFrame && (frame.Capabilities & EcmCapabilities.C2Attack) != 0)
+            {
+                mode = frame.DefaultEaMode;
+                return true;
+            }
+            var pods = unit._obp._ecmSystems;
+            if (pods != null)
+                for (int i = 0; i < pods.Count; i++)
+                {
+                    var ep = pods[i]?._ecm?._ep;
+                    if (ep == null || ep._type == ECMParameters.ECMType.Defensive) continue;
+                    var profile = GetOrCreateEcmMeta(ep).Profile;
+                    if (!profile.IsC2AttackCapable) continue;
+                    mode = profile.DefaultEaMode;
+                    return true;
+                }
+            if (hasFrame || !EwTableDatabase.IsKnownC2AttackPlatformName(id)) return false;
+            mode = AirborneEaMode.C2Attack;
+            return true;
+        }
+
+        internal static bool HasUnitC2AttackCapability(ObjectBase unit) => TryDefaultMode(unit, out _);
+
+        internal static AirborneEaMode GetEffectiveEaMode(ObjectBase unit)
+        {
+            if (!EwConfig.EnableMod || !EwConfig.EnableC2Attack || !TryDefaultMode(unit, out var fallback))
+                return AirborneEaMode.RadarEa;
+            return _perUnitEaModes.TryGetValue(unit.UniqueID, out var mode) ? mode : fallback;
+        }
+
+        internal static bool SetUnitEaMode(ObjectBase unit, AirborneEaMode mode, bool isManual = true)
+        {
+            if (!EwConfig.EnableMod || !EwConfig.EnableC2Attack || (uint)mode > 2 ||
+                !HasUnitC2AttackCapability(unit) || (!isManual && HasManualEaModeOverride(unit))) return false;
+            if (isManual) _manualEaModeUnits.Add(unit.UniqueID);
+            _perUnitEaModes[unit.UniqueID] = mode;
+            NotifyMapOverlayChanged();
+            return true;
+        }
+
+        internal static bool HasManualEaModeOverride(ObjectBase unit) =>
+            unit != null && _manualEaModeUnits.Contains(unit.UniqueID);
+
+        internal static void ClearEaModes()
+        {
+            _manualEaModeUnits.Clear();
+            _defaultEaModes.Clear();
+            _perUnitEaModes.Clear();
+        }
+
+        internal static bool IsPrimaryC2Frequency(Globals.Frequency freq) =>
+            DoesFrequencyMatchFocusBand(freq, JammerFocusBand.AirSearch);
+
+        internal static C2BandClass ClassifyC2Band(Globals.Frequency freq) => freq switch
+        {
+            Globals.Frequency.VHF_Band or Globals.Frequency.UHF_Band or Globals.Frequency.L_Band => C2BandClass.PrimaryCommsVhUhfL,
+            Globals.Frequency.S_Band => C2BandClass.MidCommsS,
+            Globals.Frequency.C_Band => C2BandClass.UpperCommsC,
+            Globals.Frequency.X_Band or Globals.Frequency.Ku_Band => C2BandClass.HighRadarXKu,
+            _ => C2BandClass.None
+        };
+
         internal static CachedEcmMeta GetOrCreateEcmMeta(ECMParameters ep)
         {
             if (ep == null)
                 return null;
 
-            if (_ecmMetaCache.TryGetValue(ep, out CachedEcmMeta existing))
-                return existing;
-
-            bool isDefOnly = ep._type == ECMParameters.ECMType.Defensive && !ep.CanNoiseJam;
-            var meta = new CachedEcmMeta
+            EwExternalProfileLoader.EnsureLoaded();
+            if (!_ecmMetaCache.TryGetValue(ep, out CachedEcmMeta meta))
             {
-                Profile = EwTableDatabase.GetEcmProfile(ep._systemName ?? string.Empty, isDefOnly)
-            };
-            _ecmMetaCache.Add(ep, meta);
+                meta = new CachedEcmMeta();
+                _ecmMetaCache.Add(ep, meta);
+            }
+            if (meta.Generation != _profileCacheGen)
+            {
+                meta.Profile = EwTableDatabase.GetEcmProfile(ep._systemName, ep._type == ECMParameters.ECMType.Defensive);
+                meta.Generation = _profileCacheGen;
+            }
             return meta;
         }
 
@@ -242,18 +352,21 @@ namespace DynamicEwMod.State
             if (unit == null || unit.IsDestroyed || unit is not Aircraft ac)
                 return AirframeEwBusClass.None;
 
+            EwExternalProfileLoader.EnsureLoaded();
             int uid = ac.UniqueID;
             if (_airframeBusCache.TryGetValue(uid, out AirframeEwBusClass cached))
                 return cached;
 
             AirframeEwBusClass cls = AirframeEwBusClass.TacticalFighterBus;
-            if (ac.Ap != null && ac.Ap._isLarge)
+            if (EwTableDatabase.TryGetAirframeProfile(ac._obp?._objectIniName, out var frame) && frame.BusClass != AirframeEwBusClass.None)
+                cls = frame.BusClass;
+            else if (ac.Ap != null && ac.Ap._isLarge)
             {
                 cls = AirframeEwBusClass.HeavyApuBus;
             }
             else
             {
-                string typeName = (ac.DisplayNameShort ?? string.Empty) + " " + (ac.name ?? string.Empty);
+                string typeName = ac._obp?._objectIniName + " " + ac.DisplayNameShort + " " + ac.name;
                 for (int i = 0; i < HeavyEwAirframeKeywords.Length; i++)
                 {
                     if (typeName.IndexOf(HeavyEwAirframeKeywords[i], StringComparison.OrdinalIgnoreCase) >= 0)
@@ -1049,11 +1162,12 @@ namespace DynamicEwMod.State
                 if (!IsValidIncomingJammer(j, unit) || _liveJammerScratch.Contains(j))
                     continue;
 
-                ECMParameters ep = j._ecm._ep;
+                if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(j, j._baseObject, unitPos,
+                    out var face, out var ep, out _, out _)) continue;
                 if (ep._type == ECMParameters.ECMType.Defensive || !j.Jams.Value)
                     continue;
 
-                Vector3 toUnit = unitPos - j.SensorPosition;
+                Vector3 toUnit = unitPos - face.SensorPosition;
                 float distSq = toUnit.sqrMagnitude;
                 if (distSq > ep._maxRange * ep._maxRange)
                     continue;
@@ -1078,7 +1192,8 @@ namespace DynamicEwMod.State
             for (int i = 0; i < _liveJammerScratch.Count; i++)
             {
                 SensorSystemECM j = _liveJammerScratch[i];
-                ECMParameters ep = j._ecm._ep;
+                if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(j, j._baseObject, unitPos,
+                    out var face, out var ep, out _, out _)) continue;
                 if (rp != null && !ep._frequencies.Contains(rp._frequency))
                     continue;
 
@@ -1089,19 +1204,20 @@ namespace DynamicEwMod.State
                 if (effRes <= 0f)
                     continue;
 
-                Vector3 delta = j.SensorPosition - unitPos;
+                Vector3 delta = face.SensorPosition - unitPos;
                 float distSq = delta.sqrMagnitude;
                 float bandFactor = 1.0f;
                 if (EwConfig.EnableFiniteBandPower)
                 {
                     if (ecmMeta != null)
                     {
-                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(j, j._baseObject, rp != null ? rp._frequency : Globals.Frequency.X_Band, in ecmMeta.Profile);
+                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, j._baseObject, rp != null ? rp._frequency : Globals.Frequency.X_Band, in ecmMeta.Profile);
                     }
                 }
 
                 float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                    j, j._baseObject, in ecmProfile, unitPos, includeBankAnd3D: true, out float clampedPeakKw);
+                    face, j._baseObject, in ecmProfile, unitPos, includeBankAnd3D: true, out float clampedPeakKw);
+                combinedMult *= C2AttackMath.GetRadarEaPowerMultiplier(GetEffectiveEaMode(j._baseObject));
                 double noise = EwPhysicsMath.ComputeStandoffNoiseFactor(
                     clampedPeakKw * combinedMult, ep._gainFactor, effRes, bandFactor, 1.0, distSq);
                 if (noise <= 0.0)
@@ -1282,11 +1398,12 @@ namespace DynamicEwMod.State
                 if (!IsValidIncomingJammer(j, unit) || _liveJammerScratch.Contains(j))
                     continue;
 
-                ECMParameters ep = j._ecm._ep;
+                if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(j, j._baseObject, unitPos,
+                    out var face, out var ep, out _, out _)) continue;
                 if (ep._type == ECMParameters.ECMType.Defensive || !j.Jams.Value)
                     continue;
 
-                Vector3 toUnit = unitPos - j.SensorPosition;
+                Vector3 toUnit = unitPos - face.SensorPosition;
                 float distSq = toUnit.sqrMagnitude;
                 if (distSq > ep._maxRange * ep._maxRange)
                     continue;
@@ -1311,7 +1428,8 @@ namespace DynamicEwMod.State
             for (int i = 0; i < _liveJammerScratch.Count; i++)
             {
                 SensorSystemECM j = _liveJammerScratch[i];
-                ECMParameters ep = j._ecm._ep;
+                if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(j, j._baseObject, unitPos,
+                    out var face, out var ep, out _, out _)) continue;
                 if (rp != null && !ep._frequencies.Contains(rp._frequency))
                     continue;
 
@@ -1322,17 +1440,18 @@ namespace DynamicEwMod.State
                 if (effRes <= 0f)
                     continue;
 
-                Vector3 delta = j.SensorPosition - unitPos;
+                Vector3 delta = face.SensorPosition - unitPos;
                 float distSq = delta.sqrMagnitude;
                 float bandFactor = 1.0f;
                 if (EwConfig.EnableFiniteBandPower && ecmMeta != null)
                 {
                     bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(
-                        j, j._baseObject, rp != null ? rp._frequency : Globals.Frequency.X_Band, in ecmMeta.Profile);
+                        face, j._baseObject, rp != null ? rp._frequency : Globals.Frequency.X_Band, in ecmMeta.Profile);
                 }
 
                 float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                    j, j._baseObject, in ecmProfile, unitPos, includeBankAnd3D: true, out float clampedPeakKw);
+                    face, j._baseObject, in ecmProfile, unitPos, includeBankAnd3D: true, out float clampedPeakKw);
+                combinedMult *= C2AttackMath.GetRadarEaPowerMultiplier(GetEffectiveEaMode(j._baseObject));
                 double noise = EwPhysicsMath.ComputeStandoffNoiseFactor(
                     clampedPeakKw * combinedMult, ep._gainFactor, effRes, bandFactor, 1.0, distSq);
                 if (noise <= 0.0)
@@ -1435,7 +1554,8 @@ namespace DynamicEwMod.State
                 for (int i = 0; i < _liveJammerScratch.Count; i++)
                 {
                     SensorSystemECM j = _liveJammerScratch[i];
-                    ECMParameters ep = j._ecm._ep;
+                    if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(j, j._baseObject, unitPos,
+                        out var face, out var ep, out _, out _)) continue;
                     if (!ep._frequencies.Contains(rp._frequency))
                         continue;
 
@@ -1446,14 +1566,15 @@ namespace DynamicEwMod.State
                     if (effRes <= 0f)
                         continue;
 
-                    Vector3 delta = j.SensorPosition - unitPos;
+                    Vector3 delta = face.SensorPosition - unitPos;
                     float distSq = delta.sqrMagnitude;
                     float bandFactor = EwConfig.EnableFiniteBandPower && ecmMeta != null
-                        ? EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(j, j._baseObject, rp._frequency, in ecmMeta.Profile)
+                        ? EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, j._baseObject, rp._frequency, in ecmMeta.Profile)
                         : 1.0f;
 
                     float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                        j, j._baseObject, in ecmProfile, unitPos, includeBankAnd3D: true, out float clampedPeakKw);
+                        face, j._baseObject, in ecmProfile, unitPos, includeBankAnd3D: true, out float clampedPeakKw);
+                    combinedMult *= C2AttackMath.GetRadarEaPowerMultiplier(GetEffectiveEaMode(j._baseObject));
                     double baseN = EwPhysicsMath.ComputeStandoffNoiseFactor(
                         clampedPeakKw * combinedMult, ep._gainFactor, effRes, bandFactor, 1.0, distSq);
                     if (baseN <= 0.0)
@@ -1629,7 +1750,9 @@ namespace DynamicEwMod.State
                         continue;
                     }
 
-                    ECMParameters ep = fj._ecm._ep;
+                    if (GetEffectiveEaMode(fj._baseObject) == AirborneEaMode.C2Attack && !IsPrimaryC2Frequency(rp._frequency)) continue;
+                    if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(fj, fj._baseObject, unitPos,
+                        out var face, out var ep, out _, out _)) continue;
                     bool isOff = fj.Jams.Value &&
                         (ep._type == ECMParameters.ECMType.Offensive || ep._type == ECMParameters.ECMType.Universal);
                     if (!isOff || !ep._frequencies.Contains(rp._frequency))
@@ -1643,7 +1766,7 @@ namespace DynamicEwMod.State
                         continue;
 
                     float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                        fj, fj._baseObject, in ecmProfile, unitPos, includeBankAnd3D: fj._baseObject != unit, out float clampedPeakKw);
+                        face, fj._baseObject, in ecmProfile, unitPos, includeBankAnd3D: fj._baseObject != unit, out float clampedPeakKw);
                     float radPowerKw = clampedPeakKw * combinedMult;
                     if (radPowerKw <= 0f)
                         continue;
@@ -1651,7 +1774,7 @@ namespace DynamicEwMod.State
                     float bandFactor = 1.0f;
                     if (EwConfig.EnableFiniteBandPower && ecmMeta != null)
                     {
-                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(fj, fj._baseObject, rp._frequency, in ecmMeta.Profile);
+                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, fj._baseObject, rp._frequency, in ecmMeta.Profile);
                     }
 
                     double noise;
@@ -1664,13 +1787,13 @@ namespace DynamicEwMod.State
                     }
                     else
                     {
-                        toFj = fj.SensorPosition - unitPos;
+                        toFj = face.SensorPosition - unitPos;
                         distSq = toFj.sqrMagnitude;
                         if (distSq > ep._maxRange * ep._maxRange)
                             continue;
 
                         float distUnity = Mathf.Sqrt(distSq);
-                        float horizon = RadarCalculator.getRadarHorizon(fj.SensorPosition.y, r.SensorPosition.y, visual: false, 0f);
+                        float horizon = RadarCalculator.getRadarHorizon(face.SensorPosition.y, r.SensorPosition.y, visual: false, 0f);
                         if (distUnity > horizon)
                             continue;
 
@@ -1769,7 +1892,8 @@ namespace DynamicEwMod.State
                    j._ecm?._ep != null &&
                    j._baseObject != null &&
                    !j._baseObject.IsDestroyed &&
-                   j._baseObject._taskforce != victim._taskforce;
+                j._baseObject._taskforce != victim._taskforce &&
+                GetEffectiveEaMode(j._baseObject) != AirborneEaMode.C2Attack;
         }
 
         internal static bool TryGetTelemetry(int unitId, out UnitEwTelemetry telemetry)
@@ -1801,6 +1925,9 @@ namespace DynamicEwMod.State
                 return;
 
             int uid = unit.UniqueID;
+            _defaultEaModes.Remove(uid);
+            _perUnitEaModes.Remove(uid);
+            _manualEaModeUnits.Remove(uid);
             _perUnitJammerOverrides.Remove(uid);
             _perUnitJammerFocusBands.Remove(uid);
             _perUnitPodStrategies.Remove(uid);

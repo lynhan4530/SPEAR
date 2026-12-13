@@ -16,6 +16,7 @@ namespace DynamicEwMod.State
         {
             internal bool Auto;
             internal bool Wideband;
+            internal int Generation;
         }
 
         private static readonly ConditionalWeakTable<ObjectBase, Settings> Units = new();
@@ -25,6 +26,11 @@ namespace DynamicEwMod.State
             if (!EwPassiveIntercepts.IsPassiveReceiver(esm) || esm._homeObject == null)
                 return;
             Settings settings = Units.GetValue(esm._homeObject, static _ => new Settings());
+            if (settings.Generation != EwUnitStateManager.ProfileGeneration)
+            {
+                settings.Generation = EwUnitStateManager.ProfileGeneration;
+                settings.Wideband = false;
+            }
             settings.Wideband |= tier == ReceiverTier.Wideband;
         }
 
@@ -71,7 +77,11 @@ namespace DynamicEwMod.State
                 var host = jammer?._baseObject;
                 if (host == null || host._taskforce != unit._taskforce || InPause(jammer) ||
                     !EwUnitStateManager.IsJammerRadiatingNoise(jammer)) continue;
-                var ep = jammer._ecm._ep;
+                if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(jammer, host, unit.transform.position,
+                    out _, out var ep, out _, out _)) continue;
+                if (ep._type != ECMParameters.ECMType.Defensive &&
+                    EwUnitStateManager.GetEffectiveEaMode(host) == AirborneEaMode.C2Attack &&
+                    !EwUnitStateManager.IsPrimaryC2Frequency(band)) continue;
                 if (ep._frequencies == null || !ep._frequencies.Contains(band) ||
                     !EwMultiPodAndSurgeManager.IsJammerFocusedOnBand(jammer, host, band)) continue;
                 float penalty = EwUnitStateManager.GetEffectiveJammerMode(host) == JammerEnergyMode.Spot ? .45f : .75f;

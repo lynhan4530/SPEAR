@@ -214,7 +214,10 @@ namespace DynamicEwMod.Patches
                     if (jType != ECMParameters.ECMType.Offensive && jType != ECMParameters.ECMType.Universal)
                         continue;
 
-                    Vector3 toJammer = ecm.SensorPosition - __instance.transform.position;
+                    if (EwUnitStateManager.GetEffectiveEaMode(ecm._baseObject) == AirborneEaMode.C2Attack ||
+                        !EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(ecm, ecm._baseObject,
+                            __instance.transform.position, out var face, out _, out _, out _)) continue;
+                    Vector3 toJammer = face.SensorPosition - __instance.transform.position;
                     float jamSqr = toJammer.sqrMagnitude;
                     if (jamSqr <= 1e-6f)
                     {
@@ -511,7 +514,9 @@ namespace DynamicEwMod.Patches
                         (selfScreeningTarget != null && jamHost == selfScreeningTarget))
                         continue;
 
-                    ECMParameters ep = jammer._ecm._ep;
+                    float radarShare = C2AttackMath.GetRadarEaPowerMultiplier(EwUnitStateManager.GetEffectiveEaMode(jamHost));
+                    if (radarShare <= 0 || !EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(jammer, jamHost,
+                        sourcePosition, out var face, out var ep, out _, out _)) continue;
                     if (!ep._frequencies.Contains(frequency))
                         continue;
 
@@ -522,7 +527,7 @@ namespace DynamicEwMod.Patches
                     if (effResidual <= 0f)
                         continue;
 
-                    Vector3 toJammer = jammer.SensorPosition - sourcePosition;
+                    Vector3 toJammer = face.SensorPosition - sourcePosition;
                     float jamDistSq = toJammer.sqrMagnitude;
                     float offAxisDeg = 0f;
                     float angAtten;
@@ -553,12 +558,13 @@ namespace DynamicEwMod.Patches
                     float bandFactor = 1.0f;
                     if (EwConfig.EnableFiniteBandPower && ecmMeta != null)
                     {
-                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(jammer, jamHost, frequency, in ecmMeta.Profile);
+                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, jamHost, frequency, in ecmMeta.Profile);
                     }
 
                     float surgeMult = EwMultiPodAndSurgeManager.GetUnitSurgePowerMult(jamHost);
                     float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                        jammer, jamHost, in ecmProfile, sourcePosition, includeBankAnd3D: true, out float clampedPeakKw);
+                        face, jamHost, in ecmProfile, sourcePosition, includeBankAnd3D: true, out float clampedPeakKw);
+                    combinedMult *= radarShare;
                     if (EwConfig.EnableEscortCoverBubbles &&
                         target != null &&
                         jamHost != null &&
@@ -627,7 +633,10 @@ namespace DynamicEwMod.Patches
                     if (fjHost == null || fjHost._taskforce != radarHost._taskforce)
                         continue;
 
-                    ECMParameters ep = fj._ecm._ep;
+                    if (EwUnitStateManager.GetEffectiveEaMode(fjHost) == AirborneEaMode.C2Attack &&
+                        !EwUnitStateManager.IsPrimaryC2Frequency(frequency)) continue;
+                    if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(fj, fjHost, sourcePosition,
+                        out var face, out var ep, out _, out _)) continue;
                     bool isOffensiveEmitting = fj.Jams.Value &&
                         (ep._type == ECMParameters.ECMType.Offensive || ep._type == ECMParameters.ECMType.Universal);
                     if (!isOffensiveEmitting || !ep._frequencies.Contains(frequency))
@@ -641,7 +650,7 @@ namespace DynamicEwMod.Patches
                         continue;
 
                     float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                        fj, fjHost, in ecmProfile, sourcePosition, includeBankAnd3D: fjHost != radarHost, out float clampedPeakKw);
+                        face, fjHost, in ecmProfile, sourcePosition, includeBankAnd3D: fjHost != radarHost, out float clampedPeakKw);
                     float radPowerKw = clampedPeakKw * combinedMult;
                     if (radPowerKw <= 0f)
                         continue;
@@ -649,7 +658,7 @@ namespace DynamicEwMod.Patches
                     float bandFactor = 1.0f;
                     if (EwConfig.EnableFiniteBandPower && ecmMeta != null)
                     {
-                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(fj, fjHost, frequency, in ecmMeta.Profile);
+                        bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, fjHost, frequency, in ecmMeta.Profile);
                     }
 
                     double emiNoise = 0.0;
@@ -660,14 +669,14 @@ namespace DynamicEwMod.Patches
                     }
                     else
                     {
-                        Vector3 toFj = fj.SensorPosition - sourcePosition;
+                        Vector3 toFj = face.SensorPosition - sourcePosition;
                         float distSq = toFj.sqrMagnitude;
                         float maxEmiRange = isOffensiveEmitting ? ep._maxRange : 25f;
                         if (distSq > maxEmiRange * maxEmiRange)
                             continue;
 
                         float distUnity = Mathf.Sqrt(distSq);
-                        float horizon = RadarCalculator.getRadarHorizon(fj.SensorPosition.y, sourcePosition.y, visual: false, 0f);
+                        float horizon = RadarCalculator.getRadarHorizon(face.SensorPosition.y, sourcePosition.y, visual: false, 0f);
                         if (distUnity > horizon)
                             continue;
 

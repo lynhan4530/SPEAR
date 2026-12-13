@@ -35,6 +35,15 @@ namespace DynamicEwMod
             if (_harmony == null)
                 return;
 
+            EwCapabilityBridge.Invalidate = State.EwUnitStateManager.InvalidateProfileCaches;
+            EwCapabilityBridge.Load = State.EwC2AttackManager.GetLoad;
+            EwCapabilityBridge.Mode = id => State.EwUnitStateManager.GetEffectiveEaMode(State.EwUnitStateManager.FindUnit(id));
+            EwCapabilityBridge.SetMode = (id, mode) => State.EwUnitStateManager.SetUnitEaMode(State.EwUnitStateManager.FindUnit(id), mode);
+            if (EwConfig.EnableExternalEwProfiles)
+                EwExternalProfileLoader.LoadFromActiveMods(message => Log.LogInfo(message));
+            else
+                EwExternalProfileLoader.Reload();
+
             try
             {
                 EgEwBridge.Initialize(_harmony, Log);
@@ -66,6 +75,12 @@ namespace DynamicEwMod
 
         internal static void Shutdown()
         {
+            EwCapabilityBridge.Invalidate = null;
+            EwCapabilityBridge.Load = null;
+            EwCapabilityBridge.Mode = null;
+            EwCapabilityBridge.SetMode = null;
+            State.EwC2AttackManager.ClearAll();
+            State.EwUnitStateManager.ClearEaModes();
             State.EwElintJournal.ClearAll();
             State.EwCounterArmManager.ClearAll();
             if (_harmony == null)

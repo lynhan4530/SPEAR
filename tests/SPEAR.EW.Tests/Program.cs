@@ -72,6 +72,10 @@ namespace EwCalibrationTest
             Check51_IndependentArmBearings();
             Check52_BlinkTransmitterThreat();
             Check53_BlinkClusterZeroGc();
+            Check54_C2AttackMathAndCaps();
+            Check55_ConformalSectorWrapAndProfiles();
+            Check56_C2AttackMathZeroGc();
+            Check57_ExternalEwProfileParserAndBridge();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
@@ -2083,6 +2087,158 @@ namespace EwCalibrationTest
             }
             long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert(alloc == 0 && sink > 0, "Check53.ZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check54_C2AttackMathAndCaps()
+        {
+            const EcmCapabilities cap = EcmCapabilities.C2Attack;
+            const AirborneEaMode radar = AirborneEaMode.RadarEa, hybrid = AirborneEaMode.Hybrid, c2 = AirborneEaMode.C2Attack;
+            Assert(C2AttackMath.GetRadarEaPowerMultiplier(radar) == 1 &&
+                C2AttackMath.GetRadarEaPowerMultiplier(hybrid) == .65f && C2AttackMath.GetRadarEaPowerMultiplier(c2) == 0 &&
+                C2AttackMath.GetC2AttackModeMultiplier(radar) == 0 && C2AttackMath.GetC2AttackModeMultiplier(hybrid) == .65f &&
+                C2AttackMath.GetC2AttackModeMultiplier(c2) == 1, "C2.Modes", "Radar, hybrid and C2 shares");
+            Assert(C2AttackMath.GetCommsJamMultiplier(cap, c2, 1, true) == 2.2f &&
+                C2AttackMath.GetCommsJamMultiplier(cap, hybrid, 1, true) == 1.4f &&
+                C2AttackMath.GetCommsJamMultiplier(cap, radar, 1, true) == 1 &&
+                C2AttackMath.GetCommsJamMultiplier(cap, c2, 1, false) == 1.35f &&
+                C2AttackMath.GetCommsJamMultiplier(cap, hybrid, 1, false) == 1.15f &&
+                C2AttackMath.GetCommsJamMultiplier(cap, radar, 1, false) == 1 &&
+                C2AttackMath.GetCommsJamMultiplier(0, c2, 1, true) == 1, "C2.Comms", "Capability and band gating");
+            Assert(C2AttackMath.ClassifyDisruption(.34f) == C2DisruptionLevel.None &&
+                C2AttackMath.ClassifyDisruption(.35f) == C2DisruptionLevel.Light &&
+                C2AttackMath.ClassifyDisruption(.74f) == C2DisruptionLevel.Light &&
+                C2AttackMath.ClassifyDisruption(.75f) == C2DisruptionLevel.Heavy &&
+                C2AttackMath.ClassifyDisruption(1.19f) == C2DisruptionLevel.Heavy &&
+                C2AttackMath.ClassifyDisruption(1.20f) == C2DisruptionLevel.Severe, "C2.Levels", "Inclusive thresholds");
+            float sat = C2AttackMath.ClampVictimC2Load(5, true);
+            Assert(C2AttackMath.ComputeOrientDelayMultiplier(5) == 2.5f &&
+                C2AttackMath.ComputeAcquisitionMultiplier(5, false) == 1.85f &&
+                C2AttackMath.ComputeAcquisitionMultiplier(5, true) == 1.15f &&
+                C2AttackMath.ComputeDegradedOrientLimit(1, C2DisruptionLevel.Severe) == 1 &&
+                C2AttackMath.ComputeDegradedOrientLimit(5, C2DisruptionLevel.Severe) == 3 &&
+                sat == .74f && C2AttackMath.ClassifyDisruption(sat) == C2DisruptionLevel.Light, "C2.Caps", "Saturation bounds");
+            static float Load(DatalinkJamTier tier, float peak = 35, float gain = 12) =>
+                C2AttackMath.ComputeJammerC2Contribution(peak, gain, 1, 1, 1, 1, 1, 1, 75f * 1.852f,
+                    C2AttackMath.ComputeVictimResilience(tier, 2, 1));
+            const DatalinkJamTier tactical = DatalinkJamTier.Tier2_FhssTactical;
+            Assert(Load(DatalinkJamTier.Tier3_LegacyNarrowband) > Load(tactical) &&
+                Load(tactical) > Load(DatalinkJamTier.Tier1_DirectionalLpi) &&
+                Load(tactical, 10, 8) < Load(tactical) && Load(tactical, 0) == 0, "C2.Order", "75 nm and face power ordering");
+            Assert(C2AttackMath.ComputeCounterArmC2DelaySec(.34f) == 0 && C2AttackMath.ComputeCounterArmC2DelaySec(5) == 8 &&
+                C2AttackMath.ComputeAiLaunchThrottleSec(C2DisruptionLevel.Heavy) == 20 &&
+                C2AttackMath.ComputeAiLaunchThrottleSec(C2DisruptionLevel.Severe) == 45 &&
+                C2AttackMath.ComputeRaiseAlertDeferralSec(4) == 15, "C2.Delay", "Bounded mission timers");
+        }
+
+        private static void Check55_ConformalSectorWrapAndProfiles()
+        {
+            Assert(C2AttackMath.ComputeRelativeAzimuthDeg(0, 2, 0, 3) == 0 &&
+                C2AttackMath.ComputeRelativeAzimuthDeg(0, 1, 1, 0) == 90 &&
+                C2AttackMath.ComputeRelativeAzimuthDeg(0, 1, -1, 0) == -90 &&
+                Math.Abs(C2AttackMath.ComputeRelativeAzimuthDeg(0, 1, 0, -1)) == 180 &&
+                C2AttackMath.ComputeRelativeAzimuthDeg(1, 0, 0, -1) == 90, "C2.Azimuth", "Body-relative bearings");
+            foreach (float end in new[] { 210f, -150f })
+                Assert(C2AttackMath.IsAngleInSector(-175, 150, end) && C2AttackMath.IsAngleInSector(180, 150, end) &&
+                    C2AttackMath.IsAngleInSector(175, 150, end) && !C2AttackMath.IsAngleInSector(0, 150, end),
+                    "C2.Wrap", $"Tail ending at {end}");
+            Assert(C2AttackMath.IsAngleInSector(-90, -150, -30) && C2AttackMath.IsAngleInSector(90, 30, 150) &&
+                !C2AttackMath.IsAngleInSector(-90, 30, 150), "C2.Cheeks", "Separate port and starboard sectors");
+            Assert(EwTableDatabase.ReceiverProfile("AircraftRWR", "EA-37B") == ReceiverTier.Wideband &&
+                EwTableDatabase.ReceiverProfile("ESM", "CompassCall") == ReceiverTier.Wideband &&
+                EwTableDatabase.IsKnownC2AttackPlatformName("usaf_ea37b") &&
+                !EwTableDatabase.IsKnownC2AttackPlatformName("usn_ea18g") &&
+                EwTableDatabase.GetEcmProfile("EC-37", false).DefaultEaMode == AirborneEaMode.C2Attack &&
+                !EwTableDatabase.GetEcmProfile("EC-37", true).IsC2AttackCapable, "C2.Platform", "Fallbacks and receiver aliases");
+        }
+
+        private static void Check56_C2AttackMathZeroGc()
+        {
+            static float Sample(int i)
+            {
+                float angle = C2AttackMath.ComputeRelativeAzimuthDeg(1, 2, i, -2);
+                float load = C2AttackMath.ComputeJammerC2Contribution(35, 12, 1, 1, 1, 1, 1,
+                    C2AttackMath.IsAngleInSector(angle, 30, 150) ? 1 : .1f, 100,
+                    C2AttackMath.ComputeVictimResilience(DatalinkJamTier.Tier2_FhssTactical, i % 5, 1));
+                return C2AttackMath.ComputeAcquisitionMultiplier(load, true) + C2AttackMath.ComputeOrientDelayMultiplier(load) +
+                    C2AttackMath.ComputeDegradedOrientLimit(4, C2AttackMath.ClassifyDisruption(load));
+            }
+            float sink = Sample(0);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 20000; i++) sink += Sample(i);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(bytes == 0 && sink > 0, "C2.ZeroGC", $"allocated={bytes} bytes");
+        }
+
+        private static void Check57_ExternalEwProfileParserAndBridge()
+        {
+            static EwExternalLoadSummary Parse(string text, bool allow = false) =>
+                EwExternalProfileParser.ParseAndApply(new[] { new EwExternalIniSource("Example", "ew_profiles.ini", text) }, allow);
+            string ini = @"[ECM:port]
+CopyFrom=AN/ALQ-249
+PowerSource=AirborneInternalGen
+Capabilities=C2Attack
+DefaultEaMode=C2Attack
+ArrayGroup=CompassCallBL3
+SectorDeg=-150,-30 ; port
+[ecm:starboard]
+CopyFrom=port
+SectorDeg=30,150
+[ECM:nose]
+CopyFrom=port
+SectorDeg=-30,30
+[ECM:tail]
+CopyFrom=port
+SectorDeg=150,-150
+[ESM:usaf_ea37b_bl3_esm]
+Tier=Wideband # passive
+[Airframe:usaf_ea37b]
+BusClass=HeavyApuBus
+Capabilities=C2Attack
+DefaultEaMode=C2Attack";
+            var ok = Parse(ini);
+            Assert(ok.EcmCount == 4 && ok.AirframeCount == 1 && ok.EsmCount == 1 && ok.Warnings.Count == 0 &&
+                EwTableDatabase.ReceiverProfile("usaf_ea37b_bl3_esm") == ReceiverTier.Wideband &&
+                EwTableDatabase.TryGetAirframeProfile("USAF_EA37B", out var frame) && frame.BusClass == AirframeEwBusClass.HeavyApuBus,
+                "C2.External", "Four faces and platform data");
+            foreach (string face in new[] { "port", "starboard", "nose", "tail" })
+                Assert(EwCapabilityBridge.TryGetEcmProfile(face, out var p) && p.ArrayGroup == "CompassCallBL3" &&
+                    p.HasBodySector && p.IsC2AttackCapable && p.Architecture == EcmArchitecture.MultiBeamAESA &&
+                    p.DefaultEaMode == AirborneEaMode.C2Attack, "C2.Inheritance", face);
+            var bad = Parse(@"[ECM:bad]
+SimultaneousBands=20
+C2PowerScale=99
+DefaultCoverRangeNm=-1
+DefaultEaMode=C2Attack
+SectorDeg=0,361
+[ECM:missing]
+CopyFrom=no_such_id");
+            Assert(bad.ClampedCount == 4 && bad.Warnings.Count >= 6 &&
+                EwTableDatabase.TryGetRawEcmProfile("bad", out var bounded) && bounded.C2PowerScale == 1.5f &&
+                bounded.SimultaneousBands == 4 && bounded.DefaultCoverRangeNm == 0 &&
+                bounded.DefaultEaMode == AirborneEaMode.RadarEa && !bounded.HasBodySector, "C2.Validation", "Invalid fields and references");
+            const string replace = "[ECM:AN/ALQ-249]\nArchitecture=Spot\n[ESM:AircraftRWR]\nTier=Analog";
+            Assert(Parse(replace).BlockedOverrideCount == 2 &&
+                EwTableDatabase.GetEcmProfile("AN/ALQ-249", false).Architecture == EcmArchitecture.MultiBeamAESA &&
+                EwTableDatabase.ReceiverProfile("AircraftRWR") == ReceiverTier.EarlyDigital, "C2.Protected", "Built-in keys preserved");
+            Assert(Parse(replace, true).BlockedOverrideCount == 0 &&
+                EwTableDatabase.GetEcmProfile("AN/ALQ-249", false).Architecture == EcmArchitecture.Spot &&
+                EwTableDatabase.ReceiverProfile("AircraftRWR") == ReceiverTier.Analog, "C2.Override", "Explicit replacement");
+            var port = EwTableDatabase.GetEcmProfile("port", false);
+            EwCapabilityBridge.RegisterAirframeProfile("bridge_frame", new AirframeEwProfile(AirframeEwBusClass.HeavyApuBus,
+                EcmCapabilities.C2Attack, AirborneEaMode.Hybrid));
+            Assert(EwCapabilityBridge.RegisterEcmProfile("bridge", port) &&
+                !EwCapabilityBridge.RegisterEcmProfile("AN/ALQ-249", port) &&
+                EwCapabilityBridge.RegisterEsmReceiverTier("bridge_rx", "wideband") &&
+                !EwCapabilityBridge.RegisterEsmReceiverTier("bad_rx", "bogus") &&
+                EwCapabilityBridge.HasC2AttackCapability(null, "bridge_frame") &&
+                !EwCapabilityBridge.SetUnitEaMode(1, AirborneEaMode.C2Attack), "C2.Bridge", "Registration and detached delegates");
+            EwTableDatabase.ResetExternalEntries();
+            EwCapabilityBridge.Reapply();
+            Assert(EwCapabilityBridge.HasC2AttackCapability("bridge") &&
+                EwTableDatabase.ReceiverProfile("bridge_rx") == ReceiverTier.Wideband &&
+                !EwCapabilityBridge.TryGetEcmProfile("tail", out _) &&
+                EwTableDatabase.GetEcmProfile("AN/ALQ-249", false).Architecture == EcmArchitecture.MultiBeamAESA,
+                "C2.Reload", "Restore built-ins, discard INI and replay API");
         }
     }
 }

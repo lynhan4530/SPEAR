@@ -50,7 +50,16 @@ namespace DynamicEwMod.Patches
                 if (!EwUnitStateManager.IsJammerRadiatingNoise(sEcm))
                     continue;
 
-                ECMParameters ep = sEcm._ecm._ep;
+                Vector3 victimPos = radarHost != null ? radarHost.transform.position : sEcm.SensorPosition;
+                var face = sEcm;
+                var ep = sEcm._ecm._ep;
+                // Dedicated defensive gear has its own envelope and may lack offensive range data.
+                if (ep._type != ECMParameters.ECMType.Defensive &&
+                    !EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(sEcm, target, victimPos,
+                        out face, out ep, out _, out _)) continue;
+                float share = ep._type == ECMParameters.ECMType.Defensive ? 1f :
+                    C2AttackMath.GetRadarEaPowerMultiplier(EwUnitStateManager.GetEffectiveEaMode(target));
+                if (share <= 0) continue;
                 if (!ep._frequencies.Contains(frequency))
                     continue;
 
@@ -73,14 +82,13 @@ namespace DynamicEwMod.Patches
                 float bandFactor = 1.0f;
                 if (EwConfig.EnableFiniteBandPower && ecmMeta != null)
                 {
-                    bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(sEcm, target, frequency, in ecmMeta.Profile);
+                    bandFactor = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, target, frequency, in ecmMeta.Profile);
                 }
 
-                Vector3 victimPos = radarHost != null ? radarHost.transform.position : sEcm.SensorPosition + Vector3.forward * 100f;
                 float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                    sEcm, target, in ecmProfile, victimPos, includeBankAnd3D: radarHost != null, out float clampedPeakKw);
+                    face, target, in ecmProfile, victimPos, includeBankAnd3D: radarHost != null, out float clampedPeakKw);
                 float baseSelfPower = ep._noiseJamPower > 0f ? ep._noiseJamPower : clampedPeakKw;
-                total += baseSelfPower * combinedMult * 1000f * ep._gainFactor * residual * bandFactor;
+                total += share * baseSelfPower * combinedMult * 1000f * ep._gainFactor * residual * bandFactor;
             }
 
             return total;

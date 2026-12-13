@@ -582,6 +582,11 @@ namespace DynamicEwMod.UI
         private readonly TextBlock _spectrumEmiText;
         private readonly TextBlock _spectrumDatalinkText;
         private readonly Border _spectrumDatalinkHost;
+        private readonly Border _spectrumC2Host;
+        private readonly TextBlock _spectrumC2Text, _spectrumC2Tip;
+        private readonly StackPanel _eaMission;
+        private readonly TextBlock _eaStatus;
+        private readonly Button[] _eaButtons = new Button[3];
         private readonly TextBlock _dlTipTitleText;
         private readonly TextBlock _dlTipClearHdr;
         private readonly TextBlock _dlTipClearText;
@@ -1024,6 +1029,18 @@ namespace DynamicEwMod.UI
             specStack.Children.Add(_spectrumLossText);
             specStack.Children.Add(_spectrumEmiText);
             specStack.Children.Add(_spectrumDatalinkHost);
+            _spectrumC2Text = new TextBlock { Foreground = BrushTextDark, FontSize = 11f, FontWeight = FontWeights.Bold };
+            _spectrumC2Tip = new TextBlock { Foreground = BrushTextLight, FontSize = 11f };
+            _spectrumC2Host = new Border
+            {
+                Visibility = Visibility.Collapsed, Padding = new Thickness(5f, 2f, 5f, 2f),
+                Margin = new Thickness(0f, 3f, 0f, 0f), CornerRadius = new CornerRadius(3f), Child = _spectrumC2Text
+            };
+            ToolTipService.SetToolTip(_spectrumC2Host, new Border
+            {
+                Background = BrushBtnInactive, Padding = new Thickness(8f), Child = _spectrumC2Tip
+            });
+            specStack.Children.Add(_spectrumC2Host);
 
             bool isPlayerAircraft = unit is Aircraft acUnitCheck && acUnitCheck._taskforce == Globals._playerTaskforce;
             bool isOffensiveEwAircraft = isPlayerAircraft && EwRacetrackManager.IsEwAutoRacetrackEligible((Aircraft)unit);
@@ -1178,6 +1195,24 @@ namespace DynamicEwMod.UI
                     FontWeight = FontWeights.SemiBold,
                     Margin = new Thickness(0f, 0f, 0f, 6f)
                 });
+
+                _eaMission = new StackPanel { Orientation = Orientation.Vertical, Visibility = Visibility.Collapsed };
+                _eaMission.Children.Add(new TextBlock
+                {
+                    Text = "EA MISSION MODE", FontWeight = FontWeights.Bold, FontSize = 10.5f, Foreground = BrushTextMuted
+                });
+                var modeRow = new Grid { Margin = new Thickness(0f, 3f, 0f, 3f) };
+                AddModeButton(modeRow, "C2 Attack", AirborneEaMode.C2Attack, 0);
+                AddModeButton(modeRow, "Hybrid", AirborneEaMode.Hybrid, 1);
+                AddModeButton(modeRow, "Radar EA", AirborneEaMode.RadarEa, 2);
+                _eaMission.Children.Add(modeRow);
+                _eaStatus = new TextBlock
+                {
+                    FontSize = 10f, Foreground = BrushTextLight, Margin = new Thickness(0f, 0f, 0f, 6f),
+                    TextWrapping = TextWrapping.Wrap
+                };
+                _eaMission.Children.Add(_eaStatus);
+                jamStack.Children.Add(_eaMission);
 
                 // Phase 5: 3-Way Pod Strategy (Auto Split | Full Corridor | Eco Loiter)
                 bool isAirborneHost = _unit is Aircraft || _unit is Helicopter;
@@ -2579,6 +2614,7 @@ namespace DynamicEwMod.UI
 
             _lastStatusRefresh = unscaledNow;
             RefreshPassiveIntercepts();
+            RefreshC2();
 
             bool jammed = EwUnitStateManager.EvaluateLiveIncomingJammers(
                 _unit,
@@ -3156,6 +3192,60 @@ namespace DynamicEwMod.UI
                 btn.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
             });
             return btn;
+        }
+
+        private void AddModeButton(Grid row, string label, AirborneEaMode mode, int column)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            var button = new Button
+            {
+                Content = label, FontSize = 10.5f, Padding = new Thickness(4f), Margin = new Thickness(1f),
+                BorderThickness = new Thickness(1f)
+            };
+            button.Click += (s, e) =>
+            {
+                EwUnitStateManager.SetUnitEaMode(_unit, mode);
+                RefreshC2();
+            };
+            _eaButtons[(int)mode] = button;
+            Grid.SetColumn(button, column);
+            row.Children.Add(button);
+        }
+
+        private void RefreshC2()
+        {
+            if (EwC2AttackManager.TryGetVictimState(_unit, out var snap))
+            {
+                _spectrumC2Host.Visibility = Visibility.Visible;
+                _spectrumC2Host.Background = snap.LocalPlotOnly ? BrushRed : BrushTextAmber;
+                _spectrumC2Text.Text = $"C2 disruption · {snap.Level}  [hover]";
+                bool enabled = ReactionTime.EnabledFor(_unit);
+                bool local = enabled && snap.LocalPlotOnly && ReactionTime.OrientActive(_unit);
+                _spectrumC2Tip.Text = enabled
+                    ? $"Orient ×{snap.OrientMult:0.00} · Acquisition ×{C2AttackMath.ComputeAcquisitionMultiplier(snap.C2Load, false):0.00}\n" +
+                      $"Local plot only {(local ? "forced" : "unchanged")} · Deconfliction {(snap.NoDeconflict ? "blocked" : "unchanged")}"
+                    : "Reaction time disabled by difficulty. Local plot and deconfliction unchanged.";
+            }
+            else _spectrumC2Host.Visibility = Visibility.Collapsed;
+
+            if (_eaMission == null) return;
+            bool show = EwConfig.EnableC2Attack && EwUnitStateManager.HasUnitC2AttackCapability(_unit);
+            _eaMission.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            if (!show) return;
+            var mode = EwUnitStateManager.GetEffectiveEaMode(_unit);
+            Brush accent = mode == AirborneEaMode.C2Attack ? BrushTextAmber : mode == AirborneEaMode.Hybrid ? BrushTeal : BrushCyan;
+            for (int i = 0; i < _eaButtons.Length; i++)
+            {
+                bool active = i == (int)mode;
+                var button = _eaButtons[i];
+                button.Background = active ? accent : BrushBtnInactive;
+                button.Foreground = active ? BrushTextDark : BrushTextLight;
+                button.BorderBrush = active ? accent : BrushCardBorder;
+            }
+            EwC2AttackManager.GetJammerDisruptedSummary(_unit, out int total, out int isolated);
+            string split = mode == AirborneEaMode.C2Attack ? "C2 Attack (100% C2 · 0% Radar)" :
+                mode == AirborneEaMode.Hybrid ? "Hybrid (65% C2 · 65% Radar)" : "Radar EA (0% C2 · 100% Radar)";
+            _eaStatus.Text = $"{split} · Disrupting {total} hostile ({isolated} isolated)";
         }
 
         private Button MakePodStrategyButton(

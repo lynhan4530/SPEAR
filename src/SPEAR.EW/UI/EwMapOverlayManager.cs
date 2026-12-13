@@ -71,6 +71,7 @@ namespace DynamicEwMod.UI
 
             EwShotCallerManager.Tick((float)GameTime.missionElapsedTime);
             EwCounterArmManager.Tick(GameTime.missionElapsedTime);
+            EwC2AttackManager.Tick(GameTime.missionElapsedTime);
 
             if (_renderable == null)
                 _renderable = new EwMapRenderable();
@@ -178,6 +179,7 @@ namespace DynamicEwMod.UI
 
             internal RadarEnergyMode RadarMode;
             internal JammerEnergyMode JammerMode;
+            internal AirborneEaMode EaMode;
             internal bool IsSurging;
 
             internal readonly List<GeoPosition> RadarEnvelope = new List<GeoPosition>(CircleSegments);
@@ -286,6 +288,15 @@ namespace DynamicEwMod.UI
             Noesis.Color.FromArgb(245, 192, 132, 252), Noesis.Color.FromArgb(245, 192, 132, 252), 2.3f);
         private static readonly MapFill FillOwnJamFocused = MapFill.From(
             Noesis.Color.FromArgb(52, 168, 85, 247), Noesis.Color.FromArgb(60, 168, 85, 247));
+
+        private static readonly MapStroke StrokeC2 = MapStroke.From(
+            Noesis.Color.FromArgb(235, 251, 191, 36), Noesis.Color.FromArgb(240, 251, 191, 36), 2f);
+        private static readonly MapFill FillC2 = MapFill.From(
+            Noesis.Color.FromArgb(54, 168, 85, 247), Noesis.Color.FromArgb(64, 168, 85, 247));
+        private static readonly MapStroke StrokeHybrid = MapStroke.From(
+            Noesis.Color.FromArgb(235, 45, 212, 191), Noesis.Color.FromArgb(240, 45, 212, 191), 2f);
+        private static readonly MapFill FillHybrid = MapFill.From(
+            Noesis.Color.FromArgb(42, 251, 191, 36), Noesis.Color.FromArgb(50, 251, 191, 36));
 
         private static readonly MapStroke StrokeOwnJamSurge = MapStroke.From(
             Noesis.Color.FromArgb(250, 251, 146, 60), Noesis.Color.FromArgb(250, 251, 146, 60), 2.6f);
@@ -592,6 +603,7 @@ namespace DynamicEwMod.UI
             {
                 JammerEnergyMode jMode = EwUnitStateManager.GetEffectiveJammerMode(unit);
                 slot.JammerMode = jMode;
+                slot.EaMode = EwUnitStateManager.GetEffectiveEaMode(unit);
                 EwMultiPodAndSurgeManager.GetThermalState(unit, out _, out bool isSurging, out _);
                 slot.IsSurging = isSurging;
                 List<SensorSystemECM> ecms = unit._obp._ecmSystems;
@@ -601,6 +613,7 @@ namespace DynamicEwMod.UI
                     SensorSystemECM ecm = ecms[i];
                     if (ecm == null || !EwUnitStateManager.IsSensorEffectivelyOn(ecm) || ecm._ecm?._ep == null)
                         continue;
+                    if (!EwMultiPodAndSurgeManager.IsCanonicalArrayGroupJammer(ecm, unit)) continue;
 
                     ECMParameters ep = ecm._ecm._ep;
                     bool isOff = (ecm.Jams.Value || ecm._associatedTarget != null || ecm._geoPositionTargeted) &&
@@ -608,6 +621,12 @@ namespace DynamicEwMod.UI
 
                     if (isOff)
                     {
+                        if (EwUnitStateManager.GetOrCreateEcmMeta(ep).Profile.HasArrayGroup)
+                        {
+                            Vector3 aim = EwMultiPodAndSurgeManager.GetJammerAimDir3D(ecm, unit);
+                            if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(ecm, unit,
+                                unit.transform.position + aim, out _, out ep, out _, out _)) continue;
+                        }
                         float rangeMult = jMode == JammerEnergyMode.Spot ? 1.15f : 1.00f;
                         if (isSurging) rangeMult *= 1.18f;
                         if (EwUnitStateManager.GetEffectivePodStrategy(unit) == AirbornePodStrategy.EcoLoiter &&
@@ -675,7 +694,9 @@ namespace DynamicEwMod.UI
                                 RangeDegrees = (float)(ep._maxRange * rangeMult * beamReachScale * primAirScale * UnityToDegrees)
                             };
 
-                            if (hasVirtualBeams && pSt.VirtualBeam2Target != null)
+                            if (hasVirtualBeams && pSt.VirtualBeam2Target != null &&
+                                EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(ecm, unit, pSt.VirtualBeam2Target.transform.position,
+                                    out _, out var beam2, out _, out _))
                             {
                                 float b2AirScale = ratAirScale;
                                 if (unit is Aircraft ac2)
@@ -693,10 +714,12 @@ namespace DynamicEwMod.UI
                                     CenterLon = pos._longitude,
                                     Heading = Utils.UnityYawToTrueHeading(pSt.VirtualBeam2HeadingDeg, pos),
                                     AngularWidth = fov,
-                                    RangeDegrees = (float)(ep._maxRange * rangeMult * beamReachScale * b2AirScale * UnityToDegrees)
+                                    RangeDegrees = (float)(beam2._maxRange * rangeMult * beamReachScale * b2AirScale * UnityToDegrees)
                                 };
                             }
-                            if (hasVirtualBeams && pSt.ActiveVirtualBeamCount >= 3 && pSt.VirtualBeam3Target != null)
+                            if (hasVirtualBeams && pSt.ActiveVirtualBeamCount >= 3 && pSt.VirtualBeam3Target != null &&
+                                EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(ecm, unit, pSt.VirtualBeam3Target.transform.position,
+                                    out _, out var beam3, out _, out _))
                             {
                                 float b3AirScale = ratAirScale;
                                 if (unit is Aircraft ac3)
@@ -714,7 +737,7 @@ namespace DynamicEwMod.UI
                                     CenterLon = pos._longitude,
                                     Heading = Utils.UnityYawToTrueHeading(pSt.VirtualBeam3HeadingDeg, pos),
                                     AngularWidth = fov,
-                                    RangeDegrees = (float)(ep._maxRange * rangeMult * beamReachScale * b3AirScale * UnityToDegrees)
+                                    RangeDegrees = (float)(beam3._maxRange * rangeMult * beamReachScale * b3AirScale * UnityToDegrees)
                                 };
                             }
 
@@ -726,7 +749,8 @@ namespace DynamicEwMod.UI
                             }
                         }
                     }
-                    else if (ep._noiseJamPower > 0f && !CarrierLaunchStandby.IsSilent(ecm) && !slot.ShowOwnSsjHalo)
+                    else if (ep._noiseJamPower > 0f && !CarrierLaunchStandby.IsSilent(ecm) && !slot.ShowOwnSsjHalo &&
+                        (slot.EaMode != AirborneEaMode.C2Attack || ep._type == ECMParameters.ECMType.Defensive))
                     {
                         slot.ShowOwnSsjHalo = true;
                         float haloRadiusUnity = (jMode == JammerEnergyMode.Spot ? 52f : 30f) * NmiToUnity;
@@ -812,45 +836,36 @@ namespace DynamicEwMod.UI
                         .Stroke(in StrokeHostileJam).Fill(in FillHostileJam).Geometry(in s.HostileJamPie);
                 }
 
+                bool c2 = !s.IsSurging && s.EaMode == AirborneEaMode.C2Attack;
+                bool hybrid = !s.IsSurging && s.EaMode == AirborneEaMode.Hybrid;
                 if (s.ShowOwnSojPie)
                 {
                     bool focused = s.JammerMode == JammerEnergyMode.Spot;
-                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeOwnJamSurge : ref (focused ? ref StrokeOwnJamFocused : ref StrokeOwnJamWide));
-                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref (focused ? ref FillOwnJamFocused : ref FillOwnJamWide));
+                    ref readonly MapStroke st = ref (c2 ? ref StrokeC2 : ref (hybrid ? ref StrokeHybrid :
+                        ref (s.IsSurging ? ref StrokeOwnJamSurge : ref (focused ? ref StrokeOwnJamFocused : ref StrokeOwnJamWide))));
+                    ref readonly MapFill fl = ref (c2 ? ref FillC2 : ref (hybrid ? ref FillHybrid :
+                        ref (s.IsSurging ? ref FillOwnJamSurge : ref (focused ? ref FillOwnJamFocused : ref FillOwnJamWide))));
                     ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
                         .Stroke(in st)
                         .Fill(in fl)
                         .Geometry(in s.OwnSojPie);
                 }
 
-                if (s.ShowSecondarySojPie)
+                if (s.ShowSecondarySojPie || s.ShowVirtualBeam2Pie || s.ShowVirtualBeam3Pie)
                 {
-                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeSecondaryJamSurge : ref StrokeSecondaryJam);
-                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref FillSecondaryJam);
-                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
-                        .Stroke(in st)
-                        .Fill(in fl)
-                        .Geometry(in s.SecondarySojPie);
-                }
-
-                if (s.ShowVirtualBeam2Pie)
-                {
-                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeSecondaryJamSurge : ref StrokeSecondaryJam);
-                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref FillSecondaryJam);
-                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
-                        .Stroke(in st)
-                        .Fill(in fl)
-                        .Geometry(in s.VirtualBeam2Pie);
-                }
-
-                if (s.ShowVirtualBeam3Pie)
-                {
-                    ref readonly MapStroke st = ref (s.IsSurging ? ref StrokeSecondaryJamSurge : ref StrokeSecondaryJam);
-                    ref readonly MapFill fl = ref (s.IsSurging ? ref FillOwnJamSurge : ref FillSecondaryJam);
-                    ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
-                        .Stroke(in st)
-                        .Fill(in fl)
-                        .Geometry(in s.VirtualBeam3Pie);
+                    ref readonly MapStroke st = ref (c2 ? ref StrokeC2 : ref (hybrid ? ref StrokeHybrid :
+                        ref (s.IsSurging ? ref StrokeSecondaryJamSurge : ref StrokeSecondaryJam)));
+                    ref readonly MapFill fl = ref (c2 ? ref FillC2 : ref (hybrid ? ref FillHybrid :
+                        ref (s.IsSurging ? ref FillOwnJamSurge : ref FillSecondaryJam)));
+                    if (s.ShowSecondarySojPie)
+                        ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                            .Stroke(in st).Fill(in fl).Geometry(in s.SecondarySojPie);
+                    if (s.ShowVirtualBeam2Pie)
+                        ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                            .Stroke(in st).Fill(in fl).Geometry(in s.VirtualBeam2Pie);
+                    if (s.ShowVirtualBeam3Pie)
+                        ctx.Pie(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                            .Stroke(in st).Fill(in fl).Geometry(in s.VirtualBeam3Pie);
                 }
 
                 if (s.ShowEscortBubble && s.EscortBubbleRing.Count > 0)
