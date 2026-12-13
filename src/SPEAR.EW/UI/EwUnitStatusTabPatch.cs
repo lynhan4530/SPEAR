@@ -583,8 +583,8 @@ namespace DynamicEwMod.UI
         private readonly TextBlock _spectrumDatalinkText;
         private readonly Border _spectrumDatalinkHost;
         private readonly TextBlock _dlTipTitleText;
-        private readonly TextBlock _dlTipConnectedHdr;
-        private readonly TextBlock _dlTipConnectedText;
+        private readonly TextBlock _dlTipClearHdr;
+        private readonly TextBlock _dlTipClearText;
         private readonly TextBlock _dlTipDisruptedHdr;
         private readonly TextBlock _dlTipDisruptedText;
         private readonly TextBlock _dlTipUplinksText;
@@ -935,7 +935,7 @@ namespace DynamicEwMod.UI
             _spectrumSourceText = new TextBlock { Foreground = BrushTextMuted, FontSize = 11f, Margin = new Thickness(0f, 0f, 0f, 2f) };
             _spectrumLossText = new TextBlock { Foreground = BrushTextLight, FontSize = 11f, Margin = new Thickness(0f, 0f, 0f, 2f) };
             _spectrumEmiText = new TextBlock { Foreground = BrushTextMuted, FontSize = 11f, Margin = new Thickness(0f, 0f, 0f, 2f) };
-            _spectrumDatalinkText = new TextBlock { Foreground = BrushTextMuted, FontSize = 11f };
+            _spectrumDatalinkText = new TextBlock { Foreground = BrushTextMuted, FontSize = 11f, TextWrapping = TextWrapping.Wrap };
             _spectrumDatalinkHost = new Border
             {
                 Background = BrushHitTransparent,
@@ -951,16 +951,16 @@ namespace DynamicEwMod.UI
                 Margin = new Thickness(0f, 0f, 0f, 4f),
                 TextWrapping = TextWrapping.Wrap
             };
-            _dlTipConnectedHdr = new TextBlock
+            _dlTipClearHdr = new TextBlock
             {
-                Text = "CONNECTED LINKS",
+                Text = "PEERS — EW CLEAR",
                 Foreground = BrushGreen,
                 FontSize = 10f,
                 FontWeight = FontWeights.Bold,
                 Margin = new Thickness(0f, 2f, 0f, 1f),
                 Visibility = Visibility.Collapsed
             };
-            _dlTipConnectedText = new TextBlock
+            _dlTipClearText = new TextBlock
             {
                 Foreground = BrushTextLight,
                 FontSize = 10.5f,
@@ -969,7 +969,7 @@ namespace DynamicEwMod.UI
             };
             _dlTipDisruptedHdr = new TextBlock
             {
-                Text = "DISRUPTED LINKS",
+                Text = "PEERS — EW DISRUPTION",
                 Foreground = BrushRed,
                 FontSize = 10f,
                 FontWeight = FontWeights.Bold,
@@ -993,7 +993,7 @@ namespace DynamicEwMod.UI
             };
             _dlTipEmptyText = new TextBlock
             {
-                Text = "No compatible friendly datalink peers currently in network.",
+                Text = "No peers evaluated.",
                 Foreground = BrushTextMuted,
                 FontSize = 10.5f,
                 TextWrapping = TextWrapping.Wrap,
@@ -1002,8 +1002,8 @@ namespace DynamicEwMod.UI
 
             var dlTipStack = new StackPanel { Orientation = Orientation.Vertical, MaxWidth = 340f };
             dlTipStack.Children.Add(_dlTipTitleText);
-            dlTipStack.Children.Add(_dlTipConnectedHdr);
-            dlTipStack.Children.Add(_dlTipConnectedText);
+            dlTipStack.Children.Add(_dlTipClearHdr);
+            dlTipStack.Children.Add(_dlTipClearText);
             dlTipStack.Children.Add(_dlTipDisruptedHdr);
             dlTipStack.Children.Add(_dlTipDisruptedText);
             dlTipStack.Children.Add(_dlTipUplinksText);
@@ -2519,9 +2519,22 @@ namespace DynamicEwMod.UI
             int legacyTotal = dlTotalPeers - dlTier1Total;
             string uplinkSuffix = dlUplinks > 0 ? $" · {dlUplinks} missile uplink(s) degraded" : string.Empty;
 
-            if (dlTier1Total > 0 && dlTier1Jammed == 0 && legacyJammed > 0)
+            string peerNoun = dlTotalPeers == 1 ? "peer" : "peers";
+            bool available = EwDatalinkManager.CanEvaluatePeerStatus(_unit);
+            bool simulatedOutage = SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecModuleSimulation.IsOffline(_unit);
+            if (simulatedOutage)
             {
-                _spectrumDatalinkText.Text = $"Datalink / CEC: CEC Clear ({dlTier1Total}/{dlTier1Total}) · {legacyJammed}/{legacyTotal} legacy jammed{uplinkSuffix}  [hover]";
+                _spectrumDatalinkText.Text = $"Datalink / CEC: Simulated CEC offline · radar damage{uplinkSuffix}";
+                _spectrumDatalinkText.Foreground = BrushTextAmber;
+            }
+            else if (!available)
+            {
+                _spectrumDatalinkText.Text = "Datalink / CEC: Unavailable";
+                _spectrumDatalinkText.Foreground = BrushTextMuted;
+            }
+            else if (dlTier1Total > 0 && dlTier1Jammed == 0 && legacyJammed > 0)
+            {
+                _spectrumDatalinkText.Text = $"Datalink / CEC: CEC clear ({dlTier1Total} evaluated) · {legacyJammed}/{legacyTotal} legacy jammed{uplinkSuffix}  [hover]";
                 _spectrumDatalinkText.Foreground = BrushTextAmber;
             }
             else if (dlTier1Jammed > 0)
@@ -2533,26 +2546,26 @@ namespace DynamicEwMod.UI
             }
             else if (dlJamPeers > 0)
             {
-                _spectrumDatalinkText.Text = $"Datalink / CEC: JAMMED — {dlJamPeers}/{dlTotalPeers} peer link(s) disrupted{uplinkSuffix}  [hover]";
+                _spectrumDatalinkText.Text = $"Datalink / CEC: JAMMED — {dlJamPeers}/{dlTotalPeers} peers disrupted{uplinkSuffix}  [hover]";
                 _spectrumDatalinkText.Foreground = BrushRed;
             }
             else if (dlUplinks > 0)
             {
-                _spectrumDatalinkText.Text = $"Datalink / CEC: {dlUplinks} missile uplink(s) degraded  [hover]";
+                _spectrumDatalinkText.Text = $"Datalink / CEC: {dlTotalPeers} {peerNoun} evaluated{uplinkSuffix}  [hover]";
                 _spectrumDatalinkText.Foreground = BrushTextAmber;
             }
             else if (dlTotalPeers > 0)
             {
-                _spectrumDatalinkText.Text = $"Datalink / CEC: Clear ({dlTotalPeers}/{dlTotalPeers} peers linked)  [hover]";
+                _spectrumDatalinkText.Text = $"Datalink / CEC: EW clear · {dlTotalPeers} {peerNoun} evaluated  [hover]";
                 _spectrumDatalinkText.Foreground = BrushTextMuted;
             }
             else
             {
-                _spectrumDatalinkText.Text = "Datalink / CEC: Standalone / Clear";
+                _spectrumDatalinkText.Text = "Datalink / CEC: No peers evaluated";
                 _spectrumDatalinkText.Foreground = BrushTextMuted;
             }
 
-            UpdateDatalinkTooltip();
+            UpdateDatalinkTooltip(available, simulatedOutage);
 
             RefreshSurgeAndEscortReadout();
             RefreshHeaderAndMeters();
@@ -3694,13 +3707,18 @@ namespace DynamicEwMod.UI
                 tb.Text = text;
         }
 
-        private void UpdateDatalinkTooltip()
+        private void UpdateDatalinkTooltip(bool available, bool simulatedOutage)
         {
             if (_dlTipTitleText == null || _unit == null)
                 return;
 
             string unitName = !string.IsNullOrEmpty(_unit.DisplayNameShort) ? _unit.DisplayNameShort : _unit.name;
-            string nextTitle = $"Datalink Network — {unitName}";
+            string nextTitle = simulatedOutage
+                ? $"Simulated CEC offline — {unitName}"
+                : $"EW assessment — {unitName}";
+            var availability = SPEAR.CEC.CecModuleSimulation.GetState(_unit);
+            if (availability.Known)
+                nextTitle += $"\nSPEAR simulation · Air-search {availability.Factor:P1}";
             if (!string.Equals(_dlTipTitleText.Text, nextTitle, StringComparison.Ordinal))
                 _dlTipTitleText.Text = nextTitle;
 
@@ -3721,7 +3739,7 @@ namespace DynamicEwMod.UI
                     if (okShown > 0)
                         _dlTipSb.Append('\n');
                     string std = EwDatalinkManager.FormatDatalinkStandardName(rec.LinkFlags, rec.Tier);
-                    _dlTipSb.Append("● ").Append(rec.PeerName).Append(" [").Append(std).Append("] — OK");
+                    _dlTipSb.Append("● ").Append(rec.PeerName).Append(" [").Append(std).Append("] — EW clear");
                     okShown++;
                 }
                 else
@@ -3733,9 +3751,9 @@ namespace DynamicEwMod.UI
                 _dlTipSb.Append("\n+").Append(okExtra).Append(" more");
 
             Visibility okVis = okShown > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (_dlTipConnectedHdr.Visibility != okVis)
-                _dlTipConnectedHdr.Visibility = okVis;
-            SetTooltipTextIfChanged(_dlTipConnectedText, okShown > 0 ? _dlTipSb.ToString() : string.Empty, okVis);
+            if (_dlTipClearHdr.Visibility != okVis)
+                _dlTipClearHdr.Visibility = okVis;
+            SetTooltipTextIfChanged(_dlTipClearText, okShown > 0 ? _dlTipSb.ToString() : string.Empty, okVis);
 
             int jamShown = 0;
             int jamExtra = 0;
@@ -3791,8 +3809,9 @@ namespace DynamicEwMod.UI
             Visibility emptyVis = (_dlPeerScratch.Count == 0 && _dlUplinkScratch.Count == 0)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
-            if (_dlTipEmptyText.Visibility != emptyVis)
-                _dlTipEmptyText.Visibility = emptyVis;
+            SetTooltipTextIfChanged(_dlTipEmptyText,
+                simulatedOutage ? "SPEAR simulation: radar damage. Native link health unknown."
+                : available ? "No peers evaluated." : "EW assessment unavailable.", emptyVis);
         }
 
         private static void AttachTooltip(FrameworkElement target, string title, string body, string stats, float maxWidth = 280f)

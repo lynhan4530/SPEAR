@@ -6,7 +6,39 @@ Add CEC design notes, reference files, and test reports directly to this folder.
 
 - [SPEAR source](../../src/SPEAR.CEC/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
+- [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
 - [Offline tests](../../tests/SPEAR.CEC.Tests/)
+- [Module damage discovery](MODULE_DAMAGE_DISCOVERY.md) — equipment state, repair and CEC reporting
+
+## Equipment diagnostics
+
+[CEC 01 manual test table](CEC_MANUAL_TEST.md) · [Mission INI](../../tests/manual/SPEAR-CEC-01-Equipment-Diagnostics.ini)
+
+Select a platform and press **Alt+F10** or **Ctrl+F10**. **Configured** shows the profile source, tier and links. **Observed** summarizes the current sensor list. Open **Show sensor details** to see individual entries. See the [display conventions and acceptance checks](MODULE_DAMAGE_DISCOVERY.md#diagnostics-implementation).
+
+**Game configuration** shows the selected unit's loaded record count and platform tier. **Show game configuration** expands its library entries, including Workshop contributions. The game and SPEAR use different tier scales. An omitted source flag is marked as a default. **Native link health unknown** remains independent of both configuration and EW results.
+
+## Simulated CEC module
+
+Open **Alt+F10** or **Ctrl+F10** and look for **SPEAR simulation**. [CEC](../../src/SPEAR.CEC/CecModuleSimulation.cs) counts distinct entries in the game's air-search list. A combined-role entry counts once. Surface-only, fire-control-only, helper and synthetic entries do not count. Reported damage of any grade or destruction removes an entry from the intact count until restored. Power state alone never changes the count.
+
+| Intact / total | Effective role | Added refresh delay |
+| --- | --- | --- |
+| All | Configured | 0 s |
+| More than half, fewer than all | Tier 1 → 2, Tier 2 → 3, Tier 3 → Receive-Only | 4 s |
+| Above zero through exactly half | Receive-Only | 12 s |
+| Zero intact | Offline | No sharing |
+| No qualifying entries | Unknown, existing behavior | Unchanged |
+
+Tier 0 remains offline. Bands use counts before rounding. Receive-Only can consume eligible peer tracks and cannot contribute or act as gateway. Existing eligibility rules still apply. Local observations and configured profiles stay unchanged. This is a gameplay estimate independent of [native link health](../Shared/CEC_LINK_DISCOVERY.md).
+
+Each endpoint's EW peer resistance scales by its own fraction. Existing immunity is preserved. Pair range uses the lower fraction once. For an otherwise unlimited pair, degradation uses the larger of the two existing platform range caps as its base. Full recovery restores unlimited reach. The longer endpoint delay applies once to changes in SPEAR shared track visibility, measured in mission seconds from the first observation. The timer runs on demand and pauses with the game. The bounded cache evicts the oldest record in a full bucket, so a displaced track must wait again.
+
+- To restore prior behavior, set `RadarDamageDisablesLink = false` under `[CEC.Simulation]` in `BepInEx/config/com.spear.seapower.cfg` and restart. The rule defaults to true for built-in CEC. It works independently of EW and is inactive if CEC is disabled or yields to standalone CEC.
+
+[CEC 02 manual test table](CEC_02_MODULE_DAMAGE.md) · [Mission INI](../../tests/manual/SPEAR-CEC-02-Module-Damage.ini) · [Additional coverage](CEC_MANUAL_TEST.md#simulated-module-follow-up). The earlier passes apply only to the binary rule. The initial damage preset failed. Use the [CEC 03 mission and test table](PROGRESSIVE_CEC_QA.md) for progressive degradation.
+
+The [automated CEC 03 run](PROGRESSIVE_CEC_QA.md#automated-cec-03) checks all twelve cases in a dedicated integrated session and saves per-case evidence for offline replay.
 
 ## Generate CEC tables
 

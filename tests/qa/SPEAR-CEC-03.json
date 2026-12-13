@@ -1,0 +1,16 @@
+{
+  "id": "SPEAR-CEC-03",
+  "name": "Progressive CEC degradation and recovery",
+  "phase": "AIO",
+  "missionPath": "SPEAR-CEC-03.ini",
+  "requireDynamicEw": true,
+  "steps": [
+    { "action": "snapshot_suite_health", "alias": "health" },
+    { "action": "wait_mission_seconds", "seconds": 20, "timeScale": 1, "pauseAfter": true },
+    { "action": "screenshot", "label": "initial", "selectUnit": "Nimitz" }
+  ],
+  "assertions": [
+    { "id": "health_ok", "kind": "suite_health", "snapshot": "health", "requireDynamicEwLoaded": true, "maxPatchErrors": 0 },
+    { "id": "runtime_health", "kind": "perf_and_logs", "minFps": 10, "maxBridgeErrors": 0, "maxDynamicEwErrors": 0 }
+  ]
+}

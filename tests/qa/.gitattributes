@@ -1,0 +1,2 @@
+# Keep the CEC 03 fixture byte-identical to its recorded live run on Windows.
+SPEAR-CEC-03.json text eol=lf

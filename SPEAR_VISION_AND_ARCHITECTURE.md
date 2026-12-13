@@ -105,6 +105,8 @@ Design the shared classification, per-tick environment and geometry data, and ho
 
 ## 6. Stage 1 decisions
 
+The approved [CEC diagnostics design](docs/CEC/MODULE_DAMAGE_DISCOVERY.md) places configured and observed status side by side and labels estimates as **Fallback**. The approved [simulated CEC module rule](docs/CEC/README.md#simulated-cec-module) uses the unrounded fraction of intact air-search entries to scale peer range and EW resistance, limit sharing roles and delay shared track updates. Zero qualifying entries preserve existing behavior. This is an explicit gameplay assumption, independent of the native link status. CEC owns the simulation. EW applies the per-unit factor to peer resistance and reports damage separately from interference. No game or Workshop definitions are changed.
+
 The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary repository for the four built-ins, their data and offline suites. Standalone repositories remain separate release targets.
 
 The [first ESM pass](docs/EW/README.md#first-esm-pass) was accepted on 2026-12-12. It covers delayed jammer identification and the Passive intercepts card. The [live ELINT panel](docs/EW/EPIC_3_ELINT.md) adds receiver reports and warning presentation to Electronic Warfare. It retains native voice alerts. The broader Stage 3 warning overhaul remains on the roadmap.

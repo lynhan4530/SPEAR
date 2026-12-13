@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Replaced the all-or-nothing CEC outage with [progressive air-search availability](docs/CEC/README.md#simulated-cec-module). Open **Alt+F10** or **Ctrl+F10** and look for **SPEAR simulation**. Intact radars still count when switched off. Surface-only and fire-control-only radars are excluded. Repairs restore availability. Units without qualifying radars show **Unknown** and keep their existing behavior.
+- Partial damage reduces sharing range and EW resistance. Above half availability, a damaged unit drops one tier and shared tracks take 4 extra mission seconds to refresh. At half or below, the unit becomes Receive-Only with a 12-second delay. Zero intact radars means Offline. Tier 3 drops to Receive-Only and Tier 0 stays Offline.
+- Added a [CEC 03 mission and automated QA checks](docs/CEC/PROGRESSIVE_CEC_QA.md#automated-cec-03). All 12 checks passed in Sea Power on 2026-12-13, including damage, repair and pause behavior. The temporary QA bridge measured first shared-track visibility at +4.002 s and +12.001 s. The bridge stays outside the player package.
+
+- CEC diagnostics now show the game's configuration separately from the SPEAR profile and observed equipment. Empty categories show N/A. The Electronic Warfare card and tooltip describe peers evaluated for disruption without claiming an established connection. [Manual follow-up](docs/CEC/CEC_MANUAL_TEST.md#reporting-follow-up) is pending.
+
+- Added side-by-side configured profiles and observed sensor counts to CEC diagnostics (Alt+F10 or Ctrl+F10). Expand **Show sensor details** to inspect individual entries. Estimates and default profiles carry a **Fallback** label. The player passed all 11 [CEC manual checks](docs/CEC/CEC_MANUAL_TEST.md).
+
 - Open **Radio Routine → Electronic Warfare → ELINT** to view live reports for the selected friendly unit. The table includes warning states and shared fixes. Use **Warnings only** to filter it, or drag the lower-right corner to resize. Double-click that corner to reset the size.
 - ELINT and **3D Profile** now open side by side when space allows and stack on narrower screens. Existing non-overlapping positions are preserved. See the [layout retest and manual checks](docs/EW/EPIC_3_ELINT.md).
 - Added receiver profiles, Auto and Continuous look-through, friendly interference and shared radar reports. The EW summary shows receiver tier, look-through and warning counts.

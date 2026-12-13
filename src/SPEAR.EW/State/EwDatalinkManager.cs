@@ -51,6 +51,7 @@ namespace DynamicEwMod.State
         {
             internal bool Jammed;
             internal double ExpiresAt;
+            internal float FactorA, FactorB;
         }
 
         private const float RadToDeg = 57.29578f;
@@ -167,13 +168,17 @@ namespace DynamicEwMod.State
                 return false;
 
             long key = MakePairKey(p1.UniqueID, p2.UniqueID);
+            float a = SPEAR.CEC.CecModuleSimulation.GetState(p1).Factor;
+            float b = SPEAR.CEC.CecModuleSimulation.GetState(p2).Factor;
+            if (p1.UniqueID > p2.UniqueID) (a, b) = (b, a);
             double now = GameTime.missionElapsedTime;
-            if (_peerJamCache.TryGetValue(key, out PeerCacheEntry cached) && now < cached.ExpiresAt)
+            if (_peerJamCache.TryGetValue(key, out PeerCacheEntry cached) && now < cached.ExpiresAt &&
+                cached.FactorA == a && cached.FactorB == b)
                 return cached.Jammed;
 
             float worstLoad = EvaluatePeerJamLoad(p1, p2, linkDistUnity, out DatalinkJamTier tier);
             bool jammed = worstLoad >= 1.00f;
-            _peerJamCache[key] = new PeerCacheEntry { Jammed = jammed, ExpiresAt = now + 0.5 };
+            _peerJamCache[key] = new PeerCacheEntry { Jammed = jammed, ExpiresAt = now + 0.5, FactorA = a, FactorB = b };
 
             if (jammed)
             {
@@ -212,8 +217,15 @@ namespace DynamicEwMod.State
 
             float load1 = ComputeReceiverBandJamLoad(pos1, pos2, p1._taskforce, in profile, linkRangeKm, bandMask);
             float load2 = ComputeReceiverBandJamLoad(pos2, pos1, p2._taskforce, in profile, linkRangeKm, bandMask);
+            load1 = SPEAR.CEC.CecModuleSimulation.GetState(p1).PeerLoad(load1);
+            load2 = SPEAR.CEC.CecModuleSimulation.GetState(p2).PeerLoad(load2);
             return load1 > load2 ? load1 : load2;
         }
+
+        // A false evaluation result means no disruption OR no evaluation.
+        // Keep the existing QA bridge signature and share its availability check with the UI.
+        internal static bool CanEvaluatePeerStatus(ObjectBase unit) =>
+            EwConfig.EnableMod && EwConfig.EnableDatalinkJamming && unit != null && !unit.IsDestroyed && unit._taskforce != null;
 
         internal static bool EvaluateLiveUnitDatalinkStatus(
             ObjectBase unit,
@@ -238,7 +250,7 @@ namespace DynamicEwMod.State
             tier1JammedCount = 0;
             tier1TotalCount = 0;
 
-            if (!EwConfig.EnableMod || !EwConfig.EnableDatalinkJamming || unit == null || unit.IsDestroyed || unit._taskforce == null)
+            if (!CanEvaluatePeerStatus(unit))
                 return false;
 
             Taskforce tf = unit._taskforce;

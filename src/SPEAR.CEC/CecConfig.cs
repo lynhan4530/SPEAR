@@ -14,6 +14,8 @@ namespace SPEAR.CEC
     /// </summary>
     public static class CecConfig
     {
+        internal static bool SimulateRadarDamage { get; set; } = true;
+
         private static volatile bool _enableExternalProfiles = true;
         private static volatile bool _allowExternalOverrides = false;
 
@@ -86,6 +88,7 @@ namespace SPEAR.CEC
         private const string ExternalProfilesSection = "ExternalProfiles";
 
         private static ConfigFile _configFile;
+        private static ConfigEntry<bool> _simulateRadarDamage;
         private static ConfigEntry<bool> _enableExternalProfilesEntry;
         private static ConfigEntry<bool> _allowExternalOverridesEntry;
 
@@ -99,6 +102,9 @@ namespace SPEAR.CEC
                 _configFile = config;
 
                 var settings = new SPEAR.Game.PillarSettings(config, "CEC", "com.cecmod.seapower");
+
+                _simulateRadarDamage = settings.Bind("Simulation", "RadarDamageDisablesLink", true,
+                    "SPEAR gameplay rule: air-search damage progressively reduces CEC sharing and peer resistance. Switching off alone has no effect.");
 
                 _enableExternalProfilesEntry = settings.Bind(
                     ExternalProfilesSection,
@@ -138,6 +144,8 @@ namespace SPEAR.CEC
 
         private static void SyncFromEntries()
         {
+            if (_simulateRadarDamage != null)
+                CecConfig.SimulateRadarDamage = _simulateRadarDamage.Value;
             if (_enableExternalProfilesEntry != null)
                 CecConfig.EnableExternalProfiles = _enableExternalProfilesEntry.Value;
             if (_allowExternalOverridesEntry != null)
