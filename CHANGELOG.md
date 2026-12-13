@@ -8,6 +8,11 @@
 
 - Added side-by-side configured profiles and observed sensor counts to CEC diagnostics (Alt+F10 or Ctrl+F10). Expand **Show sensor details** to inspect individual entries. Estimates and default profiles carry a **Fallback** label. The player passed all 11 [CEC manual checks](docs/CEC/CEC_MANUAL_TEST.md).
 
+- Open **Radio Routine → Electronic Warfare → ELINT** to view live reports for the selected friendly unit. The table includes warning states and shared fixes. Use **Warnings only** to filter it, or drag the lower-right corner to resize. Double-click that corner to reset the size.
+- ELINT and **3D Profile** now open side by side when space allows and stack on narrower screens. Existing non-overlapping positions are preserved. See the [layout retest and manual checks](docs/EW/EPIC_3_ELINT.md).
+- Added receiver profiles, Auto and Continuous look-through, friendly interference and shared radar reports. The EW summary shows receiver tier, look-through and warning counts.
+- Added an [unattended QA runner](docs/Shared/AIO_INTEGRATION.md#unattended-matrix) with backup recovery, profile comparisons and a focused ELINT check for overlapping or off-screen windows.
+
 - Added **Radio Routine → Electronic Warfare → Passive intercepts** for passive ESM units. Jammer reception starts as **Unknown jammer** and classification progresses while heard. The card groups emitters by platform, shows identification progress and retains silent entries for two minutes by default. Independent platform identification is preserved.
 
 - Passed the nine-case regression matrix after a baseline rerun. The [four-profile benchmark](docs/Shared/PERFORMANCE_BENCHMARK.md) measured 106.37 FPS integrated and 108.04 FPS standalone.

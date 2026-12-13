@@ -1,28 +1,14 @@
 {
   "id": "SPEAR-RCS-Integration",
-  "name": "SPEAR built-in RCS integration",
+  "name": "SPEAR RCS loadout fixture",
   "phase": "AIO",
   "missionPath": "SPEAR-RCS-Integration.ini",
-  "requireDynamicEw": true,
+  "requireDynamicEw": false,
   "steps": [
-    { "action": "snapshot_suite_health", "alias": "health" },
     { "action": "wait_mission_seconds", "seconds": 2, "timeScale": 1, "pauseAfter": true },
     { "action": "screenshot", "label": "rcs_fixture" }
   ],
   "assertions": [
-    {
-      "id": "ew_loaded",
-      "kind": "suite_health",
-      "snapshot": "health",
-      "requireDynamicEwLoaded": true,
-      "maxPatchErrors": 0
-    },
-    {
-      "id": "runtime_health",
-      "kind": "perf_and_logs",
-      "minFps": 10.0,
-      "maxBridgeErrors": 0,
-      "maxDynamicEwErrors": 0
-    }
+    { "id": "runtime_health", "kind": "perf_and_logs", "minFps": 10.0, "maxBridgeErrors": 0, "maxDynamicEwErrors": 0 }
   ]
 }

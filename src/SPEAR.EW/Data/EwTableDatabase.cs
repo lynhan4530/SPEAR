@@ -7,8 +7,68 @@ using System.Reflection;
 
 namespace DynamicEwMod.Data
 {
+    internal enum ReceiverTier { Analog, EarlyDigital, Wideband }
+
     public static class EwTableDatabase
     {
+        private static readonly Dictionary<string, ReceiverTier> Receivers =
+            new Dictionary<string, ReceiverTier>(StringComparer.OrdinalIgnoreCase);
+
+        private static string ReceiverKey(string name) =>
+            (name ?? "").Replace("AN/", "", StringComparison.OrdinalIgnoreCase)
+                .Replace("_", "").Replace("-", "").Replace(" ", "").Replace("(", "").Replace(")", "");
+
+        // Called once at receiver initialization. Prefer exact game IDs over Workshop aliases.
+        internal static int ReceiverCount => Receivers.Count;
+
+        internal static ReceiverTier ReceiverProfile(string name, string platform = null)
+        {
+            string key = ReceiverKey(name);
+            // Only generic systems inherit an aircraft-specific profile.
+            if (key.Length == 0 || key.Equals("USAircraftESM", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("AircraftRWR", StringComparison.OrdinalIgnoreCase) ||
+                key.Equals("ESM", StringComparison.OrdinalIgnoreCase))
+            {
+                string unit = ReceiverKey(platform);
+                foreach (var pair in Receivers)
+                    if (pair.Key.StartsWith("@", StringComparison.Ordinal) &&
+                        unit.IndexOf(pair.Key.Substring(1), StringComparison.OrdinalIgnoreCase) >= 0)
+                        return pair.Value;
+            }
+            if (Receivers.TryGetValue(key, out var tier)) return tier;
+            int longest = 0;
+            tier = ReceiverTier.EarlyDigital;
+            foreach (var pair in Receivers)
+                if (pair.Key.Length > longest && pair.Key[0] != '@' && key.IndexOf(pair.Key, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    tier = pair.Value;
+                    longest = pair.Key.Length;
+                }
+            if (longest == 0 && (key.IndexOf("wideband", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                key.IndexOf("digitalELINT", StringComparison.OrdinalIgnoreCase) >= 0))
+                return ReceiverTier.Wideband;
+            return tier;
+        }
+
+        private static void LoadReceivers(Assembly assembly, string path)
+        {
+            Receivers.Clear();
+            using var stream = OpenTableStream(assembly, path, "DynamicEwMod.Data.esm_system_profiles.csv");
+            if (stream == null)
+                throw new InvalidDataException("Missing ESM receiver profiles");
+            using var reader = new StreamReader(stream);
+            reader.ReadLine();
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                string[] fields = line.Split(',');
+                if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[0]) || !Enum.TryParse(fields[1].Trim(), out ReceiverTier tier))
+                    throw new InvalidDataException("Bad ESM profile " + line);
+                Receivers.Add(ReceiverKey(fields[0]), tier);
+            }
+        }
+
         private readonly struct RadarTableEntry
         {
             public readonly RadarEccmTier Tier;
@@ -186,11 +246,12 @@ namespace DynamicEwMod.Data
             Assembly asm = resourceAssembly ?? typeof(EwTableDatabase).Assembly;
             string asmDir = string.IsNullOrEmpty(asm.Location) ? string.Empty : (Path.GetDirectoryName(asm.Location) ?? string.Empty);
 
+            LoadReceivers(asm, Path.Combine(asmDir, "ew_tables", "esm_system_profiles.csv"));
             LoadRadarCsv(asm, Path.Combine(asmDir, "ew_tables", "radar_eccm_profiles.csv"));
             LoadEcmCsv(asm, Path.Combine(asmDir, "ew_tables", "ecm_system_profiles.csv"));
             LoadMissileCsv(asm, Path.Combine(asmDir, "ew_tables", "missile_eccm_profiles.csv"));
 
-            logInfo?.Invoke($"[DynamicEW] EwTableDatabase loaded {_radars.Count} radars, {_ecms.Count} ECMs, and {_missiles.Count} RF missiles ({MissingBonusNonArmMissileCount} missing-bonus RF/Command).");
+            logInfo?.Invoke($"[DynamicEW] EwTableDatabase loaded {ReceiverCount} receiver profiles, {_radars.Count} radars, {_ecms.Count} ECMs, and {_missiles.Count} RF missiles ({MissingBonusNonArmMissileCount} missing-bonus RF/Command).");
         }
 
         private static Stream OpenTableStream(Assembly asm, string diskPath, string resourceName)

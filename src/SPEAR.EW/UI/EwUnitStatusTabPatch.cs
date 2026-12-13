@@ -197,7 +197,7 @@ namespace DynamicEwMod.UI
             bool available = unit != null &&
                              !(unit is WeaponBase) &&
                              unit._obp != null &&
-                             (hasSensors || isPlayerAircraft || EwPassiveIntercepts.HasPassiveReceiver(unit));
+                             (hasSensors || isPlayerAircraft || EwPassiveIntercepts.HasReceiver(unit, out _, out _));
 
             host.EwTab.IsAvailable = available;
             DiagnosticStatus = $"Avail={available}, Sel={host.EwTab.IsSelected}, Views={_statusViews.Count}";
@@ -567,6 +567,9 @@ namespace DynamicEwMod.UI
         private readonly Border _spectrumBadge;
         private readonly TextBlock _spectrumBadgeText;
         private readonly TextBlock _spectrumSourceText;
+        private readonly TextBlock _receiverSummary;
+        private readonly Button _lookThrough;
+        private readonly Button _elint;
         private readonly Border _passiveInterceptCard;
         private readonly TextBlock _passiveInterceptText;
         private readonly TextBlock _passiveInterceptDetails;
@@ -768,6 +771,10 @@ namespace DynamicEwMod.UI
                 "Opens a compact side-view elevation window for the currently selected unit (Friendly on right, Enemy on left), showing 3D Pencil look-under vs. 2D Fan, up to 3 active beams/jammers, Escort Bubble, and Overhead Cone of Silence.",
                 "Takes zero space in this tab when closed");
             headerRight.Children.Add(_profile3DBtn);
+            _elint = MakeSegmentedButton("ELINT", () => EwElintWindow.Toggle(_unit), "Electronic intelligence",
+                "Open live emitter reports and radar warnings for the selected unit.");
+            _elint.Margin = new Thickness(0f, 0f, 6f, 0f);
+            headerRight.Children.Add(_elint);
 
             _mapMasterBtn = new Button
             {
@@ -1033,6 +1040,21 @@ namespace DynamicEwMod.UI
                 Text = "Passive intercepts", Foreground = BrushTextLight, FontSize = 11f,
                 FontWeight = FontWeights.SemiBold, Margin = new Thickness(0f, 0f, 0f, 4f)
             });
+            _receiverSummary = new TextBlock
+            {
+                Foreground = BrushTextLight, FontSize = 11f, TextWrapping = TextWrapping.Wrap
+            };
+            AttachTooltip(_receiverSummary, "Live electronic reports",
+                "Shows receiver tier, lowest current look-through across monitored bands and live warning counts.",
+                "Open ELINT beside 3D Profile for individual reports.");
+            _lookThrough = MakeSegmentedButton("Look-through", () =>
+            {
+                EwReceiverModel.Toggle(_unit);
+                RefreshPassiveIntercepts();
+            }, "Look-through", "Continuous keeps jamming uninterrupted. Auto briefly pauses SPEAR jamming to listen. Wideband receivers use automatic processing.");
+            _lookThrough.HorizontalAlignment = HorizontalAlignment.Left;
+            passiveStack.Children.Add(_receiverSummary);
+            passiveStack.Children.Add(_lookThrough);
             _passiveInterceptText = new TextBlock
             {
                 Foreground = BrushTextLight, FontSize = 11f, TextWrapping = TextWrapping.Wrap
@@ -2563,12 +2585,23 @@ namespace DynamicEwMod.UI
 
         private void RefreshPassiveIntercepts()
         {
-            _passiveInterceptCard.Visibility = EwConfig.EnableMod && EwPassiveIntercepts.HasPassiveReceiver(_unit)
+            bool available = EwPassiveIntercepts.HasReceiver(_unit, out var tier, out float reception);
+            _elint.Visibility = _passiveInterceptCard.Visibility = EwConfig.EnableMod && available && _unit.IsPlayerObject
                 ? Visibility.Visible : Visibility.Collapsed;
-            if (_passiveInterceptCard.Visibility == Visibility.Collapsed)
-                return;
+            if (_passiveInterceptCard.Visibility == Visibility.Collapsed) return;
 
-            bool listening = EwPassiveIntercepts.GetForUnit(_unit, _passiveIntercepts);
+            bool passive = EwPassiveIntercepts.HasPassiveReceiver(_unit);
+            EwPassiveIntercepts.GetForUnit(_unit, _passiveIntercepts);
+            bool listening = EwPassiveIntercepts.ListeningOnUnit(_unit);
+            _receiverSummary.Text = EwElintWindow.Summary(_unit, tier, reception, _passiveIntercepts);
+            _lookThrough.Visibility = passive && tier != ReceiverTier.Wideband && (_unit._obp?._ecmSystems?.Count ?? 0) > 0
+                ? Visibility.Visible : Visibility.Collapsed;
+            bool auto = EwReceiverModel.Auto(_unit);
+            _lookThrough.Content = auto ? "Look-through · Auto" : "Look-through · Continuous";
+            StyleAmberToggleButton(_lookThrough, auto);
+            // Keep the first-pass jammer list independent of the expanded live console.
+            _passiveIntercepts.RemoveAll(static item => item.Contact.Radar);
+            _passiveInterceptText.Visibility = passive ? Visibility.Visible : Visibility.Collapsed;
             _passiveInterceptDetailsButton.Visibility = _passiveIntercepts.Count > 0
                 ? Visibility.Visible : Visibility.Collapsed;
             if (_passiveIntercepts.Count == 0)

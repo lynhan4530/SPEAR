@@ -15,17 +15,21 @@ Add EW design notes, reference files, and test reports directly to this folder.
 
 In **Electronic Warfare → Incoming Spectrum Picture**, hover over **Datalink / CEC** for the EW assessment. The count covers peers evaluated for disruption. **No peers evaluated** means the assessment ran with an empty list. **Unavailable** means it could not run. Neither confirms connection loss. If built-in CEC reports a [simulated module outage](../CEC/README.md#simulated-cec-module), the card identifies radar damage separately from the EW assessment. See the [manual follow-up](../CEC/CEC_MANUAL_TEST.md#reporting-follow-up).
 
+## Live ELINT and RWR
+
+Open **Radio Routine → Electronic Warfare → ELINT** beside **3D Profile** on a friendly unit with a receiver. See the [controls and verification checklist](EPIC_3_ELINT.md) for the filter, window layout and remaining physical input checks.
+
 ## First ESM pass
 
-The first pass of [post-launch Epic 3](Standalone/Task/POST_LAUNCH_IMPROVEMENTS_BUCKET.md) is complete. The broader ELINT and RWR work remains open.
+The first pass of [post-launch Epic 3](Standalone/Task/POST_LAUNCH_IMPROVEMENTS_BUCKET.md) is complete.
 
 Use the [manual test table](ESM_MANUAL_TEST.md) with [SPEAR ESM 01 - Passive Intercepts](../../tests/manual/SPEAR-ESM-01-Passive-Intercepts.ini).
 
-Open **Radio Routine → Electronic Warfare → Passive intercepts** on a unit with a passive ESM receiver. The card appears below **Incoming Spectrum Picture**. It covers jammers only. An inactive receiver and an active receiver with no reports have different messages.
+Open **Radio Routine → Electronic Warfare → Passive intercepts** on a unit with a passive ESM receiver. The card appears below **Incoming Spectrum Picture**. The detailed card lists jammers. The summary and ELINT window also include radar reports. An inactive receiver and an active receiver with no reports have different messages.
 
 The first report shows **Unknown jammer** and a bearing. Subsequent observations advance the percentage. A single confirmed band is displayed when available. **Band unconfirmed** covers ambiguous reports. The emitter name appears on classification. A separately identified platform can appear alongside it. A position estimate alone does not establish identity.
 
-The card shows up to four platform groups, live first. **Intercept details** lists their individual emitters. Each receiver retains up to 32 emitter records. Missed observations pause progress and preserve the last bearing. Reacquisition before expiry resumes progress. After expiry, a new report starts fresh.
+The card shows up to four platform groups, live first. **Intercept details** lists their individual emitters. Each receiver retains up to 32 jammer records. Missed observations pause progress and preserve the last bearing. Reacquisition before expiry resumes progress. After expiry, a new report starts fresh.
 
 Set `InterceptRetentionSeconds` under `[EW.ESM]` in `BepInEx/config/com.spear.seapower.cfg`. The default is 120 mission seconds, with an effective range of 1–3600.
 
