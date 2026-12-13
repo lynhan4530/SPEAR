@@ -154,18 +154,17 @@ if ($DryRun) {
     exit 0
 }
 
-# Prepare isolated worktree
+# Prepare isolated worktree silently
 if (Test-Path -LiteralPath $worktreeDir) {
     if (-not $ReuseWorktree) {
         throw "Worktree already exists at $worktreeDir. Pass -ReuseWorktree or -Cleanup first."
     }
-    Write-Output "Reusing existing worktree $worktreeDir"
 } else {
     $branchExists = & git -C $repoRoot branch --list $branchName
     if ($branchExists) {
-        & git -C $repoRoot worktree add $worktreeDir $branchName
+        & git -C $repoRoot worktree add --quiet $worktreeDir $branchName 2>&1 | Out-Null
     } else {
-        & git -C $repoRoot worktree add -b $branchName $worktreeDir $BaseRef
+        & git -C $repoRoot worktree add --quiet -b $branchName $worktreeDir $BaseRef 2>&1 | Out-Null
     }
     if ($LASTEXITCODE -ne 0) { throw "Failed to create worktree $worktreeDir" }
 }
@@ -208,24 +207,19 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $fullArgs = $argList + @('-o', $lastMsgPath, '-')
 $escapedArgs = ($fullArgs | ForEach-Object { Format-WinArg $_ }) -join ' '
 
-Write-Output "Dispatching Codex ($Model / $ReasoningEffort) in $worktreeDir ..."
-[Console]::OutputEncoding = $utf8NoBom
+# Keep stdout completely silent during Codex execution so verbose logs do not bloat caller context.
 Push-Location -LiteralPath $worktreeDir
 try {
-    & cmd.exe /d /c "`"$codexPath`" $escapedArgs < `"$promptPath`" 2>&1" | Tee-Object -FilePath $stdoutPath
+    & cmd.exe /d /c "`"$codexPath`" $escapedArgs < `"$promptPath`" > `"$stdoutPath`" 2>&1"
     $codexExit = $LASTEXITCODE
 }
 finally {
     Pop-Location
 }
-Write-Output "Codex exited with code $codexExit"
 
 $logContent = if (Test-Path -LiteralPath $stdoutPath) { [IO.File]::ReadAllText($stdoutPath) } else { '' }
 $quotaExceeded = $logContent -match "You['’]ve hit your usage limit|usage_limit_reached|rate_limit_exceeded|insufficient_quota"
 $statusLabel = if ($quotaExceeded) { 'quota_exceeded' } elseif ($codexExit -eq 0) { 'completed' } else { 'failed' }
-if ($quotaExceeded) {
-    Write-Output 'FALLBACK TRIGGERED: Codex hit its usage limit. Preserving partial worktree changes for Antigravity takeover.'
-}
 
 # Collect changed and untracked files in worktree
 $statusLines = @(& git -C $worktreeDir status --porcelain)
@@ -260,7 +254,6 @@ $diffText = (& git -C $worktreeDir diff $BaseRef) -join "`n"
 $offlinePassed = $null
 $offlineLogPath = Join-Path $runDir 'offline-tests.log'
 if (-not $SkipOfflineTests -and -not $quotaExceeded) {
-    Write-Output "Running offline verification in $worktreeDir ..."
     $testScript = Join-Path $worktreeDir 'scripts\test-offline.ps1'
     $testProc = Start-Process -FilePath 'powershell.exe' `
         -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$testScript`"" `
@@ -269,7 +262,6 @@ if (-not $SkipOfflineTests -and -not $quotaExceeded) {
         -RedirectStandardError (Join-Path $runDir 'offline-tests.err.log') `
         -NoNewWindow -Wait -PassThru
     $offlinePassed = ($testProc.ExitCode -eq 0)
-    Write-Output "Offline tests passed: $offlinePassed (exit $($testProc.ExitCode))"
 }
 
 $summary = [ordered]@{
@@ -292,6 +284,7 @@ $summary = [ordered]@{
     artifacts          = [ordered]@{
         runDir      = $runDir
         prompt      = $promptPath
+        outputLog   = $stdoutPath
         lastMessage = $lastMsgPath
         diff        = $diffPath
         offlineLog  = $offlineLogPath
@@ -299,14 +292,12 @@ $summary = [ordered]@{
 }
 [IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5), $utf8NoBom)
 
-Write-Output "=== CODEX DISPATCH SUMMARY ==="
-Write-Output "Status       : $statusLabel"
-Write-Output "Summary JSON : $summaryPath"
-Write-Output "Changed files: $($changedFiles.Count)"
+# Compact single-block summary to minimize caller context usage.
+Write-Output "status=$statusLabel exit=$codexExit changed=$($changedFiles.Count) outOfLane=$($outOfLane.Count) offlineTests=$offlinePassed"
+Write-Output "summary=$summaryPath"
 if ($outOfLane.Count -gt 0) {
-    Write-Output "WARNING - OUT-OF-LANE FILES: $($outOfLane -join ', ')"
+    Write-Output "outOfLane=$($outOfLane -join ',')"
 }
-Write-Output "Offline tests: $offlinePassed"
 
 if ($quotaExceeded) {
     exit 42

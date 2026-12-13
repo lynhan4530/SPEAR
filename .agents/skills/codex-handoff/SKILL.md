@@ -52,6 +52,7 @@ Defaults:
 - `-Model gpt-6.3-astra`
 - `-ReasoningEffort high`
 - `-Sandbox workspace-write`
+- Runs silently (all Codex output redirected to `codex-output.log` on disk; stdout prints only a 2-line summary) so verbose logs never bloat Antigravity's context window or quota.
 - Runs `.\scripts\test-offline.ps1` automatically after Codex finishes and flags any out-of-lane file edits.
 - Pass `-ExtraAllowedPaths @("tests/manual/...")` only when the agreed design explicitly permits extra files.
 - Pass `-ReuseWorktree` for a follow-up fix pass on the same branch.
