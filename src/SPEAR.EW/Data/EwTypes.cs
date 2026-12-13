@@ -63,6 +63,27 @@ namespace DynamicEwMod.Data
         AirborneRatPod = 2
     }
 
+    [Flags]
+    public enum EcmCapabilities { None = 0, C2Attack = 1 << 0 }
+    public enum AirborneEaMode { RadarEa = 0, Hybrid = 1, C2Attack = 2 }
+    public enum C2DisruptionLevel { None, Light, Heavy, Severe }
+    public enum C2BandClass { None, PrimaryCommsVhUhfL, MidCommsS, UpperCommsC, HighRadarXKu }
+
+    public readonly struct AirframeEwProfile
+    {
+        public readonly AirframeEwBusClass BusClass;
+        public readonly EcmCapabilities Capabilities;
+        public readonly AirborneEaMode DefaultEaMode;
+
+        public AirframeEwProfile(AirframeEwBusClass busClass, EcmCapabilities capabilities = EcmCapabilities.None,
+            AirborneEaMode defaultEaMode = AirborneEaMode.RadarEa)
+        {
+            BusClass = busClass;
+            Capabilities = capabilities;
+            DefaultEaMode = defaultEaMode;
+        }
+    }
+
     public enum AirbornePodStrategy
     {
         AutoSplit = 0,
@@ -253,6 +274,14 @@ namespace DynamicEwMod.Data
         public readonly int SimultaneousBands;
         public readonly float DefaultCoverRangeNm;
         public readonly JammerPowerSource PowerSource;
+        public readonly EcmCapabilities Capabilities;
+        public readonly AirborneEaMode DefaultEaMode;
+        public readonly float C2PowerScale;
+        public readonly string ArrayGroup;
+        public readonly bool HasBodySector;
+        public readonly float SectorMinDeg, SectorMaxDeg;
+        public bool HasArrayGroup => !string.IsNullOrEmpty(ArrayGroup);
+        public bool IsC2AttackCapable => (Capabilities & EcmCapabilities.C2Attack) != 0;
 
         public EcmEwProfile(EcmArchitecture architecture, int simultaneousBands)
             : this(architecture, simultaneousBands, 0f, JammerPowerSource.ShipOrLand)
@@ -269,7 +298,20 @@ namespace DynamicEwMod.Data
             int simultaneousBands,
             float defaultCoverRangeNm,
             JammerPowerSource powerSource)
+            : this(architecture, simultaneousBands, defaultCoverRangeNm, powerSource, EcmCapabilities.None) { }
+
+        public EcmEwProfile(EcmArchitecture architecture, int simultaneousBands, float defaultCoverRangeNm,
+            JammerPowerSource powerSource, EcmCapabilities capabilities, AirborneEaMode defaultEaMode = AirborneEaMode.RadarEa,
+            float c2PowerScale = 1f, string arrayGroup = null, bool hasBodySector = false,
+            float sectorMinDeg = -180f, float sectorMaxDeg = 180f)
         {
+            Capabilities = capabilities;
+            DefaultEaMode = defaultEaMode;
+            C2PowerScale = c2PowerScale > 0 ? Math.Min(1.5f, Math.Max(.5f, c2PowerScale)) : 1f;
+            ArrayGroup = arrayGroup ?? string.Empty;
+            HasBodySector = hasBodySector;
+            SectorMinDeg = sectorMinDeg;
+            SectorMaxDeg = sectorMaxDeg;
             Architecture = architecture;
             SimultaneousBands = simultaneousBands < 1 ? 1 : simultaneousBands;
             DefaultCoverRangeNm = defaultCoverRangeNm > 0f ? defaultCoverRangeNm : 0f;

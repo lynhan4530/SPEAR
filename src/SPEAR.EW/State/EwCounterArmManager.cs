@@ -624,7 +624,7 @@ namespace DynamicEwMod.State
                                   st.PreviousTriage == CounterArmTriageDecision.HoldProtectedByUmbrella;
                     float penalty = CounterArmMath.ComputeJammedReactionPenaltySec(GetWorstRadarJammingLossPct(unit));
                     st.Phase = CounterArmUnitPhase.Reacting;
-                    st.ReactionCompleteTime = now + CounterArmMath.ComputeReactionDelaySec(crewTier, seed) + penalty;
+                    st.ReactionCompleteTime = now + CounterArmMath.ComputeReactionDelaySec(crewTier, seed) + penalty + C2Delay(unit);
                     st.StatusDetail = leaker ? "Umbrella leaker — going dark" :
                         penalty >= 1f ? "ARM inbound (jammed)" : "ARM inbound";
                 }
@@ -733,7 +733,7 @@ namespace DynamicEwMod.State
             ResolveSiteRadarEra(unit, st, out RadarEccmTier tier, out float jr);
             st.Phase = CounterArmUnitPhase.WarmingUp;
             st.WarmupCompleteTime = now + CounterArmMath.ComputeRadarWarmupDelaySec(
-                tier, jr, GetCrewSkillTier(unit), unit.UniqueID);
+                tier, jr, GetCrewSkillTier(unit), unit.UniqueID) + (handoff ? C2Delay(unit) : 0f);
             st.BlinkHandoffPending = handoff;
             st.StatusDetail = "Re-radiating";
         }
@@ -792,7 +792,7 @@ namespace DynamicEwMod.State
             ResetPhase(txState, CounterArmUnitPhase.Reacting, detail);
             txState.SaturationAbort = true;
             txState.ReactionCompleteTime = now + CounterArmMath.ComputeDualArmSaturationDelaySec(
-                GetCrewSkillTier(transmitter), transmitter.UniqueID);
+                GetCrewSkillTier(transmitter), transmitter.UniqueID) + C2Delay(transmitter);
         }
 
         private static void UpdateBlinkPair(ObjectBase dark, CounterArmUnitState darkState,
@@ -1261,10 +1261,16 @@ namespace DynamicEwMod.State
             }
         }
 
+        private static float C2Delay(ObjectBase site) =>
+            EwC2AttackManager.TryGetVictimState(site, out var snap) ? C2AttackMath.ComputeCounterArmC2DelaySec(snap.C2Load) : 0f;
+
+        private static bool Disrupted(ObjectBase site) =>
+            EwC2AttackManager.TryGetVictimState(site, out var snap) && snap.Level >= C2DisruptionLevel.Heavy;
+
         private static bool HasHealthyLink(ObjectBase unit, ObjectBase cand, float linkDistUnity)
         {
             return linkDistUnity / CounterArmMath.UnityPerNmi <= CounterArmMath.UmbrellaHardwiredRangeNm ||
-                   !EwDatalinkManager.IsPeerDatalinkJammed(unit, cand, linkDistUnity);
+                (!Disrupted(unit) && !Disrupted(cand) && !EwDatalinkManager.IsPeerDatalinkJammed(unit, cand, linkDistUnity));
         }
 
         private static bool HasFreeGuidanceChannel(ObjectBase unit)
@@ -1426,7 +1432,7 @@ namespace DynamicEwMod.State
             return false;
         }
 
-        private static int GetCrewSkillTier(ObjectBase unit)
+        internal static int GetCrewSkillTier(ObjectBase unit)
         {
             if (unit?._crew == null)
                 return 1;

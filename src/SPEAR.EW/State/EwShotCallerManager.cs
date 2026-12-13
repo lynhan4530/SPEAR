@@ -547,7 +547,8 @@ namespace DynamicEwMod.State
 
             bool multiThreatDeconflict = threatCount >= 2;
             JammerFocusBand leadBand = EwUnitStateManager.GetEffectiveJammerFocusBand(lead);
-            if (!multiThreatDeconflict && ewWingCount >= 1 && leadBand == JammerFocusBand.Auto)
+            bool c2Lead = EwUnitStateManager.GetEffectiveEaMode(lead) == AirborneEaMode.C2Attack;
+            if (!c2Lead && !multiThreatDeconflict && ewWingCount >= 1 && leadBand == JammerFocusBand.Auto)
                 leadBand = JammerFocusBand.AirSearch;
 
             leadSt.Role = ShotCallerRole.FlightLead;
@@ -555,7 +556,7 @@ namespace DynamicEwMod.State
             leadSt.BacklobeStatus = ShotCallerBacklobeStatus.NotApplicable;
             leadSt.TargetName = primaryTarget != null ? (primaryTarget.DisplayNameShort ?? string.Empty) : "Sector";
 
-            if (!multiThreatDeconflict && ewWingCount >= 1)
+            if (!c2Lead && !multiThreatDeconflict && ewWingCount >= 1)
             {
                 leadSt.StatusNote = FormatBandSplitNote(leadBand);
                 ApplyBandSplit(lead, leadBand);
@@ -614,11 +615,12 @@ namespace DynamicEwMod.State
                 {
                     JammerFocusBand wingBand = RacetrackAndShotCallerMath.SelectSingleThreatBandSplit(wingSlot, inboundMissiles, leadBand);
                     EngageConsortJammer(wing, wingEcm, primaryTarget, primaryUseGeo, primaryGeo);
-                    ApplyBandSplit(wing, wingBand);
+                    bool c2Wing = EwUnitStateManager.GetEffectiveEaMode(wing) == AirborneEaMode.C2Attack;
+                    if (!c2Wing) ApplyBandSplit(wing, wingBand);
                     wSt.IsManagedJamming = true;
-                    wSt.Role = ShotCallerRole.BandSplitStack;
-                    wSt.AssignedBand = wingBand;
-                    wSt.StatusNote = FormatBandSplitNote(wingBand);
+                    wSt.Role = c2Wing ? ShotCallerRole.FlankCover : ShotCallerRole.BandSplitStack;
+                    wSt.AssignedBand = c2Wing ? JammerFocusBand.Auto : wingBand;
+                    wSt.StatusNote = c2Wing ? "C2 Attack" : FormatBandSplitNote(wingBand);
                     wSt.TargetName = primaryTarget != null ? (primaryTarget.DisplayNameShort ?? string.Empty) : "Sector";
                 }
 
@@ -926,7 +928,7 @@ namespace DynamicEwMod.State
 
         private static void ApplyBandSplit(ObjectBase unit, JammerFocusBand band)
         {
-            if (unit == null)
+            if (unit == null || EwUnitStateManager.GetEffectiveEaMode(unit) == AirborneEaMode.C2Attack)
                 return;
 
             if (EwUnitStateManager.GetEffectiveJammerFocusBand(unit) != band)

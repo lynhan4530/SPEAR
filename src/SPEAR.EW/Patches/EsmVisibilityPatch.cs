@@ -82,7 +82,14 @@ namespace DynamicEwMod.Patches
                         continue;
                     }
 
-                    ECMParameters ep = sEcm._ecm._ep;
+                    if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(sEcm, targetObject, ownPosition,
+                        out var face, out var ep, out var esmEcmProfile, out _, enforceRange: false))
+                    {
+                        detectedEmittingSensorSystems.RemoveAt(i);
+                        continue;
+                    }
+                    bool c2Only = ep._type != ECMParameters.ECMType.Defensive &&
+                        EwUnitStateManager.GetEffectiveEaMode(targetObject) == AirborneEaMode.C2Attack;
                     bool isOff = sEcm.Jams.Value &&
                         (ep._type == ECMParameters.ECMType.Offensive || ep._type == ECMParameters.ECMType.Universal);
                     float powerKw = isOff ? ep._peakPower : ep._noiseJamPower;
@@ -103,6 +110,7 @@ namespace DynamicEwMod.Patches
                     for (int j = 0; j < freqCount; j++)
                     {
                         Globals.Frequency freq = ep._frequencies[j];
+                        if (c2Only && !EwUnitStateManager.IsPrimaryC2Frequency(freq)) continue;
                         if (frequencies != null && !frequencies.Contains(freq))
                             continue;
 
@@ -111,7 +119,7 @@ namespace DynamicEwMod.Patches
                         if (EwConfig.EnableFiniteBandPower && ecmMeta != null)
                         {
                             bf = EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(
-                                sEcm,
+                                face,
                                 targetObject,
                                 freq,
                                 in ecmMeta.Profile);
@@ -129,11 +137,8 @@ namespace DynamicEwMod.Patches
                         continue;
                     }
 
-                    EcmEwProfile esmEcmProfile = ecmMeta != null
-                        ? ecmMeta.Profile
-                        : EcmEwProfile.FromArchitecture(EcmArchitecture.Barrage, 1);
                     float esmScale = EwMultiPodAndSurgeManager.GetUnitEsmEmissionScale(
-                        sEcm, targetObject, in esmEcmProfile, out float clampedPeakKw);
+                        face, targetObject, in esmEcmProfile, out float clampedPeakKw);
                     float effKw = isOff ? clampedPeakKw : powerKw;
                     double sig = (effKw * esmScale) * 1000.0 * ep._gainFactor * gainFactor * bestBandWlSq / fourPiDistSq / 1000.0;
                     if (sig > maxSignal)

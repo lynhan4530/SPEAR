@@ -394,7 +394,7 @@ namespace DynamicEwMod.State
                 profile.Architecture == EcmArchitecture.MultiBeamAESA &&
                 jamHost != null &&
                 _statesByUnitId.TryGetValue(jamHost.UniqueID, out UnitPodAndSurgeState st) &&
-                st.PrimaryJammer == jammer &&
+                (st.PrimaryJammer == jammer || SameArray(st.PrimaryJammer, jammer)) &&
                 st.ActiveVirtualBeamCount > 1)
             {
                 mult *= AirborneAnd3DEwMath.ComputeMultiBeamPowerFactor(st.ActiveVirtualBeamCount);
@@ -698,6 +698,9 @@ namespace DynamicEwMod.State
             if (!EwConfig.EnableMod || !EwConfig.EnableEscortCoverBubbles || jammer == null || jammer._ecm?._ep == null)
                 return false;
 
+            if (EwUnitStateManager.GetEffectiveEaMode(jammer._baseObject) == AirborneEaMode.C2Attack)
+                return false;
+
             if (!EwUnitStateManager.IsSensorEffectivelyOn(jammer) ||
                 (!jammer.Jams.Value && jammer._associatedTarget == null && !jammer._geoPositionTargeted))
                 return false;
@@ -747,7 +750,7 @@ namespace DynamicEwMod.State
                 return true;
 
             JammerFocusBand focusBand = EwUnitStateManager.GetEffectiveJammerFocusBand(jamHost);
-            if (focusBand == JammerFocusBand.Auto &&
+            if ((focusBand == JammerFocusBand.Auto || EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack) &&
                 jamHost != null &&
                 _statesByUnitId.TryGetValue(jamHost.UniqueID, out UnitPodAndSurgeState st) &&
                 st.FocusedBandMask != 0u)
@@ -776,11 +779,12 @@ namespace DynamicEwMod.State
 
             if (!EwConfig.EnableSmartMultiPodFocusing || jamHost == null || !_statesByUnitId.TryGetValue(jamHost.UniqueID, out UnitPodAndSurgeState st))
             {
-                bool legacyFocus = totalBands <= 1 || EwUnitStateManager.DoesFrequencyMatchFocusBand(freq, focusBand);
+                bool legacyFocus = totalBands <= 1 || (EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack
+                    ? EwUnitStateManager.IsPrimaryC2Frequency(freq) : EwUnitStateManager.DoesFrequencyMatchFocusBand(freq, focusBand));
                 return EwPhysicsMath.ComputeBandPowerFactor(totalBands, in profile, mode, legacyFocus);
             }
 
-            bool isSecondary = _managedSecondaryPods.Contains(jammer);
+            bool isSecondary = _managedSecondaryPods.Contains(jammer) || SameArray(st.SecondaryJammer, jammer);
             int corridorPods = isSecondary ? 1 : Math.Max(1, st.CorridorPodCount);
             int combinedSim = isSecondary ? profile.SimultaneousBands : Math.Max(profile.SimultaneousBands, st.CombinedSimultaneousBands);
             uint freqBit = 1u << (int)freq;
@@ -791,7 +795,7 @@ namespace DynamicEwMod.State
             {
                 isFocused = true;
             }
-            else if (focusBand == JammerFocusBand.Auto)
+            else if (focusBand == JammerFocusBand.Auto || EwUnitStateManager.GetEffectiveEaMode(jamHost) == AirborneEaMode.C2Attack)
             {
                 isFocused = st.FocusedBandMask == 0u || (st.FocusedBandMask & freqBit) != 0u;
             }
@@ -808,6 +812,80 @@ namespace DynamicEwMod.State
                 mode,
                 isFocused,
                 activeThreatCount);
+        }
+
+        private static bool SameArray(SensorSystemECM a, SensorSystemECM b)
+        {
+            if (a?._ecm?._ep == null || b?._ecm?._ep == null) return false;
+            var p = EwUnitStateManager.GetOrCreateEcmMeta(a._ecm._ep).Profile;
+            return p.HasArrayGroup && string.Equals(p.ArrayGroup,
+                EwUnitStateManager.GetOrCreateEcmMeta(b._ecm._ep).Profile.ArrayGroup, StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool IsCanonicalArrayGroupJammer(SensorSystemECM jammer, ObjectBase jamHost)
+        {
+            if (jammer?._ecm?._ep == null || jamHost == null) return false;
+            if (!EwUnitStateManager.GetOrCreateEcmMeta(jammer._ecm._ep).Profile.HasArrayGroup) return true;
+            var slots = jamHost._obp?._ecmSystems;
+            if (slots == null) return false;
+            SensorSystemECM first = null, standby = null;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var slot = slots[i];
+                if (slot == null || slot.IsDestroyed || slot.Inoperable.Value || !SameArray(jammer, slot)) continue;
+                if (standby == null) standby = slot;
+                if (!EwUnitStateManager.IsJammerRadiatingNoise(slot) || EwReceiverModel.InPause(slot)) continue;
+                // A tasked slot owns the beam even if an earlier face is self-screening.
+                if (slot.Jams.Value) return slot == jammer;
+                if (first == null) first = slot;
+            }
+            return (first ?? standby) == jammer;
+        }
+
+        internal static bool TryResolveEffectiveArrayFace(SensorSystemECM radiatingJammer, ObjectBase jamHost,
+            Vector3 victimPos, out SensorSystemECM activeFace, out ECMParameters faceEp,
+            out EcmEwProfile faceProfile, out bool isDuplicateArraySlot, bool enforceRange = true)
+        {
+            activeFace = radiatingJammer;
+            faceEp = radiatingJammer?._ecm?._ep;
+            faceProfile = default;
+            isDuplicateArraySlot = false;
+            if (faceEp == null || jamHost == null || radiatingJammer.IsDestroyed || radiatingJammer.Inoperable.Value) return false;
+            faceProfile = EwUnitStateManager.GetOrCreateEcmMeta(faceEp).Profile;
+            if (faceProfile.HasArrayGroup || faceProfile.HasBodySector)
+            {
+                if (!IsCanonicalArrayGroupJammer(radiatingJammer, jamHost))
+                {
+                    isDuplicateArraySlot = true;
+                    return false;
+                }
+                Vector3 f = jamHost.transform.forward;
+                Vector3 d = victimPos - jamHost.transform.position;
+                float az = C2AttackMath.ComputeRelativeAzimuthDeg(f.x, f.z, d.x, d.z);
+                if (faceProfile.HasArrayGroup)
+                {
+                    var slots = jamHost._obp._ecmSystems;
+                    activeFace = null;
+                    for (int i = 0; i < slots.Count; i++)
+                    {
+                        var candidate = slots[i];
+                        if (candidate == null || candidate.IsDestroyed || candidate.Inoperable.Value ||
+                            !SameArray(radiatingJammer, candidate)) continue;
+                        var ep = candidate._ecm._ep;
+                        var profile = EwUnitStateManager.GetOrCreateEcmMeta(ep).Profile;
+                        if (profile.HasBodySector && !C2AttackMath.IsAngleInSector(az, profile.SectorMinDeg, profile.SectorMaxDeg))
+                            continue;
+                        activeFace = candidate;
+                        faceEp = ep;
+                        faceProfile = profile;
+                        break;
+                    }
+                    if (activeFace == null) return false;
+                }
+                else if (!C2AttackMath.IsAngleInSector(az, faceProfile.SectorMinDeg, faceProfile.SectorMaxDeg)) return false;
+            }
+            return !enforceRange || faceEp._maxRange <= 0f ||
+                (victimPos - activeFace.SensorPosition).sqrMagnitude <= faceEp._maxRange * faceEp._maxRange;
         }
 
         private static bool IsPodActivelyTasked(SensorSystemECM e)
@@ -855,7 +933,18 @@ namespace DynamicEwMod.State
                 if (t != ECMParameters.ECMType.Offensive && t != ECMParameters.ECMType.Universal)
                     continue;
 
-                totalOff++;
+                bool counted = false;
+                if (EwUnitStateManager.GetOrCreateEcmMeta(e._ecm._ep).Profile.HasArrayGroup)
+                    for (int j = 0; j < i; j++)
+                    {
+                        var previous = ecms[j];
+                        if (previous == null || previous.IsDestroyed || previous.Inoperable.Value ||
+                            previous._ecm?._ep?._type == ECMParameters.ECMType.Defensive || !SameArray(e, previous)) continue;
+                        counted = true;
+                        break;
+                    }
+                if (!counted) totalOff++;
+                if (!IsCanonicalArrayGroupJammer(e, unit)) continue;
                 if (primary == null && !_managedSecondaryPods.Contains(e) && IsPodActivelyTasked(e))
                 {
                     primary = e;
@@ -864,6 +953,8 @@ namespace DynamicEwMod.State
 
             st.TotalOffensivePods = totalOff;
             st.PrimaryJammer = primary;
+            if (st.SecondaryJammer != null && SameArray(primary, st.SecondaryJammer))
+                ReleaseSecondaryPod(st, primaryStillActive: true);
 
             if (primary == null)
             {
@@ -900,8 +991,9 @@ namespace DynamicEwMod.State
             float coverUnitySq = (coverNm * EscortAndSurgeMath.UnityPerNmi) * (coverNm * EscortAndSurgeMath.UnityPerNmi);
 
             Vector3 jamPos = primary.SensorPosition;
-            float halfFov = (primEp._jamConeFov > 1f ? primEp._jamConeFov : 30f) * 0.5f;
-            float maxRangeSq = primEp._maxRange * primEp._maxRange;
+            float halfFov;
+            var eaMode = EwUnitStateManager.GetEffectiveEaMode(unit);
+            var contacts = unit._taskforce?.PlottingTable?.LocalVehicles;
             Vector3 aimDirH = GetJammerAimDirHorizontal(primary, unit);
 
             for (int c = 0; c < _threatClusters.Length; c++)
@@ -964,7 +1056,10 @@ namespace DynamicEwMod.State
 
                     Vector3 delta = obj.transform.position - jamPos;
                     float distSq = delta.sqrMagnitude;
-                    if (distSq > maxRangeSq)
+                    if (eaMode != AirborneEaMode.RadarEa && (contacts == null || !contacts.ContainsKey(obj) ||
+                        obj._taskforce == null || unit._taskforce.RelationshipTo(obj._taskforce) != RelationsState.Hostile))
+                        continue;
+                    if (!TryResolveEffectiveArrayFace(primary, unit, obj.transform.position, out _, out var selectedEp, out _, out _))
                         continue;
 
                     float distUnity = Mathf.Sqrt(distSq);
@@ -974,12 +1069,15 @@ namespace DynamicEwMod.State
                         continue;
 
                     float distNm = distUnity / EscortAndSurgeMath.UnityPerNmi;
-                    bool hasActiveTgt = HasActiveRadarsAndCollectBands(obj._obp._targetingRadarSystems, ref t1Mask, out bool inPrimaryCheck);
-                    bool hasActiveSrc = HasActiveRadarsAndCollectBands(obj._obp._searchRadarSystems, ref t2Mask, out _);
+                    bool hasActiveTgt = eaMode != AirborneEaMode.C2Attack &&
+                        HasActiveRadarsAndCollectBands(obj._obp._targetingRadarSystems, ref t1Mask, out _);
+                    bool hasActiveSrc = eaMode != AirborneEaMode.C2Attack &&
+                        HasActiveRadarsAndCollectBands(obj._obp._searchRadarSystems, ref t2Mask, out _);
 
                     if ((hasActiveTgt || obj._obp._aawCapability > 0) && distNm < nearestSamNm)
                         nearestSamNm = distNm;
 
+                    halfFov = (selectedEp._jamConeFov > 1f ? selectedEp._jamConeFov : 30f) * .5f;
                     float yawDeg = Mathf.Abs(Utils.calculateYawToTarget(aimDirH, jamPos, obj.transform.position));
                     bool inPrimaryCone = yawDeg <= halfFov;
 
@@ -992,6 +1090,13 @@ namespace DynamicEwMod.State
                         float score = (hasActiveTgt ? 100f : (hasActiveSrc ? 40f : 10f))
                             + obj._obp._aawCapability * 5f
                             - distNm * 0.25f;
+                        if (eaMode != AirborneEaMode.RadarEa)
+                        {
+                            float c2Score = (obj._obp._flightDeck != null ? 120f :
+                                ReactionTime.IsDatalinkSource(obj) ? 100f : obj.IsFormationLeader ? 75f :
+                                obj._obp._aawCapability > 0 ? 55f : 25f) - distNm * .25f;
+                            score = eaMode == AirborneEaMode.Hybrid ? .5f * (score + c2Score) : c2Score;
+                        }
 
                         if (EwConfig.EnableSmartMultiPodFocusing && totalOff >= 2 && score > bestSecondaryScore)
                         {
@@ -1110,6 +1215,16 @@ namespace DynamicEwMod.State
             st.Tier1ThreatMask = t1Mask;
             st.Tier2ThreatMask = t2Mask;
             st.CombinedSimultaneousBands = Math.Max(1, st.CorridorPodCount) * primProfile.SimultaneousBands;
+            if (eaMode == AirborneEaMode.C2Attack)
+            {
+                t1Mask = t2Mask = 0;
+                var bands = primEp._frequencies;
+                for (int i = 0; bands != null && i < bands.Count; i++)
+                {
+                    if (EwUnitStateManager.IsPrimaryC2Frequency(bands[i])) t1Mask |= 1u << (int)bands[i];
+                    else t2Mask |= 1u << (int)bands[i];
+                }
+            }
             st.FocusedBandMask = EscortAndSurgeMath.SelectPriorityBandsBitmask(
                 t1Mask,
                 t2Mask,
@@ -1194,7 +1309,7 @@ namespace DynamicEwMod.State
             if (st.SecondaryJammer != null &&
                 !st.SecondaryJammer.IsDestroyed &&
                 !st.SecondaryJammer.Inoperable.Value &&
-                st.SecondaryJammer != primary)
+                st.SecondaryJammer != primary && !SameArray(st.SecondaryJammer, primary))
             {
                 _managedSecondaryPods.Add(st.SecondaryJammer);
                 return st.SecondaryJammer;
@@ -1204,7 +1319,7 @@ namespace DynamicEwMod.State
             for (int i = ecms.Count - 1; i >= 0; i--)
             {
                 SensorSystemECM e = ecms[i];
-                if (e == null || e == primary || e.IsDestroyed || e.Inoperable.Value || e._ecm?._ep == null)
+                if (e == null || e == primary || e.IsDestroyed || e.Inoperable.Value || e._ecm?._ep == null || SameArray(e, primary))
                     continue;
                 ECMParameters.ECMType t = e._ecm._ep._type;
                 if (t != ECMParameters.ECMType.Offensive && t != ECMParameters.ECMType.Universal)

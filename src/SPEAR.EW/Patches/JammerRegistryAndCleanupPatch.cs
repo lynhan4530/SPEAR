@@ -35,7 +35,7 @@ namespace DynamicEwMod.Patches
         [HarmonyPostfix]
         private static void SensorSystemEcmOnFixedUpdatePostfix(SensorSystemECM __instance)
         {
-            if (!EwConfig.EnableMod || !EwConfig.EnableMultiBeamAndSalvoSaturation || __instance == null)
+            if (!EwConfig.EnableMod || __instance == null)
                 return;
 
             if (!__instance.IsOn.Value || __instance.Inoperable.Value || __instance._ecm?._ep == null)
@@ -49,20 +49,17 @@ namespace DynamicEwMod.Patches
             if (owner == null || owner.IsDestroyed)
                 return;
 
-            if (!EwMultiPodAndSurgeManager.GetPodAndEscortSummary(owner, out UnitPodAndSurgeState st) ||
-                st.PrimaryJammer != __instance ||
-                st.ActiveVirtualBeamCount < 2)
-            {
-                return;
-            }
+            bool grouped = EwUnitStateManager.GetOrCreateEcmMeta(ep).Profile.HasArrayGroup;
+            if (!__instance.Jams.Value || EwReceiverModel.InPause(__instance) ||
+                !EwMultiPodAndSurgeManager.IsCanonicalArrayGroupJammer(__instance, owner)) return;
+            if (!grouped && (!EwConfig.EnableMultiBeamAndSalvoSaturation ||
+                !EwMultiPodAndSurgeManager.GetPodAndEscortSummary(owner, out UnitPodAndSurgeState st) ||
+                st.PrimaryJammer != __instance || st.ActiveVirtualBeamCount < 2)) return;
 
             List<ObjectBase> allObjs = Singleton<ObjectsManager>.Instance?._listOfAllObjects;
             if (allObjs == null)
                 return;
 
-            float halfFov = (ep._jamConeFov > 1f ? ep._jamConeFov : 30f) * 0.5f;
-            float maxRangeSq = ep._maxRange * ep._maxRange;
-            Vector3 jamPos = __instance.SensorPosition;
 
             for (int i = 0; i < allObjs.Count; i++)
             {
@@ -80,10 +77,11 @@ namespace DynamicEwMod.Patches
                 if (obj._ECMSystemsTryingToJamMe.Contains(__instance))
                     continue;
 
-                Vector3 delta = obj.transform.position - jamPos;
-                float distSq = delta.sqrMagnitude;
-                if (distSq > maxRangeSq)
-                    continue;
+                if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(__instance, owner, obj.transform.position,
+                    out var face, out var faceEp, out _, out _)) continue;
+                float halfFov = (faceEp._jamConeFov > 1f ? faceEp._jamConeFov : 30f) * .5f;
+                Vector3 jamPos = face.SensorPosition;
+                float distSq = (obj.transform.position - jamPos).sqrMagnitude;
 
                 float distUnity = Mathf.Sqrt(distSq);
                 float horizon = RadarCalculator.getRadarHorizon(
@@ -175,6 +173,7 @@ namespace DynamicEwMod.Patches
             EwRacetrackManager.OnUnitDestroyed(__instance);
             EwShotCallerManager.OnUnitDestroyed(__instance);
             EwCounterArmManager.OnUnitDestroyed(__instance);
+            EwC2AttackManager.OnUnitDestroyed(__instance);
             CarrierLaunchStandby.ClearForUnit(__instance);
         }
 
@@ -191,6 +190,7 @@ namespace DynamicEwMod.Patches
             EwRacetrackManager.OnUnitDestroyed(__instance);
             EwShotCallerManager.OnUnitDestroyed(__instance);
             EwCounterArmManager.OnUnitDestroyed(__instance);
+            EwC2AttackManager.OnUnitDestroyed(__instance);
             CarrierLaunchStandby.ClearForUnit(__instance);
         }
     }

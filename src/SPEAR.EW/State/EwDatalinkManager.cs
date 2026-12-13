@@ -113,6 +113,7 @@ namespace DynamicEwMod.State
             tier = DatalinkJamTier.Tier3_LegacyNarrowband;
             jamLoad = 0f;
             shouldDrop = false;
+            if (missile?._seeker is ActiveRadarSeeker ars && ars.isActive()) return false;
 
             AmmunitionParameters ap = missile?._ap;
             if (ap == null || ap._midCourseCorrection == null || !ap._midCourseCorrection.AllowsLauncherGuidance)
@@ -589,7 +590,8 @@ namespace DynamicEwMod.State
                 if (friendlyTf != null && jammer._baseObject._taskforce == friendlyTf)
                     continue;
 
-                ECMParameters ep = jammer._ecm?._ep;
+                if (!EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(jammer, jammer._baseObject, rxPos,
+                    out var face, out var ep, out var ecmProfile, out _)) continue;
                 if (ep == null || ep._frequencies == null || ep._frequencies.Count == 0)
                     continue;
 
@@ -599,7 +601,7 @@ namespace DynamicEwMod.State
                 if (powerKw <= 0f)
                     continue;
 
-                Vector3 jamPos = jammer.SensorPosition;
+                Vector3 jamPos = face.SensorPosition;
                 Vector3 jamToRx = rxPos - jamPos;
                 float distSq = jamToRx.sqrMagnitude;
                 if (distSq > ep._maxRange * ep._maxRange)
@@ -610,8 +612,8 @@ namespace DynamicEwMod.State
                 if (distUnity > horizon)
                     continue;
 
-                CachedEcmMeta meta = EwUnitStateManager.GetOrCreateEcmMeta(ep);
-                EcmEwProfile ecmProfile = meta != null ? meta.Profile : EcmEwProfile.FromArchitecture(EcmArchitecture.Barrage, 1);
+                var mode = isOff ? EwUnitStateManager.GetEffectiveEaMode(jammer._baseObject) : AirborneEaMode.RadarEa;
+                var caps = mode == AirborneEaMode.RadarEa ? ecmProfile.Capabilities : EcmCapabilities.C2Attack;
 
                 float bestBandFactor = 0f;
                 for (int fIdx = 0; fIdx < ep._frequencies.Count; fIdx++)
@@ -621,8 +623,10 @@ namespace DynamicEwMod.State
                         continue;
 
                     float bf = EwConfig.EnableFiniteBandPower
-                        ? EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(jammer, jammer._baseObject, freq, in ecmProfile)
+                        ? EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, jammer._baseObject, freq, in ecmProfile)
                         : 1.0f;
+                    bf *= C2AttackMath.GetCommsJamMultiplier(caps, mode, ecmProfile.C2PowerScale,
+                        EwUnitStateManager.IsPrimaryC2Frequency(freq));
                     if (bf > bestBandFactor)
                         bestBandFactor = bf;
                 }
@@ -650,7 +654,7 @@ namespace DynamicEwMod.State
                 }
 
                 float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                    jammer, jammer._baseObject, in ecmProfile, rxPos, includeBankAnd3D: true, out float clampedPeakKw);
+                    face, jammer._baseObject, in ecmProfile, rxPos, includeBankAnd3D: true, out float clampedPeakKw);
                 float effPowerKw = isOff ? clampedPeakKw : powerKw;
                 float jamRangeKm = distUnity * (float)(EwPhysicsMath.UnityToMeters / 1000.0);
 
