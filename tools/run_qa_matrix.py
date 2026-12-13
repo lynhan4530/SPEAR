@@ -20,7 +20,7 @@ SETTINGS = Path.home() / "AppData/LocalLow/Triassic Games/Sea Power/usersettings
 RCS = "SP_DynamicRCS"
 TEMP = {"IR": "DynamicIrMod.dll", "CEC": "CecMod.dll", "EW": "DynamicEwMod.dll"}
 MODS = {"RCS": RCS, **{p: "SPEAR-QA-Baseline-" + p for p in TEMP}}
-DEPENDENCIES = {"3835527459", "3380210757", "3737267013", "SPEAR"}
+DEPENDENCIES = {"3835527459", "3737267013", "SPEAR"}
 ORDER = re.compile(r"(?ms)^\[LoadOrder\]\n.*?(?=^\[|\Z)")
 
 
