@@ -6,7 +6,7 @@ SPEAR is the primary development repository for the four-mod *Sea Power* all-in-
 
 1. Work from the SPEAR root (`G:\Project\SPEAR` on this machine). Check `git status --short` and the relevant diffs. Preserve existing edits, untracked files and newly dropped documents.
 2. Read the [blueprint](SPEAR_VISION_AND_ARCHITECTURE.md) for scope and the [changelog](CHANGELOG.md) for recent work. Check the current code and scripts before claiming a feature is implemented, tested, pushed or released.
-3. Find the affected pillar below. Read its README and list its folder recursively, including new files that the README may not yet mention. Read the relevant design notes, data loaders and tests before editing. For work spanning pillars, check each affected folder and the [AIO integration notes](docs/Shared/AIO_INTEGRATION.md).
+3. Find the affected pillar below. Read its README and list its folder recursively, including new files that the README may not yet mention. Read the relevant design notes, data loaders and tests before editing. For work spanning pillars, check each affected folder and the [AIO integration notes](docs/internal/Shared/AIO_INTEGRATION.md).
 4. Follow the current user request. Resolve routine questions from the tree. Ask when conflicting requirements would change the intended gameplay, edition or scope.
 
 ## Find a module
@@ -15,16 +15,16 @@ Paths are relative to SPEAR. Standalone checkout names are relative to `G:\Proje
 
 | Pillar and docs | Live source | Data and entry points | Standalone checkout |
 | --- | --- | --- | --- |
-| [RCS](docs/RCS/README.md) | [SPEAR.RCS](src/SPEAR.RCS/) | [RCS CSVs](data/rcs_tables/), `Core/RcsTables.cs`, `DynamicRcsPlugin.cs` | `SP_DynamicRCS` |
-| [IR](docs/IR/README.md) | [SPEAR.IR](src/SPEAR.IR/) | [Thermal catalogs](src/SPEAR.IR/Thermal/), `DynamicIrPlugin.cs` | `DynamicIR` |
-| [CEC](docs/CEC/README.md) | [SPEAR.CEC](src/SPEAR.CEC/) | `CecDataTables.g.cs`, `CecExternalProfileLoader.cs`, `CecPlugin.cs` | `CEC_mod` |
-| [EW](docs/EW/README.md) | [SPEAR.EW](src/SPEAR.EW/) | [EW CSVs](data/ew_tables/), `Data/EwTableDatabase.cs`, `EwPlugin.cs` | `DynamicEW` |
+| [RCS](docs/internal/RCS/README.md) | [SPEAR.RCS](src/SPEAR.RCS/) | [RCS CSVs](data/rcs_tables/), `Core/RcsTables.cs`, `DynamicRcsPlugin.cs` | `SP_DynamicRCS` |
+| [IR](docs/internal/IR/README.md) | [SPEAR.IR](src/SPEAR.IR/) | [Thermal catalogs](src/SPEAR.IR/Thermal/), `DynamicIrPlugin.cs` | `DynamicIR` |
+| [CEC](docs/internal/CEC/README.md) | [SPEAR.CEC](src/SPEAR.CEC/) | `CecDataTables.g.cs`, `CecExternalProfileLoader.cs`, `CecPlugin.cs` | `CEC_mod` |
+| [EW](docs/internal/EW/README.md) | [SPEAR.EW](src/SPEAR.EW/) | [EW CSVs](data/ew_tables/), `Data/EwTableDatabase.cs`, `EwPlugin.cs` | `DynamicEW` |
 
 Use sibling checkouts for standalone releases, hotfixes and comparison. If a fix is needed in both editions, port and verify it in both. Avoid overwriting SPEAR adaptations with a bulk copy. Check imported revisions in the AIO notes before comparing against newer standalone work.
 
 ### Where data comes from
 
-- **RCS** ships loose CSVs for aircraft, stores, missiles and vessels. [The packaging script](scripts/build-package.ps1) lists them explicitly. Keep that list and the loader in sync. See [RCS integration](docs/RCS/INTEGRATION.md).
+- **RCS** ships loose CSVs for aircraft, stores, missiles and vessels. [The packaging script](scripts/build-package.ps1) lists them explicitly. Keep that list and the loader in sync. See [RCS integration](docs/internal/RCS/INTEGRATION.md).
 - **IR** keeps its built-in profiles in `ThermalProfileCatalog.cs` and equipment entries in `DircmEquipmentCatalog.cs`. Both compile into the DLL.
 - **CEC** uses [local CSVs](data/cec_tables/) and [the generator](tools/generate_cec_tables.py). Run `python tools/generate_cec_tables.py` after data edits and commit the generated source with the CSVs. Never hand-edit generated rows. The [profile template](workshop/cec_profiles.template.ini) illustrates optional mod overrides in `cec_profiles.ini` or `cec/*.ini`.
 - **EW** embeds CSVs via [SPEAR.Game.csproj](src/SPEAR.Game/SPEAR.Game.csproj). Rebuild after edits. Check resource names against the loader.
@@ -32,13 +32,13 @@ Use sibling checkouts for standalone releases, hotfixes and comparison. If a fix
 
 ## Documentation and roadmap
 
-Use the [docs index](docs/README.md). New SPEAR notes belong directly in `docs/<Pillar>/`. Link them from that pillar’s README. Keep Core, packaging and cross-pillar notes in [Shared](docs/Shared/) and link from the affected pillars.
+Use the [docs index](docs/README.md) for human guides (`docs/guides/`) and internal specs (`docs/internal/`). New internal SPEAR notes belong directly in `docs/internal/<Pillar>/`. Link them from that pillar’s README. Keep Core, packaging and cross-pillar notes in [Shared](docs/internal/Shared/) and link from the affected pillars. Follow [the documentation skill](.agents/skills/documentation/SKILL.md) to keep GitHub-facing guides separate from internal agent specs.
 
 Each built-in has a `Standalone/` snapshot. Look in `Standalone/docs/kb/` for background and in the snapshot root for historical plans and changelogs. EW phase plans live under `Standalone/Task/`. Preserve imported originals. Their build instructions, paths and feature claims may be outdated. Verify them against SPEAR. Files in documentation folders are references and do not feed the build.
 
 - **Stage 1** covers the integrated RCS → IR → CEC → EW package. Preserve gameplay, settings and compatibility. Verify the full AIO with all standalone copies disabled.
-- **Stage 2** brings [Radar](docs/Radar/) and [Seeker](docs/Seeker/) onto Core after the four-mod release. Keep the [prototype](docs/Shared/RADAR_AND_SEEKER.md) opt-in and off by default.
-- **Stage 3** extends EW with player warnings and adds [Guns](docs/Guns/) and [CIC](docs/CIC/). CIC must honor the game’s OODA difficulty settings.
+- **Stage 2** brings [Radar](docs/internal/Radar/) and [Seeker](docs/internal/Seeker/) onto Core after the four-mod release. Keep the [prototype](docs/internal/Shared/RADAR_AND_SEEKER.md) opt-in and off by default.
+- **Stage 3** extends EW with player warnings and adds [Guns](docs/internal/Guns/) and [CIC](docs/internal/CIC/). CIC must honor the game’s OODA difficulty settings.
 
 Record accepted scope or rollout changes in the blueprint, player-visible changes in the changelog, and new paths or ownership changes here. Cite public sources for factual claims and label gameplay estimates.
 
@@ -56,7 +56,7 @@ Record accepted scope or rollout changes in the blueprint, player-visible change
 When running multiple agents or splitting work between Antigravity (architecture, cross-pillar review, integration) and Codex (scoped single-pillar implementation):
 
 - **Isolated checkouts:** Give each active agent its own branch and `git worktree` (for example `G:\Project\SPEAR-ew`, `G:\Project\SPEAR-cec`, `G:\Project\SPEAR-radar`). Never let two agents edit the same working tree at once.
-- **File-ownership lanes:** A pillar agent owns only `src/SPEAR.<Pillar>/`, `data/<pillar>_tables/`, `tests/SPEAR.<Pillar>.Tests/`, and `docs/<Pillar>/`. Shared files (`src/SPEAR.Core/`, `src/SPEAR.Game/`, `CHANGELOG.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, `AGENTS.md`, `scripts/`) belong to the integrator on merge.
+- **File-ownership lanes:** A pillar agent owns only `src/SPEAR.<Pillar>/`, `data/<pillar>_tables/`, `tests/SPEAR.<Pillar>.Tests/`, and `docs/internal/<Pillar>/`. Shared files (`src/SPEAR.Core/`, `src/SPEAR.Game/`, `CHANGELOG.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, `AGENTS.md`, `scripts/`) belong to the integrator on merge.
 - **Task brief first:** Write a short scope, exact file list, and non-goals ("do not modify X") before delegating implementation, then review the resulting `git diff` before merging. Use [codex-dispatch.ps1](scripts/codex-dispatch.ps1) (defaults to standalone Codex CLI with `gpt-6.3-astra` / `high` reasoning) and the [codex-handoff skill](.agents/skills/codex-handoff/SKILL.md) to automate worktree creation, lane enforcement, and offline checks.
 - **Offline first, batched live QA:** Keep feature implementation strictly on `.\scripts\test-offline.ps1`. Batch live / Automation QA once per milestone or right before merging a completed feature batch, rather than after every small commit.
 
@@ -79,7 +79,7 @@ The package script accepts `-GameDir`. Check the DLL, [Workshop metadata](worksh
 
 1. Finish the agreed implementation and verify offline checks (`.\scripts\test-offline.ps1`) during feature work. Batch live / Automation QA once per milestone or right before merging a completed feature batch—not after every small commit. Record the build under test and avoid stopping for approval between routine fixes and retests.
 2. Use SeaPowerAgyMCP for live checks. Verify the QA connection and current mission before changing game state. If unavailable, report the blocker and continue offline work. Avoid desktop automation and preserve unrelated sessions.
-3. Pair each [QA case](tests/qa/) with its matching mission INI and register it in the [profile matrix](tests/qa-matrix.json). Update the expected evidence and [regression tests](tests/test_spear_qa.py) alongside behavior changes. Run `python tools/spear_qa.py check` offline. Follow the [profile workflow](docs/Shared/AIO_INTEGRATION.md#verify) for live QA. The wrapper uses SeaPowerAgyMCP’s `run_qa.ps1 -File`. Keep the Seeker prototype separate.
-4. For IR/EW reports, see the [QA bridge instructions](docs/Shared/AIO_INTEGRATION.md#verify) and [bridge build script](scripts/build-qa-bridge.ps1). The [ELINT probe](tools/ElintProbe.cs) and [CEC probe](tools/CecProbe.cs) belong only to the temporary QA bridge. Use `--case SPEAR-ELINT` or `--case SPEAR-CEC-03` for focused integrated checks. The [CEC runner](tools/cec_qa.py) records the [twelve progressive degradation cases](docs/CEC/PROGRESSIVE_CEC_QA.md#automated-cec-03). Keep QA tools, bridge binaries, logs and backups outside the distribution.
-5. With Sea Power reserved and closed, run `python -B tools/run_qa_matrix.py` for the [unattended matrix](docs/Shared/AIO_INTEGRATION.md#unattended-matrix). It restarts between standalone, disabled, mixed and integrated profiles. Keep pending backups until restoration succeeds. Check logs for duplicate patches and errors, compare FPS under matching conditions, keep physics at or below 10× and inspect screenshots for UI changes.
+3. Pair each [QA case](tests/qa/) with its matching mission INI and register it in the [profile matrix](tests/qa-matrix.json). Update the expected evidence and [regression tests](tests/test_spear_qa.py) alongside behavior changes. Run `python tools/spear_qa.py check` offline. Follow the [profile workflow](docs/internal/Shared/AIO_INTEGRATION.md#verify) for live QA. The wrapper uses SeaPowerAgyMCP’s `run_qa.ps1 -File`. Keep the Seeker prototype separate.
+4. For IR/EW reports, see the [QA bridge instructions](docs/internal/Shared/AIO_INTEGRATION.md#verify) and [bridge build script](scripts/build-qa-bridge.ps1). The [ELINT probe](tools/ElintProbe.cs) and [CEC probe](tools/CecProbe.cs) belong only to the temporary QA bridge. Use `--case SPEAR-ELINT` or `--case SPEAR-CEC-03` for focused integrated checks. The [CEC runner](tools/cec_qa.py) records the [twelve progressive degradation cases](docs/internal/CEC/PROGRESSIVE_CEC_QA.md#automated-cec-03). Keep QA tools, bridge binaries, logs and backups outside the distribution.
+5. With Sea Power reserved and closed, run `python -B tools/run_qa_matrix.py` for the [unattended matrix](docs/internal/Shared/AIO_INTEGRATION.md#unattended-matrix). It restarts between standalone, disabled, mixed and integrated profiles. Keep pending backups until restoration succeeds. Check logs for duplicate patches and errors, compare FPS under matching conditions, keep physics at or below 10× and inspect screenshots for UI changes.
 6. Restore temporary QA config, load order and bridge changes. Report what changed, where players can find it, checks run, measured results and anything unverified. Distinguish local build, live verification and publication.

@@ -68,7 +68,7 @@ function Get-AllowedPrefixes {
         $list.Add("src/SPEAR.$SelectedPillar/")
         $list.Add("data/${lower}_tables/")
         $list.Add("tests/SPEAR.$SelectedPillar.Tests/")
-        $list.Add("docs/$SelectedPillar/")
+        $list.Add("docs/internal/$SelectedPillar/")
     }
     foreach ($item in $Extra) {
         if (-not [string]::IsNullOrWhiteSpace($item)) {

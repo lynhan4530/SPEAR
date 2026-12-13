@@ -83,11 +83,11 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 2. **Integrate DynamicIR, CEC, and DynamicEW in that order.** Preserve each standalone's gameplay and settings during the move. Verify EW against the other built-in pillars when it joins.
 3. **Verify the AIO release.** One install supplies all four features with independent toggles. Run the release profile with all four standalone copies disabled. Check transition profiles separately and yield hook ownership to an enabled standalone copy of a built-in pillar.
 
-See [the four-mod integration notes](docs/Shared/AIO_INTEGRATION.md) for source revisions, settings, packaging, and QA.
+See [the four-mod integration notes](docs/internal/Shared/AIO_INTEGRATION.md) for source revisions, settings, packaging, and QA.
 
 ### Stage 2 — Radar and Seeker
 
-Design the shared classification, per-tick environment and geometry data, and hook ownership for Radar and Seeker. Preserve the existing Seeker prototype and use it when resuming this work. Extend Core as the two pillars need it. Verify them independently and with the four built-in pillars in an ExtendedGuidance-free profile. [Radar and Seeker foundation notes](docs/Shared/RADAR_AND_SEEKER.md)
+Design the shared classification, per-tick environment and geometry data, and hook ownership for Radar and Seeker. Preserve the existing Seeker prototype and use it when resuming this work. Extend Core as the two pillars need it. Verify them independently and with the four built-in pillars in an ExtendedGuidance-free profile. [Radar and Seeker foundation notes](docs/internal/Shared/RADAR_AND_SEEKER.md)
 
 ### Stage 3 — Full All-Domain Expansion
 - Add **RWR & Missile Launch Warnings** into `SPEAR.EW`.
@@ -105,12 +105,12 @@ Design the shared classification, per-tick environment and geometry data, and ho
 
 ## 6. Stage 1 decisions
 
-The approved [CEC diagnostics design](docs/CEC/MODULE_DAMAGE_DISCOVERY.md) places configured and observed status side by side and labels estimates as **Fallback**. The approved [simulated CEC module rule](docs/CEC/README.md#simulated-cec-module) uses the unrounded fraction of intact air-search entries to scale peer range and EW resistance, limit sharing roles and delay shared track updates. Zero qualifying entries preserve existing behavior. This is an explicit gameplay assumption, independent of the native link status. CEC owns the simulation. EW applies the per-unit factor to peer resistance and reports damage separately from interference. No game or Workshop definitions are changed.
+The approved [CEC diagnostics design](docs/internal/CEC/MODULE_DAMAGE_DISCOVERY.md) places configured and observed status side by side and labels estimates as **Fallback**. The approved [simulated CEC module rule](docs/internal/CEC/README.md#simulated-cec-module) uses the unrounded fraction of intact air-search entries to scale peer range and EW resistance, limit sharing roles and delay shared track updates. Zero qualifying entries preserve existing behavior. This is an explicit gameplay assumption, independent of the native link status. CEC owns the simulation. EW applies the per-unit factor to peer resistance and reports damage separately from interference. No game or Workshop definitions are changed.
 
 The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary repository for the four built-ins, their data and offline suites. Standalone repositories remain separate release targets.
 
-The [first ESM pass](docs/EW/README.md#first-esm-pass) was accepted on 2026-12-12. It covers delayed jammer identification and the Passive intercepts card. The [live ELINT panel](docs/EW/EPIC_3_ELINT.md) adds receiver reports and warning presentation to Electronic Warfare. It retains native voice alerts. The broader Stage 3 warning overhaul remains on the roadmap.
+The [first ESM pass](docs/internal/EW/README.md#first-esm-pass) was accepted on 2026-12-12. It covers delayed jammer identification and the Passive intercepts card. The [live ELINT panel](docs/internal/EW/EPIC_3_ELINT.md) adds receiver reports and warning presentation to Electronic Warfare. It retains native voice alerts. The broader Stage 3 warning overhaul remains on the roadmap.
 
-The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/Shared/AIO_INTEGRATION.md).
+The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/internal/Shared/AIO_INTEGRATION.md).
 
 **ExtendedGuidance policy:** Existing Stage 1 *ExtendedGuidance* bridges already present in `SPEAR.RCS`, `SPEAR.IR`, `SPEAR.CEC`, and `SPEAR.EW` are kept as-is. Starting from all new implementations going forward, SPEAR no longer adds or supports cross-mod compatibility with *ExtendedGuidance*.

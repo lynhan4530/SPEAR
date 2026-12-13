@@ -1,21 +1,32 @@
-# SPEAR documentation
+# SPEAR Documentation
 
-[Stage 1 performance and acceptance](Shared/PERFORMANCE_BENCHMARK.md)
+Documentation is split into **Player & GitHub Guides** (quick to read) and **Internal Reference** (for developers and AI agents).
 
-Drop files directly into the folder for the mod they cover. If a document covers multiple mods, keep one copy in [Shared](Shared/) and link to it from each relevant README.
+## Player & GitHub Guides
 
-| Mod or topic | Folder |
+- [Getting Started](guides/getting-started.md) — Installation, mod load order, and settings
+- [Pillars Overview](guides/pillars.md) — Quick summary of all Stage 1 modules
+- [DynamicRCS](guides/rcs.md) — Radar signatures, external stores, and RCS diagnostics
+- [DynamicIR](guides/ir.md) — Dual-band thermal signatures, seekers, and IR diagnostics
+- [CEC](guides/cec.md) — Network datalink sharing and battle-damage degradation
+- [DynamicEW](guides/ew.md) — Electronic warfare, counter-ARM, ESM, and live ELINT
+
+## Internal & Agent Reference
+
+> [!NOTE]
+> These folders contain deep technical specs, QA matrices, design plans, and historical standalone snapshots.
+
+| Topic | Folder |
 | --- | --- |
-| DynamicRCS | [RCS](RCS/) |
-| DynamicIR | [IR](IR/) |
-| CEC_mod | [CEC](CEC/) |
-| DynamicEW | [EW](EW/) |
-| Radar | [Radar](Radar/) |
-| Seeker | [Seeker](Seeker/) |
-| Guns | [Guns](Guns/) |
-| CIC | [CIC](CIC/) |
-| Core, packaging and cross-mod QA | [Shared](Shared/) |
+| DynamicRCS | [docs/internal/RCS/](internal/RCS/) |
+| DynamicIR | [docs/internal/IR/](internal/IR/) |
+| CEC | [docs/internal/CEC/](internal/CEC/) |
+| DynamicEW | [docs/internal/EW/](internal/EW/) |
+| Radar (Stage 2) | [docs/internal/Radar/](internal/Radar/) |
+| Seeker (Stage 2) | [docs/internal/Seeker/](internal/Seeker/) |
+| Guns (Stage 3) | [docs/internal/Guns/](internal/Guns/) |
+| CIC (Stage 3) | [docs/internal/CIC/](internal/CIC/) |
+| Shared Core, Packaging & QA | [docs/internal/Shared/](internal/Shared/) |
+| Agent Plans & Specs | [docs/internal/superpowers/](internal/superpowers/) |
 
-The [blueprint](../SPEAR_VISION_AND_ARCHITECTURE.md), [changelog](../CHANGELOG.md), and [contributor guide](../AGENTS.md) stay at the repository root.
-
-Each built-in mod keeps its original project documentation under `Standalone/`. Add new SPEAR notes directly to the mod folder to keep them separate from the imported snapshot.
+Root reference files: [AGENTS.md](../AGENTS.md) · [SPEAR_VISION_AND_ARCHITECTURE.md](../SPEAR_VISION_AND_ARCHITECTURE.md) · [CHANGELOG.md](../CHANGELOG.md)
