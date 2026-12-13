@@ -4,7 +4,7 @@ Models directional radar jamming, missile defense, cooperative EW tactics, passi
 
 ## Features
 
-- **Directional jamming & era separation** — Models jamming corridors, friendly EMI, and Cold War vs. AESA burn-through. → [Jamming & Defense](ew/jamming-and-defense.md#directional-jamming--era-separation)
+- **Directional jamming & era separation** — Models jamming corridors, friendly EMI, and Cold War vs. AESA burn-through. → [Jamming & Defense](ew/jamming-and-defense.md#directional-corridors--era-separation)
 - **Terminal missile defense & escort bubbles** — Realistic soft-kill misses, jammer + chaff synergy, escort cover, and Jammer Surge. → [Jamming & Defense](ew/jamming-and-defense.md#terminal-missile-defense--escort-bubbles)
 - **Airborne power, 3D cones & cooperative EW** — Models pod power, 3D elevation cones, Shot Caller coordination, and Racetrack Orbits. → [Jamming & Defense](ew/jamming-and-defense.md#airborne-power-3d-geometry--cooperative-ew)
 - **Counter-ARM & radar blinking** — Land SAMs and radars automatically shut down or blink against Gen 1–3 anti-radiation missiles. → [Counter-ARM Guide](ew/counter-arm.md)

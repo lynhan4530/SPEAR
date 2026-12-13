@@ -25,15 +25,17 @@ SPEAR separates documentation into two distinct audiences so GitHub readers can 
 
 ### 1. Human / GitHub Layer (`README.md`, `docs/guides/`)
 
-Optimize for **60-second scanning on GitHub**:
+Use a **3-tier depth model** so quick browsers get instant answers while players who click deeper get a full, engaging explanation:
 
-- **Lead with value & action:** Start with what the feature does in-game and how the player uses it (menu path, hotkey, setting).
-- **Per-pillar guides & human deep dives:** Each pillar has its own `docs/guides/<pillar>.md` listing features as **short 1-line bullets** that link to **human-readable deep-dive pages** in `docs/guides/<pillar>/<feature>.md` (never link a human feature bullet straight to a raw internal/QA task doc). Leave room for screenshots/images in `docs/guides/images/`.
-- **Link to technical page:** Every human pillar overview and deep-dive page ends with a single compact **Technical Reference** link pointing to its corresponding `docs/internal/...` page for developers and AI agents.
-- **Short paragraphs:** Maximum 2–3 lines per paragraph. Prefer bullet lists, numbered steps, and compact tables.
-- **Plain language:** Define acronyms on first use (e.g., *RCS — Radar Cross Section*). Avoid internal C# class names, Harmony patch names, QA probe names, or build-script flags unless the page is specifically a build/dev guide.
-- **Visual hierarchy:** Use clear `##` / `###` sections, bold UI labels (**F10 → SPEAR**), and GitHub alerts (`> [!NOTE]`, `> [!TIP]`) sparingly for important caveats.
-- **No implementation dumps:** If a detail is only needed by developers or AI agents, put it in `docs/internal/` and link to it at the bottom under a single **Developer & Agent Reference** section.
+- **Tier 1 — Landing Page (`README.md`, `docs/README.md`):** Scannable in 30–60 seconds. Tables, 3-step install, hotkeys, and links.
+- **Tier 2 — Pillar Overview (`docs/guides/<pillar>.md`):** Short **1-line feature bullets** linking to each deep-dive page, plus quick controls and a bottom `Technical Reference` link.
+- **Tier 3 — Feature Deep Dive (`docs/guides/<pillar>/<feature>.md`):** A full, **essay-style player manual** written in engaging, plain English. Do **not** reduce deep dives to bare bullet lists. Structure each deep dive with:
+  1. **The Problem / Why It Exists** — What happens in vanilla *Sea Power* and why SPEAR changes it.
+  2. **How It Works** — Clear narrative prose backed by concrete in-game examples, numbers/tables, and space for screenshots (`<!-- Future screenshot: ... -->`).
+  3. **Tactical Impact** — How this changes your decisions as a commander in-game (concrete tips & trade-offs).
+  4. **In-Game Controls & What You'll See** — Menus, hotkeys, UI indicators, and optional settings.
+  5. **Technical Reference** — One clean link at the bottom pointing to `docs/internal/...` for developers and AI agents.
+- **No implementation dumps:** Keep C# class names, Harmony hooks, QA probe details, and raw code internals out of all three human tiers.
 
 ### 2. Agent / Internal Layer (`docs/internal/`, `AGENTS.md`)
 

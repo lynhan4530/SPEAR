@@ -1,31 +1,48 @@
 # Compass Call C2 Attack
 
-Specialized C2-attack aircraft (such as EC-130H / EA-37B Compass Call) can jam enemy command-and-control communications instead of—or alongside—enemy radars.
+## Why This Exists
 
-<!-- Future screenshot: EA Mission Mode selector and C2 Attack map overlay -->
+Electronic warfare isn't only about blinding enemy radars. In real modern conflicts, dedicated command-and-control (C2) attack aircraft like the **EC-130H** and **EA-37B Compass Call** target the radio and datalink glue holding an enemy air-defense network together—delaying orders, breaking remote radar cueing, and forcing enemy units to fight isolated and slow.
 
-## Mission Modes
+SPEAR's Compass Call C2 Attack feature lets C2-capable aircraft trade radar jamming for deep command-and-control disruption.
 
-Select a C2-capable aircraft and open **Radio Routine → Electronic Warfare → EA MISSION MODE**, then issue a normal jam order:
+<!-- Future screenshot: EA Mission Mode selector and C2 Attack amber/violet map overlay -->
 
-| Mode | C2 Disruption | Radar Jamming | Map Overlay Colors |
-| --- | ---: | ---: | --- |
-| **C2 Attack** | 100% | 0% | Amber & violet |
-| **Hybrid** | 65% | 65% | Teal & amber |
-| **Radar EA** | 0% | 100% | Standard EW colors |
+## Choosing Your Mission Mode
 
-## Disruption Levels
+Select a friendly C2-capable aircraft, open **Radio Routine → Electronic Warfare → EA MISSION MODE** (above Pod Strategy), pick a mode, and issue a standard offensive jam order:
 
-Affected enemy units accumulate C2 jamming load from one or more transmitters:
+| Mission Mode | C2 Disruption | Radar Jamming | Map Overlay Colors | Best Used When |
+| --- | ---: | ---: | --- | --- |
+| **C2 Attack** | **100%** | **0%** | Amber & violet | Isolating enemy IADS, slowing CAP/strike launches, or breaking SAM coordination from standoff range. |
+| **Hybrid** | **65%** | **65%** | Teal & amber | Supporting a strike package entering radar range where you need both C2 delay and partial radar screening. |
+| **Radar EA** | **0%** | **100%** | Standard EW colors | Pure traditional radar jamming and escort screening. |
 
-| Level | Effect on enemy units |
+> [!NOTE]
+> Switching modes alone does not start transmitting—you still give a normal jam order, and your manual mode choice always takes priority over AI changes.
+
+## What C2 Disruption Does to the Enemy
+
+Every half second, active C2 jammers build disruption load on eligible hostile units within range and line of sight (multiple jammers stack):
+
+| Disruption Level | What Happens to Affected Enemy Units |
 | --- | --- |
-| **Light** | Slower target orientation and sensor acquisition. |
-| **Heavy** | Fewer simultaneous target tracks; remote cueing, datalink broadcasting, and target deconfliction blocked; AI CAP/strike checks delayed. |
-| **Severe** | Half target-tracking slots, isolated to local plot only, and delayed taskforce alert responses. |
+| **Light** | Slower target orientation and sensor acquisition (respecting unit OODA difficulty). |
+| **Heavy** | Loses an orientation slot; **remote orientation, datalink broadcasting, and target deconfliction are blocked**; AI CAP/strike checks delayed by 20 s. |
+| **Severe (Isolated)** | Orientation slots cut in half; restricted to **local plot only**; AI CAP/strike checks delayed by 45 s; taskforce alert radar activation deferred by 15–30 s (unless an inbound weapon is positively identified). |
 
-- **Counter-ARM impact:** C2 jamming also slows enemy Counter-ARM reaction timers and breaks remote radar blinking coordination beyond 5 nmi.
-- **Map feedback:** Press **Alt+E** to toggle the EW overlay and see how many hostile units are disrupted or isolated.
+- **Counter-ARM synergy:** C2 jamming adds **2–8 seconds** to enemy Counter-ARM reaction and blink handoff timers—and Heavy or Severe disruption breaks remote land-site blinking coordination beyond 5 nmi.
+- **SATCOM resilience:** Units with explicit SATCOM links are harder to fully isolate, capping their C2 load below Severe.
+
+## Reading Feedback on Screen
+
+- **On your jammer:** The EW status line shows how many hostile units are currently disrupted and how many have reached **Severe**. Press **Alt+E** to see the amber/violet (C2 Attack) or teal/amber (Hybrid) overlay on the tactical map.
+- **When *you* are being jammed:** Check **Incoming Spectrum Picture**—a **C2** badge appears whenever your unit is disrupted, and hovering explains the exact reaction and datalink penalties currently active.
+
+## Tactical Takeaways
+
+- **Open the fight in C2 Attack, then shift to Hybrid:** Start by isolating enemy air defenses and delaying their CAP launches before your strike package enters SAM range; switch to **Hybrid** once friendly strikers close in and need radar screening too.
+- **Pair Compass Call with SEAD:** Slowing enemy Counter-ARM timers and breaking blinking coordination beyond 5 nmi makes your HARM/AARGM salvos significantly deadlier.
 
 ---
 
