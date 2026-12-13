@@ -34,13 +34,13 @@ dotnet run --project tests/SPEAR.Core.Tests/SPEAR.Core.Tests.csproj -c Release
 
 ## Seeker game adapter
 
-`SPEAR.Game` hosts Core through BepInEx and exposes an Anchor Chain entry point. It observes `AmmunitionParameters.loadWeaponParameters(IniHandler)` after the game loads a definition. The adapter checks the loaded guidance type and records the supported profiles from DynamicEW's audited gameplay table. The first profiles are the Workshop `plaaf_pl-16_LQS` and vanilla `usn_aim-54a`. Other definitions retain the Core catalog's unknown classification. The adapter records classification and source diagnostics during content loading. Seeker guidance itself remains a later game integration step.
+`SPEAR.Game` hosts Core as a native BepInEx plugin loaded by Keel. It observes `AmmunitionParameters.loadWeaponParameters(IniHandler)` after the game loads a definition. The adapter checks the loaded guidance type and records the supported profiles from DynamicEW's audited gameplay table. The first profiles are the Workshop `plaaf_pl-16_LQS` and vanilla `usn_aim-54a`. Other definitions retain the Core catalog's unknown classification. The adapter records classification and source diagnostics during content loading. Seeker guidance itself remains a later game integration step.
 
 ```powershell
 dotnet build src/SPEAR.Game/SPEAR.Game.csproj -c Release
 ```
 
-The project defaults to the local Steam installation used by the sibling mods. Override `GameDir` or `AnchorChainDll` as needed. The module is compiled into the SPEAR game DLL so the same prototype can run from the AIO package.
+The project defaults to the local Steam installation used by the sibling mods. Override `GameDir` as needed. The module is compiled into the SPEAR game DLL so the same prototype can run from the AIO package.
 
 The prototype now defaults to disabled. Set `[Seeker] EnablePrototype = true` in `BepInEx/config/com.spear.seapower.cfg` and restart to run the [classification fixture](../../tests/qa/SPEAR-Seeker-Classification.ini) through the [SeaPowerAgyMCP case](../../tests/qa/SPEAR-Seeker-Classification.json). Check `BepInEx/LogOutput.log` for both classification results and their content sources. With the prototype off, expect zero SPEAR classification entries from the same mission.
 

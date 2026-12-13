@@ -1,11 +1,10 @@
 param(
-    [string]$GameDir = 'G:\Program Files (x86)\Steam\steamapps\common\Sea Power',
-    [string]$AnchorChainDll
+    [string]$GameDir = 'G:\Program Files (x86)\Steam\steamapps\common\Sea Power'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-& (Join-Path $PSScriptRoot 'test-offline.ps1') -GameDir $GameDir -AnchorChainDll $AnchorChainDll
+& (Join-Path $PSScriptRoot 'test-offline.ps1') -GameDir $GameDir
 
 $package = Join-Path $root 'dist\SPEAR'
 $tables = Join-Path $package 'rcs_tables'

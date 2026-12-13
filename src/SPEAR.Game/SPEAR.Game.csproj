@@ -6,7 +6,6 @@
     <GameDir Condition="'$(GameDir)' == ''">G:\Program Files (x86)\Steam\steamapps\common\Sea Power</GameDir>
     <ManagedDir>$(GameDir)\Sea Power_Data\Managed</ManagedDir>
     <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>
-    <AnchorChainDll Condition="'$(AnchorChainDll)' == ''">$([System.IO.Path]::GetFullPath('$(GameDir)\..\..\workshop\content\1286220\3380210757\AnchorChain.dll'))</AnchorChainDll>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SPEAR.CEC.Tests" />
@@ -18,7 +17,6 @@
     <EmbeddedResource Include="../../data/ew_tables/*.csv" LogicalName="DynamicEwMod.Data.%(Filename)%(Extension)" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
-    <Reference Include="AnchorChain" HintPath="$(AnchorChainDll)" Private="false" />
     <Reference Include="Seapower-Scripts" HintPath="$(ManagedDir)\Seapower-Scripts.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(ManagedDir)\UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />

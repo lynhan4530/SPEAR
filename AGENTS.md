@@ -48,7 +48,7 @@ Record accepted scope or rollout changes in the blueprint, player-visible change
 - [SPEAR.Game](src/SPEAR.Game/) hosts game integration. Start with `SpearPlugin.cs` for startup, `CompanionLoaders.cs` for loader integration, `PillarHooks.cs` for patch registration, `PillarSettings.cs` for settings and `PillarMenu.cs` for UI. The game project compiles Core and pillar sources together.
 - Give each behavior one owner. Coordinate shared hooks in the host. Each built-in yields its hooks and UI to an active standalone counterpart. Keep all pillars independently switchable with zero update work while disabled.
 - Open **F10 → SPEAR** or **Ctrl+Shift+F8** for diagnostics and restart toggles. Settings live in `BepInEx/config/com.spear.seapower.cfg` under the game root. Standalone settings can seed initial values. Integrate player controls with native UI and check existing window IDs and menu slots.
-- Target Unity 2022.3 Mono, .NET Standard 2.1, BepInEx 5.4.21, Harmony 2.2 and Anchor Chain. Verify symbols and fields against the target game build. Keep hot loops on the main thread and allocation-free. Reuse per-tick results and avoid LINQ, closures and per-frame raycasts.
+- Target Unity 2022.3 Mono, .NET Standard 2.1, BepInEx 5.4.21, Harmony 2.2 and Keel. Verify symbols and fields against the target game build. Keep hot loops on the main thread and allocation-free. Reuse per-tick results and avoid LINQ, closures and per-frame raycasts.
 
 ## Multi-agent and Codex workflow
 
@@ -74,7 +74,7 @@ dotnet run --project .\tests\SPEAR.Core.Tests -c Release
 .\scripts\build-package.ps1
 ```
 
-The package script accepts `-GameDir` and `-AnchorChainDll`. Check the DLL, [Workshop metadata](workshop/_info.ini), CEC template and RCS tables before staging. Packaging does not install or publish the mod. Core checks alone do not verify pillar gameplay. For documentation-only work, check links, paths and the diff.
+The package script accepts `-GameDir`. Check the DLL, [Workshop metadata](workshop/_info.ini), CEC template and RCS tables before staging. Packaging does not install or publish the mod. Core checks alone do not verify pillar gameplay. For documentation-only work, check links, paths and the diff.
 
 1. Finish the agreed implementation and verify offline checks (`.\scripts\test-offline.ps1`) during feature work. Batch live / Automation QA once per milestone or right before merging a completed feature batch—not after every small commit. Record the build under test and avoid stopping for approval between routine fixes and retests.
 2. Use SeaPowerAgyMCP for live checks. Verify the QA connection and current mission before changing game state. If unavailable, report the blocker and continue offline work. Avoid desktop automation and preserve unrelated sessions.

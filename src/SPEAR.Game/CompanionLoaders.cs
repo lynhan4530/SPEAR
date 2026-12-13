@@ -47,7 +47,7 @@ namespace SPEAR.Game
             if (Harmony.HasAnyPatches(standaloneId) || Chainloader.PluginInfos.ContainsKey(standaloneId))
                 return true;
 
-            // Older Anchor Chain versions can start enabled Workshop plugins after
+            // Keel and companion loaders can start enabled Workshop plugins after
             // the host component starts. Reserve those installs their hook ownership.
             var directories = Singleton<FileManager>.Instance?.Directories;
             if (directories == null)

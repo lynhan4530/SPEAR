@@ -2,7 +2,7 @@
 
 > **Project Status:** Stage 1 integration verified locally<br>
 > **Architecture:** ACE3-Style Modular All-In-One Realism Suite (Shared Core + 8 Toggleable Pillars)  
-> **Target Game:** *Sea Power: Naval Combat in the Missile Age* (Unity 2022.3 Mono, `.NET Standard 2.1`, BepInEx 5.4.21, Harmony 2.2, Anchor Chain)  
+> **Target Game:** *Sea Power: Naval Combat in the Missile Age* (Unity 2022.3 Mono, `.NET Standard 2.1`, BepInEx 5.4.21, Harmony 2.2, Keel)  
 > **Design Philosophy:** Zero `.ini` overrides · Real-world physics & doctrine first · Zero-GC hot loops · Per-pillar ON/OFF toggles
 
 ---

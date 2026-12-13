@@ -4,7 +4,7 @@ Stage 1 combines [DynamicRCS](docs/RCS/) for radar signatures, [DynamicIR](docs/
 
 ## Install and configure
 
-1. Use a compatible Sea Power installation with BepInEx 5.4.x, Harmony 2.2 and the Anchor Chain or Keel loader used by the standalone mods.
+1. Use a compatible Sea Power installation with BepInEx 5.4.x, Harmony 2.2 and Keel.
 2. With the game closed, copy the complete built `dist/SPEAR` folder to `Sea Power_Data/StreamingAssets/SPEAR`. Enable SPEAR in the mod manager. Disable all four standalones for full integration. SPEAR yields each pillar to its active standalone counterpart.
 3. Open **F10 → SPEAR** or press **Ctrl+Shift+F8**. Check ownership and select **Diagnostics** beside an active pillar. Restart after changing enablement or load order.
 
@@ -14,7 +14,7 @@ For live electronic reports, select a friendly unit with a receiver and open **R
 
 ## Build and test
 
-Use PowerShell, Python 3, the .NET 8 SDK and runtime, and local game and loader assemblies. Run from the checkout root. Both scripts accept `-GameDir` and `-AnchorChainDll` to override local paths.
+Use PowerShell, Python 3, the .NET 8 SDK and runtime, and local game assemblies. Run from the checkout root. Both scripts accept `-GameDir` to override the local Sea Power path.
 
 ```powershell
 python tools/generate_cec_tables.py --check

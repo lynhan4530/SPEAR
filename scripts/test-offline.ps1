@@ -1,6 +1,5 @@
 param(
-    [string]$GameDir = 'G:\Program Files (x86)\Steam\steamapps\common\Sea Power',
-    [string]$AnchorChainDll
+    [string]$GameDir = 'G:\Program Files (x86)\Steam\steamapps\common\Sea Power'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +17,6 @@ foreach ($pillar in 'Core','IR','EW','CEC') {
     if ($pillar -eq 'CEC') {
         # The project reference builds the Release game DLL used for packaging.
         $arguments += "-p:GameDir=$GameDir"
-        if ($AnchorChainDll) { $arguments += "-p:AnchorChainDll=$AnchorChainDll" }
     }
     Write-Output "Running SPEAR.$pillar.Tests"
     dotnet @arguments

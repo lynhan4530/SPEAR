@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using AnchorChain;
 using BepInEx;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
@@ -60,8 +59,8 @@ namespace SPEAR.Game
 
         private IEnumerator StartPillarsAfterLoaders()
         {
-            // BepInEx and Anchor Chain can enter the same session at different times.
-            // Wait for Keel to finish so the standalone gets first claim on its hooks.
+            // BepInEx and Keel can enter the same session at different times.
+            // Wait for Keel to finish so any active standalone gets first claim on its hooks.
             yield return null;
             var wait = new WaitForSecondsRealtime(0.25f);
             float deadline = Time.realtimeSinceStartup + 300f;
@@ -172,20 +171,6 @@ namespace SPEAR.Game
             DynamicRcsPlugin.Shutdown();
             _settingsHarmony?.UnpatchSelf();
             _instance = null;
-        }
-    }
-
-    [ACPlugin(SpearPlugin.Id, "SPEAR", SpearPlugin.Version)]
-    public sealed class AnchorChainEntry : IAnchorChainMod
-    {
-        public void TriggerEntryPoint()
-        {
-            var manager = Chainloader.ManagerObject;
-            if (manager != null && !Chainloader.PluginInfos.ContainsKey(SpearPlugin.Id)
-                && manager.GetComponent<SpearPlugin>() == null)
-            {
-                manager.AddComponent<SpearPlugin>();
-            }
         }
     }
 }
