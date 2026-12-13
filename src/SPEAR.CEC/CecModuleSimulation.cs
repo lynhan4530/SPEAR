@@ -49,27 +49,45 @@ namespace SPEAR.CEC
     internal struct CecTrackRefresh
     {
         private int _delay;
-        private double _due;
-        private bool _current, _waiting;
+        private double _since;
+        private bool _current, _waiting, _initialized;
+
         internal bool Update(bool observed, double now, int delay)
         {
-            if (delay == 0) { this = default; return observed; }
-            if (_delay != delay)
+            if (delay == 0)
             {
-                this = default;
-                _delay = delay;
+                _delay = 0;
+                _since = 0;
+                _current = observed;
+                _waiting = false;
+                _initialized = true;
+                return observed;
             }
-            // A stable change arrives one band delay later, independently of polling rate.
-            if (_waiting && now >= _due)
+
+            if (!_initialized)
+            {
+                _initialized = true;
+                _delay = delay;
+                _current = false;
+                _waiting = observed;
+                _since = observed ? now : 0;
+                return false;
+            }
+
+            // Preserve already-held tracks across band transitions and repairs;
+            // only new acquisitions, loss updates, or post-Offline/outgoing-ReceiveOnly reacquisitions wait.
+            _delay = delay;
+            if (_waiting && now >= _since + _delay)
             {
                 _current = !_current;
                 _waiting = false;
             }
-            if (observed == _current) _waiting = false;
+            if (observed == _current)
+                _waiting = false;
             else if (!_waiting)
             {
                 _waiting = true;
-                _due = now + delay;
+                _since = now;
             }
             return _current;
         }
@@ -108,6 +126,12 @@ namespace SPEAR.CEC
                 if (Tracks[i].Receiver == id || Tracks[i].Sender == id) Tracks[i] = default;
         }
 
+        internal static void InvalidateOutgoingTracks(int senderId)
+        {
+            for (int i = 0; i < Tracks.Length; i++)
+                if (Tracks[i].Sender == senderId) Tracks[i] = default;
+        }
+
         internal static bool IsOffline(ObjectBase unit) => GetState(unit).Offline;
 
         internal static bool BlocksSender(ObjectBase unit)
@@ -129,9 +153,29 @@ namespace SPEAR.CEC
             double now = GameTime.missionElapsedTime;
             if (now < _lastTime) Reset();
             _lastTime = now;
-            ref Sample sample = ref Samples[id & (Samples.Length - 1)];
-            if (sample.InstanceId == id && sample.Frame == frame && sample.Time == now)
-                return sample.State;
+
+            // 4-way set-associative sample cache (256 buckets x 4 slots) to avoid direct-mapped collisions.
+            int bucketStart = (id & 255) * 4;
+            int targetIdx = -1;
+            int oldestIdx = bucketStart;
+            bool found = false;
+            for (int i = bucketStart; i < bucketStart + 4; i++)
+            {
+                ref Sample s = ref Samples[i];
+                if (s.InstanceId == id)
+                {
+                    if (s.Frame == frame && s.Time == now)
+                        return s.State;
+                    targetIdx = i;
+                    found = true;
+                    break;
+                }
+                if (s.InstanceId == 0 && targetIdx < 0)
+                    targetIdx = i;
+                if (Samples[oldestIdx].InstanceId != 0 && s.Frame < Samples[oldestIdx].Frame)
+                    oldestIdx = i;
+            }
+            if (targetIdx < 0) targetIdx = oldestIdx;
 
             int intact = 0, total = 0;
             for (int i = 0; i < count; i++)
@@ -147,10 +191,22 @@ namespace SPEAR.CEC
                 if (!radar.IsDestroyed && radar.CurrentDamageType == DamageValues.DamageType.No) intact++;
             }
             var state = new CecAvailability(intact, total);
-            if (sample.InstanceId == id && (sample.State.Delay != state.Delay || sample.State.Offline != state.Offline))
-                InvalidateTracks(id);
-            sample = new Sample { InstanceId = id, Frame = frame, Time = now, State = state };
-            return sample.State;
+            if (found)
+            {
+                ref Sample prev = ref Samples[targetIdx];
+                if (prev.State.Offline != state.Offline)
+                {
+                    InvalidateTracks(id);
+                }
+                else if (prev.State.Delay != state.Delay)
+                {
+                    var tier = CecCapability.GetPlatformProfile(unit).CecTier;
+                    if (prev.State.CanSend(tier) && !state.CanSend(tier))
+                        InvalidateOutgoingTracks(id);
+                }
+            }
+            Samples[targetIdx] = new Sample { InstanceId = id, Frame = frame, Time = now, State = state };
+            return state;
         }
 
         internal static bool SharedTrack(ObjectBase receiver, ObjectBase sender, ObjectBase target, bool observed)
@@ -175,7 +231,7 @@ namespace SPEAR.CEC
                 ref Track slot = ref Tracks[i];
                 if (slot.Receiver == receiver && slot.Sender == sender && slot.Target == target)
                 {
-                    if (delay == 0) { slot = default; return observed; }
+                    if (delay == 0 && !observed) { slot = default; return false; }
                     if (now < slot.Last) slot.Refresh = default;
                     slot.Last = now;
                     return slot.Refresh.Update(observed, now, delay);
@@ -183,7 +239,7 @@ namespace SPEAR.CEC
                 if (slot.Receiver == 0 || Tracks[oldest].Receiver != 0 && slot.Last < Tracks[oldest].Last)
                     oldest = i;
             }
-            if (delay == 0) return observed;
+            if (delay == 0 && !observed) return false;
             Tracks[oldest] = new Track { Receiver = receiver, Sender = sender, Target = target, Last = now };
             return Tracks[oldest].Refresh.Update(observed, now, delay);
         }

@@ -145,7 +145,8 @@ namespace DynamicEwMod.Patches
         [HarmonyPrefix]
         private static bool EcmJamWeaponPrefix(ECM __instance, WeaponBase weapon, ref bool __result)
         {
-            if (CarrierLaunchStandby.IsSilent(__instance._parentECMSystem) &&
+            if ((CarrierLaunchStandby.IsSilent(__instance._parentECMSystem) ||
+                 EwReceiverModel.InPause(__instance._parentECMSystem)) &&
                 weapon is Missile standbyThreat && EwTerminalState.IsStrictRfMissile(standbyThreat))
             {
                 __result = false;
@@ -311,7 +312,7 @@ namespace DynamicEwMod.Patches
                 if (!ep._frequencies.Contains(missileFreq))
                     continue;
 
-                if (CarrierLaunchStandby.IsSilent(ecm))
+                if (CarrierLaunchStandby.IsSilent(ecm) || EwReceiverModel.InPause(ecm))
                     continue;
 
                 bool isOn = EwUnitStateManager.IsSensorEffectivelyOn(ecm);

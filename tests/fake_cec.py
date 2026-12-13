@@ -48,9 +48,10 @@ class FakeCec:
         count = self.view(c.CARRIER)["intact"]
         reach = count == 3 or (action != "far" and count > 0)
         allowed = count > 1 or (count == 1 and tx == c.NEAR)
-        visible = allowed and reach and not self.trace
+        source_on = self.power.get(self.ids[tx], False)
+        visible = source_on and allowed and reach and not self.trace
         return dict(receiver=self.ids[rx], sender=self.ids[tx], target=self.ids[c.TARGET], time=self.now,
-                    local=False, source=True, consort=self.ids[tx] if visible else -1,
+                    local=False, source=source_on, consort=self.ids[tx] if visible else -1,
                     interaction="Tier3_TrackRelay" if allowed else "Incompatible",
                     nm=110 if action == "far" else 13, unlimited=count == 3,
                     maxNm=50 * count, inReach=reach)

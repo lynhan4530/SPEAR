@@ -2591,9 +2591,11 @@ namespace DynamicEwMod.UI
             if (_passiveInterceptCard.Visibility == Visibility.Collapsed) return;
 
             bool passive = EwPassiveIntercepts.HasPassiveReceiver(_unit);
-            EwPassiveIntercepts.GetForUnit(_unit, _passiveIntercepts);
+            bool receiverActive = EwPassiveIntercepts.GetForUnit(_unit, _passiveIntercepts);
             bool listening = EwPassiveIntercepts.ListeningOnUnit(_unit);
-            _receiverSummary.Text = EwElintWindow.Summary(_unit, tier, reception, _passiveIntercepts);
+            _receiverSummary.Text = receiverActive
+                ? EwElintWindow.Summary(_unit, tier, reception, _passiveIntercepts)
+                : "Receiver inactive";
             _lookThrough.Visibility = passive && tier != ReceiverTier.Wideband && (_unit._obp?._ecmSystems?.Count ?? 0) > 0
                 ? Visibility.Visible : Visibility.Collapsed;
             bool auto = EwReceiverModel.Auto(_unit);

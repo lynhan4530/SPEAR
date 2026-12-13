@@ -235,6 +235,7 @@ namespace DynamicEwMod.Patches
             {
                 SensorSystemECM ecm = ecms[i];
                 if (ecm == null || CarrierLaunchStandby.IsSilent(ecm) ||
+                    EwReceiverModel.InPause(ecm) ||
                     !EwUnitStateManager.IsSensorEffectivelyOn(ecm) || ecm._ecm?._ep == null)
                     continue;
 

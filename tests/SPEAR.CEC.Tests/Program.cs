@@ -94,12 +94,40 @@ namespace CecMod.Tests
             Assert(!CecModuleSimulation.Refresh(1, 2, 4, true, 14, 4), "target isolated");
             CecModuleSimulation.InvalidateTracks(5);
             Assert(Read(14, true, 4), "unrelated transition preserves the track");
+
+            // Held tracks stay visible across band transitions and repairs (4 -> 12 -> 4).
+            Assert(Read(14, true, 12), "worsening band preserves already-held track");
+            Assert(Read(14, true, 4), "repair band preserves already-held track");
+
+            // Held track at delay 0 stays visible when damaged to delay 4.
+            Assert(CecModuleSimulation.Refresh(10, 20, 30, true, 14, 0), "healthy track held");
+            Assert(CecModuleSimulation.Refresh(10, 20, 30, true, 14, 4), "damage 0->4 preserves held track");
+
+            // Outgoing-only invalidation clears outgoing (rx=1, tx=2) without dropping incoming (rx=2, tx=other).
+            Assert(CecModuleSimulation.Refresh(2, 99, 3, true, 14, 0), "incoming to 2 held");
+            CecModuleSimulation.InvalidateOutgoingTracks(2);
+            Assert(!Read(14, true, 4), "outgoing block clears outgoing track");
+            Assert(CecModuleSimulation.Refresh(2, 99, 3, true, 14, 4), "outgoing block preserves incoming track");
+            Assert(Read(18, true, 4), "reacquire after outgoing block");
+
+            // InvalidateTracks(sender) (Offline) restarts 4 s delay; delayed loss waits 4 s.
             CecModuleSimulation.InvalidateTracks(2);
-            Assert(!Read(14, true, 4) && Read(18, true, 4), "outage and partial recovery restart delay");
-            Assert(Read(19, false, 4) && !Read(23, false, 4), "delayed loss");
-            Assert(!Read(24, true, 12) && !Read(35.99, true, 12) && Read(36, true, 12), "twelve seconds");
-            Assert(!Read(36, false, 0) && Read(36, true, 0), "immediate recovery");
-            Assert(!Read(37, true, 4) && Read(41, true, 4) && !Read(1, true, 4), "clock reset");
+            Assert(!Read(18, true, 4) && Read(22, true, 4), "offline restarts delay");
+            Assert(Read(23, false, 4) && !Read(27, false, 4), "delayed loss");
+
+            // New acquisition at delay 12 waits 12 s; repair to delay 4 while waiting with >=4 s elapsed completes immediately.
+            Assert(!Read(28, true, 12) && !Read(39.99, true, 12) && Read(40, true, 12), "twelve seconds");
+            Assert(Read(40, false, 0) == false, "immediate clear at delay 0");
+            Assert(!Read(41, true, 12) && !Read(45, true, 12) && Read(45, true, 4), "repair speeds up pending acquisition");
+            Assert(Read(46, false, 4), "loss at delay 4 stays visible until deadline");
+            Assert(!Read(50, false, 4) && Read(50, true, 0), "loss clears after 4s and delay 0 recovers immediately");
+
+            // Worsening while waiting extends deadline (4 -> 12).
+            Assert(!Read(51, false, 0), "clear before 4->12 test");
+            Assert(!Read(52, true, 4) && !Read(56, true, 12) && !Read(63.99, true, 12) && Read(64, true, 12), "worsening extends pending acquisition");
+
+            // Clock reset clears state.
+            Assert(!Read(1, true, 4), "clock reset");
         }
 
         private static void TestSharedTrackAllocation()
@@ -110,7 +138,8 @@ namespace CecMod.Tests
             for (int i = 0; i < 100000; i++)
             {
                 var a = new CecAvailability(2, 3);
-                CecModuleSimulation.Refresh(1, 2, i + 1, a.CanSend(CecTier.Tier1), i, a.Delay);
+                int delay = (i & 1) == 0 ? a.Delay : 0;
+                CecModuleSimulation.Refresh(1, 2, i + 1, a.CanSend(CecTier.Tier1), i, delay);
             }
             Assert(GC.GetAllocatedBytesForCurrentThread() == start, "steady state allocations");
         }

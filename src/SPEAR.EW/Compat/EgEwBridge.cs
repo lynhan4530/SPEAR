@@ -669,7 +669,7 @@ namespace DynamicEwMod.Compat
             if (!EwConfig.EnableMod || !EwConfig.EnableEgBridge || !IsEgRuntimeActive || sensor == null)
                 return true;
 
-            return EwUnitStateManager.IsJammerRadiatingNoise(sensor);
+            return !EwReceiverModel.InPause(sensor) && EwUnitStateManager.IsJammerRadiatingNoise(sensor);
         }
 
         private static bool CaptureNoiseEmitterPrefix(
@@ -692,7 +692,7 @@ namespace DynamicEwMod.Compat
                 return true;
 
             // Enforce EMCON & non-radiating standoff jammer check
-            if (sensor != null && !EwUnitStateManager.IsJammerRadiatingNoise(sensor))
+            if (sensor != null && (EwReceiverModel.InPause(sensor) || !EwUnitStateManager.IsJammerRadiatingNoise(sensor)))
                 return false;
 
             // Prevent off-target directional pods (e.g. Pod #3 aimed at Sovremenny) from leaking SSJ onto Slava

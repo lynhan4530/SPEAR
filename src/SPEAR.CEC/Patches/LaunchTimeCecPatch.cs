@@ -921,7 +921,7 @@ namespace SPEAR.CEC.Patches
                     && current.CanGuideAmmo(m._ap)
                     && CecCapability.RadarCanSee(current, target)
                     && (!CecCapability.IsPureCwDishIlluminator(current._systemName)
-                        || CecCapability.CooperatorSeesTarget(current._baseObject, target))
+                        || CecCapability.SharedTrackVisible(launcher, current._baseObject, target))
                     && (!isSarh || EgBridge.IsDatalinkCarrier(current)
                         || CecCapability.CanRadarIlluminateSarh(current, m._ap, launcher));
 

@@ -299,7 +299,9 @@ namespace DynamicEwMod.State
 
                 if (CecEwBridge.IsActive &&
                     CecEwBridge.TryResolvePairDatalink(unit, peer, out _, out EwCecInteractionTier inter, out _) &&
-                    inter == EwCecInteractionTier.Incompatible)
+                    inter == EwCecInteractionTier.Incompatible &&
+                    (!CecEwBridge.TryResolvePairDatalink(peer, unit, out _, out EwCecInteractionTier revInter, out _) ||
+                     revInter == EwCecInteractionTier.Incompatible))
                 {
                     continue;
                 }
@@ -495,8 +497,10 @@ namespace DynamicEwMod.State
         {
             bestFlags = EwDatalinkFlags.None;
             if (CecEwBridge.IsActive &&
-                CecEwBridge.TryResolvePairDatalink(p1, p2, out bestFlags, out _, out _))
+                CecEwBridge.TryResolvePairDatalink(p1, p2, out bestFlags, out EwCecInteractionTier inter, out _))
             {
+                if (inter == EwCecInteractionTier.Incompatible)
+                    CecEwBridge.TryResolvePairDatalink(p2, p1, out bestFlags, out _, out _);
                 CecEwBridge.TryGetPlatformDatalinkInfo(p1, out _, out int t1);
                 CecEwBridge.TryGetPlatformDatalinkInfo(p2, out _, out int t2);
                 return DatalinkEwProfile.FromDatalinkStandard(bestFlags, Math.Min(t1, t2));
@@ -580,7 +584,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < jammers.Count; i++)
             {
                 SensorSystemECM jammer = jammers[i];
-                if (jammer == null || jammer._baseObject == null || jammer._baseObject.IsDestroyed)
+                if (jammer == null || EwReceiverModel.InPause(jammer) || jammer._baseObject == null || jammer._baseObject.IsDestroyed)
                     continue;
                 if (friendlyTf != null && jammer._baseObject._taskforce == friendlyTf)
                     continue;

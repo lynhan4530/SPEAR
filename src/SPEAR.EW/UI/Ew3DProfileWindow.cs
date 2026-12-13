@@ -113,6 +113,7 @@ namespace DynamicEwMod.UI
 
         private void OnDestroy()
         {
+            IsOpen = false;
             if (_tex != null)
             {
                 Destroy(_tex);

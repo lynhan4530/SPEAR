@@ -2136,8 +2136,10 @@ namespace SPEAR.CEC
             return CanPerformLaunchOnRemote(shooter, ap, target);
         }
 
-        private static bool SharedTrackVisible(ObjectBase receiver, ObjectBase sender, ObjectBase target)
-            => CecModuleSimulation.SharedTrack(receiver, sender, target, CooperatorSeesTarget(sender, target));
+        internal static bool SharedTrackVisible(ObjectBase receiver, ObjectBase sender, ObjectBase target)
+            => receiver == null || receiver == sender
+                ? CooperatorSeesTarget(sender, target)
+                : CecModuleSimulation.SharedTrack(receiver, sender, target, CooperatorSeesTarget(sender, target));
 
         internal static bool CooperatorSeesTarget(ObjectBase cooperator, ObjectBase target)
         {
@@ -2524,8 +2526,9 @@ namespace SPEAR.CEC
 
             string protocol;
             string tierStr;
+            var guiderRole = CecModuleSimulation.GetState(guider).Role(guiderProfile.CecTier);
 
-            if (guiderProfile.CecTier == CecTier.Tier1
+            if (guiderRole == CecRole.Tier1
                 && (interaction == InteractionTier.Tier1_FullCec
                     || interaction == InteractionTier.Tier1_IntraFlightOnly
                     || interaction == InteractionTier.SatcomGlobal))
@@ -2538,7 +2541,8 @@ namespace SPEAR.CEC
                 else
                     tierStr = "Tier 1";
             }
-            else if (guiderProfile.CecTier <= CecTier.Tier2)
+            else if ((guiderRole == CecRole.Tier1 || guiderRole == CecRole.Tier2)
+                     && (!isRemote || interaction >= InteractionTier.Tier2_CueOnly))
             {
                 protocol = (isRemote && isRescue) ? $"{baseProto} Rescue" : baseProto;
                 tierStr = isAwacs ? "Tier 2 AWACS" : "Tier 2";

@@ -72,7 +72,10 @@ namespace DynamicEwMod
             _harmony.UnpatchSelf();
             _harmony = null;
             if (_host != null)
+            {
                 UnityEngine.Object.Destroy(_host);
+                _host = null;
+            }
             IsLoaded = false;
         }
     }

@@ -126,11 +126,17 @@ def capture(directory, pid, mission, bridge, check_status):
         data["healthyFar"] = probe("far")
         change("SPN-43")
         snapshot("partial")
-        snapshot("fourBefore", NEAR)
-        trace("four", NEAR, 4)
+        data["heldNear"] = probe("near")
         data["near"] = probe("near")
         data["far"] = probe("far")
         snapshot("farView", FAR)
+        change("SPN-43", False)
+        power(CARRIER, False)
+        probe("near")
+        change("SPN-43")
+        power(CARRIER, True)
+        snapshot("fourBefore", NEAR)
+        trace("four", NEAR, 4)
 
         change("SPS-49")
         snapshot("receive")
@@ -345,7 +351,10 @@ def check_case(number, data, folder):
         if number == 6:
             view("fourBefore", NEAR)
             view("fourAfter", NEAR)
-            evidence(data["partial"]["time"] == data["fourBefore"]["time"] == data["four"]["samples"][0]["time"],
+            held = pair("heldNear", NEAR, CARRIER)
+            evidence(held["source"] and not held["local"] and held["inReach"], "Missing held-track control")
+            expect(held["consort"] == ids[CARRIER], "Already-held track dropped on 3/3 -> 2/3 transition")
+            evidence(data["fourBefore"]["time"] == data["four"]["samples"][0]["time"],
                      "Missed initial 4 s transition")
             return check_trace(data["four"], 4, ids[CARRIER], ids[NEAR], ids[TARGET])
         if number == 7:

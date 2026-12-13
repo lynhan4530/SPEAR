@@ -34,7 +34,7 @@ When the two windows would overlap on opening or a resolution change, SPEAR plac
 | Strength | Weak, medium or strong relative to the game's report threshold. The reading can be shared across emitters in a single game report. |
 | Position | Bearing only or a shared fix for the reporting unit. A fix alone does not identify the platform. |
 
-On eligible units, **Look-through** starts in **Continuous**. **Auto** briefly suspends the unit's SPEAR jamming contributions while listening. It does not issue native power commands. The selection belongs to the unit for this mission. Wideband processing is automatic. EMCON and receiver power remain separate.
+On eligible units, **Look-through** starts in **Continuous**. **Auto** briefly suspends the unit's SPEAR jamming contributions (search radar, datalink, chaff-synergy, terminal, and EG bridge jamming) while listening. It does not issue native power commands. The selection belongs to the unit for this mission. Wideband processing is automatic. EMCON and receiver power remain separate. When all passive/RWR receivers on a unit are off or inoperable, both ELINT and the EW tab summary show **Receiver inactive**.
 
 ## Scope and balance
 

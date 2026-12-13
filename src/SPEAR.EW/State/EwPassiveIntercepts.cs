@@ -116,7 +116,8 @@ namespace DynamicEwMod.State
                 passive |= primary;
                 found = true;
                 if (!Listening(sensors[i]) || !primary) continue;
-                var bands = esm._ep._frequencies;
+                var bands = esm._ep?._frequencies;
+                if (bands == null) continue;
                 for (int b = 0; b < bands.Count; b++)
                     reception = Math.Min(reception, Reception(esm, r, bands[b]));
             }
@@ -247,12 +248,13 @@ namespace DynamicEwMod.State
             ref Contact contact = ref receiver.Contacts[index];
             bool warningOnly = esm._ep._isRWR;
             float quality = EwReceiverModel.ReadingRate(receiver.Tier, radar);
-            if (jammer != null && jammer._ecm?._ep?._frequencies != null)
+            var rxBands = esm._ep?._frequencies;
+            if (jammer != null && jammer._ecm?._ep?._frequencies != null && rxBands != null)
             {
                 var supported = jammer._ecm._ep._frequencies;
                 float best = -1f;
                 for (int b = 0; b < supported.Count; b++)
-                    if (supported[b] != Globals.Frequency.Undefined && esm._ep._frequencies.Contains(supported[b]))
+                    if (supported[b] != Globals.Frequency.Undefined && rxBands.Contains(supported[b]))
                         best = Math.Max(best, Reception(esm, receiver, supported[b]));
                 if (best >= 0f) quality *= best;
             }
@@ -274,14 +276,14 @@ namespace DynamicEwMod.State
             contact.Bearing = (float)((Math.Round(contact.Bearing) + 360d) % 360d);
             if (radar != null)
                 contact.Band = radar._radar?._rp?._frequency ?? Globals.Frequency.Undefined;
-            else if (heardDirectly)
+            else if (heardDirectly && jammer?._ecm?._ep?._frequencies != null && rxBands != null)
             {
                 var bands = jammer._ecm._ep._frequencies;
                 var singleBand = Globals.Frequency.Undefined;
                 for (int i = 0; i < bands.Count; i++)
                 {
                     var band = bands[i];
-                    if (band == Globals.Frequency.Undefined || !esm._ep._frequencies.Contains(band))
+                    if (band == Globals.Frequency.Undefined || !rxBands.Contains(band))
                         continue;
                     if (singleBand != Globals.Frequency.Undefined && singleBand != band)
                     {
@@ -392,7 +394,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < sensors.Count; i++)
             {
                 var sensor = sensors[i];
-                if (sensor?._esm == null || sensor._esm._ep._isTargeting)
+                if (sensor?._esm?._ep == null || sensor._esm._ep._isTargeting)
                     continue;
                 bool active = Listening(sensor);
                 listening |= active;

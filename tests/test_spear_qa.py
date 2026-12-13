@@ -259,6 +259,7 @@ class CecTests(unittest.TestCase):
                 (3, data["control"]["radars"][-1], dict(grade="Light"), "INCONCLUSIVE"),
                 (4, data["unknown"], dict(known=True), "FAIL"),
                 (5, data["partial"]["radars"][2], dict(grade="No"), "INCONCLUSIVE"),
+                (6, data["heldNear"], dict(consort=-1), "FAIL"),
                 (7, data["far"], dict(inReach=True), "FAIL"),
                 (8, data["outgoing"], dict(consort=1), "FAIL"),
                 (9, data["half"], dict(role="Tier3"), "FAIL"),

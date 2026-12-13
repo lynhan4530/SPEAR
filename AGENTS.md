@@ -50,6 +50,15 @@ Record accepted scope or rollout changes in the blueprint, player-visible change
 - Open **F10 → SPEAR** or **Ctrl+Shift+F8** for diagnostics and restart toggles. Settings live in `BepInEx/config/com.spear.seapower.cfg` under the game root. Standalone settings can seed initial values. Integrate player controls with native UI and check existing window IDs and menu slots.
 - Target Unity 2022.3 Mono, .NET Standard 2.1, BepInEx 5.4.21, Harmony 2.2 and Anchor Chain. Verify symbols and fields against the target game build. Keep hot loops on the main thread and allocation-free. Reuse per-tick results and avoid LINQ, closures and per-frame raycasts.
 
+## Multi-agent and Codex workflow
+
+When running multiple agents or splitting work between Antigravity (architecture, cross-pillar review, integration) and Codex (scoped single-pillar implementation):
+
+- **Isolated checkouts:** Give each active agent its own branch and `git worktree` (for example `G:\Project\SPEAR-ew`, `G:\Project\SPEAR-cec`, `G:\Project\SPEAR-radar`). Never let two agents edit the same working tree at once.
+- **File-ownership lanes:** A pillar agent owns only `src/SPEAR.<Pillar>/`, `data/<pillar>_tables/`, `tests/SPEAR.<Pillar>.Tests/`, and `docs/<Pillar>/`. Shared files (`src/SPEAR.Core/`, `src/SPEAR.Game/`, `CHANGELOG.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, `AGENTS.md`, `scripts/`) belong to the integrator on merge.
+- **Task brief first:** Write a short scope, exact file list, and non-goals ("do not modify X") before delegating implementation, then review the resulting `git diff` before merging.
+- **Offline first, batched live QA:** Keep feature implementation strictly on `.\scripts\test-offline.ps1`. Batch live / Automation QA once per milestone or right before merging a completed feature batch, rather than after every small commit.
+
 ## Build and verify
 
 Run from the repository root in PowerShell. Choose the check that fits the change.
@@ -67,7 +76,7 @@ dotnet run --project .\tests\SPEAR.Core.Tests -c Release
 
 The package script accepts `-GameDir` and `-AnchorChainDll`. Check the DLL, [Workshop metadata](workshop/_info.ini), CEC template and RCS tables before staging. Packaging does not install or publish the mod. Core checks alone do not verify pillar gameplay. For documentation-only work, check links, paths and the diff.
 
-1. Finish the agreed implementation before starting live QA. Run applicable offline checks, record the build under test and batch gameplay checks. Avoid stopping for approval between routine fixes and retests.
+1. Finish the agreed implementation and verify offline checks (`.\scripts\test-offline.ps1`) during feature work. Batch live / Automation QA once per milestone or right before merging a completed feature batch—not after every small commit. Record the build under test and avoid stopping for approval between routine fixes and retests.
 2. Use SeaPowerAgyMCP for live checks. Verify the QA connection and current mission before changing game state. If unavailable, report the blocker and continue offline work. Avoid desktop automation and preserve unrelated sessions.
 3. Pair each [QA case](tests/qa/) with its matching mission INI and register it in the [profile matrix](tests/qa-matrix.json). Update the expected evidence and [regression tests](tests/test_spear_qa.py) alongside behavior changes. Run `python tools/spear_qa.py check` offline. Follow the [profile workflow](docs/Shared/AIO_INTEGRATION.md#verify) for live QA. The wrapper uses SeaPowerAgyMCP’s `run_qa.ps1 -File`. Keep the Seeker prototype separate.
 4. For IR/EW reports, see the [QA bridge instructions](docs/Shared/AIO_INTEGRATION.md#verify) and [bridge build script](scripts/build-qa-bridge.ps1). The [ELINT probe](tools/ElintProbe.cs) and [CEC probe](tools/CecProbe.cs) belong only to the temporary QA bridge. Use `--case SPEAR-ELINT` or `--case SPEAR-CEC-03` for focused integrated checks. The [CEC runner](tools/cec_qa.py) records the [twelve progressive degradation cases](docs/CEC/PROGRESSIVE_CEC_QA.md#automated-cec-03). Keep QA tools, bridge binaries, logs and backups outside the distribution.
