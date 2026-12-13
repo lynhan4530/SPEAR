@@ -28,7 +28,8 @@ SPEAR separates documentation into two distinct audiences so GitHub readers can 
 Optimize for **60-second scanning on GitHub**:
 
 - **Lead with value & action:** Start with what the feature does in-game and how the player uses it (menu path, hotkey, setting).
-- **Per-pillar guides:** Each pillar has its own `docs/guides/<pillar>.md` listing features as **short 1-line bullets** with a link to further docs (`→ [Details](...)`), leaving room for screenshots/images in `docs/guides/images/`.
+- **Per-pillar guides & human deep dives:** Each pillar has its own `docs/guides/<pillar>.md` listing features as **short 1-line bullets** that link to **human-readable deep-dive pages** in `docs/guides/<pillar>/<feature>.md` (never link a human feature bullet straight to a raw internal/QA task doc). Leave room for screenshots/images in `docs/guides/images/`.
+- **Link to technical page:** Every human pillar overview and deep-dive page ends with a single compact **Technical Reference** link pointing to its corresponding `docs/internal/...` page for developers and AI agents.
 - **Short paragraphs:** Maximum 2–3 lines per paragraph. Prefer bullet lists, numbered steps, and compact tables.
 - **Plain language:** Define acronyms on first use (e.g., *RCS — Radar Cross Section*). Avoid internal C# class names, Harmony patch names, QA probe names, or build-script flags unless the page is specifically a build/dev guide.
 - **Visual hierarchy:** Use clear `##` / `###` sections, bold UI labels (**F10 → SPEAR**), and GitHub alerts (`> [!NOTE]`, `> [!TIP]`) sparingly for important caveats.

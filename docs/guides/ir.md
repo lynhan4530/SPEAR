@@ -1,21 +1,19 @@
 # DynamicIR — Thermal Signatures
 
-Replaces flat infrared values with a dual-band MWIR/LWIR thermal engine for aircraft, ships, helicopters, sensors, and IR missiles.
+Replaces flat infrared values with a dual-band thermal model for aircraft, ships, helicopters, sensors, and IR missiles.
 
 ## Features
 
-- **Dual-band MWIR & LWIR engine** — Models dry/afterburner exhausts, spool-up/cool-down inertia, and Mach 1.5+ skin heating. → [Thermal physics](../internal/IR/Standalone/docs/kb/01_THERMAL_PHYSICS_AND_ARCHITECTURE.md)
-- **Extended IRST & FLIR ranges** — Lifts the vanilla 15 nmi sensor cap on systems like `OLS-27`, `TP-23M`, and `FLIR`. → [IR overview](../internal/IR/Standalone/README.md#core-features-vanilla-sea-power-out-of-the-box)
-- **Calibrated IR missile seekers** — Models Gen 1–5 seeker aspect limits, flare resistance, and uncaged all-aspect launches. → [IR overview](../internal/IR/Standalone/README.md#core-features-vanilla-sea-power-out-of-the-box)
-- **Warship & helicopter signatures** — Differentiates gas turbine, steam, diesel, nuclear hulls, shipboard fires, and HIRSS helos. → [IR overview](../internal/IR/Standalone/README.md#core-features-vanilla-sea-power-out-of-the-box)
-- **Environmental IR & Chase the Sun** — Models night contrast, sea clutter/glint, cloud attenuation, and solar seeker spoofing. → [IR overview](../internal/IR/Standalone/README.md#core-features-vanilla-sea-power-out-of-the-box)
-- **Stealth & modern unit support** — Covers 5th/6th-gen jets, stealth warships, IIR missiles, and DIRCM equipment. → [IR overview](../internal/IR/Standalone/README.md#modern-units--workshop-mod-support)
+- **Afterburner & thermal inertia** — Models dry vs. afterburner exhausts, spool-up/cool-down lag, and supersonic skin heating. → [Thermal Signatures](ir/thermal-signatures.md#aircraft--afterburners)
+- **Warships, fires & helicopters** — Differentiates propulsion types, shipboard fire beacons, and cool-exhaust helicopters. → [Thermal Signatures](ir/thermal-signatures.md#warships-fires--helicopters)
+- **Extended IRST & FLIR ranges** — Lifts the 15 nmi infrared sensor cap for realistic long-range tracking. → [Seekers & Environment](ir/seekers-and-environment.md#irst--flir-sensors)
+- **Calibrated seekers, flares & DIRCM** — Models Gen 1–5 IR seekers, throttle-aware flare spoofing, and DIRCM defense. → [Seekers & Environment](ir/seekers-and-environment.md#ir-missiles-flares--dircm)
+- **Weather, sea glint & Chase the Sun** — Models night contrast, ocean glare, clouds, and solar seeker spoofing. → [Seekers & Environment](ir/seekers-and-environment.md#weather-sea-glint--chase-the-sun)
 
 ## Quick Controls
 
 - **Diagnostics window:** Press **Ctrl+Shift+F11** or open **F10 → SPEAR → Diagnostics** beside IR.
-- **Standalone coexistence:** If standalone *DynamicIR* is enabled, SPEAR yields IR to it automatically.
 
 ---
 
-[← Back to Docs Index](../README.md) · [Getting Started](getting-started.md)
+[← Back to Docs Index](../README.md) · [Getting Started](getting-started.md) · [Technical Reference](../internal/IR/README.md)

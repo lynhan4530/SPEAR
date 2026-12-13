@@ -4,17 +4,16 @@ Models realistic Radar Cross Section (RCS) signatures across aircraft, vessels, 
 
 ## Features
 
-- **Aspect-dependent RCS** — Radar signature changes dynamically by target heading and elevation angle. → [Physics & doctrine](../internal/RCS/Standalone/docs/kb/01_VISION_AND_PHYSICS_DOCTRINE.md)
-- **External stores & loadout drag** — Carried missiles, pods, and bombs increase aircraft RCS until expended. → [Game engine RCS reference](../internal/RCS/Standalone/docs/kb/02_GAME_ENGINE_RCS_REFERENCE.md)
-- **Bundled RCS tables** — Includes calibrated CSV profiles for aircraft, stores, missiles, and vessels. → [RCS tables](../../data/rcs_tables/)
-- **Automatic Workshop support** — Applies dynamic RCS rules to vanilla and Workshop units without `.ini` edits. → [Compatibility notes](../internal/RCS/Standalone/docs/kb/03_ECOSYSTEM_AND_COMPATIBILITY.md)
-- **In-game RCS diagnostics** — Inspect live RCS values and active modifiers for any selected unit. → [Integration & controls](../internal/RCS/INTEGRATION.md)
+- **External stores & loadouts** — Mounted missiles, bombs, and drop tanks increase radar signature until released. → [Aircraft & Stores](rcs/aircraft-and-stores.md#external-loadouts-beast-mode-vs-clean)
+- **3D aspect & banking** — Nose, beam, tail, and high-G banking angles dynamically change radar returns. → [Aircraft & Stores](rcs/aircraft-and-stores.md#3d-aspect--banking)
+- **Internal weapon bay bloom** — Opening stealth weapon bays temporarily spikes radar reflection during launch. → [Aircraft & Stores](rcs/aircraft-and-stores.md#internal-weapon-bay-bloom)
+- **Missile plumes & chaff** — Actively burning rocket boosters boost missile RCS; chaff clouds stay volumetric. → [Missiles & Ships](rcs/missiles-and-ships.md#missiles--rocket-plumes)
+- **Stealth warships & damage** — Models bow-vs-beam hull shaping and stealth loss from battle damage or fires. → [Missiles & Ships](rcs/missiles-and-ships.md#surface-ships--stealth-hulls)
 
 ## Quick Controls
 
 - **Diagnostics window:** Press **Ctrl+Shift+F9** or open **F10 → SPEAR → Diagnostics** beside RCS.
-- **Standalone coexistence:** If standalone *SP_DynamicRCS* is enabled, SPEAR yields RCS to it automatically.
 
 ---
 
-[← Back to Docs Index](../README.md) · [Getting Started](getting-started.md)
+[← Back to Docs Index](../README.md) · [Getting Started](getting-started.md) · [Technical Reference](../internal/RCS/README.md)
