@@ -1,6 +1,7 @@
 #nullable disable
 using System.Collections.Generic;
 using DynamicEwMod.Config;
+using DynamicEwMod.Physics;
 using SeaPower;
 
 namespace DynamicEwMod.State
@@ -11,17 +12,35 @@ namespace DynamicEwMod.State
 
         internal static bool Contains(SensorSystemECM pod) => pod != null && Pods.Contains(pod);
 
-        internal static bool IsSilent(SensorSystemECM pod) =>
-            EwConfig.EnableMod && EwConfig.EnableStrictDefensiveEmcon && Contains(pod);
+        internal static bool IsOffensiveCapable(SensorSystemECM pod)
+        {
+            ECMParameters parameters = pod?._ecm?._ep;
+            return parameters != null &&
+                (parameters._type == ECMParameters.ECMType.Offensive ||
+                 parameters._type == ECMParameters.ECMType.Universal);
+        }
+
+        internal static bool IsActivelyOffensivelyJamming(SensorSystemECM pod) =>
+            pod != null && (pod.Jams.Value || pod._associatedTarget != null || pod._geoPositionTargeted);
+
+        internal static bool IsSilent(SensorSystemECM pod)
+        {
+            if (pod == null)
+                return false;
+
+            return TerminalEwMath.IsOffensiveEcmSilentStandby(
+                EwConfig.EnableMod && EwConfig.EnableStrictDefensiveEmcon,
+                IsOffensiveCapable(pod),
+                IsActivelyOffensivelyJamming(pod),
+                pod._baseObject != null && pod._baseObject.Emcon.Value,
+                Contains(pod));
+        }
 
         internal static bool IsEligible(SensorSystemECM pod)
         {
-            if (pod == null || !pod.IsOn.Value || !EwUnitStateManager.IsSensorEffectivelyOn(pod))
-                return false;
-
-            ECMParameters parameters = pod._ecm?._ep;
-            return parameters != null && parameters._noiseJamPower <= 0f &&
-                (parameters._type == ECMParameters.ECMType.Offensive || parameters._type == ECMParameters.ECMType.Universal);
+            return pod != null && pod.IsOn.Value &&
+                EwUnitStateManager.IsSensorEffectivelyOn(pod) &&
+                IsOffensiveCapable(pod);
         }
 
         internal static void Mark(SensorSystemECM pod) => Pods.Add(pod);

@@ -20,6 +20,8 @@ namespace DynamicEwMod.Patches
         private static readonly AccessTools.FieldRef<AI, ObjectBase> RefAiBaseObject =
             AccessTools.FieldRefAccess<AI, ObjectBase>("_baseObject");
 
+        private static bool _restoringOffensivePods;
+
         // =========================================================================
         // 1. Sloppy Home-on-Jam (HOJ) Fallback for Active/Semi-Active RF Seekers
         //    (Never touches RadiationSeeker ARMs or IRSeeker!)
@@ -161,7 +163,8 @@ namespace DynamicEwMod.Patches
         [HarmonyPostfix]
         private static void SetEmconPostfix(ObjectBase __instance, bool emcon)
         {
-            if (!emcon || !CarrierLaunchEmconPatch.IsInheritingEmcon(__instance))
+            EwCounterArmManager.OnEmconChanged(__instance, emcon);
+            if (!emcon)
                 CarrierLaunchStandby.ClearForUnit(__instance);
 
             if (!EwConfig.EnableMod || !EwConfig.EnableStrictDefensiveEmcon || __instance == null)
@@ -173,7 +176,34 @@ namespace DynamicEwMod.Patches
             }
 
             if (!emcon)
+            {
+                if (!_restoringOffensivePods)
+                {
+                    List<SensorSystemECM> restoreEcms = __instance._obp?._ecmSystems;
+                    if (restoreEcms != null)
+                    {
+                        _restoringOffensivePods = true;
+                        try
+                        {
+                            for (int i = 0; i < restoreEcms.Count; i++)
+                            {
+                                SensorSystemECM ecm = restoreEcms[i];
+                                if (ecm != null && !ecm.IsDestroyed && !ecm.Inoperable.Value &&
+                                    !EwUnitStateManager.IsSensorEffectivelyOn(ecm) &&
+                                    CarrierLaunchStandby.IsOffensiveCapable(ecm))
+                                {
+                                    ecm.Enable(allowMessage: false);
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            _restoringOffensivePods = false;
+                        }
+                    }
+                }
                 return;
+            }
 
             EwTerminalState.ClearAutoTriggeredForUnit(__instance);
             EwMultiPodAndSurgeManager.OnUnitEmconEnabled(__instance);
@@ -185,8 +215,17 @@ namespace DynamicEwMod.Patches
             for (int i = 0; i < ecms.Count; i++)
             {
                 SensorSystemECM ecm = ecms[i];
-                if (ecm != null && !ecm.IsDestroyed && EwUnitStateManager.IsSensorEffectivelyOn(ecm) &&
-                    !CarrierLaunchEmconPatch.TryPreservePod(__instance, ecm))
+                if (ecm == null || ecm.IsDestroyed)
+                    continue;
+
+                bool isOffensive = CarrierLaunchStandby.IsOffensiveCapable(ecm);
+                if (!TerminalEwMath.ShouldDisableEcmInEmcon(isOffensive))
+                {
+                    // Keep Offensive/Universal pods enabled in silent standby so the stock Offensive ECM
+                    // command never shows "no ammunition" or disappears after EMCON.
+                    CarrierLaunchStandby.Mark(ecm);
+                }
+                else if (EwUnitStateManager.IsSensorEffectivelyOn(ecm))
                 {
                     CarrierLaunchStandby.Release(ecm);
                     ecm.Disable();
@@ -214,11 +253,17 @@ namespace DynamicEwMod.Patches
         [HarmonyPrefix]
         private static bool AiCheckForRaiseAlertPrefix(AI __instance)
         {
-            if (!EwConfig.EnableMod || !EwConfig.EnableStrictDefensiveEmcon || __instance == null || RefAiBaseObject == null)
+            if (!EwConfig.EnableMod || __instance == null || RefAiBaseObject == null)
                 return true;
 
             ObjectBase host = RefAiBaseObject(__instance);
-            if (host != null && (host.Emcon.Value || __instance._excludeFromAIRadarRoutine))
+            if (host == null)
+                return true;
+
+            if (EwConfig.EnableStrictDefensiveEmcon && (host.Emcon.Value || __instance._excludeFromAIRadarRoutine))
+                return false;
+
+            if (EwCounterArmManager.ShouldSuppressRaiseAlertRadarEnable(host))
                 return false;
 
             return true;

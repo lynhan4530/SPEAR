@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\SPEAR.EW\Physics\NetworkEwMath.cs" Link="Physics\NetworkEwMath.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Physics\AirborneAnd3DEwMath.cs" Link="Physics\AirborneAnd3DEwMath.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Physics\RacetrackAndShotCallerMath.cs" Link="Physics\RacetrackAndShotCallerMath.cs" />
+    <Compile Include="..\..\src\SPEAR.EW\Physics\CounterArmMath.cs" Link="Physics\CounterArmMath.cs" />
   </ItemGroup>
 
   <ItemGroup>

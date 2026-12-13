@@ -77,6 +77,33 @@ namespace DynamicEwMod.Data
         HeavyApuBus = 2
     }
 
+    public enum ArmGeneration
+    {
+        None = 0,
+        Gen1NoMemory = 1,
+        Gen2InsMemory = 2,
+        Gen3DualModeMmw = 3
+    }
+
+    public enum CounterArmMode
+    {
+        Off = 0,
+        AutoShutoff = 1,
+        Blinking = 2
+    }
+
+    public enum CounterArmUnitPhase
+    {
+        Inactive = 0,
+        Standby = 1,
+        Reacting = 2,
+        Dark = 3,
+        BlinkTransmit = 4,
+        TriageHoldActive = 5,
+        WarmingUp = 6,
+        ManualOverride = 7
+    }
+
     public readonly struct RadarEwProfile
     {
         public readonly RadarEccmTier Tier;

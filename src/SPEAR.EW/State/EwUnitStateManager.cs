@@ -118,6 +118,9 @@ namespace DynamicEwMod.State
             if (ecm == null || !IsSensorEffectivelyOn(ecm) || ecm._ecm?._ep == null)
                 return false;
 
+            if (CarrierLaunchStandby.IsSilent(ecm))
+                return false;
+
             ECMParameters ep = ecm._ecm._ep;
             if (ep._noiseJamPower > 0f)
                 return true;
@@ -636,8 +639,19 @@ namespace DynamicEwMod.State
                     for (int i = 0; i < ecms.Count; i++)
                     {
                         SensorSystemECM ecm = ecms[i];
-                        if (ecm != null && !ecm.IsDestroyed)
+                        if (ecm == null || ecm.IsDestroyed)
+                            continue;
+
+                        if (CarrierLaunchStandby.IsOffensiveCapable(ecm))
+                        {
+                            ecm._ecm?.ceaseOffensiveJam();
+                            CarrierLaunchStandby.Mark(ecm);
+                        }
+                        else
+                        {
+                            CarrierLaunchStandby.Release(ecm);
                             ecm.Disable();
+                        }
                     }
                 }
 
@@ -827,7 +841,8 @@ namespace DynamicEwMod.State
             if (unit == null || unit.IsDestroyed || sensor == null)
                 return;
 
-            bool currentlyOn = IsSensorEffectivelyOn(sensor);
+            bool isSilentStandbyEcm = sensor is SensorSystemECM ecmToggle && CarrierLaunchStandby.IsSilent(ecmToggle);
+            bool currentlyOn = IsSensorEffectivelyOn(sensor) && !isSilentStandbyEcm;
             bool turnOn = !currentlyOn;
             if (turnOn)
             {
@@ -836,6 +851,8 @@ namespace DynamicEwMod.State
                     unit.Emcon.Value = false;
                     if (unit._ai != null) unit._ai._excludeFromAIRadarRoutine = false;
                 }
+                if (sensor is SensorSystemECM wakeEcm)
+                    CarrierLaunchStandby.Release(wakeEcm);
                 sensor.Enable();
             }
             else

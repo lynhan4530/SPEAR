@@ -153,6 +153,9 @@ namespace DynamicEwMod.UI
             EwConfig.EnableShipBacklobeEmiMitigation = GUILayout.Toggle(EwConfig.EnableShipBacklobeEmiMitigation, " Phase 6: Ship Backlobe EMI Band-Split Mitigation");
             EwConfig.EnableOutOfPanelEmiWarnings = GUILayout.Toggle(EwConfig.EnableOutOfPanelEmiWarnings, " Phase 6: Out-of-Panel Tight Formation EMI Alerts");
             EwConfig.EnableEnemyAiEwRacetrack = GUILayout.Toggle(EwConfig.EnableEnemyAiEwRacetrack, " Phase 6: Enemy AI Stand-Off EW Racetrack");
+            EwConfig.EnableCounterArmDoctrine = GUILayout.Toggle(EwConfig.EnableCounterArmDoctrine, " Epic 2: Land SAM/Radar Counter-ARM & Triage");
+            EwConfig.EnableThreeGenArmSeeker = GUILayout.Toggle(EwConfig.EnableThreeGenArmSeeker, " Epic 2: 3-Gen ARM Seekers (No-Mem / INS / MMW)");
+            EwConfig.EnableAiCounterArm = GUILayout.Toggle(EwConfig.EnableAiCounterArm, " Epic 2: AI Land SAM/Radar Counter-ARM & Blinking");
             EwConfig.EnableBandNormalization = GUILayout.Toggle(EwConfig.EnableBandNormalization, " Workshop Unrecognized Band Normalization");
             EwConfig.ShowLegacyBottomBar = GUILayout.Toggle(EwConfig.ShowLegacyBottomBar, " Show Legacy Floating Bottom Bar (Optional)");
             EwConfig.EnableMapOverlay = GUILayout.Toggle(EwConfig.EnableMapOverlay, " Tactical Map EW Overlay (Alt+E)");
@@ -177,6 +180,7 @@ namespace DynamicEwMod.UI
             GUILayout.Label($"Unit Status Tab: {EwUnitStatusTabPatch.DiagnosticStatus}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"Active Registry Jammers: {EwJammerRegistry.ActiveJammers.Count} | Macro Radar: {EwUnitStateManager.MacroRadarMode} | Macro Jam: {EwUnitStateManager.MacroJammerMode}", EwGuiStyles.LabelText);
             GUILayout.Label($"Phase 6 AimClick={EwRacetrackManager.IsAwaitingAimPointClick} | TightEmiAlert={EwShotCallerManager.HasActivePlayerTightFormationEmi}", EwGuiStyles.LabelMuted);
+            GUILayout.Label($"Epic 2 Counter-ARM: Shutoffs={EwCounterArmManager.TotalCounterArmShutoffs} | Blinks={EwCounterArmManager.TotalBlinkHandoffs} | TriageHolds={EwCounterArmManager.TotalTriageHolds} | Umbrella={EwCounterArmManager.TotalUmbrellaHolds} | Gen1Miss={EwCounterArmManager.TotalGen1LockLossMisses} | BlinkSeduce={EwCounterArmManager.TotalBlinkSeductions} | Gen3MMW={EwCounterArmManager.TotalGen3MmwAcquisitions}", EwGuiStyles.LabelMuted);
 
             // Selected unit diagnostics
             ObjectBase sel = GetSelectedUnit();
@@ -219,6 +223,11 @@ namespace DynamicEwMod.UI
                             break;
                         }
                     }
+                }
+
+                if (EwCounterArmManager.TryGetUnitView(sel, GameTime.missionElapsedTime, out CounterArmUnitView caView))
+                {
+                    GUILayout.Label($"  • Counter-ARM: Mode={caView.Mode} | Phase={caView.Phase} | Triage={caView.Triage} ({caView.RemainingSeconds:0.0}s)", EwGuiStyles.LabelText);
                 }
 
                 if (sel._ECMSystemsTryingToJamMe != null && sel._ECMSystemsTryingToJamMe.Count > 0)

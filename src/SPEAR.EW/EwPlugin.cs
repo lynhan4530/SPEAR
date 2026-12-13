@@ -67,6 +67,7 @@ namespace DynamicEwMod
         internal static void Shutdown()
         {
             State.EwElintJournal.ClearAll();
+            State.EwCounterArmManager.ClearAll();
             if (_harmony == null)
                 return;
 

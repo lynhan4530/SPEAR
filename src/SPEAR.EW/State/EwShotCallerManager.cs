@@ -586,7 +586,7 @@ namespace DynamicEwMod.State
                     continue;
                 }
 
-                if (CarrierLaunchStandby.IsSilent(wingEcm) || (wing.Emcon.Value && !wingEcm.IsOn.Value))
+                if (CarrierLaunchStandby.IsSilent(wingEcm) || wing.Emcon.Value)
                 {
                     wSt.Role = ShotCallerRole.None;
                     wSt.StatusNote = "EMCON";

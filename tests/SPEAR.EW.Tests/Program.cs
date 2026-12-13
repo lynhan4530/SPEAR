@@ -60,6 +60,18 @@ namespace EwCalibrationTest
             Check39_ReceiverProfiles();
             Check40_WindowPlacement();
             Check41_ElintJournal();
+            Check42_OffensiveEcmEmconStandby();
+            Check43_ArmGenerationClassification();
+            Check44_CounterArmCrewDelaysAndTriage();
+            Check45_ThreeGenSeekerAndBlinkingMath();
+            Check46_CounterArmZeroGcHotPath();
+            Check47_DualArmSaturation();
+            Check48_RadarWarmup();
+            Check49_LandUmbrella();
+            Check50_JammingAndZeroGc();
+            Check51_IndependentArmBearings();
+            Check52_BlinkTransmitterThreat();
+            Check53_BlinkClusterZeroGc();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
@@ -1633,6 +1645,444 @@ namespace EwCalibrationTest
             }
             long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert(alloc == 0 && sink > 0, "Check37.RacetrackFixesZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check42_OffensiveEcmEmconStandby()
+        {
+            Assert(!TerminalEwMath.ShouldDisableEcmInEmcon(isOffensiveOrUniversal: true),
+                "Check42.NeverDisableOffensiveOrUniversal",
+                "Offensive/Universal ECM pods must remain enabled in EMCON");
+            Assert(TerminalEwMath.ShouldDisableEcmInEmcon(isOffensiveOrUniversal: false),
+                "Check42.DisableDefensiveOnly",
+                "Defensive-only ECM may still be disabled in EMCON");
+
+            Assert(TerminalEwMath.IsOffensiveEcmSilentStandby(
+                    strictEmconEnabled: true,
+                    isOffensiveOrUniversal: true,
+                    isActivelyOffensivelyJamming: false,
+                    hostInEmcon: true,
+                    markedStandby: false),
+                "Check42.HostEmconSilent",
+                "Idle Offensive/Universal pod in EMCON must be silent standby (covers airbase/carrier/manual/NoiseJamPower>0)");
+
+            Assert(TerminalEwMath.IsOffensiveEcmSilentStandby(
+                    strictEmconEnabled: true,
+                    isOffensiveOrUniversal: true,
+                    isActivelyOffensivelyJamming: false,
+                    hostInEmcon: false,
+                    markedStandby: true),
+                "Check42.MarkedStandbySilent",
+                "Marked standby pod must remain silent until assigned or cleared");
+
+            Assert(!TerminalEwMath.IsOffensiveEcmSilentStandby(
+                    strictEmconEnabled: true,
+                    isOffensiveOrUniversal: true,
+                    isActivelyOffensivelyJamming: true,
+                    hostInEmcon: true,
+                    markedStandby: true),
+                "Check42.ActiveJamBreaksSilent",
+                "Active jam order must clear silent standby");
+
+            Assert(!TerminalEwMath.IsOffensiveEcmSilentStandby(
+                    strictEmconEnabled: true,
+                    isOffensiveOrUniversal: true,
+                    isActivelyOffensivelyJamming: false,
+                    hostInEmcon: false,
+                    markedStandby: false),
+                "Check42.NonEmconNotSilent",
+                "Non-EMCON pod without standby mark is not silent");
+
+            Assert(!TerminalEwMath.IsOffensiveEcmSilentStandby(
+                    strictEmconEnabled: true,
+                    isOffensiveOrUniversal: false,
+                    isActivelyOffensivelyJamming: false,
+                    hostInEmcon: true,
+                    markedStandby: true),
+                "Check42.DefensiveOnlyNotStandby",
+                "Defensive-only ECM is not an offensive standby pod");
+
+            Assert(!TerminalEwMath.IsOffensiveEcmSilentStandby(
+                    strictEmconEnabled: false,
+                    isOffensiveOrUniversal: true,
+                    isActivelyOffensivelyJamming: false,
+                    hostInEmcon: true,
+                    markedStandby: true),
+                "Check42.StrictEmconDisabled",
+                "Strict EMCON toggle off disables silent standby");
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int sink = 0;
+            for (int i = 0; i < 10000; i++)
+            {
+                if (!TerminalEwMath.ShouldDisableEcmInEmcon((i & 1) == 0))
+                    sink++;
+                if (TerminalEwMath.IsOffensiveEcmSilentStandby(true, true, (i & 3) == 0, (i & 1) == 1, false))
+                    sink++;
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(alloc == 0 && sink > 0, "Check42.ZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check43_ArmGenerationClassification()
+        {
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_agm-45", true) == ArmGeneration.Gen1NoMemory,
+                "Check43.Gen1.Shrike", "AGM-45 must classify as Gen 1");
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_agm-122a", true) == ArmGeneration.Gen1NoMemory,
+                "Check43.Gen1.Sidearm", "AGM-122A must classify as Gen 1");
+            Assert(EwTableDatabase.ClassifyArmGeneration("wp_as-12", true) == ArmGeneration.Gen1NoMemory,
+                "Check43.Gen1.As12", "AS-12 must classify as Gen 1");
+            Assert(EwTableDatabase.ClassifyArmGeneration("rn_as-37", true) == ArmGeneration.Gen1NoMemory,
+                "Check43.Gen1.Martel", "AS-37 must classify as Gen 1");
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_rgm-8h", true) == ArmGeneration.Gen1NoMemory,
+                "Check43.Gen1.Rgm8h", "RGM-8H must classify as Gen 1");
+
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_agm-78", true) == ArmGeneration.Gen2InsMemory,
+                "Check43.Gen2.StandardArm", "AGM-78 must classify as Gen 2");
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_agm-88c", true) == ArmGeneration.Gen2InsMemory,
+                "Check43.Gen2.Harm", "AGM-88C must classify as Gen 2");
+            Assert(EwTableDatabase.ClassifyArmGeneration("wp_as-11", true) == ArmGeneration.Gen2InsMemory,
+                "Check43.Gen2.As11", "AS-11 must classify as Gen 2");
+            Assert(EwTableDatabase.ClassifyArmGeneration("wp_as-17a", true) == ArmGeneration.Gen2InsMemory,
+                "Check43.Gen2.As17", "AS-17A must classify as Gen 2");
+            Assert(EwTableDatabase.ClassifyArmGeneration("plaaf_yj-91", true) == ArmGeneration.Gen2InsMemory,
+                "Check43.Gen2.Yj91", "YJ-91 must classify as Gen 2");
+
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_agm-88e", false, hasFullSecondaryPassive: true) == ArmGeneration.Gen3DualModeMmw,
+                "Check43.Gen3.Aargm", "AGM-88E must classify as Gen 3");
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_agm-88g", true) == ArmGeneration.Gen3DualModeMmw,
+                "Check43.Gen3.AargmEr", "AGM-88G must classify as Gen 3");
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_siaw", false, hasFullSecondaryPassive: true) == ArmGeneration.Gen3DualModeMmw,
+                "Check43.Gen3.Siaw", "SiAW must classify as Gen 3");
+            Assert(EwTableDatabase.ClassifyArmGeneration("ru_kh-31pd", true) == ArmGeneration.Gen3DualModeMmw,
+                "Check43.Gen3.Kh31pd", "Kh-31PD must classify as Gen 3");
+            Assert(EwTableDatabase.ClassifyArmGeneration("plaaf_ld-10", true) == ArmGeneration.Gen3DualModeMmw,
+                "Check43.Gen3.Ld10", "LD-10 must classify as Gen 3");
+
+            Assert(EwTableDatabase.ClassifyArmGeneration("usn_agm-84l", false) == ArmGeneration.None,
+                "Check43.NonArm", "Non-ARM missile must classify as None");
+            Assert(EwTableDatabase.ClassifyArmGeneration("workshop_unknown_arm", true, hasTargetMemory: false) == ArmGeneration.Gen2InsMemory,
+                "Check43.FallbackIns", "Unknown ARM defaults to Gen 2");
+        }
+
+        private static void Check44_CounterArmCrewDelaysAndTriage()
+        {
+            float prev = 99f;
+            for (int tier = 0; tier <= 4; tier++)
+            {
+                float d = CounterArmMath.ComputeReactionDelaySec(tier, 1001);
+                Assert(d >= 4.0f && d <= 10.0f, $"Check44.DelayRange.T{tier}", $"Delay {d:0.00}s out of [4,10]");
+                Assert(d <= prev, $"Check44.DelayMonotonic.T{tier}", $"Expected tier {tier} ({d:0.00}) <= {prev:0.00}");
+                prev = d;
+
+                float dark = CounterArmMath.ComputeDarkWindowSec(tier, 1001);
+                Assert(dark >= 20.0f && dark <= 45.0f, $"Check44.DarkRange.T{tier}", $"Dark {dark:0.00}s out of [20,45]");
+            }
+
+            float blink = CounterArmMath.ComputeBlinkTransmitSec(42);
+            Assert(blink >= 14.0f && blink <= 18.0f, "Check44.BlinkRange", $"Blink {blink:0.00}s out of [14,18]");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 12.0f, hasAawAmmo: false, weaponsFreeOrTight: true,
+                    canInterceptArm: false, samMaxRangeNm: 0f, hasInboundNonArmStrike: false,
+                    hasCloseAttackingAircraft: false, hasImminentOutgoingSam: false, isGuidingAgainstArm: false) == CounterArmTriageDecision.GoDark,
+                "Check44.GroundRadarDark", "Pure ground radar must go dark");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 12.0f, hasAawAmmo: true, weaponsFreeOrTight: true,
+                    canInterceptArm: false, samMaxRangeNm: 27f, hasInboundNonArmStrike: false,
+                    hasCloseAttackingAircraft: false, hasImminentOutgoingSam: true, isGuidingAgainstArm: false) == CounterArmTriageDecision.HoldActiveSamCompletion,
+                "Check44.LandSamHold", "Legacy SAM with >8nm ARM and outgoing SAM must hold");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 6.0f, hasAawAmmo: true, weaponsFreeOrTight: true,
+                    canInterceptArm: false, samMaxRangeNm: 27f, hasInboundNonArmStrike: false,
+                    hasCloseAttackingAircraft: false, hasImminentOutgoingSam: true, isGuidingAgainstArm: false) == CounterArmTriageDecision.GoDark,
+                "Check44.LandSamCloseArm", "Legacy SAM with <8nm ARM must go dark");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 10.0f, hasAawAmmo: true, weaponsFreeOrTight: true,
+                    canInterceptArm: false, samMaxRangeNm: 27f, hasInboundNonArmStrike: false,
+                    hasCloseAttackingAircraft: true, hasImminentOutgoingSam: false, isGuidingAgainstArm: false) == CounterArmTriageDecision.HoldActiveSelfDefense,
+                "Check44.SamCloseAttackerHold", "Armed SAM must defend against close attacking aircraft while ARM > 6nm");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 5.5f, hasAawAmmo: true, weaponsFreeOrTight: true,
+                    canInterceptArm: false, samMaxRangeNm: 27f, hasInboundNonArmStrike: false,
+                    hasCloseAttackingAircraft: true, hasImminentOutgoingSam: false, isGuidingAgainstArm: false) == CounterArmTriageDecision.GoDark,
+                "Check44.SamCloseAttackerAbort", "Legacy SAM must go dark once ARM closes <= 6nm");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 10.0f, hasAawAmmo: true, weaponsFreeOrTight: true,
+                    canInterceptArm: false, samMaxRangeNm: 27f, hasInboundNonArmStrike: true,
+                    hasCloseAttackingAircraft: false, hasImminentOutgoingSam: false, isGuidingAgainstArm: false) == CounterArmTriageDecision.HoldActiveSelfDefense,
+                "Check44.SamNonArmStrikeHold", "Armed SAM must hold radars ON vs non-ARM strike");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 10.0f, hasAawAmmo: true, weaponsFreeOrTight: false,
+                    canInterceptArm: true, samMaxRangeNm: 50f, hasInboundNonArmStrike: true,
+                    hasCloseAttackingAircraft: true, hasImminentOutgoingSam: false, isGuidingAgainstArm: false) == CounterArmTriageDecision.GoDark,
+                "Check44.WeaponsHoldDark", "Weapons Hold site must go dark");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 18.0f, hasAawAmmo: true, weaponsFreeOrTight: true,
+                    canInterceptArm: true, samMaxRangeNm: 50f, hasInboundNonArmStrike: false,
+                    hasCloseAttackingAircraft: false, hasImminentOutgoingSam: false, isGuidingAgainstArm: false) == CounterArmTriageDecision.HoldActiveArmIntercept,
+                "Check44.ModernSamArmIntercept", "Armed SA-10/11 must hold radars ON to intercept inbound ARM");
+
+            Assert(CounterArmMath.EvaluateLandSiteTriage(
+                    hasInboundArm: true, nearestArmDistNm: 18.0f, hasAawAmmo: false, weaponsFreeOrTight: true,
+                    canInterceptArm: false, samMaxRangeNm: 50f, hasInboundNonArmStrike: false,
+                    hasCloseAttackingAircraft: false, hasImminentOutgoingSam: false, isGuidingAgainstArm: false) == CounterArmTriageDecision.GoDark,
+                "Check44.WinchesterDark", "Winchester SAM must go dark");
+
+            // Strict observability classification (no peeking before positive ID)
+            Assert(CounterArmMath.ClassifyObservedMissileThreat(
+                    isPositivelyIdentified: false, identifiedIsArm: false, siteCurrentlyEmittingOrDarkFromArm: true,
+                    distNm: 20f, headingAlignmentDeg: 10f, speedKnots: 1200f, altitudeFeet: 18000f, activeRadarSeekerEmitting: false) == ObservedMissileThreatKind.ProbableArm,
+                "Check44.Obs.ProbableArmKinematics", "Unidentified supersonic direct-bearing lofted missile on emitting site => ProbableArm");
+
+            Assert(CounterArmMath.ClassifyObservedMissileThreat(
+                    isPositivelyIdentified: false, identifiedIsArm: false, siteCurrentlyEmittingOrDarkFromArm: false,
+                    distNm: 20f, headingAlignmentDeg: 10f, speedKnots: 1200f, altitudeFeet: 18000f, activeRadarSeekerEmitting: false) == ObservedMissileThreatKind.NonArmStrike,
+                "Check44.Obs.SilentSiteNotArm", "Inbound missile on non-emitting site must not be classified as ProbableArm");
+
+            Assert(CounterArmMath.ClassifyObservedMissileThreat(
+                    isPositivelyIdentified: false, identifiedIsArm: false, siteCurrentlyEmittingOrDarkFromArm: true,
+                    distNm: 18f, headingAlignmentDeg: 8f, speedKnots: 520f, altitudeFeet: 15000f, activeRadarSeekerEmitting: false) == ObservedMissileThreatKind.NonArmStrike,
+                "Check44.Obs.SubsonicNonArm", "Subsonic inbound missile => NonArmStrike");
+
+            Assert(CounterArmMath.ClassifyObservedMissileThreat(
+                    isPositivelyIdentified: false, identifiedIsArm: false, siteCurrentlyEmittingOrDarkFromArm: true,
+                    distNm: 20f, headingAlignmentDeg: 8f, speedKnots: 950f, altitudeFeet: 300f, activeRadarSeekerEmitting: false) == ObservedMissileThreatKind.NonArmStrike,
+                "Check44.Obs.SeaSkimmerNonArm", "Low-altitude terrain-hugger at 20 nm => NonArmStrike");
+
+            Assert(CounterArmMath.ClassifyObservedMissileThreat(
+                    isPositivelyIdentified: false, identifiedIsArm: false, siteCurrentlyEmittingOrDarkFromArm: true,
+                    distNm: 18f, headingAlignmentDeg: 8f, speedKnots: 1300f, altitudeFeet: 18000f, activeRadarSeekerEmitting: true) == ObservedMissileThreatKind.NonArmStrike,
+                "Check44.Obs.ActiveSeekerNotPassiveArm", "Active RF seeker heard on RWR => NonArmStrike");
+
+            Assert(CounterArmMath.ClassifyObservedMissileThreat(
+                    isPositivelyIdentified: true, identifiedIsArm: true, siteCurrentlyEmittingOrDarkFromArm: false,
+                    distNm: 25f, headingAlignmentDeg: 12f, speedKnots: 600f, altitudeFeet: 500f, activeRadarSeekerEmitting: false) == ObservedMissileThreatKind.ProbableArm,
+                "Check44.Obs.PositiveIdArm", "Positively identified ARM honors ID");
+        }
+
+        private static void Check45_ThreeGenSeekerAndBlinkingMath()
+        {
+            Assert(CounterArmMath.CanBlinkSeduce(ArmGeneration.Gen1NoMemory, 30f, 5.0f),
+                "Check45.Gen1BlinkSeduce", "Gen 1 must seduce within 45 deg and 8 nm");
+            Assert(!CounterArmMath.CanBlinkSeduce(ArmGeneration.Gen1NoMemory, 50f, 5.0f),
+                "Check45.Gen1BlinkFov", "Gen 1 must reject >45 deg off-boresight");
+            Assert(!CounterArmMath.CanBlinkSeduce(ArmGeneration.Gen2InsMemory, 20f, 2.0f),
+                "Check45.Gen2BlinkRejectWide", "Gen 2 must reject 20 deg blinking");
+            Assert(CounterArmMath.CanBlinkSeduce(ArmGeneration.Gen2InsMemory, 8f, 2.0f),
+                "Check45.Gen2BlinkTight", "Gen 2 can re-lock tight aligned partner");
+            Assert(!CounterArmMath.CanBlinkSeduce(ArmGeneration.Gen3DualModeMmw, 5f, 1.0f),
+                "Check45.Gen3NoBlink", "Gen 3 must not be seduced by blinking");
+
+            Assert(CounterArmMath.ShouldActivateGen3Mmw(ArmGeneration.Gen3DualModeMmw, 4.5f, false),
+                "Check45.Gen3MmwActive", "Gen 3 MMW must activate inside 5 nm");
+            Assert(!CounterArmMath.ShouldActivateGen3Mmw(ArmGeneration.Gen3DualModeMmw, 6.5f, false),
+                "Check45.Gen3MmwOutOfRange", "Gen 3 MMW must stay off beyond 5 nm");
+            Assert(!CounterArmMath.ShouldActivateGen3Mmw(ArmGeneration.Gen3DualModeMmw, 3.0f, true),
+                "Check45.Gen3MmwSpoofed", "Spoofed Gen 3 must not activate");
+
+            float m0 = CounterArmMath.ComputeGen1MissOffsetNm(0.5f, 0);
+            float m1 = CounterArmMath.ComputeGen1MissOffsetNm(2.0f, 0);
+            float m2 = CounterArmMath.ComputeGen1MissOffsetNm(2.0f, 3);
+            Assert(m0 > 0f && m1 > m0 && m2 > m1 && m2 <= 2.4f,
+                "Check45.Gen1MissRamp", $"Expected 0 < {m0:0.00} < {m1:0.00} < {m2:0.00} <= 2.4");
+        }
+
+        private static void Check46_CounterArmZeroGcHotPath()
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                int tier = i % 5;
+                sink += CounterArmMath.ComputeReactionDelaySec(tier, i);
+                sink += CounterArmMath.ComputeDarkWindowSec(tier, i);
+                sink += CounterArmMath.ComputeBlinkTransmitSec(i);
+                var td = CounterArmMath.EvaluateLandSiteTriage(
+                    true, 10f, (i & 1) == 0, (i & 2) == 0, (i & 4) == 0, 50f,
+                    (i & 8) == 0, (i & 16) == 0, (i & 32) == 0, false);
+                sink += (int)td;
+                var mk = CounterArmMath.ClassifyObservedMissileThreat(
+                    (i & 1) == 0, (i & 2) == 0, (i & 4) == 0, 18f, 10f, 1100f, 15000f, (i & 8) == 0);
+                sink += (int)mk;
+                if (CounterArmMath.CanBlinkSeduce(ArmGeneration.Gen1NoMemory, 25f, 3f))
+                    sink += 1.0;
+                if (CounterArmMath.ShouldActivateGen3Mmw(ArmGeneration.Gen3DualModeMmw, 4.0f, false))
+                    sink += 1.0;
+                sink += CounterArmMath.ComputeGen1MissOffsetNm(1.8f, 2);
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(alloc == 0 && sink > 0.0, "Check46.ZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check47_DualArmSaturation()
+        {
+            Assert(CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, true, 2) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, true, 1) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(false, 1, true, 2) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, false, 2) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 0, true, 2) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, true, 0),
+                   "Check47.DistinctTracks", "Both sites need distinct nonzero observed IDs");
+
+            float[] min = { 2.5f, 2.1f, 1.8f, 1.6f, 1.5f };
+            float[] max = { 3f, 2.6f, 2.3f, 2f, 1.8f };
+            for (int crew = 0; crew < min.Length; crew++)
+            {
+                bool valid = true;
+                for (int seed = -128; seed < 128; seed++)
+                {
+                    float delay = CounterArmMath.ComputeDualArmSaturationDelaySec(crew, seed);
+                    valid &= delay >= min[crew] && delay <= max[crew] &&
+                             delay == CounterArmMath.ComputeDualArmSaturationDelaySec(crew, seed);
+                }
+                Assert(valid, $"Check47.Crew{crew}", "Deterministic saturation delay within crew band");
+            }
+        }
+
+        private static void Check48_RadarWarmup()
+        {
+            var bands = new[]
+            {
+                (RadarEccmTier.LegacyMechanical, 0.15f, 6f, 9f),
+                (RadarEccmTier.LegacyMechanical, 0.151f, 3.5f, 5.5f),
+                (RadarEccmTier.Monopulse, 0f, 3.5f, 5.5f),
+                (RadarEccmTier.PESA, 0f, 1.5f, 3f),
+                (RadarEccmTier.AESA, 0f, 0.8f, 1.5f),
+                (RadarEccmTier.LPI, 0f, 0.8f, 1.5f)
+            };
+            float[] factors = { 1.15f, 1.05f, 1f, 0.90f, 0.85f, 0.85f };
+            foreach (var (tier, jr, min, max) in bands)
+            {
+                bool valid = CounterArmMath.ComputeRadarWarmupDelaySec(tier, jr, 2, 0x6D3B) == min;
+                bool varied = false;
+                for (int seed = 0; seed < 256; seed++)
+                {
+                    float baseline = CounterArmMath.ComputeRadarWarmupDelaySec(tier, jr, 2, seed);
+                    valid &= baseline >= min && baseline <= max;
+                    varied |= baseline > min;
+                    for (int crew = 0; crew < factors.Length; crew++)
+                    {
+                        float delay = CounterArmMath.ComputeRadarWarmupDelaySec(tier, jr, crew, seed);
+                        valid &= delay >= 0.6f && Math.Abs(delay - baseline * factors[crew]) < 0.00001f;
+                    }
+                }
+                Assert(valid && varied, $"Check48.{tier}.{jr}", "Warm-up band, variance and crew scaling");
+            }
+        }
+
+        private static void Check49_LandUmbrella()
+        {
+            Assert(CounterArmMath.UmbrellaHardwiredRangeNm == 5f &&
+                   !CounterArmMath.EvaluateUmbrellaCoverage(false, 12f, true, false, true) &&
+                   !CounterArmMath.EvaluateUmbrellaCoverage(true, 12f, false, true, true),
+                   "Check49.Eligibility", "Requires an inbound track and eligible land coverage");
+            foreach (bool guiding in new[] { false, true })
+            {
+                float floor = guiding ? 8f : 10f;
+                bool covered = CounterArmMath.EvaluateUmbrellaCoverage(true, floor + 0.01f, true, guiding, true);
+                bool jammed = CounterArmMath.EvaluateUmbrellaCoverage(true, 12f, true, guiding, false);
+                Assert(covered && !CounterArmMath.EvaluateUmbrellaCoverage(true, floor, true, guiding, true) &&
+                       !CounterArmMath.EvaluateUmbrellaCoverage(true, floor - 0.01f, true, guiding, true),
+                       $"Check49.Floor.{guiding}", "Coverage must end at the leaker floor");
+                Assert(CounterArmMath.EvaluateLandSiteTriage(true, floor + 0.01f, false, false, false, 0f,
+                           false, false, false, false, covered) == CounterArmTriageDecision.HoldProtectedByUmbrella &&
+                       CounterArmMath.EvaluateLandSiteTriage(true, 12f, false, false, false, 0f,
+                           false, false, false, false, jammed) == CounterArmTriageDecision.GoDark,
+                       $"Check49.Link.{guiding}", "Lost link must remove umbrella hold");
+            }
+            Assert(CounterArmMath.EvaluateLandSiteTriage(true, 12f, true, true, true, 20f,
+                       false, false, false, false, true) == CounterArmTriageDecision.HoldActiveArmIntercept &&
+                   CounterArmMath.EvaluateLandSiteTriage(false, 12f, false, false, false, 0f,
+                       false, false, false, false, true) == CounterArmTriageDecision.Standby,
+                   "Check49.Priority", "Coverage can only replace GoDark");
+        }
+
+        private static void Check50_JammingAndZeroGc()
+        {
+            Assert(CounterArmMath.ComputeJammedReactionPenaltySec(0f) == 0f &&
+                   CounterArmMath.ComputeJammedReactionPenaltySec(20f) == 0f &&
+                   CounterArmMath.ComputeJammedReactionPenaltySec(52.5f) == 2.5f &&
+                   CounterArmMath.ComputeJammedReactionPenaltySec(85f) == 5f &&
+                   CounterArmMath.ComputeJammedReactionPenaltySec(100f) == 5f,
+                   "Check50.Reaction", "Expected capped linear reaction penalty");
+            Assert(CounterArmMath.ComputeDatalinkJammedBlinkPenaltySec(false, 11) == 0f &&
+                   CounterArmMath.ComputeDatalinkJammedBlinkPenaltySec(true, 0x41C9) == 3f,
+                   "Check50.Link", "Clear link and minimum jammed blink delay");
+
+            double sink = 0;
+            bool valid = true;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++)
+            {
+                float delay = CounterArmMath.ComputeDatalinkJammedBlinkPenaltySec(true, i);
+                valid &= delay >= 3f && delay <= 6f && delay == CounterArmMath.ComputeDatalinkJammedBlinkPenaltySec(true, i);
+                sink += CounterArmMath.ComputeJammedReactionPenaltySec(i % 100);
+                sink += CounterArmMath.ComputeRadarWarmupDelaySec((RadarEccmTier)(i % 5), 0.1f, i % 5, i);
+                sink += CounterArmMath.ComputeDualArmSaturationDelaySec(i % 5, i);
+                if (CounterArmMath.IsBlinkPairSaturatedByDualArms(true, i, true, i + 1)) sink++;
+                bool covered = CounterArmMath.EvaluateUmbrellaCoverage(true, i % 15, true, (i & 1) == 0, (i & 2) == 0);
+                sink += (int)CounterArmMath.EvaluateLandSiteTriage(true, i % 15, false, false, false, 0f,
+                    false, false, false, false, covered);
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(valid, "Check50.Blink", "Deterministic blink penalty within bounds");
+            Assert(alloc == 0 && sink > 0, "Check50.ZeroGc10k", $"allocated={alloc} bytes");
+        }
+
+        private static void Check51_IndependentArmBearings()
+        {
+            Assert(!CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, 0f, 15f, true, 2, 15f, 0f) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 2, 15f, 0f, true, 1, 0f, 15f),
+                   "Check51.Grazing", "Two tracks aimed at one site must not saturate either ordering");
+            Assert(CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, 0f, 15f, true, 2, 0f, 15f),
+                   "Check51.Independent", "Distinct tracks independently aligned with each site must saturate");
+            Assert(CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, 5f, 2f, true, 2, 5f, 2f) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, 5.01f, 2f, true, 2, 5f, 2f),
+                   "Check51.Tolerance", "Include exactly 3 degrees of bearing error above the partner");
+            Assert(!CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, 0f, 15f, true, 1, 0f, 15f) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 0, 0f, 15f, true, 2, 0f, 15f) &&
+                   !CounterArmMath.IsBlinkPairSaturatedByDualArms(true, 1, 0f, 15f, false, 2, 0f, 15f),
+                   "Check51.TrackIds", "Bearing checks still require two present, distinct nonzero IDs");
+        }
+
+        private static void Check52_BlinkTransmitterThreat()
+        {
+            Assert(CounterArmMath.EvaluateBlinkTransmitterThreat(false, 1f, 2, 1, false) == BlinkTransmitterThreatAction.Continue,
+                   "Check52.Clear", "Ignore stale distance and ID without a threat");
+            Assert(CounterArmMath.EvaluateBlinkTransmitterThreat(true, 12.01f, 1, 1, false) == BlinkTransmitterThreatAction.Continue &&
+                   CounterArmMath.EvaluateBlinkTransmitterThreat(true, 15f, 0, 1, false) == BlinkTransmitterThreatAction.Continue,
+                   "Check52.SameOrUnknown", "Same or missing ID cannot initiate early handoff");
+            Assert(CounterArmMath.EvaluateBlinkTransmitterThreat(true, 12.01f, 2, 1, false) == BlinkTransmitterThreatAction.EarlyHandoff,
+                   "Check52.Early", "A new track beyond 12 nmi starts handoff");
+            Assert(CounterArmMath.EvaluateBlinkTransmitterThreat(true, 15f, 2, 1, true) == BlinkTransmitterThreatAction.Continue,
+                   "Check52.Warming", "Do not restart a pending warm-up");
+            Assert(CounterArmMath.EvaluateBlinkTransmitterThreat(true, 12f, 1, 1, true) == BlinkTransmitterThreatAction.EmergencyAbortToDark &&
+                   CounterArmMath.EvaluateBlinkTransmitterThreat(true, 8f, 2, 1, false) == BlinkTransmitterThreatAction.EmergencyAbortToDark,
+                   "Check52.Emergency", "At or inside 12 nmi, abort regardless of identity or pending handoff");
+        }
+
+        private static void Check53_BlinkClusterZeroGc()
+        {
+            int sink = 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++)
+            {
+                float angle = i % 16;
+                if (CounterArmMath.IsArmIndependentlyTargetingSite(angle, 2f)) sink++;
+                if (CounterArmMath.IsBlinkPairSaturatedByDualArms(true, i + 1, 0f, angle, true, i + 2, angle, 0f))
+                    sink++;
+                sink += (int)CounterArmMath.EvaluateBlinkTransmitterThreat(
+                    (i & 1) != 0, i % 25, i + 1, i, (i & 2) != 0);
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(alloc == 0 && sink > 0, "Check53.ZeroGc10k", $"allocated={alloc} bytes");
         }
     }
 }

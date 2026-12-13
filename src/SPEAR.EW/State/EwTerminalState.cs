@@ -15,6 +15,7 @@ namespace DynamicEwMod.State
         internal bool IsStrictRf;
         internal bool WasNormalizedAtLoad;
         internal bool IsPoweredRfDecoy;
+        internal ArmGeneration ArmGen;
     }
 
     internal sealed class TerminalMissileRecord
@@ -233,6 +234,13 @@ namespace DynamicEwMod.State
             MissileEwProfile profile = (isRf || isArm)
                 ? EwTableDatabase.ResolveMissileProfile(ap._ammunitionFileName, ap._antiJammerBonus, isArm)
                 : default;
+            ArmGeneration armGen = isArm
+                ? EwTableDatabase.ClassifyArmGeneration(
+                    ap._ammunitionFileName,
+                    isArm,
+                    hasFullSecondaryPassive: ap._secondaryPassiveRadarGuidanceType == AmmunitionParameters.SecondaryPassiveRadarGuidanceType.Full,
+                    hasTargetMemory: ap._targetMemory)
+                : ArmGeneration.None;
 
             bool isPoweredDecoy = false;
             string fname = ap._ammunitionFileName ?? string.Empty;
@@ -253,10 +261,16 @@ namespace DynamicEwMod.State
                 Profile = profile,
                 IsStrictRf = isRf,
                 WasNormalizedAtLoad = false,
-                IsPoweredRfDecoy = isPoweredDecoy
+                IsPoweredRfDecoy = isPoweredDecoy,
+                ArmGen = armGen
             };
             _missileMetaCache.Add(ap, meta);
             return meta;
+        }
+
+        internal static ArmGeneration GetArmGeneration(AmmunitionParameters ap)
+        {
+            return GetOrCreateMissileMeta(ap)?.ArmGen ?? ArmGeneration.None;
         }
 
         internal static TerminalMissileRecord GetOrCreateRecord(Missile missile, in MissileEwProfile profile)
@@ -431,13 +445,16 @@ namespace DynamicEwMod.State
                 return false;
             }
 
-            // If the host entered EMCON, shut off immediately.
+            // If the host entered EMCON, shut off defensive-only ECM immediately or keep offensive-capable pods in silent standby.
             if (host.Emcon.Value)
             {
                 _autoEcmStates.Remove(ecm);
                 if (EwUnitStateManager.IsSensorEffectivelyOn(ecm))
                 {
-                    ecm.Disable();
+                    if (TerminalEwMath.ShouldDisableEcmInEmcon(CarrierLaunchStandby.IsOffensiveCapable(ecm)))
+                        ecm.Disable();
+                    else
+                        CarrierLaunchStandby.Mark(ecm);
                     TotalDefensiveAutoShutoffs++;
                     return true;
                 }
@@ -462,7 +479,8 @@ namespace DynamicEwMod.State
                 now, state.LastThreatTime, shutoffDelaySeconds, isManuallyOverridden: false, hasOffensiveTask: false))
             {
                 _autoEcmStates.Remove(ecm);
-                ecm.Disable();
+                if (TerminalEwMath.ShouldDisableEcmInEmcon(CarrierLaunchStandby.IsOffensiveCapable(ecm)))
+                    ecm.Disable();
                 TotalDefensiveAutoShutoffs++;
                 return true;
             }

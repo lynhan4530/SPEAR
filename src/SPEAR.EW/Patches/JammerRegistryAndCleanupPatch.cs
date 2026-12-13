@@ -174,6 +174,7 @@ namespace DynamicEwMod.Patches
             EwTriangulationManager.OnUnitDestroyed(__instance);
             EwRacetrackManager.OnUnitDestroyed(__instance);
             EwShotCallerManager.OnUnitDestroyed(__instance);
+            EwCounterArmManager.OnUnitDestroyed(__instance);
             CarrierLaunchStandby.ClearForUnit(__instance);
         }
 
@@ -189,6 +190,7 @@ namespace DynamicEwMod.Patches
             EwTriangulationManager.OnUnitDestroyed(__instance);
             EwRacetrackManager.OnUnitDestroyed(__instance);
             EwShotCallerManager.OnUnitDestroyed(__instance);
+            EwCounterArmManager.OnUnitDestroyed(__instance);
             CarrierLaunchStandby.ClearForUnit(__instance);
         }
     }

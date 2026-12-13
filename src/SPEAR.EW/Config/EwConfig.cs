@@ -48,6 +48,9 @@ namespace DynamicEwMod.Config
         private static ConfigEntry<bool> _enableShipBacklobeEmiMitigation;
         private static ConfigEntry<bool> _enableOutOfPanelEmiWarnings;
         private static ConfigEntry<bool> _enableEnemyAiEwRacetrack;
+        private static ConfigEntry<bool> _enableCounterArmDoctrine;
+        private static ConfigEntry<bool> _enableThreeGenArmSeeker;
+        private static ConfigEntry<bool> _enableAiCounterArm;
 
         private static bool _fallbackEnableMod = true;
         private static bool _fallbackDirectional = true;
@@ -89,6 +92,9 @@ namespace DynamicEwMod.Config
         private static bool _fallbackShipBacklobeEmiMitigation = true;
         private static bool _fallbackOutOfPanelEmiWarnings = true;
         private static bool _fallbackEnemyAiEwRacetrack = true;
+        private static bool _fallbackCounterArmDoctrine = true;
+        private static bool _fallbackThreeGenArmSeeker = true;
+        private static bool _fallbackAiCounterArm = true;
 
         internal static bool EnableMod
         {
@@ -353,6 +359,24 @@ namespace DynamicEwMod.Config
             set { if (_enableEnemyAiEwRacetrack != null) _enableEnemyAiEwRacetrack.Value = value; else _fallbackEnemyAiEwRacetrack = value; }
         }
 
+        internal static bool EnableCounterArmDoctrine
+        {
+            get => _enableCounterArmDoctrine != null ? _enableCounterArmDoctrine.Value : _fallbackCounterArmDoctrine;
+            set { if (_enableCounterArmDoctrine != null) _enableCounterArmDoctrine.Value = value; else _fallbackCounterArmDoctrine = value; }
+        }
+
+        internal static bool EnableThreeGenArmSeeker
+        {
+            get => _enableThreeGenArmSeeker != null ? _enableThreeGenArmSeeker.Value : _fallbackThreeGenArmSeeker;
+            set { if (_enableThreeGenArmSeeker != null) _enableThreeGenArmSeeker.Value = value; else _fallbackThreeGenArmSeeker = value; }
+        }
+
+        internal static bool EnableAiCounterArm
+        {
+            get => _enableAiCounterArm != null ? _enableAiCounterArm.Value : _fallbackAiCounterArm;
+            set { if (_enableAiCounterArm != null) _enableAiCounterArm.Value = value; else _fallbackAiCounterArm = value; }
+        }
+
         internal static void Bind(ConfigFile config)
         {
             if (config == null)
@@ -401,6 +425,9 @@ namespace DynamicEwMod.Config
             _enableShipBacklobeEmiMitigation = settings.Bind("ShotCaller", "EnableShipBacklobeEmiMitigation", true, "Prefer outer pickets for S-Band search jamming and shift close escorts to X-Band without moving ships.");
             _enableOutOfPanelEmiWarnings = settings.Bind("ShotCaller", "EnableOutOfPanelEmiWarnings", true, "Play BeingJammed voiceover, RaiseAlert toast, and amber EW ! badge when tight ship formations experience friendly backlobe EMI.");
             _enableEnemyAiEwRacetrack = settings.Bind("Racetrack", "EnableEnemyAiEwRacetrack", true, "Symmetrically replace Enemy AI EW aircraft circular JammerHold with dynamic broadside racetracks.");
+            _enableCounterArmDoctrine = settings.Bind("CounterARM", "EnableCounterArmDoctrine", true, "Enable crew-delayed Counter-ARM radar shutoff, 2-site blinking, and SAM self-defense triage for land SAM sites and ground radars.");
+            _enableThreeGenArmSeeker = settings.Bind("CounterARM", "EnableThreeGenArmSeeker", true, "Enable 3-generation ARM seeker physics (Gen 1 no-memory/blinking, Gen 2 INS coast, Gen 3 terminal MMW radar).");
+            _enableAiCounterArm = settings.Bind("CounterARM", "EnableAiCounterArm", true, "Allow AI land SAM batteries and ground radars to use symmetrical crew-delayed Counter-ARM shutoff and blinking.");
             _verboseLogging = settings.Bind("Debug", "VerboseLogging", false, "Log detailed EW diagnostics.");
         }
     }

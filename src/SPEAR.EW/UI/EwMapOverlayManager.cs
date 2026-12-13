@@ -70,6 +70,7 @@ namespace DynamicEwMod.UI
             }
 
             EwShotCallerManager.Tick((float)GameTime.missionElapsedTime);
+            EwCounterArmManager.Tick(GameTime.missionElapsedTime);
 
             if (_renderable == null)
                 _renderable = new EwMapRenderable();
@@ -725,7 +726,7 @@ namespace DynamicEwMod.UI
                             }
                         }
                     }
-                    else if (ep._noiseJamPower > 0f && !slot.ShowOwnSsjHalo)
+                    else if (ep._noiseJamPower > 0f && !CarrierLaunchStandby.IsSilent(ecm) && !slot.ShowOwnSsjHalo)
                     {
                         slot.ShowOwnSsjHalo = true;
                         float haloRadiusUnity = (jMode == JammerEnergyMode.Spot ? 52f : 30f) * NmiToUnity;

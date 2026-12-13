@@ -360,6 +360,24 @@ namespace DynamicEwMod.Physics
             return (nowSeconds - lastThreatTimeSeconds) >= delay;
         }
 
+        public static bool ShouldDisableEcmInEmcon(bool isOffensiveOrUniversal)
+        {
+            return !isOffensiveOrUniversal;
+        }
+
+        public static bool IsOffensiveEcmSilentStandby(
+            bool strictEmconEnabled,
+            bool isOffensiveOrUniversal,
+            bool isActivelyOffensivelyJamming,
+            bool hostInEmcon,
+            bool markedStandby)
+        {
+            if (!strictEmconEnabled || !isOffensiveOrUniversal || isActivelyOffensivelyJamming)
+                return false;
+
+            return markedStandby || hostInEmcon;
+        }
+
         private static float Clamp01(float v)
         {
             if (v < 0f) return 0f;

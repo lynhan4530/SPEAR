@@ -610,6 +610,64 @@ namespace DynamicEwMod.Data
             return SeekerEccmTier.ModernMonopulse;
         }
 
+        private static readonly string[] _armGen3Patterns =
+        {
+            "agm-88e", "agm88e", "agm-88g", "agm88g", "aargm", "siaw",
+            "kh-31pd", "kh31pd", "kh-31pm", "kh31pm", "cm-102", "cm102",
+            "ld-10", "ld10"
+        };
+
+        private static readonly string[] _armGen1Patterns =
+        {
+            "agm-45", "agm45", "shrike", "agm-122", "agm122", "sidearm",
+            "kh-28", "kh28", "as-9", "as9", "kh-25mp", "kh25mp",
+            "as-12", "as12", "as-37", "as37", "martel", "rgm-8h", "rgm8h"
+        };
+
+        private static readonly string[] _armGen2Patterns =
+        {
+            "agm-78", "agm78", "agm-88", "agm88", "harm",
+            "kh-31", "kh31", "as-17", "as17", "kh-58", "kh58",
+            "as-11", "as11", "yj-91", "yj91", "ld-8", "ld8",
+            "tc2a", "sea_eagle_arm", "sea_eagle_rd", "jsow_sead", "alarm"
+        };
+
+        public static ArmGeneration ClassifyArmGeneration(
+            string ammunitionFileName,
+            bool isAntiRadiation,
+            bool hasFullSecondaryPassive = false,
+            bool hasTargetMemory = false)
+        {
+            if (!isAntiRadiation && !hasFullSecondaryPassive)
+                return ArmGeneration.None;
+
+            if (hasFullSecondaryPassive)
+                return ArmGeneration.Gen3DualModeMmw;
+
+            if (!string.IsNullOrEmpty(ammunitionFileName))
+            {
+                if (ContainsAnyArray(ammunitionFileName, _armGen3Patterns))
+                    return ArmGeneration.Gen3DualModeMmw;
+
+                if (ContainsAnyArray(ammunitionFileName, _armGen1Patterns))
+                    return ArmGeneration.Gen1NoMemory;
+
+                if (ContainsAnyArray(ammunitionFileName, _armGen2Patterns))
+                    return ArmGeneration.Gen2InsMemory;
+            }
+
+            if (hasTargetMemory)
+                return ArmGeneration.Gen2InsMemory;
+
+            MissileEwProfile fallback = ResolveMissileProfile(ammunitionFileName, isAntiRadiation: true);
+            if (fallback.Tier == SeekerEccmTier.ConicalScan)
+                return ArmGeneration.Gen1NoMemory;
+            if (fallback.Tier == SeekerEccmTier.AESA_Imaging)
+                return ArmGeneration.Gen3DualModeMmw;
+
+            return ArmGeneration.Gen2InsMemory;
+        }
+
         private static bool ContainsAnyArray(string text, string[] patterns)
         {
             for (int i = 0; i < patterns.Length; i++)

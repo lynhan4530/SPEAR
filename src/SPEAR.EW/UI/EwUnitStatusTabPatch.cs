@@ -1029,6 +1029,7 @@ namespace DynamicEwMod.UI
             bool isOffensiveEwAircraft = isPlayerAircraft && EwRacetrackManager.IsEwAutoRacetrackEligible((Aircraft)unit);
             bool showRacetrackCard = EwConfig.EnableRacetrackOrbit && isPlayerAircraft;
             bool showShotCallerCard = EwConfig.EnableCooperativeShotCaller && EwShotCallerManager.IsGroupShotCallerEligible(unit);
+            bool showCounterArmCard = EwConfig.EnableCounterArmDoctrine && EwCounterArmManager.IsEligibleUnit(unit);
             bool mountRacetrackInRightCol = showRacetrackCard && !isOffensiveEwAircraft;
             bool mountRacetrackInLeftCol = showRacetrackCard && isOffensiveEwAircraft;
 
@@ -1073,17 +1074,22 @@ namespace DynamicEwMod.UI
             passiveStack.Children.Add(_passiveInterceptText);
             passiveStack.Children.Add(_passiveInterceptDetailsButton);
             passiveStack.Children.Add(_passiveInterceptDetails);
-            _passiveInterceptCard = MakeCard(passiveStack, marginBottom: (mountRacetrackInLeftCol || showShotCallerCard) ? 8f : 0f);
+            _passiveInterceptCard = MakeCard(passiveStack, marginBottom: (mountRacetrackInLeftCol || showShotCallerCard || showCounterArmCard) ? 8f : 0f);
             leftCol.Children.Add(_passiveInterceptCard);
 
             if (mountRacetrackInLeftCol && unit is Aircraft acLeftUnit)
             {
-                leftCol.Children.Add(BuildRacetrackSection(acLeftUnit, marginBottom: showShotCallerCard ? 8f : 0f));
+                leftCol.Children.Add(BuildRacetrackSection(acLeftUnit, marginBottom: (showShotCallerCard || showCounterArmCard) ? 8f : 0f));
             }
 
             if (showShotCallerCard)
             {
-                leftCol.Children.Add(BuildShotCallerSection(unit, marginBottom: 0f));
+                leftCol.Children.Add(BuildShotCallerSection(unit, marginBottom: showCounterArmCard ? 8f : 0f));
+            }
+
+            if (showCounterArmCard)
+            {
+                leftCol.Children.Add(BuildCounterArmSection(unit, marginBottom: 0f));
             }
 
             var leftScroll = new ScrollViewer
@@ -2140,6 +2146,148 @@ namespace DynamicEwMod.UI
                     {
                         rosterRows[i].Visibility = Visibility.Collapsed;
                     }
+                }
+            });
+
+            outer.Children.Add(MakeCard(stack, marginBottom: marginBottom));
+            return outer;
+        }
+
+        private StackPanel BuildCounterArmSection(ObjectBase unit, float marginBottom)
+        {
+            var outer = new StackPanel { Orientation = Orientation.Vertical };
+
+            var hdrGrid = new Grid { Margin = new Thickness(0f, 0f, 0f, 5f) };
+            hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            hdrGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var hdrTitle = MakeSectionHeader("COUNTER-ARM DOCTRINE");
+            hdrTitle.Margin = new Thickness(0f);
+            hdrTitle.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(hdrTitle, 0);
+            hdrGrid.Children.Add(hdrTitle);
+
+            bool hasNearbySites = EwCounterArmManager.HasGroupBlinkingOrEligiblePartners(unit);
+            Button groupBtn = new Button
+            {
+                Content = "Apply Nearby",
+                FontSize = 10f,
+                FontWeight = FontWeights.SemiBold,
+                Height = 20f,
+                Padding = new Thickness(8f, 1f, 8f, 1f),
+                BorderThickness = new Thickness(1f),
+                VerticalAlignment = VerticalAlignment.Center,
+                Visibility = hasNearbySites ? Visibility.Visible : Visibility.Collapsed
+            };
+            groupBtn.Click += (s, e) =>
+            {
+                EwCounterArmManager.SetGroupMode(unit, EwCounterArmManager.GetMode(unit));
+                OnStateChanged();
+            };
+            AttachTooltip(groupBtn, "Apply Counter-ARM Mode Nearby",
+                "Applies this site's current Counter-ARM mode to all eligible allied SAM sites and ground radars in the same formation or within 8 nmi.",
+                "Blinking partners must be 0.25–8 nmi apart.");
+            Grid.SetColumn(groupBtn, 1);
+            hdrGrid.Children.Add(groupBtn);
+            outer.Children.Add(hdrGrid);
+
+            var stack = new StackPanel { Orientation = Orientation.Vertical };
+
+            Button offBtn = MakeSegmentedButton("Off", () =>
+            {
+                EwCounterArmManager.SetMode(unit, CounterArmMode.Off);
+                OnStateChanged();
+            }, "Counter-ARM: Off (Manual)",
+                "Crew will not automatically shut down radars when an anti-radiation missile is detected.");
+
+            Button shutoffBtn = MakeSegmentedButton("Auto-Shutoff", () =>
+            {
+                EwCounterArmManager.SetMode(unit, CounterArmMode.AutoShutoff);
+                OnStateChanged();
+            }, "Counter-ARM: Auto-Shutoff",
+                "Crew reacts with a human CIC delay (4-10s) and shuts down search & FCR radars for 20-45s. Armed SAM sites hold radars ON to intercept ARMs (when capable) or defend against non-ARM strikes and close attackers.");
+
+            Button blinkBtn = MakeSegmentedButton("Blinking", () =>
+            {
+                EwCounterArmManager.SetMode(unit, CounterArmMode.Blinking);
+                OnStateChanged();
+            }, "Counter-ARM: 2-Site Blinking",
+                "Alternates radar emissions every 14-18s with a nearby allied land radar site (0.25-8 nm) to seduce legacy ARMs while maintaining intermittent coverage.");
+
+            stack.Children.Add(MakeSegmentedRow(marginBottom: 5f, offBtn, shutoffBtn, blinkBtn));
+
+            var statusText = new TextBlock
+            {
+                Foreground = BrushTextMuted,
+                FontSize = 10.5f,
+                TextWrapping = TextWrapping.Wrap
+            };
+            stack.Children.Add(statusText);
+
+            _refreshers.Add(() =>
+            {
+                bool avail = EwConfig.EnableCounterArmDoctrine && EwCounterArmManager.IsEligibleUnit(unit);
+                outer.Visibility = avail ? Visibility.Visible : Visibility.Collapsed;
+                if (!avail)
+                    return;
+
+                groupBtn.Visibility = EwCounterArmManager.HasGroupBlinkingOrEligiblePartners(unit)
+                    ? Visibility.Visible : Visibility.Collapsed;
+                StyleAmberToggleButton(groupBtn, false);
+
+                EwCounterArmManager.TryGetUnitView(unit, GameTime.missionElapsedTime, out CounterArmUnitView view);
+                StyleAmberToggleButton(offBtn, view.Mode == CounterArmMode.Off);
+                StyleAmberToggleButton(shutoffBtn, view.Mode == CounterArmMode.AutoShutoff);
+                StyleAmberToggleButton(blinkBtn, view.Mode == CounterArmMode.Blinking);
+
+                switch (view.Phase)
+                {
+                    case CounterArmUnitPhase.Reacting:
+                        statusText.Foreground = BrushTextAmber;
+                        statusText.Text = view.StatusDetail == "ARM inbound"
+                            ? $"CIC reacting to ARM ({view.NearestArmDistNm:0.0} nm) — dark in {view.RemainingSeconds:0.0}s"
+                            : $"{view.StatusDetail} — {view.RemainingSeconds:0.0}s";
+                        break;
+                    case CounterArmUnitPhase.WarmingUp:
+                        statusText.Foreground = BrushTextAmber;
+                        statusText.Text = $"Re-radiating — {view.RemainingSeconds:0.0}s";
+                        break;
+                    case CounterArmUnitPhase.Dark:
+                        statusText.Foreground = BrushTextAmber;
+                        statusText.Text = string.IsNullOrEmpty(view.PartnerName)
+                            ? view.StatusDetail == "Dark"
+                                ? $"DARK (Counter-ARM) — {view.RemainingSeconds:0.0}s remaining"
+                                : $"{view.StatusDetail} — {view.RemainingSeconds:0.0}s"
+                            : $"DARK (Blinking w/ {view.PartnerName}) — {view.RemainingSeconds:0.0}s";
+                        break;
+                    case CounterArmUnitPhase.BlinkTransmit:
+                        statusText.Foreground = BrushCyan;
+                        statusText.Text = string.IsNullOrEmpty(view.PartnerName)
+                            ? $"Blink Transmitting — swap in {view.RemainingSeconds:0.0}s"
+                            : $"Blink Transmitting (w/ {view.PartnerName}) — swap in {view.RemainingSeconds:0.0}s";
+                        break;
+                    case CounterArmUnitPhase.TriageHoldActive:
+                        statusText.Foreground = BrushTextAmber;
+                        statusText.Text = string.IsNullOrEmpty(view.StatusDetail)
+                            ? "Triage: Holding radars ON"
+                            : view.StatusDetail;
+                        break;
+                    case CounterArmUnitPhase.ManualOverride:
+                        statusText.Foreground = BrushCyan;
+                        statusText.Text = "Manual radar override — Player Priority active";
+                        break;
+                    case CounterArmUnitPhase.Standby:
+                        statusText.Foreground = BrushTextLight;
+                        statusText.Text = view.Mode == CounterArmMode.Blinking
+                            ? "Standby — 2-Site Blinking armed"
+                            : "Standby — Auto-Shutoff armed";
+                        break;
+                    default:
+                        statusText.Foreground = BrushTextMuted;
+                        statusText.Text = string.Equals(view.StatusDetail, "EMCON", StringComparison.OrdinalIgnoreCase)
+                            ? "EMCON active"
+                            : "Manual control (Counter-ARM Off)";
+                        break;
                 }
             });
 
@@ -3513,7 +3661,8 @@ namespace DynamicEwMod.UI
 
                 _refreshers.Add(() =>
                 {
-                    bool on = EwUnitStateManager.IsSensorEffectivelyOn(sys);
+                    bool on = EwUnitStateManager.IsSensorEffectivelyOn(sys) &&
+                        !(sys is SensorSystemECM ecmChip && CarrierLaunchStandby.IsSilent(ecmChip));
                     dot.Background = on ? (isJammer ? BrushPurple : BrushGreen) : BrushTextMuted;
                     btn.Background = on ? BrushCardBg : BrushBtnInactive;
                     btn.BorderBrush = on ? (isJammer ? BrushBtnActivePurple : BrushCyan) : BrushCardBorder;
@@ -3611,7 +3760,7 @@ namespace DynamicEwMod.UI
             for (int i = 0; i < ecms.Count; i++)
             {
                 SensorSystemECM e = ecms[i];
-                if (e != null && EwUnitStateManager.IsSensorEffectivelyOn(e) && e._ecm?._ep != null &&
+                if (e != null && EwUnitStateManager.IsSensorEffectivelyOn(e) && !CarrierLaunchStandby.IsSilent(e) && e._ecm?._ep != null &&
                     (e._ecm._ep.CanNoiseJam || e._ecm._ep._type != ECMParameters.ECMType.Defensive))
                     return true;
             }

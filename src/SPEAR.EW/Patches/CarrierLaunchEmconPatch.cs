@@ -123,8 +123,8 @@ namespace DynamicEwMod.Patches
         {
             if (!HooksReady ||
                 !EwConfig.EnableMod || !EwConfig.EnableStrictDefensiveEmcon ||
-                task is not LaunchTask || task._ltp == null || task._flightDeck?._baseObject is not Vessel ||
-                !(receiver is Aircraft || receiver is Helicopter) || receiver._taskforce == null || !receiver.IsPlayerObject)
+                task is not LaunchTask || task._ltp == null || task._flightDeck?._baseObject == null ||
+                !(receiver is Aircraft || receiver is Helicopter) || receiver._taskforce == null)
             {
                 receiver.setEMCON(emcon, message);
                 return;

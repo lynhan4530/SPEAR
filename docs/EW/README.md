@@ -9,6 +9,7 @@ Add EW design notes, reference files, and test reports directly to this folder.
 - [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
 - [EW tables](../../data/ew_tables/)
 - [Offline tests](../../tests/SPEAR.EW.Tests/)
+- [Epic 2 (Part A) — Counter-ARM, Blinking & 3-Gen ARMs](EPIC_2_COUNTER_ARM.md) ([manual test sheet](COUNTER_ARM_MANUAL_TEST.md))
 - [Codex's ideas for the future — optional ELINT journal](CODEX_FUTURE_IDEAS.md)
 
 ## Peer reporting

@@ -1247,7 +1247,12 @@ namespace DynamicEwMod.State
                 {
                     sec._ecm.ceaseOffensiveJam();
                     if (st.UnitRef != null && st.UnitRef.Emcon.Value)
-                        sec.Disable();
+                    {
+                        if (TerminalEwMath.ShouldDisableEcmInEmcon(CarrierLaunchStandby.IsOffensiveCapable(sec)))
+                            sec.Disable();
+                        else
+                            CarrierLaunchStandby.Mark(sec);
+                    }
                 }
             }
         }
