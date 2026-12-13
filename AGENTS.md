@@ -56,7 +56,7 @@ When running multiple agents or splitting work between Antigravity (architecture
 
 - **Isolated checkouts:** Give each active agent its own branch and `git worktree` (for example `G:\Project\SPEAR-ew`, `G:\Project\SPEAR-cec`, `G:\Project\SPEAR-radar`). Never let two agents edit the same working tree at once.
 - **File-ownership lanes:** A pillar agent owns only `src/SPEAR.<Pillar>/`, `data/<pillar>_tables/`, `tests/SPEAR.<Pillar>.Tests/`, and `docs/<Pillar>/`. Shared files (`src/SPEAR.Core/`, `src/SPEAR.Game/`, `CHANGELOG.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, `AGENTS.md`, `scripts/`) belong to the integrator on merge.
-- **Task brief first:** Write a short scope, exact file list, and non-goals ("do not modify X") before delegating implementation, then review the resulting `git diff` before merging.
+- **Task brief first:** Write a short scope, exact file list, and non-goals ("do not modify X") before delegating implementation, then review the resulting `git diff` before merging. Use [codex-dispatch.ps1](scripts/codex-dispatch.ps1) (defaults to standalone Codex CLI with `gpt-6.3-astra` / `high` reasoning) and the [codex-handoff skill](.agents/skills/codex-handoff/SKILL.md) to automate worktree creation, lane enforcement, and offline checks.
 - **Offline first, batched live QA:** Keep feature implementation strictly on `.\scripts\test-offline.ps1`. Batch live / Automation QA once per milestone or right before merging a completed feature batch, rather than after every small commit.
 
 ## Build and verify
