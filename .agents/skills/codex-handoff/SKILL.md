@@ -26,7 +26,7 @@ This workflow divides responsibilities cleanly to maximize code quality while co
 Before dispatching Codex, agree on:
 - Goal & exact gameplay/physics behavior
 - Target pillar (`RCS`, `IR`, `CEC`, `EW`, `Radar`, `Seeker`, `Guns`, `CIC`, or `Custom` + explicit `-ExtraAllowedPaths`)
-- Exact non-goals / forbidden files (e.g., do not touch `SPEAR.Game`, `SPEAR.Core`, or unrelated patches)
+- Exact non-goals / forbidden files (e.g., do not touch `SPEAR.Game`, `SPEAR.Core`, or unrelated patches; do **not** add new *ExtendedGuidance* cross-mod compatibility — keep existing Stage 1 EG bridges untouched)
 - Required offline unit tests / assertions
 
 ### 2. Write the 1-Page Task Brief

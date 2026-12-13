@@ -15,7 +15,7 @@ Run `scripts/build-package.ps1` to build the game DLL, check CEC generation and 
 
 Open **SPEAR** in the F10 menu or press **Ctrl+Shift+F8** for pillar status, restart toggles, and links to the diagnostics for each active pillar. Settings are stored in `BepInEx/config/com.spear.seapower.cfg`. Each pillar's tuning settings take their initial values from the corresponding standalone configuration when present.
 
-Use a load profile with all four standalone copies disabled for the integrated suite. With a corresponding standalone enabled, the SPEAR pillar yields its hooks and UI to the standalone on the next launch. In a mixed installation, the built-in EW can use either CEC edition. Use built-in EW and built-in CEC together for the fully integrated network behavior.
+Use a load profile with all four standalone copies disabled for the integrated suite. With a corresponding standalone enabled, the SPEAR pillar yields its hooks and UI to the standalone on the next launch. In a mixed installation, the built-in EW can use either CEC edition. Use built-in EW and built-in CEC together for the fully integrated network behavior. Existing Stage 1 *ExtendedGuidance* bridges already present in the four integrated pillars remain untouched, but no new *ExtendedGuidance* cross-mod support is added from now on.
 
 ## Verify
 

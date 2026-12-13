@@ -30,4 +30,4 @@ Run `python -B tools/spear_qa.py check` to validate fixtures offline. For live t
 
 See [Stage 1 performance and acceptance](docs/Shared/PERFORMANCE_BENCHMARK.md) for the four-profile comparison.
 
-Radar and Seeker follow in Stage 2, with the current prototype off by default. Stage 3 covers player warnings, Guns and CIC. See the [blueprint](SPEAR_VISION_AND_ARCHITECTURE.md), [documentation](docs/README.md), [changelog](CHANGELOG.md) and [contributor guide](AGENTS.md).
+Radar and Seeker follow in Stage 2, with the current prototype off by default. Stage 3 covers player warnings, Guns and CIC. Existing Stage 1 *ExtendedGuidance* bridges remain in place as-is, but new SPEAR features and Stage 2/3 pillars do not support cross-mod compatibility with *ExtendedGuidance*. See the [blueprint](SPEAR_VISION_AND_ARCHITECTURE.md), [documentation](docs/README.md), [changelog](CHANGELOG.md) and [contributor guide](AGENTS.md).

@@ -35,8 +35,8 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
    - Zero heap allocations (no LINQ, closures, `new` objects, or per-frame raycasts) inside hot radar/seeker/weapon update loops.
    - Shared per-tick caches eliminate duplicate math across pillars.
    - Clean main-thread execution without unstable worker-thread synchronization bottlenecks.
-4. **Safe Standalone Coexistence**  
-   During the transition from standalone mods (`CecMod`, `SP_DynamicRCS`, `SP_DynamicIR`, `SP_DynamicEW`), SPEAR automatically detects if a standalone pillar is already loaded and prevents double-patching.
+4. **Safe Standalone Coexistence & No New ExtendedGuidance Support**  
+   During the transition from standalone mods (`CecMod`, `SP_DynamicRCS`, `SP_DynamicIR`, `SP_DynamicEW`), SPEAR automatically detects if a standalone pillar is already loaded and prevents double-patching. Existing Stage 1 *ExtendedGuidance* bridges already built into those four pillars stay in place as-is, but **SPEAR does not support cross-mod compatibility with *ExtendedGuidance* for any new implementations going forward** (new Stage 1 features, Stage 2 `Radar`/`Seeker`, or Stage 3 `Guns`/`CIC`).
 5. **Clean In-Game UI & Unified Settings**  
    One unified **SPEAR Settings & F10 Hub** controls per-pillar ON/OFF toggles, realism presets, and live diagnostics, while player-facing tactical controls integrate cleanly into Sea Power's native UI.
 
@@ -112,3 +112,5 @@ The subtitle is *Sea Power: Enhanced All-Domain Realism*. SPEAR is the primary r
 The [first ESM pass](docs/EW/README.md#first-esm-pass) was accepted on 2026-12-12. It covers delayed jammer identification and the Passive intercepts card. The [live ELINT panel](docs/EW/EPIC_3_ELINT.md) adds receiver reports and warning presentation to Electronic Warfare. It retains native voice alerts. The broader Stage 3 warning overhaul remains on the roadmap.
 
 The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/Shared/AIO_INTEGRATION.md).
+
+**ExtendedGuidance policy:** Existing Stage 1 *ExtendedGuidance* bridges already present in `SPEAR.RCS`, `SPEAR.IR`, `SPEAR.CEC`, and `SPEAR.EW` are kept as-is. Starting from all new implementations going forward, SPEAR no longer adds or supports cross-mod compatibility with *ExtendedGuidance*.
