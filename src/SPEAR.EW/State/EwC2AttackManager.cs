@@ -71,8 +71,10 @@ namespace DynamicEwMod.State
         private static readonly Dictionary<int, double> _pendingAlertSensorUntil = new(256);
         private static readonly Dictionary<int, ObjectBase> _pendingAlertUnits = new(256);
         private static readonly Dictionary<int, double> _aiModeNextEvalTime = new(64);
+        private static readonly Dictionary<int, double> _lastOffboardLogTime = new(64);
         private static readonly List<int> _expired = new(256);
         private static readonly List<int> _contributors = new(64);
+        private static readonly List<ObjectBase> _offboardScratch = new(32);
         private static readonly List<SensorSystemECM> _jammers = new(64);
         private static double _last = double.NegativeInfinity;
         private static double _lastVerboseLogTime = double.NegativeInfinity;
@@ -81,7 +83,7 @@ namespace DynamicEwMod.State
 
         internal static int ActiveC2JammerCount => _jammers.Count;
         internal static int TotalDisruptedUnits => _victimSnapshots.Count;
-        internal static int TotalIsolatedUnits, TotalDelayedAiLaunches, TotalDeferredAlerts;
+        internal static int TotalIsolatedUnits, TotalDelayedAiLaunches, TotalDeferredAlerts, TotalBlockedOffboardTargets;
 
         internal static void CopyOverlayVictims(List<C2OverlayVictimEntry> dst, int maxCount)
         {
@@ -416,6 +418,58 @@ namespace DynamicEwMod.State
             }
         }
 
+        internal static void ClearTaskforceCuedTargetsIfIsolated(AI ai, ObjectBase unit)
+        {
+            if (!Enabled || ai == null || unit == null || ai._taskforceCuedMissileTargets == null ||
+                ai._taskforceCuedMissileTargets.Count == 0) return;
+            if (!TryGetVictimState(unit, out var snap) || !snap.LocalPlotOnly) return;
+            int cleared = ai._taskforceCuedMissileTargets.Count;
+            ai._taskforceCuedMissileTargets.Clear();
+            TotalBlockedOffboardTargets += cleared;
+            if (EwConfig.VerboseLogging)
+            {
+                EwPlugin.Log?.LogInfo(
+                    $"[DynamicEW][C2] Blocked {cleared} taskforce-cued missile target(s) on {unit.DisplayNameShort} (Severe isolation).");
+            }
+        }
+
+        internal static void StripOffboardTargetsIfIsolated(AI ai, ObjectBase unit)
+        {
+            if (!Enabled || ai == null || unit == null) return;
+            var targets = ai._possibleTargetsWithPriorities;
+            if (targets == null || targets.Count == 0) return;
+            if (!TryGetVictimState(unit, out var snap) || !snap.LocalPlotOnly) return;
+            PlottingTable localTable = unit.PlottingTable;
+            if (localTable == null || ReferenceEquals(localTable, unit._taskforce?.PlottingTable)) return;
+            var localVehicles = localTable.LocalVehicles;
+            if (localVehicles == null) return;
+
+            ObjectBase playerManualOrder = unit.IsPlayerObject ? ai._objectToDestroy : null;
+            _offboardScratch.Clear();
+            foreach (var pair in targets)
+            {
+                ObjectBase cand = pair.Key;
+                if (cand == null || cand._taskforce == unit._taskforce || cand == playerManualOrder) continue;
+                if (!localVehicles.ContainsKey(cand))
+                    _offboardScratch.Add(cand);
+            }
+            if (_offboardScratch.Count == 0) return;
+            for (int i = 0; i < _offboardScratch.Count; i++)
+                targets.Remove(_offboardScratch[i]);
+            TotalBlockedOffboardTargets += _offboardScratch.Count;
+            if (EwConfig.VerboseLogging)
+            {
+                double now = GameTime.missionElapsedTime;
+                if (!_lastOffboardLogTime.TryGetValue(unit.UniqueID, out double lastLog) || now - lastLog >= 10.0)
+                {
+                    _lastOffboardLogTime[unit.UniqueID] = now;
+                    EwPlugin.Log?.LogInfo(
+                        $"[DynamicEW][C2] Stripped {_offboardScratch.Count} off-board AI target(s) on {unit.DisplayNameShort} (Severe local-plot isolation).");
+                }
+            }
+            _offboardScratch.Clear();
+        }
+
         internal static void OnUnitDestroyed(ObjectBase unit)
         {
             if (unit == null) return;
@@ -430,6 +484,7 @@ namespace DynamicEwMod.State
             _pendingAlertSensorUntil.Remove(id);
             _pendingAlertUnits.Remove(id);
             _aiModeNextEvalTime.Remove(id);
+            _lastOffboardLogTime.Remove(id);
             for (int i = _jammers.Count - 1; i >= 0; i--)
                 if (_jammers[i] == null || _jammers[i]._baseObject == unit) _jammers.RemoveAt(i);
         }
@@ -447,10 +502,12 @@ namespace DynamicEwMod.State
             _pendingAlertSensorUntil.Clear();
             _pendingAlertUnits.Clear();
             _aiModeNextEvalTime.Clear();
+            _lastOffboardLogTime.Clear();
             _jammers.Clear();
             _contributors.Clear();
+            _offboardScratch.Clear();
             _expired.Clear();
-            TotalIsolatedUnits = TotalDelayedAiLaunches = TotalDeferredAlerts = 0;
+            TotalIsolatedUnits = TotalDelayedAiLaunches = TotalDeferredAlerts = TotalBlockedOffboardTargets = 0;
         }
     }
 }

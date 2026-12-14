@@ -107,5 +107,15 @@ namespace DynamicEwMod.Patches
         [HarmonyPrefix]
         private static bool EnableSensors(ObjectBase __instance) =>
             !_inTaskforceRaiseAlert || !EwC2AttackManager.TryDeferAiRaiseAlertSensor(__instance);
+
+        [HarmonyPatch(typeof(AI), nameof(AI.UpdateTaskforceCuedMissileTargets))]
+        [HarmonyPostfix]
+        private static void ClearTaskforceCuedTargets(AI __instance) =>
+            EwC2AttackManager.ClearTaskforceCuedTargetsIfIsolated(__instance, Host(__instance));
+
+        [HarmonyPatch(typeof(AI), "GetPossibleTargetsList")]
+        [HarmonyPostfix]
+        private static void FilterOffboardTargets(AI __instance) =>
+            EwC2AttackManager.StripOffboardTargetsIfIsolated(__instance, Host(__instance));
     }
 }

@@ -29,7 +29,7 @@ Every half second, active C2 jammers build disruption load on eligible hostile u
 | --- | --- |
 | **Light** | Slower target orientation and sensor acquisition (respecting unit OODA difficulty). |
 | **Heavy** | Loses an orientation slot; **remote orientation, datalink broadcasting, and target deconfliction are blocked**; AI CAP/strike checks delayed by 20 s. |
-| **Severe (Isolated)** | Orientation slots cut in half; restricted to **local plot only**; AI CAP/strike checks delayed by 45 s; taskforce alert radar activation deferred by 15–30 s (unless an inbound weapon is positively identified). |
+| **Severe (Isolated)** | Orientation slots cut in half; restricted to **local plot only** and **cut off from off-board AWACS/scout targeting** (isolated AI units can only shoot at targets detected by their own sensors); AI CAP/strike checks delayed by 45 s; taskforce alert radar activation deferred by 15–30 s (unless an inbound weapon is positively identified). |
 
 - **Counter-ARM synergy:** C2 jamming adds **2–8 seconds** to enemy Counter-ARM reaction and blink handoff timers—and Heavy or Severe disruption breaks remote land-site blinking coordination beyond 5 nmi.
 - **SATCOM resilience:** Units with explicit SATCOM links are harder to fully isolate, capping their C2 load below Severe.

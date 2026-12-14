@@ -143,7 +143,7 @@ namespace DynamicEwMod.UI
             GUILayout.Label(profiles.ToString(), EwGuiStyles.LabelMuted);
             for (int i = 0; i < profiles.Warnings.Count; i++)
                 GUILayout.Label(profiles.Warnings[i], EwGuiStyles.LabelText);
-            GUILayout.Label($"C2 Attack · {EwC2AttackManager.ActiveC2JammerCount} jammers · {EwC2AttackManager.TotalDisruptedUnits} disrupted · {EwC2AttackManager.TotalIsolatedUnits} isolated · {EwC2AttackManager.TotalDelayedAiLaunches} launch delays · {EwC2AttackManager.TotalDeferredAlerts} deferred alerts", EwGuiStyles.LabelMuted);
+            GUILayout.Label($"C2 Attack · {EwC2AttackManager.ActiveC2JammerCount} jammers · {EwC2AttackManager.TotalDisruptedUnits} disrupted · {EwC2AttackManager.TotalIsolatedUnits} isolated · {EwC2AttackManager.TotalBlockedOffboardTargets} off-board blocks · {EwC2AttackManager.TotalDelayedAiLaunches} launch delays · {EwC2AttackManager.TotalDeferredAlerts} deferred alerts", EwGuiStyles.LabelMuted);
             EwConfig.EnableDirectionalJamming = GUILayout.Toggle(EwConfig.EnableDirectionalJamming, " Directional Mainlobe vs. Sidelobe Attenuation");
             EwConfig.EnableFiniteBandPower = GUILayout.Toggle(EwConfig.EnableFiniteBandPower, " Finite Jammer Band Power Dilution");
             EwConfig.EnableSearchRadarSelfScreening = GUILayout.Toggle(EwConfig.EnableSearchRadarSelfScreening, " Search Radar Self-Screening (R^2 Burn-Through)");
