@@ -1437,12 +1437,15 @@ namespace DynamicEwMod.State
             if (unit?._crew == null)
                 return 1;
 
-            float esmSpeed = unit._crew._esmIdentificationSpeed;
-            if (esmSpeed < 0.85f) return 0; // Green
-            if (esmSpeed < 1.05f) return 1; // Trained
-            if (esmSpeed < 1.25f) return 2; // Seasoned
-            if (esmSpeed < 1.45f) return 3; // Veterans
-            return 4; // Ultra
+            return unit._crew.OverallSkill switch
+            {
+                ObjectBase.CrewSkill.Green => 0,
+                ObjectBase.CrewSkill.Trained => 1,
+                ObjectBase.CrewSkill.Seasoned => 2,
+                ObjectBase.CrewSkill.Veterans => 3,
+                ObjectBase.CrewSkill.Ultra => 4,
+                _ => 1
+            };
         }
 
         private static CounterArmUnitState GetOrCreateUnitState(ObjectBase unit)

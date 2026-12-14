@@ -83,8 +83,23 @@ namespace DynamicEwMod.State
             return count;
         }
 
+        private static bool HasShipNoiseJammer(ObjectBase unit)
+        {
+            if (unit is not Vessel) return false;
+            var systems = unit._obp._ecmSystems;
+            if (systems == null) return false;
+            for (int i = 0; i < systems.Count; i++)
+            {
+                var e = systems[i];
+                if (e == null || e.IsDestroyed || e._ecm?._ep == null) continue;
+                if (e._ecm._ep._noiseJamPower > 0f) return true;
+            }
+            return false;
+        }
+
         internal static bool IsEligibleUnit(ObjectBase unit) => EligiblePlatform(unit) &&
-            (PodCount(unit) > 0 || HasSteerable(unit._obp._searchRadarSystems) ||
+            (PodCount(unit) > 0 || HasShipNoiseJammer(unit) ||
+             HasSteerable(unit._obp._searchRadarSystems) ||
              HasSteerable(unit._obp._targetingRadarSystems));
 
         private static bool Active(ObjectBase unit, out AutoCrewState st)
@@ -133,6 +148,9 @@ namespace DynamicEwMod.State
             st.NormalDue = now + AutoEwMath.ComputeDecisionIntervalSec(tier, unit.UniqueID, 0, st.Orient);
             st.UrgentDue = now + AutoEwMath.ComputeUrgentIntervalSec(tier, st.Orient);
             Crews[unit.UniqueID] = st;
+            if (EwConfig.VerboseLogging)
+                EwPlugin.Log?.LogInfo(
+                    $"[DynamicEW][AutoEW] t={now:0.0}s Start {unit.DisplayNameShort} (UID {unit.UniqueID}, Player={st.Player}, Tier={tier}, Next={st.NormalDue - now:0.0}s, Orient=x{st.Orient:0.00})");
             return st;
         }
 
@@ -196,6 +214,9 @@ namespace DynamicEwMod.State
                     EwUnitStateManager.SetPerUnitJammerFocusBand(unit, st.Band);
                 }
             }
+            if (EwConfig.VerboseLogging)
+                EwPlugin.Log?.LogInfo(
+                    $"[DynamicEW][AutoEW] ManualLock {unit.DisplayNameShort} (UID {unit.UniqueID}): +{knob} -> Locks={st.LockedKnobs}");
         }
 
         internal static void OnManualRadarOrder(SensorSystemRadar radar)
@@ -280,8 +301,12 @@ namespace DynamicEwMod.State
                 if (orient != st.Orient)
                 {
                     // Scale only the unfinished portion of each countdown.
-                    st.NormalDue = now + Math.Max(0, st.NormalDue - now) * orient / st.Orient;
+                    double remBefore = Math.Max(0, st.NormalDue - now);
+                    st.NormalDue = now + remBefore * orient / st.Orient;
                     st.UrgentDue = now + Math.Max(0, st.UrgentDue - now) * orient / st.Orient;
+                    if (EwConfig.VerboseLogging && Math.Abs(orient - st.Orient) >= 0.05f)
+                        EwPlugin.Log?.LogInfo(
+                            $"[DynamicEW][AutoEW] t={now:0.0}s C2Orient {unit.DisplayNameShort} (UID {unit.UniqueID}): x{st.Orient:0.00} -> x{orient:0.00} (Rem {remBefore:0.0}s -> {st.NormalDue - now:0.0}s)");
                     st.Orient = orient;
                 }
 
@@ -374,8 +399,14 @@ namespace DynamicEwMod.State
                     !track.HasLiveTrack || track.CurrentRelationship() != RelationsState.Hostile) continue;
                 bool tracking = c.State == "TRACK" || c.State == "LOCK" || c.State == "LAUNCH";
                 p.Warning |= c.WarningOnly || tracking;
-                p.FireControl |= tracking || (c.Classified && c.Emitter is SensorSystemRadar radar &&
+                bool fcrEmitter = tracking || (c.Classified && c.Emitter is SensorSystemRadar radar &&
                     radar._type == SensorSystemRadar.RadarType.Targeting);
+                p.FireControl |= fcrEmitter;
+                if (fcrEmitter && track.KnownUnityPosition.HasValue)
+                {
+                    float eNm = (track.KnownUnityPosition.Value - unit.transform.position).magnitude / CounterArmMath.UnityPerNmi;
+                    if (eNm > 0.001f) p.Sam = Math.Min(eNm, p.Sam);
+                }
             }
             Reports.Clear();
 
@@ -403,7 +434,8 @@ namespace DynamicEwMod.State
                 bool airborne = !identified && (speedKt > 100f || (position.Value.y > 1f && speedKt > 25f));
                 if (airborne || kind == MapVisualType.Air || kind == MapVisualType.Helicopter)
                     p.Air = Math.Min(nm, p.Air);
-                bool sam = kind == MapVisualType.SAM;
+                bool sam = kind == MapVisualType.SAM ||
+                    (identified && pair.Key is Vessel v && v._obp != null && v._obp._aawCapability > 0);
                 if (sam)
                 {
                     p.Sam = Math.Min(nm, p.Sam);
@@ -459,13 +491,17 @@ namespace DynamicEwMod.State
                     TotalPostureShifts++;
                     st.LastAction = posture == RadarEnergyMode.Lpi ? "Stealth" :
                         posture == RadarEnergyMode.BurnThrough ? "Burn-Through" : "Balanced";
+                    if (EwConfig.VerboseLogging)
+                        EwPlugin.Log?.LogInfo(
+                            $"[DynamicEW][AutoEW] t={now:0.0}s Posture {unit.DisplayNameShort} (UID {unit.UniqueID}, urgent={!normal}): -> {st.LastAction} (Hostile={p.Hostile}, Jam={p.Loss:0}%, Arm={p.Arm}, OffAxis={p.OffAxis})");
                 }
             }
 
             bool air = unit is Aircraft || unit is Helicopter;
             if (!air && unit is not Vessel) return;
             int count = PodCount(unit);
-            if (count == 0)
+            bool shipNoise = HasShipNoiseJammer(unit);
+            if (count == 0 && !shipNoise)
             {
                 if (normal && st.AutoDisabledNoseRadars.Count > 0) SetQuiet(st, false);
                 st.Applied &= AutoEwKnob.RadarPosture;
@@ -498,8 +534,18 @@ namespace DynamicEwMod.State
                         TotalBandShifts++;
                         st.LastAction = st.Band == JammerFocusBand.Auto ? "Wide / Auto" :
                             st.Band == JammerFocusBand.FireControl ? "Spot / Fire Control" : "Spot / Seekers";
+                        if (EwConfig.VerboseLogging)
+                            EwPlugin.Log?.LogInfo(
+                                $"[DynamicEW][AutoEW] t={now:0.0}s Band {unit.DisplayNameShort} (UID {unit.UniqueID}, urgent={!normal}): -> {st.LastAction} (Coord={coordinated}, Msl={(inbound ? p.Missile.ToString("0.0") + "nm" : "none")}, Fcr={p.FireControl})");
                     }
                 }
+            }
+
+            if (count == 0)
+            {
+                if (normal && st.AutoDisabledNoseRadars.Count > 0) SetQuiet(st, false);
+                st.Applied &= AutoEwKnob.RadarPosture | AutoEwKnob.JammerFocusAndMode;
+                return;
             }
 
             if (air && normal && (free & AutoEwKnob.PodStrategy) != 0)
@@ -512,6 +558,9 @@ namespace DynamicEwMod.State
                     if (pods != null) pods.ForceSenseDirty = true;
                     st.LastAction = strategy == AirbornePodStrategy.EcoLoiter ? "Eco Loiter" :
                         strategy == AirbornePodStrategy.AutoSplit ? "Auto Split" : "Full Corridor";
+                    if (EwConfig.VerboseLogging)
+                        EwPlugin.Log?.LogInfo(
+                            $"[DynamicEW][AutoEW] t={now:0.0}s Pods {unit.DisplayNameShort} (UID {unit.UniqueID}): -> {st.LastAction} (Rad={radiating}, Sam={(float.IsPositiveInfinity(p.Sam) ? "none" : p.Sam.ToString("0.0") + "nm")}, Screened={screened}, Bearings={p.Bearings})");
                 }
                 st.Pods = strategy;
                 st.Applied |= AutoEwKnob.PodStrategy;
@@ -543,6 +592,9 @@ namespace DynamicEwMod.State
             if (surge) TotalSurgeActivations++;
             if (thermal) TotalSurgeThermalCutoffs++;
             st.LastAction = surge ? "Surge on" : thermal ? "Surge thermal cutoff" : "Surge off";
+            if (EwConfig.VerboseLogging)
+                EwPlugin.Log?.LogInfo(
+                    $"[DynamicEW][AutoEW] t={now:0.0}s Surge {st.Unit.DisplayNameShort} (UID {st.Unit.UniqueID}): -> {st.LastAction}");
         }
 
         private static bool StrictEmcon(ObjectBase unit) =>
@@ -597,6 +649,9 @@ namespace DynamicEwMod.State
             }
             TotalQuietJamToggles++;
             st.LastAction = quiet ? "Nose radar quiet" : "Nose radar restored";
+            if (EwConfig.VerboseLogging)
+                EwPlugin.Log?.LogInfo(
+                    $"[DynamicEW][AutoEW] t={GameTime.missionElapsedTime:0.0}s Quiet {unit.DisplayNameShort} (UID {unit.UniqueID}): -> {st.LastAction}");
         }
     }
 }

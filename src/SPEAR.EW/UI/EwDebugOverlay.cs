@@ -205,6 +205,8 @@ namespace DynamicEwMod.UI
             {
                 GUILayout.Space(6f);
                 GUILayout.Label($"Selected Unit: {sel.DisplayNameShort} (UID {sel.UniqueID})", EwGuiStyles.LabelHeader);
+                if (EwAutoCrewManager.TryGetUnitView(sel, out var crew))
+                    GUILayout.Label($"  • Auto-EW {(crew.Enabled ? "ON" : "OFF")}  Next={crew.SecondsToNextEval:0.0}s  C2 slowed={YesNo(crew.C2Slowed)}  Locks={crew.LockedKnobs}  Last={crew.LastAction}", EwGuiStyles.LabelText);
                 if (sel._obp?._searchRadarSystems != null)
                 {
                     for (int i = 0; i < sel._obp._searchRadarSystems.Count; i++)
@@ -293,9 +295,6 @@ namespace DynamicEwMod.UI
                         $"  • C2 Disrupted: {selC2.Level} (Load={selC2.C2Load:0.00}, Orient=x{selC2.OrientMult:0.00}, LocalPlot={YesNo(selC2.LocalPlotOnly)})",
                         selC2.LocalPlotOnly ? EwGuiStyles.LabelAmber : EwGuiStyles.LabelText);
                 }
-
-                if (EwAutoCrewManager.TryGetUnitView(sel, out var crew))
-                    GUILayout.Label($"  • Auto-EW {(crew.Enabled ? "ON" : "OFF")}  Next={crew.SecondsToNextEval:0.0}s  C2 slowed={YesNo(crew.C2Slowed)}  Locks={crew.LockedKnobs}  Last={crew.LastAction}", EwGuiStyles.LabelText);
 
                 if (EwCounterArmManager.TryGetUnitView(sel, GameTime.missionElapsedTime, out CounterArmUnitView caView))
                 {

@@ -916,6 +916,10 @@ namespace DynamicEwMod.State
                 {
                     st.Role = ShotCallerRole.CloseEscort;
                     st.AssignedBand = recBand;
+                    if (EwConfig.EnableShipBacklobeEmiMitigation && recBand != JammerFocusBand.Auto && shipIsJamming)
+                    {
+                        ApplyBandSplit(ship, recBand);
+                    }
                     st.BacklobeStatus = groupMaxRealEmiLoss >= 5f
                         ? ShotCallerBacklobeStatus.TightFormationWarning
                         : ShotCallerBacklobeStatus.BacklobeSafe;
@@ -930,7 +934,7 @@ namespace DynamicEwMod.State
         internal static bool ControlsBand(ObjectBase unit) =>
             EwConfig.EnableCooperativeShotCaller && unit.Formation != null &&
             _units.TryGetValue(unit.UniqueID, out var st) && !st.IsManualOverride &&
-            st.BandOrderTime == _lastTickTime && _groups.TryGetValue(GetGroupKey(unit), out var group) &&
+            (_lastTickTime - st.BandOrderTime) <= 2.5f && _groups.TryGetValue(GetGroupKey(unit), out var group) &&
             group.CoordinationEnabled;
 
         private static void ApplyBandSplit(ObjectBase unit, JammerFocusBand band, bool airLead = false)

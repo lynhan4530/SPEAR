@@ -8,7 +8,7 @@ Changing posture, jammer mode or focus, pod strategy, Surge or a fighter nose ra
 
 In `BepInEx/config/com.spear.seapower.cfg`, section `[EW.AutoEwCrew]`, both `EnableAutoEwCrew` and `EnableAiAutoEwCrew` default to true. The first gates both sides. The second enrolls non-player units automatically. Non-player units without overrides default to Balanced, Wide and Auto independently of the player's Fleet Policy.
 
-Live vessels, aircraft, helicopters and land units qualify with a steerable radar or offensive/universal jammer. Land sites receive posture decisions only. The crew never initiates a jam task or changes EA mission mode.
+Live vessels, aircraft, helicopters and land units qualify with a steerable radar, an offensive/universal jammer, or a ship self-screening noise jammer (`_noiseJamPower > 0`, e.g., `AN/SLQ-32(V)3` — eligible for Focus Band & `Wide`/`Spot`, while Surge remains restricted to offensive/universal pods). Land sites receive posture decisions only. The crew never initiates a jam task or changes EA mission mode.
 
 ## Simulation rules
 
@@ -35,7 +35,7 @@ Normal reviews include deterministic ±1.5 s jitter from unit ID and review numb
 ## Observation and precedence
 
 - The roster supplies crew owners. The manager uses live hostile `LocalVehicles` from the owner's taskforce plot, `KnownUnityPosition`, plotted velocity and receiver warnings. Severe C2 isolation restricts the crew to its unit plot. Only positively identified tracks use `GetMapType()` or a missile profile.
-- [Part A](EPIC_2_COUNTER_ARM.md) supplies `CounterArmMath.ClassifyObservedMissileThreat`. Unidentified closing tracks use speed, alignment, altitude, own emissions and RWR cues. Airborne estimates use plotted speed above 100 kt, or height above one Unity unit with speed above 25 kt (preventing stationary hilltop land radars from triggering aircraft restoration). Bearings separated by 15° count as distinct. A plotted identified SAM within 55 nm counts as a close threat.
+- [Part A](EPIC_2_COUNTER_ARM.md) supplies `CounterArmMath.ClassifyObservedMissileThreat`. Unidentified closing tracks use speed, alignment, altitude, own emissions and RWR cues. Airborne estimates use plotted speed above 100 kt, or height above one Unity unit with speed above 25 kt (preventing stationary hilltop land radars from triggering aircraft restoration). Bearings separated by 15° count as distinct. Plotted identified SAM sites, identified SAM-armed warships (`_aawCapability > 0`), and live ELINT-classified targeting/tracking emitters count toward the `55 nm` SAM threat envelope.
 - Strict EMCON, AI radar exclusion and the Part A Dark, WarmingUp and BlinkTransmit phases veto restoration. Explicit EMCON and manual radar locks discard the saved list. Crew sensor calls use the internal order guard.
 - Shot Caller retains current band assignments except at ≤12 nm for terminal self-defense. Air flight leads retain crew choice. The next eligible assignment resumes control after the exception. Player locks take precedence.
 - [Compass Call](COMPASS_CALL_C2_ATTACK.md) retains pure C2 Attack allocation. Only missile defense can trigger Surge in that mode. The legacy AI Surge loop yields while AI automation is enabled.
