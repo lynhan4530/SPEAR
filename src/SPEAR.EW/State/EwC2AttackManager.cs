@@ -5,6 +5,7 @@ using DynamicEwMod.Compat;
 using DynamicEwMod.Config;
 using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
+using SPEAR.Game;
 using SeaPower;
 using UnityEngine;
 
@@ -271,7 +272,7 @@ namespace DynamicEwMod.State
                 {
                     var tier = Tier(victim);
                     satcom = tier == DatalinkJamTier.Tier0_SatcomImmune;
-                    resilience = C2AttackMath.ComputeVictimResilience(tier, EwCounterArmManager.GetCrewSkillTier(victim),
+                    resilience = C2AttackMath.ComputeVictimResilience(tier, CrewAdapter.GetSkillTierIndex(victim),
                         SPEAR.CEC.CecModuleSimulation.GetState(victim).Factor);
                 }
                 AirborneEaMode hostMode = EwUnitStateManager.GetEffectiveEaMode(host);
@@ -388,7 +389,7 @@ namespace DynamicEwMod.State
             int id = unit.UniqueID;
             if (_pendingAlertSensorUntil.ContainsKey(id)) return true;
             _pendingAlertSensorUntil[id] = GameTime.missionElapsedTime +
-                C2AttackMath.ComputeRaiseAlertDeferralSec(EwCounterArmManager.GetCrewSkillTier(unit));
+                C2AttackMath.ComputeRaiseAlertDeferralSec(CrewAdapter.GetSkillTierIndex(unit));
             _pendingAlertUnits[id] = unit;
             TotalDeferredAlerts++;
             return true;

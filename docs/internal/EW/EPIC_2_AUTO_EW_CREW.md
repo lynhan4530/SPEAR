@@ -14,13 +14,13 @@ Live vessels, aircraft, helicopters and land units qualify with a steerable rada
 
 All numbers below are **[Gameplay Estimate]**. Both sides use `src/SPEAR.EW/Physics/AutoEwMath.cs`. The manager in `src/SPEAR.EW/State/EwAutoCrewManager.cs` ticks after C2 Attack every 0.5 mission seconds, freezes on pause and discards state on rewind.
 
-| Part A crew index | Normal review (s) | Urgent review (s) |
+| Crew skill tier | Normal review (s) | Urgent review (s) |
 | --- | ---: | ---: |
-| 0 Conscripts | 30 | 8 |
-| 1 Untrained | 26 | 7 |
-| 2 Trained | 22 | 6 |
+| 0 Green | 30 | 8 |
+| 1 Trained | 26 | 7 |
+| 2 Seasoned | 22 | 6 |
 | 3 Veterans | 18 | 5 |
-| 4 Elite | 14 | 4 |
+| 4 Ultra | 14 | 4 |
 
 Normal reviews include deterministic ±1.5 s jitter from unit ID and review number. Compass Call victim `OrientMult` scales both clocks and the remaining wait, bounded to 1–3.5×. Urgent reviews handle only probable ARM step-down, RF inbound within 15 nm and thermal cutoff. They leave the normal clock running.
 

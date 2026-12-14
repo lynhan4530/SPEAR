@@ -6,6 +6,7 @@ using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
 using DynamicEwMod.State;
 using HarmonyLib;
+using SPEAR.Game;
 using SeaPower;
 using UnityEngine;
 
@@ -747,7 +748,7 @@ namespace DynamicEwMod.Patches
                 ? SelfScreenEmconPatch.ComputeSelfScreenNoisePower(selfScreeningTarget, frequency, effJamResistance)
                 : 0.0;
             ssjNoise += escortSsjNoise;
-            double crewRed = crew != null ? crew._burntroughRangeReduction : 1.0;
+            double crewRed = CrewAdapter.Read(crew).BurnThroughRangeReduction;
 
             double finalRange = EwPhysicsMath.ComputeCombinedBurnThroughMeters(
                 supportNoiseFactor,

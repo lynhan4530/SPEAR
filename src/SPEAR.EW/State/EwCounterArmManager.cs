@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using DynamicEwMod.Config;
 using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
+using SPEAR.Game;
 using SeaPower;
 using UnityEngine;
 
@@ -602,7 +603,7 @@ namespace DynamicEwMod.State
                 }
             }
 
-            int crewTier = GetCrewSkillTier(unit);
+            int crewTier = CrewAdapter.GetSkillTierIndex(unit);
             int seed = unit.UniqueID;
 
             if (st.Phase == CounterArmUnitPhase.Inactive || st.Phase == CounterArmUnitPhase.ManualOverride)
@@ -733,7 +734,7 @@ namespace DynamicEwMod.State
             ResolveSiteRadarEra(unit, st, out RadarEccmTier tier, out float jr);
             st.Phase = CounterArmUnitPhase.WarmingUp;
             st.WarmupCompleteTime = now + CounterArmMath.ComputeRadarWarmupDelaySec(
-                tier, jr, GetCrewSkillTier(unit), unit.UniqueID) + (handoff ? C2Delay(unit) : 0f);
+                tier, jr, CrewAdapter.GetSkillTierIndex(unit), unit.UniqueID) + (handoff ? C2Delay(unit) : 0f);
             st.BlinkHandoffPending = handoff;
             st.StatusDetail = "Re-radiating";
         }
@@ -792,7 +793,7 @@ namespace DynamicEwMod.State
             ResetPhase(txState, CounterArmUnitPhase.Reacting, detail);
             txState.SaturationAbort = true;
             txState.ReactionCompleteTime = now + CounterArmMath.ComputeDualArmSaturationDelaySec(
-                GetCrewSkillTier(transmitter), transmitter.UniqueID) + C2Delay(transmitter);
+                CrewAdapter.GetSkillTierIndex(transmitter), transmitter.UniqueID) + C2Delay(transmitter);
         }
 
         private static void UpdateBlinkPair(ObjectBase dark, CounterArmUnitState darkState,
@@ -846,7 +847,7 @@ namespace DynamicEwMod.State
                 return;
 
             RestoreRadars(dark, darkState);
-            GoDark(transmitter, txState, GetCrewSkillTier(transmitter), now);
+            GoDark(transmitter, txState, CrewAdapter.GetSkillTierIndex(transmitter), now);
             SetBlinkPair(transmitter, txState, dark, darkState, now, dark.UniqueID);
             TotalBlinkHandoffs++;
         }
@@ -1430,22 +1431,6 @@ namespace DynamicEwMod.State
             }
 
             return false;
-        }
-
-        internal static int GetCrewSkillTier(ObjectBase unit)
-        {
-            if (unit?._crew == null)
-                return 1;
-
-            return unit._crew.OverallSkill switch
-            {
-                ObjectBase.CrewSkill.Green => 0,
-                ObjectBase.CrewSkill.Trained => 1,
-                ObjectBase.CrewSkill.Seasoned => 2,
-                ObjectBase.CrewSkill.Veterans => 3,
-                ObjectBase.CrewSkill.Ultra => 4,
-                _ => 1
-            };
         }
 
         private static CounterArmUnitState GetOrCreateUnitState(ObjectBase unit)

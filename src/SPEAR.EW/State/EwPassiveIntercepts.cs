@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using DynamicEwMod.Config;
 using DynamicEwMod.Data;
+using SPEAR.Core;
+using SPEAR.Game;
 using SeaPower;
 using Unity.Entities;
 
@@ -192,8 +194,9 @@ namespace DynamicEwMod.State
                 SyncJournal(esm._homeObject, now);
                 return;
             }
-            float rate = esm._homeObject._crew == null ? 1f :
-                esm._homeObject._crew._esmIdentificationSpeed * esm._ep._identificationRate;
+            CrewSnapshot crew = CrewAdapter.Read(esm._homeObject);
+            float rate = !crew.HasCrewData ? 1f :
+                crew.EsmIdSpeed * esm._ep._identificationRate;
             float elapsed = !continuous ? 0f : Math.Min(Math.Max(0f, interval), Math.Max(0f, updateRate)) * Math.Max(0f, rate);
 
             for (int i = 0; i < readings.Count; i++)

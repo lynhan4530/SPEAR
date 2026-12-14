@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using DynamicEwMod.Config;
 using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
+using SPEAR.Game;
 using SeaPower;
 using MapVisualType = SeapowerUI.MapVisualType;
 using UnityEngine;
@@ -143,7 +144,7 @@ namespace DynamicEwMod.State
 
         private static AutoCrewState Start(ObjectBase unit, double now)
         {
-            int tier = EwCounterArmManager.GetCrewSkillTier(unit);
+            int tier = CrewAdapter.GetSkillTierIndex(unit);
             var st = new AutoCrewState { Unit = unit, Player = unit.IsPlayerObject, Orient = Orient(unit) };
             st.NormalDue = now + AutoEwMath.ComputeDecisionIntervalSec(tier, unit.UniqueID, 0, st.Orient);
             st.UrgentDue = now + AutoEwMath.ComputeUrgentIntervalSec(tier, st.Orient);
@@ -320,7 +321,7 @@ namespace DynamicEwMod.State
                         EwMultiPodAndSurgeManager.GetPodAndEscortSummary(unit, out var pod) &&
                         pod.IsSurging && pod.Heat >= AutoEwMath.ThermalCutoff &&
                         now - st.LastSurgeOrder >= AutoEwMath.ComputeUrgentIntervalSec(
-                            EwCounterArmManager.GetCrewSkillTier(unit), orient))
+                            CrewAdapter.GetSkillTierIndex(unit), orient))
                     {
                         IsAutoCrewInternalOrder = true;
                         try
@@ -332,7 +333,7 @@ namespace DynamicEwMod.State
                     }
                     continue;
                 }
-                int tier = EwCounterArmManager.GetCrewSkillTier(unit);
+                int tier = CrewAdapter.GetSkillTierIndex(unit);
                 if (normal)
                     st.NormalDue = now + AutoEwMath.ComputeDecisionIntervalSec(tier, unit.UniqueID, ++st.Step, orient);
                 if (urgent)
