@@ -197,6 +197,8 @@ namespace DynamicEwMod.UI
             GUILayout.Label($"Phase 6 AimClick={EwRacetrackManager.IsAwaitingAimPointClick} | TightEmiAlert={EwShotCallerManager.HasActivePlayerTightFormationEmi}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"Epic 2 Counter-ARM: Shutoffs={EwCounterArmManager.TotalCounterArmShutoffs} | Blinks={EwCounterArmManager.TotalBlinkHandoffs} | TriageHolds={EwCounterArmManager.TotalTriageHolds} | Umbrella={EwCounterArmManager.TotalUmbrellaHolds} | Gen1Miss={EwCounterArmManager.TotalGen1LockLossMisses} | BlinkSeduce={EwCounterArmManager.TotalBlinkSeductions} | Gen3MMW={EwCounterArmManager.TotalGen3MmwAcquisitions}", EwGuiStyles.LabelMuted);
 
+            GUILayout.Label($"Epic 2 Part B (Auto-EW Crew)  Active={EwAutoCrewManager.TotalActiveAutoCrewUnits}  Posture={EwAutoCrewManager.TotalPostureShifts}  Bands={EwAutoCrewManager.TotalBandShifts}  Pods={EwAutoCrewManager.TotalPodShifts}  Quiet={EwAutoCrewManager.TotalQuietJamToggles}  Surge={EwAutoCrewManager.TotalSurgeActivations}  Thermal cuts={EwAutoCrewManager.TotalSurgeThermalCutoffs}", EwGuiStyles.LabelMuted);
+
             // Selected unit diagnostics
             ObjectBase sel = GetSelectedUnit();
             if (sel != null && !sel.IsDestroyed)
@@ -291,6 +293,9 @@ namespace DynamicEwMod.UI
                         $"  • C2 Disrupted: {selC2.Level} (Load={selC2.C2Load:0.00}, Orient=x{selC2.OrientMult:0.00}, LocalPlot={YesNo(selC2.LocalPlotOnly)})",
                         selC2.LocalPlotOnly ? EwGuiStyles.LabelAmber : EwGuiStyles.LabelText);
                 }
+
+                if (EwAutoCrewManager.TryGetUnitView(sel, out var crew))
+                    GUILayout.Label($"  • Auto-EW {(crew.Enabled ? "ON" : "OFF")}  Next={crew.SecondsToNextEval:0.0}s  C2 slowed={YesNo(crew.C2Slowed)}  Locks={crew.LockedKnobs}  Last={crew.LastAction}", EwGuiStyles.LabelText);
 
                 if (EwCounterArmManager.TryGetUnitView(sel, GameTime.missionElapsedTime, out CounterArmUnitView caView))
                 {

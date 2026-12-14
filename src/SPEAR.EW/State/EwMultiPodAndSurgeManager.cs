@@ -637,28 +637,23 @@ namespace DynamicEwMod.State
 
         internal static bool TogglePlayerSurge(ObjectBase unit)
         {
-            if (unit == null || unit.IsDestroyed || !EwConfig.EnableJammerSurge)
-                return false;
+            GetThermalState(unit, out _, out bool active, out _);
+            return SetUnitSurge(unit, !active);
+        }
 
-            if (!_statesByUnitId.TryGetValue(unit.UniqueID, out UnitPodAndSurgeState st))
-            {
-                st = new UnitPodAndSurgeState { UnitRef = unit };
-                _statesByUnitId[unit.UniqueID] = st;
-            }
-
-            if (st.IsSurging)
-            {
-                st.IsSurging = false;
-                MarkSenseDirtyAndRefreshFuel(unit);
-                return false;
-            }
-
-            if (st.IsOverheated || !HasAnyRadiatingOffensiveOrUniversalPod(unit))
-                return false;
-
-            st.IsSurging = true;
+        // Returns the resulting state. Automation never starts a transmission.
+        internal static bool SetUnitSurge(ObjectBase unit, bool active)
+        {
+            if (unit == null || unit.IsDestroyed) return false;
+            _statesByUnitId.TryGetValue(unit.UniqueID, out var st);
+            if (active && (!EwConfig.EnableJammerSurge || st?.IsOverheated == true ||
+                !HasAnyRadiatingOffensiveOrUniversalPod(unit))) active = false;
+            if ((st?.IsSurging ?? false) == active) return active;
+            if (st == null)
+                _statesByUnitId[unit.UniqueID] = st = new UnitPodAndSurgeState { UnitRef = unit };
+            st.IsSurging = active;
             MarkSenseDirtyAndRefreshFuel(unit);
-            return true;
+            return active;
         }
 
         internal static int GetActiveVirtualBeamCount(ObjectBase unit)
@@ -933,7 +928,10 @@ namespace DynamicEwMod.State
                 (e.Jams.Value || e._associatedTarget != null || e._geoPositionTargeted);
         }
 
-        private static bool HasAnyRadiatingOffensiveOrUniversalPod(ObjectBase unit)
+        internal static bool HasRadiatingCrewJammer(ObjectBase unit) =>
+            HasAnyRadiatingOffensiveOrUniversalPod(unit, requireNoise: true);
+
+        private static bool HasAnyRadiatingOffensiveOrUniversalPod(ObjectBase unit, bool requireNoise = false)
         {
             var ecms = unit?._obp?._ecmSystems;
             if (ecms == null)
@@ -946,7 +944,7 @@ namespace DynamicEwMod.State
                     continue;
                 ECMParameters.ECMType t = e._ecm._ep._type;
                 if ((t == ECMParameters.ECMType.Offensive || t == ECMParameters.ECMType.Universal) &&
-                    IsPodActivelyTasked(e))
+                    IsPodActivelyTasked(e) && (!requireNoise || EwUnitStateManager.IsJammerRadiatingNoise(e)))
                 {
                     return true;
                 }
@@ -1327,7 +1325,8 @@ namespace DynamicEwMod.State
             }
 
             // Symmetrical AI Jammer Surge decision
-            if (!unit.IsPlayerObject && EwConfig.EnableJammerSurge && st.PrimaryJammer != null)
+            if (!unit.IsPlayerObject && !(EwConfig.EnableAutoEwCrew && EwConfig.EnableAiAutoEwCrew) &&
+                EwConfig.EnableJammerSurge && st.PrimaryJammer != null)
             {
                 bool urgentThreat = t1Mask != 0u || (screenedCount > 0 && nearestSamNm <= 35f);
                 if (!st.IsSurging && !st.IsOverheated && st.Heat <= 0.25f && urgentThreat)

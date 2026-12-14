@@ -164,6 +164,7 @@ namespace DynamicEwMod.Patches
         private static void SetEmconPostfix(ObjectBase __instance, bool emcon)
         {
             EwCounterArmManager.OnEmconChanged(__instance, emcon);
+            if (emcon) EwAutoCrewManager.OnEmconEnabled(__instance);
             if (!emcon)
                 CarrierLaunchStandby.ClearForUnit(__instance);
 

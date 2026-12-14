@@ -76,9 +76,101 @@ namespace EwCalibrationTest
             Check55_ConformalSectorWrapAndProfiles();
             Check56_C2AttackMathZeroGc();
             Check57_ExternalEwProfileParserAndBridge();
+            Check58_AutoEwCrew();
+            Check59_AutoEwZeroGc();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
+        }
+
+        private static void Check58_AutoEwCrew()
+        {
+            bool timing = true;
+            for (int tier = 0; tier <= 4; tier++)
+            {
+                float urgent = AutoEwMath.ComputeUrgentIntervalSec(tier);
+                timing &= urgent == 8 - tier && AutoEwMath.ComputeUrgentIntervalSec(tier, 2) == 2 * urgent;
+                for (int i = 0; i < 128; i++)
+                {
+                    float normal = AutoEwMath.ComputeDecisionIntervalSec(tier, 123, i);
+                    timing &= Math.Abs(normal - (30 - 4 * tier)) <= 1.5f && urgent < normal &&
+                        normal == AutoEwMath.ComputeDecisionIntervalSec(tier, 123, i, 0.5f) &&
+                        2 * normal == AutoEwMath.ComputeDecisionIntervalSec(tier, 123, i, 2);
+                }
+            }
+            Assert(timing && AutoEwMath.ComputeUrgentIntervalSec(5, 9) == 14 &&
+                AutoEwMath.ComputeUrgentIntervalSec(-1) == 8 &&
+                AutoEwMath.ComputeDecisionIntervalSec(4, 123, 0) < AutoEwMath.ComputeDecisionIntervalSec(0, 123, 0) &&
+                AutoEwMath.ComputeDecisionIntervalSec(2, 123, 0) != AutoEwMath.ComputeDecisionIntervalSec(2, 123, 1) &&
+                AutoEwMath.ComputeDecisionIntervalSec(2, 124, 0) != AutoEwMath.ComputeDecisionIntervalSec(2, 123, 0),
+                "Check58.Cadence", "Five tiers, deterministic jitter, urgent review and C2 bounds");
+
+            static RadarEnergyMode Radar(bool contact = false, bool warning = false, float loss = 0,
+                bool arm = false, bool flank = false, bool capped = false) =>
+                AutoEwMath.EvaluateRadarPosture(contact, warning, loss > 0, loss, arm, flank, capped);
+            Assert(Radar() == RadarEnergyMode.Lpi && Radar(contact: true) == RadarEnergyMode.Balanced &&
+                Radar(warning: true) == RadarEnergyMode.Balanced && Radar(loss: 24.99f) == RadarEnergyMode.Balanced &&
+                Radar(loss: 25) == RadarEnergyMode.BurnThrough && Radar(loss: 90, arm: true) == RadarEnergyMode.Balanced &&
+                Radar(loss: 90, flank: true) == RadarEnergyMode.Balanced && Radar(loss: 90, capped: true) == RadarEnergyMode.Balanced,
+                "Check58.Posture", "Contact, warning, 25 percent, ARM, flank and bus cap");
+
+            static (bool noChange, JammerEnergyMode mode, JammerFocusBand band) Focus(float nm,
+                bool coordinated = false, bool pure = false, bool fcr = false, bool inbound = true) =>
+                AutoEwMath.EvaluateJammerFocusAndMode(pure, coordinated, inbound, nm, fcr, false);
+            var seeker = (false, JammerEnergyMode.Spot, JammerFocusBand.MissileSeekers);
+            Assert(Focus(26) == (false, JammerEnergyMode.Wide, JammerFocusBand.Auto) &&
+                Focus(26, fcr: true) == (false, JammerEnergyMode.Spot, JammerFocusBand.FireControl) &&
+                Focus(25, fcr: true) == seeker && Focus(12.01f, true).noChange &&
+                Focus(12, true) == seeker && Focus(5, true, inbound: false).noChange &&
+                Focus(5, true, true).noChange && Focus(5, pure: true).noChange,
+                "Check58.Allocation", "Standby, FCR, terminal defense, Shot Caller and C2 ownership");
+
+            Assert(AutoEwMath.EvaluatePodStrategy(false, 66, 0, 0, 2) == AirbornePodStrategy.EcoLoiter &&
+                AutoEwMath.EvaluatePodStrategy(false, 10, 2, 2, 2) == AirbornePodStrategy.EcoLoiter &&
+                AutoEwMath.EvaluatePodStrategy(true, 55, 0, 1, 2) == AirbornePodStrategy.FullCorridor &&
+                AutoEwMath.EvaluatePodStrategy(true, 56, 0, 1, 2) == AirbornePodStrategy.AutoSplit &&
+                AutoEwMath.EvaluatePodStrategy(true, 80, 1, 2, 1) == AirbornePodStrategy.FullCorridor &&
+                AutoEwMath.EvaluatePodStrategy(true, 30, 1, 2, 2) == AirbornePodStrategy.AutoSplit,
+                "Check58.Pods", "Loiter, corridor and split priority");
+            Assert(AutoEwMath.EvaluateQuietJamming(true, true, 15.01f, false) == true &&
+                AutoEwMath.EvaluateQuietJamming(true, true, 15, false) == false &&
+                AutoEwMath.EvaluateQuietJamming(true, false, 40, false) == false &&
+                AutoEwMath.EvaluateQuietJamming(true, false, 5, true) == null &&
+                AutoEwMath.EvaluateQuietJamming(false, true, 40, false) == null,
+                "Check58.Quiet", "Fighter bus only, 15 nm restore, EMCON veto");
+
+            static bool Surge(float heat, bool active = false, bool hot = false, bool radiating = true,
+                float range = 25f, int screened = 0, float sam = 55, bool pure = false) =>
+                AutoEwMath.EvaluateJammerSurge(radiating, active, hot, heat, true, range, screened, sam, pure);
+            Assert(Surge(.40f) && !Surge(.401f) && Surge(.84f, true) && !Surge(.85f, true) &&
+                !Surge(.1f, true, true) && !Surge(.1f, hot: true) && !Surge(.1f, true, radiating: false) &&
+                !Surge(.1f, true, range: 26) && Surge(.1f, range: 26, screened: 1) &&
+                !Surge(.1f, range: 26, screened: 1, sam: 56) && !Surge(.1f, range: 26, screened: 1, pure: true) &&
+                Surge(.1f, pure: true) && !AutoEwMath.EvaluateJammerSurge(true, false, false, 0, false, 5, 0, 55, false),
+                "Check58.Surge", "Thermal hysteresis, radiation, lockout, escort and pure C2");
+        }
+
+        private static void Check59_AutoEwZeroGc()
+        {
+            static float Sample(int i)
+            {
+                bool on = (i & 1) != 0;
+                float nm = i % 80;
+                var focus = AutoEwMath.EvaluateJammerFocusAndMode(false, on, true, nm, !on, on);
+                float value = AutoEwMath.ComputeDecisionIntervalSec(i % 5, i, i + 1, 1.5f) +
+                    AutoEwMath.ComputeUrgentIntervalSec(i % 5, 2f) + (int)focus.mode + (int)focus.band;
+                value += (int)AutoEwMath.EvaluateRadarPosture(on, false, on, nm, false, false, false);
+                value += (int)AutoEwMath.EvaluatePodStrategy(on, nm, i % 3, i % 4, 2);
+                if (AutoEwMath.EvaluateQuietJamming(true, on, nm, false) == true) value++;
+                if (AutoEwMath.EvaluateJammerSurge(true, on, false, i % 100 / 100f, true, nm, 1, nm, false)) value++;
+                return value;
+            }
+
+            float sink = Sample(1);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100000; i++) sink += Sample(i);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert(bytes == 0 && sink > 0, "Check59.AutoEwZeroGC", $"{bytes} bytes in 100,000 reviews");
         }
 
         private static void Check40_WindowPlacement()

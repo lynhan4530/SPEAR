@@ -174,6 +174,7 @@ namespace DynamicEwMod.Patches
             EwShotCallerManager.OnUnitDestroyed(__instance);
             EwCounterArmManager.OnUnitDestroyed(__instance);
             EwC2AttackManager.OnUnitDestroyed(__instance);
+            EwAutoCrewManager.OnUnitDestroyed(__instance);
             CarrierLaunchStandby.ClearForUnit(__instance);
         }
 
@@ -191,6 +192,7 @@ namespace DynamicEwMod.Patches
             EwShotCallerManager.OnUnitDestroyed(__instance);
             EwCounterArmManager.OnUnitDestroyed(__instance);
             EwC2AttackManager.OnUnitDestroyed(__instance);
+            EwAutoCrewManager.OnUnitDestroyed(__instance);
             CarrierLaunchStandby.ClearForUnit(__instance);
         }
     }

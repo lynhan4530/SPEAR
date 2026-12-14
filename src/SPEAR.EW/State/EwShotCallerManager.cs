@@ -18,6 +18,7 @@ namespace DynamicEwMod.State
     internal sealed class ShotCallerUnitState
     {
         public int UnitId;
+        internal float BandOrderTime = float.NegativeInfinity;
         public ShotCallerRole Role = ShotCallerRole.None;
         public JammerFocusBand AssignedBand = JammerFocusBand.Auto;
         public ShotCallerBacklobeStatus BacklobeStatus = ShotCallerBacklobeStatus.NotApplicable;
@@ -559,7 +560,7 @@ namespace DynamicEwMod.State
             if (!c2Lead && !multiThreatDeconflict && ewWingCount >= 1)
             {
                 leadSt.StatusNote = FormatBandSplitNote(leadBand);
-                ApplyBandSplit(lead, leadBand);
+                ApplyBandSplit(lead, leadBand, airLead: true);
             }
             else
             {
@@ -926,10 +927,19 @@ namespace DynamicEwMod.State
             }
         }
 
-        private static void ApplyBandSplit(ObjectBase unit, JammerFocusBand band)
+        internal static bool ControlsBand(ObjectBase unit) =>
+            EwConfig.EnableCooperativeShotCaller && unit.Formation != null &&
+            _units.TryGetValue(unit.UniqueID, out var st) && !st.IsManualOverride &&
+            st.BandOrderTime == _lastTickTime && _groups.TryGetValue(GetGroupKey(unit), out var group) &&
+            group.CoordinationEnabled;
+
+        private static void ApplyBandSplit(ObjectBase unit, JammerFocusBand band, bool airLead = false)
         {
             if (unit == null || EwUnitStateManager.GetEffectiveEaMode(unit) == AirborneEaMode.C2Attack)
                 return;
+
+            if (!airLead) GetOrCreateUnitState(unit).BandOrderTime = _lastTickTime;
+            if (EwAutoCrewManager.HoldBandOrder(unit, airLead)) return;
 
             if (EwUnitStateManager.GetEffectiveJammerFocusBand(unit) != band)
                 EwUnitStateManager.SetPerUnitJammerFocusBand(unit, band);
