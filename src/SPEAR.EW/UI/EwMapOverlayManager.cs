@@ -72,6 +72,7 @@ namespace DynamicEwMod.UI
             EwShotCallerManager.Tick((float)GameTime.missionElapsedTime);
             EwCounterArmManager.Tick(GameTime.missionElapsedTime);
             EwC2AttackManager.Tick(GameTime.missionElapsedTime);
+            EwAutoCrewManager.Tick(GameTime.missionElapsedTime);
 
             if (_renderable == null)
                 _renderable = new EwMapRenderable();

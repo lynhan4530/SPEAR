@@ -36,18 +36,22 @@ namespace DynamicEwMod.Patches
         [HarmonyPostfix]
         private static void SensorSystemEnablePostfix(SensorSystem __instance)
         {
-            if (!EwConfig.EnableMod || !EwConfig.EnableCounterArmDoctrine || __instance == null)
+            if (!EwConfig.EnableMod || EwCounterArmManager.IsCounterArmInternalSensorOrder ||
+                EwAutoCrewManager.IsAutoCrewInternalOrder || __instance is not SensorSystemRadar radar)
                 return;
 
-            if (EwCounterArmManager.IsCounterArmInternalSensorOrder)
-                return;
+            EwAutoCrewManager.OnManualRadarOrder(radar);
+            if (EwConfig.EnableCounterArmDoctrine && radar._baseObject != null && radar._baseObject.IsPlayerObject)
+                EwCounterArmManager.OnManualRadarCommand(radar._baseObject);
+        }
 
-            if (__instance is SensorSystemRadar &&
-                __instance._baseObject != null &&
-                __instance._baseObject.IsPlayerObject)
-            {
-                EwCounterArmManager.OnManualRadarCommand(__instance._baseObject);
-            }
+        [HarmonyPatch(typeof(SensorSystem), "Disable", new[] { typeof(bool) })]
+        [HarmonyPostfix]
+        private static void SensorSystemDisablePostfix(SensorSystem __instance)
+        {
+            if (EwConfig.EnableMod && !EwCounterArmManager.IsCounterArmInternalSensorOrder &&
+                !EwAutoCrewManager.IsAutoCrewInternalOrder && __instance is SensorSystemRadar radar)
+                EwAutoCrewManager.OnManualRadarOrder(radar);
         }
 
         [HarmonyPatch(typeof(RadiationSeeker), "createListOfPotentialContacts")]

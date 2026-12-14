@@ -28,6 +28,18 @@ namespace DynamicEwMod.Data
         AESA_Imaging
     }
 
+    [Flags]
+    public enum AutoEwKnob
+    {
+        None = 0,
+        RadarPosture = 1 << 0,
+        JammerFocusAndMode = 1 << 1,
+        PodStrategy = 1 << 2,
+        QuietJamming = 1 << 3,
+        Surge = 1 << 4,
+        All = RadarPosture | JammerFocusAndMode | PodStrategy | QuietJamming | Surge
+    }
+
     public enum RadarEnergyMode
     {
         Lpi,

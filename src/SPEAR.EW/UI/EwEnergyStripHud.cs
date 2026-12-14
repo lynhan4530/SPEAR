@@ -107,6 +107,7 @@ namespace DynamicEwMod.UI
             {
                 if (selected != null)
                 {
+                    EwAutoCrewManager.OnPlayerManualControl(selected, AutoEwKnob.JammerFocusAndMode);
                     EwUnitStateManager.SetPerUnitJammerOverride(
                         selected,
                         jamMode == JammerEnergyMode.Wide ? JammerEnergyMode.Spot : JammerEnergyMode.Wide);
@@ -217,16 +218,19 @@ namespace DynamicEwMod.UI
                 GUI.Label(new Rect(flyX + 8f, curY, 64f, 20f), "JAMMER:", EwGuiStyles.LabelText);
                 if (GUI.Button(new Rect(flyX + 74f, curY, 54f, 20f), "WIDE", jMode == JammerEnergyMode.Wide ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal))
                 {
+                    EwAutoCrewManager.OnPlayerManualControl(selected, AutoEwKnob.JammerFocusAndMode);
                     EwUnitStateManager.SetPerUnitJammerOverride(selected, JammerEnergyMode.Wide);
                 }
                 if (GUI.Button(new Rect(flyX + 131f, curY, 54f, 20f), "SPOT", jMode == JammerEnergyMode.Spot ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal))
                 {
+                    EwAutoCrewManager.OnPlayerManualControl(selected, AutoEwKnob.JammerFocusAndMode);
                     EwUnitStateManager.SetPerUnitJammerOverride(selected, JammerEnergyMode.Spot);
                 }
                 string surgeTxt = isOverheated ? $"COOL {(int)(heat * 100f)}%" : (isSurging ? $"SRG {(int)(heat * 100f)}%" : "SURGE");
                 GUIStyle surgeStyle = isSurging ? EwGuiStyles.BtnActiveAmber : (isOverheated ? EwGuiStyles.BtnMuted : EwGuiStyles.BtnNormal);
                 if (GUI.Button(new Rect(flyX + 188f, curY, 90f, 20f), surgeTxt, surgeStyle) && !isOverheated)
                 {
+                    EwAutoCrewManager.OnPlayerManualControl(selected, AutoEwKnob.Surge);
                     EwMultiPodAndSurgeManager.TogglePlayerSurge(selected);
                 }
                 curY += 25f;
@@ -277,13 +281,22 @@ namespace DynamicEwMod.UI
             {
                 RadarEnergyMode mode = EwUnitStateManager.GetEffectiveRadarMode(unit, radar, in profile);
                 if (GUI.Button(new Rect(flyX + 110f, curY, 52f, 20f), "LPI", mode == RadarEnergyMode.Lpi ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal))
+                {
+                    EwAutoCrewManager.OnPlayerManualControl(unit, AutoEwKnob.RadarPosture);
                     EwUnitStateManager.SetPerRadarOverride(unit, radar, RadarEnergyMode.Lpi);
+                }
 
                 if (GUI.Button(new Rect(flyX + 165f, curY, 52f, 20f), "BAL", mode == RadarEnergyMode.Balanced ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal))
+                {
+                    EwAutoCrewManager.OnPlayerManualControl(unit, AutoEwKnob.RadarPosture);
                     EwUnitStateManager.SetPerRadarOverride(unit, radar, RadarEnergyMode.Balanced);
+                }
 
                 if (GUI.Button(new Rect(flyX + 220f, curY, 56f, 20f), "BURN", mode == RadarEnergyMode.BurnThrough ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal))
+                {
+                    EwAutoCrewManager.OnPlayerManualControl(unit, AutoEwKnob.RadarPosture);
                     EwUnitStateManager.SetPerRadarOverride(unit, radar, RadarEnergyMode.BurnThrough);
+                }
             }
 
             curY += 24f;

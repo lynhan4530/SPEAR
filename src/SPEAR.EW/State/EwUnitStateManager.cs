@@ -329,13 +329,16 @@ namespace DynamicEwMod.State
             if (!profile.CanElectronicSteer)
                 return RadarEnergyMode.Balanced;
 
-            RadarEnergyMode resolved = MacroRadarMode;
+            RadarEnergyMode resolved = unit != null && !unit.IsPlayerObject ? RadarEnergyMode.Balanced : MacroRadarMode;
             if (unit != null && radar != null && radar._radar?._rp != null)
             {
                 CachedRadarMeta meta = GetOrCreateRadarMeta(radar._radar._rp, radar._type == SensorSystemRadar.RadarType.Targeting);
                 if (meta != null && _perRadarOverrides.TryGetValue(MakeRadarKey(unit.UniqueID, meta.NameHash), out RadarEnergyMode ov))
                     resolved = ov;
             }
+
+            if (EwAutoCrewManager.TryGetOrders(unit, AutoEwKnob.RadarPosture, out var crew))
+                resolved = crew.Posture;
 
             if (resolved == RadarEnergyMode.BurnThrough && IsRadarBurnThroughCappedByJamBus(unit))
                 return RadarEnergyMode.Balanced;
@@ -433,6 +436,8 @@ namespace DynamicEwMod.State
 
         internal static AirbornePodStrategy GetEffectivePodStrategy(ObjectBase unit)
         {
+            if (EwAutoCrewManager.TryGetOrders(unit, AutoEwKnob.PodStrategy, out var crew))
+                return crew.Pods;
             if (unit != null && _perUnitPodStrategies.TryGetValue(unit.UniqueID, out AirbornePodStrategy st))
                 return st;
             return AirbornePodStrategy.AutoSplit;
@@ -483,10 +488,12 @@ namespace DynamicEwMod.State
 
         internal static JammerEnergyMode GetEffectiveJammerMode(ObjectBase unit)
         {
+            if (EwAutoCrewManager.TryGetOrders(unit, AutoEwKnob.JammerFocusAndMode, out var crew))
+                return crew.Mode;
             if (unit != null && _perUnitJammerOverrides.TryGetValue(unit.UniqueID, out JammerEnergyMode mode))
                 return mode;
 
-            return MacroJammerMode;
+            return unit != null && !unit.IsPlayerObject ? JammerEnergyMode.Wide : MacroJammerMode;
         }
 
         internal static void SetPerUnitJammerOverride(ObjectBase unit, JammerEnergyMode mode)
@@ -510,10 +517,12 @@ namespace DynamicEwMod.State
 
         internal static JammerFocusBand GetEffectiveJammerFocusBand(ObjectBase unit)
         {
+            if (EwAutoCrewManager.TryGetOrders(unit, AutoEwKnob.JammerFocusAndMode, out var crew))
+                return crew.Band;
             if (unit != null && _perUnitJammerFocusBands.TryGetValue(unit.UniqueID, out JammerFocusBand band))
                 return band;
 
-            return MacroJammerFocusBand;
+            return unit != null && !unit.IsPlayerObject ? JammerFocusBand.Auto : MacroJammerFocusBand;
         }
 
         internal static void SetPerUnitJammerFocusBand(ObjectBase unit, JammerFocusBand band)
@@ -872,6 +881,7 @@ namespace DynamicEwMod.State
 
                 if (ship._obp != null)
                 {
+                    EwAutoCrewManager.OnPlayerManualControl(ship, AutoEwKnob.RadarPosture);
                     SetRadarListOverride(ship, ship._obp._searchRadarSystems, mode);
                     SetRadarListOverride(ship, ship._obp._targetingRadarSystems, mode);
                 }

@@ -69,6 +69,10 @@ namespace DynamicEwMod.Config
         private static ConfigEntry<bool> _enableShipBacklobeEmiMitigation;
         private static ConfigEntry<bool> _enableOutOfPanelEmiWarnings;
         private static ConfigEntry<bool> _enableEnemyAiEwRacetrack;
+        private static ConfigEntry<bool> _enableAutoEwCrew;
+        private static ConfigEntry<bool> _enableAiAutoEwCrew;
+        internal static bool EnableAutoEwCrew => _enableAutoEwCrew?.Value ?? true;
+        internal static bool EnableAiAutoEwCrew => _enableAiAutoEwCrew?.Value ?? true;
         private static ConfigEntry<bool> _enableCounterArmDoctrine;
         private static ConfigEntry<bool> _enableThreeGenArmSeeker;
         private static ConfigEntry<bool> _enableAiCounterArm;
@@ -448,6 +452,8 @@ namespace DynamicEwMod.Config
             _enableShipBacklobeEmiMitigation = settings.Bind("ShotCaller", "EnableShipBacklobeEmiMitigation", true, "Prefer outer pickets for S-Band search jamming and shift close escorts to X-Band without moving ships.");
             _enableOutOfPanelEmiWarnings = settings.Bind("ShotCaller", "EnableOutOfPanelEmiWarnings", true, "Play BeingJammed voiceover, RaiseAlert toast, and amber EW ! badge when tight ship formations experience friendly backlobe EMI.");
             _enableEnemyAiEwRacetrack = settings.Bind("Racetrack", "EnableEnemyAiEwRacetrack", true, "Symmetrically replace Enemy AI EW aircraft circular JammerHold with dynamic broadside racetracks.");
+            _enableAutoEwCrew = settings.Bind("AutoEwCrew", "EnableAutoEwCrew", true, "Allow crew-paced EW automation. Player units opt in individually.");
+            _enableAiAutoEwCrew = settings.Bind("AutoEwCrew", "EnableAiAutoEwCrew", true, "Enable the EW commander on eligible non-player units.");
             _enableCounterArmDoctrine = settings.Bind("CounterARM", "EnableCounterArmDoctrine", true, "Enable crew-delayed Counter-ARM radar shutoff, 2-site blinking, and SAM self-defense triage for land SAM sites and ground radars.");
             _enableThreeGenArmSeeker = settings.Bind("CounterARM", "EnableThreeGenArmSeeker", true, "Enable 3-generation ARM seeker physics (Gen 1 no-memory/blinking, Gen 2 INS coast, Gen 3 terminal MMW radar).");
             _enableAiCounterArm = settings.Bind("CounterARM", "EnableAiCounterArm", true, "Allow AI land SAM batteries and ground radars to use symmetrical crew-delayed Counter-ARM shutoff and blinking.");

@@ -550,6 +550,9 @@ namespace DynamicEwMod.UI
         private readonly TextBlock _policyBadgeText;
         private readonly Border _policyBadgeBorder;
         private readonly Button _resetFleetBtn;
+        private readonly Button _crewToggle, _crewGroup, _crewUnlock;
+        private readonly TextBlock _crewTip;
+        private int _crewRevision;
         private readonly Button _profile3DBtn;
         private readonly Button _mapMasterBtn;
 
@@ -744,13 +747,61 @@ namespace DynamicEwMod.UI
                 BorderBrush = BrushCardBorder,
                 BorderThickness = new Thickness(1f)
             };
-            _resetFleetBtn.Click += (s, e) => EwUnitStateManager.ClearAllUnitOverrides(_unit);
+            _resetFleetBtn.Click += (s, e) =>
+            {
+                EwAutoCrewManager.ResetPolicy(_unit);
+                EwUnitStateManager.ClearAllUnitOverrides(_unit);
+                OnStateChanged();
+            };
             AttachTooltip(_resetFleetBtn,
                 "Reset to Fleet Policy",
-                "Clears this unit's custom radar and jammer overrides so it follows the Fleet Default Policy bar below.",
+                "Clears custom settings and crew locks. If Auto-EW is on, the crew resumes at its next decision.",
                 "Scope: Returns to Fleet Default");
             policyRow.Children.Add(_resetFleetBtn);
-            headerLeft.Children.Add(policyRow);
+            if (unit.IsPlayerObject && EwConfig.EnableAutoEwCrew && EwAutoCrewManager.IsEligibleUnit(unit))
+            {
+                _crewToggle = CrewButton("Auto-EW: OFF");
+                _crewGroup = CrewButton("Apply Grp");
+                _crewUnlock = CrewButton("Unlock");
+                _crewToggle.Click += (s, e) =>
+                {
+                    if (EwAutoCrewManager.TryGetUnitView(_unit, out var view))
+                        EwAutoCrewManager.SetUnitEnabled(_unit, !view.Enabled);
+                    OnStateChanged();
+                };
+                _crewGroup.Click += (s, e) =>
+                {
+                    if (EwAutoCrewManager.TryGetUnitView(_unit, out var view))
+                        EwAutoCrewManager.SetGroupEnabled(_unit, view.Enabled);
+                    OnStateChanged();
+                };
+                _crewUnlock.Click += (s, e) =>
+                {
+                    EwAutoCrewManager.ClearManualLocks(_unit);
+                    OnStateChanged();
+                };
+                _crewTip = new TextBlock { Foreground = BrushTextLight, FontSize = 11f,
+                    MaxWidth = 280f, TextWrapping = TextWrapping.Wrap };
+                ToolTipService.SetToolTip(_crewToggle, new Border
+                {
+                    Child = _crewTip, Background = BrushTipBg, BorderBrush = BrushTipBorder,
+                    BorderThickness = new Thickness(1f), Padding = new Thickness(8f)
+                });
+                ToolTipService.SetShowDuration(_crewToggle, int.MaxValue);
+                AttachTooltip(_crewGroup, "Apply Auto-EW to group",
+                    "Copy this unit's ON or OFF setting to eligible player units in this formation.", "");
+                AttachTooltip(_crewUnlock, "Release manual controls",
+                    "Let the crew manage all controls again at its next review.", "");
+                policyRow.Children.Add(_crewToggle);
+                policyRow.Children.Add(_crewGroup);
+                policyRow.Children.Add(_crewUnlock);
+            }
+            // Let the policy row use the entire header width below the hardware and map buttons.
+            headerGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            headerGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetRow(policyRow, 1);
+            Grid.SetColumnSpan(policyRow, 2);
+            headerGrid.Children.Add(policyRow);
             Grid.SetColumn(headerLeft, 0);
             headerGrid.Children.Add(headerLeft);
 
@@ -1362,6 +1413,7 @@ namespace DynamicEwMod.UI
                 };
                 _surgeBtn.Click += (s, e) =>
                 {
+                    EwAutoCrewManager.OnPlayerManualControl(_unit, AutoEwKnob.Surge);
                     EwMultiPodAndSurgeManager.TogglePlayerSurge(_unit);
                     RefreshSurgeAndEscortReadout();
                 };
@@ -2490,6 +2542,38 @@ namespace DynamicEwMod.UI
             border.BorderBrush = borderBrush;
         }
 
+        private static Button CrewButton(string label) => new Button
+        {
+            Content = label, FontSize = 10.5f, Background = BrushBtnInactive, Foreground = BrushCyan,
+            BorderBrush = BrushCardBorder, BorderThickness = new Thickness(1f),
+            Padding = new Thickness(5f, 1f, 5f, 1f), Margin = new Thickness(5f, 0f, 0f, 0f)
+        };
+
+        private void RefreshCrew()
+        {
+            if (_crewToggle == null) return;
+            if (!EwAutoCrewManager.TryGetUnitView(_unit, out var v) || !_unit.IsPlayerObject || !EwConfig.EnableAutoEwCrew)
+            {
+                _crewToggle.Visibility = _crewGroup.Visibility = _crewUnlock.Visibility = Visibility.Collapsed;
+                return;
+            }
+            _crewToggle.Visibility = Visibility.Visible;
+            _crewToggle.Content = v.Enabled ? "Auto-EW: ON" : "Auto-EW: OFF";
+            StyleAmberToggleButton(_crewToggle, v.Enabled);
+            _crewGroup.Visibility = _unit.Formation?.Stations?.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            _crewUnlock.Visibility = v.Enabled && v.LockedKnobs != AutoEwKnob.None ? Visibility.Visible : Visibility.Collapsed;
+            if (v.Enabled)
+            {
+                _policyBadgeText.Text = "Crew";
+                _resetFleetBtn.Visibility = Visibility.Visible;
+            }
+            _crewTip.Text = v.Enabled
+                ? $"Auto-EW ON  ·  Next CIC review in {v.SecondsToNextEval:0.0} s" +
+                  (v.C2Slowed ? "  ·  C2 disruption slows decisions" : "") +
+                  $"\nLast action  {v.LastAction}\nManual locks  {v.LockedKnobs}"
+                : "Auto-EW OFF\nDelegate posture, jammer focus, airborne power and Surge. Manual changes lock individual controls.";
+        }
+
         private void RefreshHeaderAndMeters()
         {
             bool custom = EwUnitStateManager.HasAnyUnitOverride(_unit);
@@ -2497,6 +2581,7 @@ namespace DynamicEwMod.UI
             _policyBadgeText.Foreground = custom ? BrushTextAmber : BrushTextLight;
             _policyBadgeBorder.BorderBrush = custom ? BrushTextAmber : BrushCardBorder;
             _resetFleetBtn.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+            RefreshCrew();
 
             bool profOn = Ew3DProfileWindow.IsOpen;
             _profile3DBtn.Content = profOn ? "3D Profile: ON" : "3D Profile";
@@ -2627,6 +2712,15 @@ namespace DynamicEwMod.UI
                 return;
 
             _lastStatusRefresh = unscaledNow;
+            if (_crewRevision != EwAutoCrewManager.PlayerRevision)
+            {
+                _crewRevision = EwAutoCrewManager.PlayerRevision;
+                OnStateChanged();
+            }
+            else
+            {
+                RefreshCrew();
+            }
             RefreshPassiveIntercepts();
             RefreshC2();
 
@@ -3065,7 +3159,10 @@ namespace DynamicEwMod.UI
             btn.Click += (s, e) =>
             {
                 if (_anySteerable)
+                {
+                    EwAutoCrewManager.OnPlayerManualControl(_unit, AutoEwKnob.RadarPosture);
                     EwUnitStateManager.SetAllUnitRadarsOverride(_unit, mode);
+                }
             };
             AttachTooltip(btn, tipTitle, tipBody, tipStats);
 
@@ -3096,7 +3193,11 @@ namespace DynamicEwMod.UI
                 Padding = new Thickness(6f, 5f, 6f, 5f),
                 BorderThickness = new Thickness(1f)
             };
-            btn.Click += (s, e) => EwUnitStateManager.SetPerUnitJammerOverride(_unit, mode);
+            btn.Click += (s, e) =>
+            {
+                EwAutoCrewManager.OnPlayerManualControl(_unit, AutoEwKnob.JammerFocusAndMode);
+                EwUnitStateManager.SetPerUnitJammerOverride(_unit, mode);
+            };
             AttachTooltip(btn, tipTitle, tipBody, tipStats);
 
             _refreshers.Add(() =>
@@ -3119,7 +3220,11 @@ namespace DynamicEwMod.UI
                 Padding = new Thickness(4f, 4f, 4f, 4f),
                 BorderThickness = new Thickness(1f)
             };
-            btn.Click += (s, e) => EwUnitStateManager.SetPerUnitJammerFocusBand(_unit, band);
+            btn.Click += (s, e) =>
+            {
+                EwAutoCrewManager.OnPlayerManualControl(_unit, AutoEwKnob.JammerFocusAndMode);
+                EwUnitStateManager.SetPerUnitJammerFocusBand(_unit, band);
+            };
             AttachTooltip(btn, tipTitle, tipBody, "Concentrates 100% of jammer power into this band");
 
             _refreshers.Add(() =>
@@ -3277,7 +3382,11 @@ namespace DynamicEwMod.UI
                 Padding = new Thickness(4f, 4f, 4f, 4f),
                 BorderThickness = new Thickness(1f)
             };
-            btn.Click += (s, e) => EwUnitStateManager.SetPerUnitPodStrategy(_unit, strategy);
+            btn.Click += (s, e) =>
+            {
+                EwAutoCrewManager.OnPlayerManualControl(_unit, AutoEwKnob.PodStrategy);
+                EwUnitStateManager.SetPerUnitPodStrategy(_unit, strategy);
+            };
             AttachTooltip(btn, tipTitle, tipBody, tipStats);
 
             _refreshers.Add(() =>
