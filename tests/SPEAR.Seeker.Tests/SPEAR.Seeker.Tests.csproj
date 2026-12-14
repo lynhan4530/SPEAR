@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SPEAR.Core\SPEAR.Core.csproj" />
+    <EmbeddedResource Include="..\..\data\ew_tables\missile_eccm_profiles.csv" LogicalName="SPEAR.Seeker.Tests.missile_eccm_profiles.csv" />
+  </ItemGroup>
+
+</Project>

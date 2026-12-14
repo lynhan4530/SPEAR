@@ -6,6 +6,7 @@ using DynamicIrMod.UI;
 using DynamicRcsMod.UI;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Seeker.UI;
 using UnityEngine;
 
 namespace SPEAR.Game
@@ -16,7 +17,7 @@ namespace SPEAR.Game
         private readonly Dictionary<string, string> _pillarStatuses = new Dictionary<string, string>();
         private Harmony? _settingsHarmony;
         private bool _settingsOpen;
-        private Rect _settingsWindow = new Rect(315f, 100f, 440f, 230f);
+        private Rect _settingsWindow = new Rect(315f, 100f, 440f, 255f);
 
         private void InstallSettingsMenu()
         {
@@ -60,6 +61,7 @@ namespace SPEAR.Game
             DrawPillar(_irEnabled, () => DynamicIrOverlay.IsVisible = !DynamicIrOverlay.IsVisible);
             DrawPillar(_cecEnabled, SPEAR.CEC.CecDebugOverlay.ToggleOpen);
             DrawPillar(_ewEnabled, () => EwDebugOverlay.IsOpen = !EwDebugOverlay.IsOpen);
+            DrawPillar(_seekerEnabled, SeekerDebugOverlay.ToggleOpen);
             if (GUILayout.Button("Close"))
                 _settingsOpen = false;
 

@@ -122,7 +122,9 @@ def check():
     pillars = set(re.findall(r'BindPillar\("(\w+)"\)', host))
     profiles = matrix["profiles"]
     require(pillars and set(profiles["integrated"]["builtin"]) == pillars
-            and set(profiles["baseline"]["standalone"]) == pillars
+            and set(profiles["baseline"]["standalone"]) == {"RCS", "IR", "CEC", "EW"}
+            and set(profiles["baseline"]["standalone"]) <= pillars
+            and not profiles["baseline"]["builtin"]
             and not any(profiles["disabled"].values())
             and not profiles["mixed"]["standalone"]
             and set(profiles["mixed"]["builtin"]) == {"CEC", "EW"}, "Pillar ownership drift")

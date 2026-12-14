@@ -6,6 +6,10 @@ CheckHookActivation();
 CheckCatalogLookupAllocations();
 CheckCrewSkillContract();
 CheckCrewSkillAllocations();
+CheckEnvironmentSnapshot();
+CheckEnvironmentAllocations();
+CheckRfSeekerClassifierAndCatalog();
+CheckRfSeekerCatalogAllocations();
 
 static void CheckCatalogIdentity()
 {
@@ -23,7 +27,12 @@ static void CheckCatalogIdentity()
     Expect(catalog.GetAntennaKind(null) == AntennaKind.Unknown, "A missing definition must be unknown.");
     Expect(new SensorCatalog().GetAntennaKind(workshop) == AntennaKind.Unknown,
         "A replacement catalog inherited an earlier content set.");
-    Console.WriteLine("PASS: definition identity and missing profiles");
+    catalog.Clear();
+    Expect(catalog.GetAntennaKind(workshop) == AntennaKind.Unknown
+        && catalog.GetAntennaKind(vanilla) == AntennaKind.Unknown, "Clear retained old definitions.");
+    catalog.SetAntennaKind(workshop, AntennaKind.Mechanical);
+    Expect(catalog.GetAntennaKind(workshop) == AntennaKind.Mechanical, "Catalog cannot be reused after Clear.");
+    Console.WriteLine("PASS: definition identity, missing profiles and catalog reset");
 }
 
 static void CheckHookActivation()
@@ -151,6 +160,143 @@ static void CheckCrewSkillAllocations()
         }
 
         return total;
+    }
+}
+
+static void CheckEnvironmentSnapshot()
+{
+    float[] heights = { 0f, 0.10f, 0.30f, 0.85f, 1.85f, 3.25f, 5f, 7.5f, 11.5f, 14f };
+    float[] periods = { 2f, 3f, 3.8f, 4.8f, 6.2f, 7.8f, 9.2f, 11f, 13f, 14.5f };
+    for (int i = 0; i < heights.Length; i++)
+    {
+        var sample = EnvironmentSnapshot.FromSeaState(i);
+        Expect(sample.SeaState == i && sample.SignificantWaveHeightMeters == heights[i]
+            && sample.WaveRmsHeightMeters == heights[i] * 0.25f && sample.WavePeriodSeconds == periods[i],
+            $"Wave data mismatch for sea state {i}.");
+    }
+
+    var calm = EnvironmentSnapshot.FromSeaState(-5);
+    Expect(calm.SeaState == 0 && calm.SignificantWaveHeightMeters == 0f && calm.WavePeriodSeconds == 2f,
+        "Negative sea state must clamp to calm.");
+
+    var storm = EnvironmentSnapshot.FromSeaState(99, 12345678.125, isRaining: true,
+        isFog: true, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 400f,
+        cloudTopMeters: 800f, sunlightIntensity: 0.2f);
+    Expect(storm.SeaState == 9 && storm.SignificantWaveHeightMeters == 14f
+        && storm.WaveRmsHeightMeters == 3.5f && storm.WavePeriodSeconds == 14.5f,
+        "High sea state must clamp to 9.");
+    Expect(storm.IsRaining && !storm.IsSnowing && storm.IsFog && storm.Clouds == CloudCoverKind.Overcast
+        && storm.CloudBaseMeters == 400f && storm.CloudTopMeters == 800f
+        && storm.SunlightIntensity == 0.2f && storm.MissionTimeSeconds == 12345678.125,
+        "Snapshot must preserve supplied weather and double precision mission time.");
+
+    Expect(EnvironmentSnapshot.ParseCloudsCoverage(null) == CloudCoverKind.Clear
+        && EnvironmentSnapshot.ParseCloudsCoverage("unknown") == CloudCoverKind.Clear
+        && EnvironmentSnapshot.ParseCloudsCoverage("Partly SCATTERED") == CloudCoverKind.Scattered
+        && EnvironmentSnapshot.ParseCloudsCoverage("Scattered, Broken") == CloudCoverKind.Broken
+        && EnvironmentSnapshot.ParseCloudsCoverage("Broken, oVerCast") == CloudCoverKind.Overcast,
+        "Cloud coverage parsing or precedence changed.");
+    Console.WriteLine("PASS: sea states, weather, cloud coverage and mission time");
+}
+
+static void CheckEnvironmentAllocations()
+{
+    const int iterations = 100_000;
+    CountSnow();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int matches = CountSnow();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+    Expect(matches == iterations / 2, "Snapshot loop returned inconsistent weather.");
+    Expect(allocated == 0, $"Environment snapshots allocated {allocated} bytes.");
+    Console.WriteLine($"PASS: {iterations:N0} environment snapshots allocated {allocated} bytes");
+
+    static int CountSnow()
+    {
+        int matches = 0;
+        for (int i = 0; i < iterations; i++)
+        {
+            var clouds = EnvironmentSnapshot.ParseCloudsCoverage((i & 1) == 0 ? "Broken clouds" : "Clear");
+            var sample = EnvironmentSnapshot.FromSeaState(i % 10, i, isSnowing: (i & 1) == 0, clouds: clouds);
+            if (sample.IsSnowing && sample.Clouds == CloudCoverKind.Broken && sample.WavePeriodSeconds > 0f)
+                matches++;
+        }
+        return matches;
+    }
+}
+
+static void CheckRfSeekerClassifierAndCatalog()
+{
+    Expect(RfSeekerClassifier.ParseBand("I-Band") == RfBand.X, "I-Band must map to X.");
+    Expect(RfSeekerClassifier.ParseBand("J-band") == RfBand.Ku, "J-band must map to Ku.");
+    Expect(RfSeekerClassifier.ParseBand("X-Band,J-band") == RfBand.X, "Multi-band must map first valid token.");
+    Expect(RfSeekerClassifier.ParseBand("Ka-Band") == RfBand.Ka, "Ka-Band must map to Ka.");
+    Expect(RfSeekerClassifier.ParseBand("") == RfBand.Unknown, "Empty band must map to Unknown.");
+
+    var classifier = new RfSeekerClassifier();
+    var pl16 = classifier.Classify("plaaf_pl-16_LQS", RfBand.X, 0f, 0.5f, true);
+    Expect(pl16.Generation == RfSeekerGeneration.AesaDigital && pl16.Antenna == AntennaKind.ElectronicallySteered,
+        "PL-16 must classify as AesaDigital + ElectronicallySteered.");
+
+    var aim54 = classifier.Classify("usn_aim-54a", RfBand.X, 0f, 0.2f, false);
+    Expect(aim54.Generation == RfSeekerGeneration.EarlyMonopulsePd && aim54.Antenna == AntennaKind.Mechanical,
+        "AIM-54A must classify as EarlyMonopulsePd + Mechanical.");
+
+    var aim120c = classifier.Classify("usn_aim-120c", RfBand.X, 0f, 0.45f, true);
+    Expect(aim120c.Generation == RfSeekerGeneration.ModernMonopulsePd,
+        "AIM-120C must classify as ModernMonopulsePd.");
+
+    var styx = classifier.Classify("wp_ss-n-2a", RfBand.X, 0f, 0.05f, false);
+    Expect(styx.Generation == RfSeekerGeneration.ConicalScan && !styx.HasDoppler,
+        "SS-N-2A must classify as ConicalScan without Doppler.");
+
+    var unlistedAesa = classifier.Classify("ws_custom_missile_2035", RfBand.Ku, 0f, 0.72f, true);
+    Expect(unlistedAesa.Generation == RfSeekerGeneration.AesaDigital && unlistedAesa.Band == RfBand.Ku,
+        "High-bonus datalink Workshop missile must classify as AesaDigital.");
+
+    var unlistedMissingBonus = classifier.Classify("ws_custom_dl_missile", RfBand.X, 0f, 1.0f, true);
+    Expect(unlistedMissingBonus.Generation == RfSeekerGeneration.ModernMonopulsePd,
+        "Default 1.0 missing-bonus datalink missile must classify as ModernMonopulsePd, not AESA or Conical.");
+
+    var catalog = new SensorCatalog();
+    var def = new GameDefinition("plaaf_pl-16_LQS");
+    catalog.SetRfSeekerProfile(def, pl16);
+    Expect(catalog.TryGetRfSeekerProfile(def, out RfSeekerProfile resolved)
+        && resolved.Generation == RfSeekerGeneration.AesaDigital
+        && catalog.GetAntennaKind(def) == AntennaKind.ElectronicallySteered,
+        "SensorCatalog must store RF seeker profile and sync AntennaKind.");
+    catalog.Clear();
+    Expect(!catalog.TryGetRfSeekerProfile(def, out _), "Clear must release RF seeker profiles.");
+    Console.WriteLine("PASS: RF seeker classifier, band aliases, heuristics, and catalog integration");
+}
+
+static void CheckRfSeekerCatalogAllocations()
+{
+    var catalog = new SensorCatalog();
+    var known = new object();
+    var unknown = new object();
+    catalog.SetRfSeekerProfile(known, RfSeekerProfile.FromGeneration(RfSeekerGeneration.AesaDigital, RfBand.X));
+    const int iterations = 100_000;
+    RunLoop();
+
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int hits = RunLoop();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+    Expect(hits == iterations, "RF seeker catalog lookup count mismatch.");
+    Expect(allocated == 0, $"RF seeker catalog lookups allocated {allocated} bytes.");
+    Console.WriteLine($"PASS: {iterations * 2:N0} RF seeker catalog lookups allocated {allocated} bytes");
+
+    int RunLoop()
+    {
+        int count = 0;
+        for (int i = 0; i < iterations; i++)
+        {
+            if (catalog.TryGetRfSeekerProfile(known, out var p) && p.Generation == RfSeekerGeneration.AesaDigital
+                && !catalog.TryGetRfSeekerProfile(unknown, out _))
+                count++;
+        }
+        return count;
     }
 }
 

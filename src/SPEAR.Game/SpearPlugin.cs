@@ -13,6 +13,7 @@ using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
 using SPEAR.CEC;
+using SPEAR.Seeker;
 using UnityEngine;
 
 namespace SPEAR.Game
@@ -35,6 +36,7 @@ namespace SPEAR.Game
         private ConfigEntry<bool> _irEnabled = null!;
         private ConfigEntry<bool> _cecEnabled = null!;
         private ConfigEntry<bool> _ewEnabled = null!;
+        private ConfigEntry<bool> _seekerEnabled = null!;
 
         private void Awake()
         {
@@ -46,11 +48,13 @@ namespace SPEAR.Game
             _irEnabled = BindPillar("IR");
             _cecEnabled = BindPillar("CEC");
             _ewEnabled = BindPillar("EW");
+            _seekerEnabled = BindPillar("Seeker");
             InstallSettingsMenu();
             StartCoroutine(StartPillarsAfterLoaders());
 
-            if (Config.Bind("Seeker", "EnablePrototype", false,
-                "Enable the experimental load-time Seeker diagnostics. Changes apply on restart.").Value)
+            bool enablePrototype = Config.Bind("Seeker", "EnablePrototype", false,
+                "Legacy load-time Seeker diagnostics (superseded when [Seeker] Enabled = true). Changes apply on restart.").Value;
+            if (!_seekerEnabled.Value && enablePrototype)
                 InstallSeekerPrototype();
         }
 
@@ -81,6 +85,8 @@ namespace SPEAR.Game
                 CecPlugin.InitializeCore, CecPlugin.Shutdown);
             StartPillar(_ewEnabled, EwPlugin.StandaloneId, "DynamicEwMod.dll",
                 EwPlugin.InitializeCore, EwPlugin.Shutdown);
+            StartPillar(_seekerEnabled, "", "",
+                SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
         }
 
         private void StartPillar(ConfigEntry<bool> enabled, string standaloneId, string assemblyFile,
@@ -94,7 +100,7 @@ namespace SPEAR.Game
                 return;
             }
 
-            if (CompanionLoaders.StandaloneOwnsHooks(standaloneId, assemblyFile))
+            if (!string.IsNullOrEmpty(standaloneId) && CompanionLoaders.StandaloneOwnsHooks(standaloneId, assemblyFile))
             {
                 Logger.LogInfo($"[{pillar}] Standalone detected. Built-in hooks and overlay were skipped.");
                 _pillarStatuses[pillar] = "Standalone active";
@@ -165,6 +171,7 @@ namespace SPEAR.Game
             if (_harmony != null && _seekerLoadMethod != null)
                 _harmony.Unpatch(_seekerLoadMethod, HarmonyPatchType.Postfix, Id);
 
+            SeekerPlugin.Shutdown();
             EwPlugin.Shutdown();
             CecPlugin.Shutdown();
             DynamicIrPlugin.Shutdown();

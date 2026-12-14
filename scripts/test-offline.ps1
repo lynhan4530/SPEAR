@@ -11,7 +11,7 @@ if ($LASTEXITCODE -ne 0) { throw 'SPEAR QA regression tests failed' }
 python (Join-Path $root 'tools\generate_cec_tables.py') --check
 if ($LASTEXITCODE -ne 0) { throw 'CEC generation check failed' }
 
-foreach ($pillar in 'Core','IR','EW','CEC') {
+foreach ($pillar in 'Core','Seeker','IR','EW','CEC') {
     $project = Join-Path $root "tests\SPEAR.$pillar.Tests"
     $arguments = @('run', '--project', $project, '-c', 'Release')
     if ($pillar -eq 'CEC') {

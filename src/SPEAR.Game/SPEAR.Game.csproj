@@ -14,6 +14,7 @@
     <Compile Include="../SPEAR.IR/**/*.cs" Link="IR/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.CEC/**/*.cs" Link="CEC/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.EW/**/*.cs" Link="EW/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../SPEAR.Seeker/**/*.cs" Link="Seeker/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/ew_tables/*.csv" LogicalName="DynamicEwMod.Data.%(Filename)%(Extension)" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
