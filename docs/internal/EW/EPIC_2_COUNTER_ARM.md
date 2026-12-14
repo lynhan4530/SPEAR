@@ -1,7 +1,7 @@
 # Epic 2 (Part A) — Counter-ARM SEAD, 2-Site Blinking & 3-Gen ARMs
 
 > **Status:** Implemented and offline-verified in `SPEAR.EW` (live in-game verification pending player testing).  
-> **Scope:** Part A delivers crew-delayed Counter-ARM radar shutoff, 2-site radar blinking, and SAM self-defense triage strictly for **land SAM sites and ground radars (`LandUnit`)**, plus 3-generation ARM seeker physics (`RadiationSeeker` / `Missile`). Ships and aircraft are excluded from Counter-ARM shutoff/blinking. Part B (`Auto-EW Crew` posture automation) follows separately.
+> **Scope:** Part A delivers crew-delayed Counter-ARM radar shutoff, 2-site radar blinking, and SAM self-defense triage strictly for **land SAM sites and ground radars (`LandUnit`)**, plus 3-generation ARM seeker physics (`RadiationSeeker` / `Missile`). Ships and aircraft are excluded from Counter-ARM shutoff/blinking. See [Part B (`Auto-EW Crew` & AI EW Commander)](EPIC_2_AUTO_EW_CREW.md) for human-paced posture, jammer focus, airborne power, and Surge automation.
 
 ---
 
