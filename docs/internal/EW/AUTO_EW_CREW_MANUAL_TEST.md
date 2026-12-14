@@ -1,10 +1,10 @@
 # Auto-EW Crew manual verification
 
-Open **Single Missions → SPEAR EW 06 - Auto-EW Crew & AI Doctrine**. This 100% base-game [manual fixture](../../tests/manual/SPEAR-EW-AutoCrew-01.ini) uses the Gulf of Sidra map (`1989`) with zero Workshop dependencies. For the optional Compass Call sub-checks (`AE-04` C2 slowdown and `AE-07` pure `C2Attack` band retention), use [SPEAR-EW-CompassCall-01-C2Attack.ini](../../tests/manual/SPEAR-EW-CompassCall-01-C2Attack.ini).
+Open **Single Missions → SPEAR EW 06 - Auto-EW Crew & AI Doctrine**. This 100% base-game [manual fixture](../../../tests/manual/SPEAR-EW-AutoCrew-01.ini) uses the Gulf of Sidra map (`1989`) with zero Workshop dependencies. For the optional Compass Call sub-checks (`AE-04` C2 slowdown and `AE-07` pure `C2Attack` band retention), use [SPEAR-EW-CompassCall-01-C2Attack.ini](../../../tests/manual/SPEAR-EW-CompassCall-01-C2Attack.ini).
 
 ## Setup
 
-1. Install the local package from `dist/SPEAR` and copy [SPEAR-EW-AutoCrew-01.ini](../../tests/manual/SPEAR-EW-AutoCrew-01.ini) to `Sea Power/Sea Power_Data/StreamingAssets/user/missions/`.
+1. Install the local package from `dist/SPEAR` and copy [SPEAR-EW-AutoCrew-01.ini](../../../tests/manual/SPEAR-EW-AutoCrew-01.ini) to `Sea Power/Sea Power_Data/StreamingAssets/user/missions/`.
 2. Disable standalone **Sea Power Dynamic EW** (`DynamicEwMod`) in the mod list and restart Sea Power. Check `BepInEx/LogOutput.log` for `[EW] Built-in active`.
 3. Keep the mission clock at `1×–2×`. Open **Radio Routine → Electronic Warfare** and **Ctrl+Shift+F12** (or **F10 → Dynamic EW**) to inspect live Auto-EW counters, unit countdowns, and locks. Use F10 **©** to issue Red orders when stepping through each test. Allow a full [review interval](EPIC_2_AUTO_EW_CREW.md#simulation-rules) before scoring. All cases start with a **clear Blue plot at `t = 0`** (all aircraft begin at `400 ft` below horizon, separated `48–98 nm` from Red).
 

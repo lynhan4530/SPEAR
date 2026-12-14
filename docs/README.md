@@ -9,7 +9,7 @@ Documentation is split into **Player & GitHub Guides** (quick to read) and **Int
 - [DynamicRCS](guides/rcs.md) — Radar signatures, external stores, and RCS diagnostics
 - [DynamicIR](guides/ir.md) — Dual-band thermal signatures, seekers, and IR diagnostics
 - [CEC](guides/cec.md) — Network datalink sharing and battle-damage degradation
-- [DynamicEW](guides/ew.md) — Electronic warfare, counter-ARM, ESM, and live ELINT
+- [DynamicEW](guides/ew.md) — Electronic warfare, counter-ARM, Auto-EW Crew, ESM, and live ELINT
 
 ## Internal & Agent Reference
 

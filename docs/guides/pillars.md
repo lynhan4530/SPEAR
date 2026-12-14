@@ -7,7 +7,7 @@ SPEAR integrates four realism systems into one package. Each pillar can be toggl
 | **DynamicRCS** | Aspect- and loadout-dependent Radar Cross Section signatures | [DynamicRCS Guide](rcs.md) |
 | **DynamicIR** | Dual-band MWIR/LWIR thermal signatures, seekers, and DIRCM | [DynamicIR Guide](ir.md) |
 | **CEC** | 4-tier datalink sharing and battle-damage degradation | [CEC Guide](cec.md) |
-| **DynamicEW** | Directional jamming, counter-ARM, passive ESM, and live ELINT | [DynamicEW Guide](ew.md) |
+| **DynamicEW** | Directional jamming, counter-ARM, Auto-EW Crew, passive ESM, and live ELINT | [DynamicEW Guide](ew.md) |
 
 ---
 

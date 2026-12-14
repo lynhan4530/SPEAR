@@ -8,6 +8,7 @@ Models directional radar jamming, missile defense, cooperative EW tactics, passi
 - **Terminal missile defense & escort bubbles** — Realistic soft-kill misses, jammer + chaff synergy, escort cover, and Jammer Surge. → [Jamming & Defense](ew/jamming-and-defense.md#terminal-missile-defense--escort-bubbles)
 - **Airborne power, 3D cones & cooperative EW** — Models pod power, 3D elevation cones, Shot Caller coordination, and Racetrack Orbits. → [Jamming & Defense](ew/jamming-and-defense.md#airborne-power-3d-geometry--cooperative-ew)
 - **Counter-ARM & radar blinking** — Land SAMs and radars automatically shut down or blink against Gen 1–3 anti-radiation missiles. → [Counter-ARM Guide](ew/counter-arm.md)
+- **Auto-EW Crew & AI EW doctrine** — Human-paced crew automation for radar posture, focus bands, airborne pods, Quiet Jamming, and thermal-safe Surge with per-control manual overrides. → [Auto-EW Crew Guide](ew/auto-ew-crew.md)
 - **Compass Call C2 attack** — Specialized aircraft disrupt enemy command-and-control, slowing reaction times and breaking coordination. → [Compass Call Guide](ew/compass-call.md)
 - **Passive ESM & Live ELINT panel** — Track emitters passively with Live/History views, warning filters, timelines, and player notes. → [ELINT & ESM Guide](ew/elint-and-esm.md)
 
