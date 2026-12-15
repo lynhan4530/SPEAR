@@ -4,6 +4,9 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using DynamicEwMod.Config;
 using DynamicEwMod.Data;
+using DynamicEwMod.Physics;
+using DynamicEwMod.Patches;
+using UniRx;
 using SPEAR.Core;
 using SPEAR.Game;
 using SeaPower;
@@ -13,6 +16,10 @@ namespace DynamicEwMod.State
 {
     internal static class EwPassiveIntercepts
     {
+        private const int MaxRelays = 32;
+        private static readonly ActiveRelayRecord[] RelayScratch = new ActiveRelayRecord[256];
+        private static readonly ComponentType[] BearingTypes =
+            { typeof(TrackComponent), typeof(TrackBearing), typeof(DetectedSignature) };
         private const int MaxJammers = 32;
         private const int MaxRadars = 64;
         private static readonly ConditionalWeakTable<ESM, Receiver> Receivers = new ConditionalWeakTable<ESM, Receiver>();
@@ -22,10 +29,13 @@ namespace DynamicEwMod.State
             internal SensorSystem Emitter;
             internal int EmitterKey;
             internal bool Radar;
+            internal bool Relay;
+            internal ObjectBase RelayUnit;
+            internal ObjectBase Host => Relay ? RelayUnit : Emitter?._baseObject;
             internal bool WarningOnly;
             internal string State;
             internal double Signal;
-            internal string Label => EmitterName ?? (Radar ? "Unknown radar" : "Unknown jammer");
+            internal string Label => EmitterName ?? (Relay ? "Unknown datalink" : Radar ? "Unknown radar" : "Unknown jammer");
             internal float Bearing;
             internal Globals.Frequency Band;
             internal InterceptProgress Clock;
@@ -41,12 +51,12 @@ namespace DynamicEwMod.State
 
         private sealed class Receiver
         {
-            internal readonly Contact[] Contacts = new Contact[MaxJammers + MaxRadars];
+            internal readonly Contact[] Contacts = new Contact[MaxJammers + MaxRadars + MaxRelays];
             internal ReceiverTier Tier;
             internal int Generation;
             internal readonly Dictionary<Globals.Frequency, float> Bands = new(32);
             internal double CachedAt = double.NegativeInfinity;
-            internal int RadarCount;
+            internal int RadarCount, RelayCount;
             internal int Count;
             internal double FreshUntil;
             internal ulong Scan;
@@ -158,7 +168,7 @@ namespace DynamicEwMod.State
             return esm?._ep != null && !esm._ep._isRWR && !esm._ep._isTargeting;
         }
 
-        internal static void ObserveScan(ESM esm, float updateRate, List<SensorEcho> readings)
+        internal static void ObserveScan(ESM esm, float updateRate, List<SensorEcho> readings, Subject<Entity> subscribers)
         {
             if (!TryReceiver(esm, out Receiver receiver))
                 return;
@@ -167,7 +177,7 @@ namespace DynamicEwMod.State
             if (now < receiver.LastScan || !EwConfig.EnableMod)
             {
                 Array.Clear(receiver.Contacts, 0, receiver.Count);
-                receiver.Count = receiver.RadarCount = 0;
+                receiver.Count = receiver.RadarCount = receiver.RelayCount = 0;
             }
             if (!EwConfig.EnableMod)
                 return;
@@ -180,6 +190,7 @@ namespace DynamicEwMod.State
                 if ((c.Scan == receiver.Scan && now <= receiver.FreshUntil) || !c.Clock.Expired(now, retention))
                     continue;
                 if (c.Radar) receiver.RadarCount--;
+                if (c.Relay) receiver.RelayCount--;
                 receiver.Contacts[i] = receiver.Contacts[--receiver.Count];
                 receiver.Contacts[receiver.Count] = default;
             }
@@ -214,11 +225,107 @@ namespace DynamicEwMod.State
 
             if (!esm._ep._isRWR)
             {
+                if (EwConfig.EnableRelayEsmSignature && IsPassiveReceiver(esm) && receiver.Tier != ReceiverTier.Analog)
+                    ObserveRelays(esm, receiver, now, elapsed, subscribers);
                 List<SensorSystemECM> incoming = esm._homeObject._ECMSystemsTryingToJamMe;
                 for (int i = 0; i < incoming.Count; i++)
                     Observe(esm, receiver, incoming[i], scan, now, elapsed, heardDirectly: false);
             }
             SyncJournal(esm._homeObject, now);
+        }
+
+        private static void ObserveRelays(ESM esm, Receiver receiver, double now, float elapsed, Subject<Entity> subscribers)
+        {
+            var observer = esm._homeObject;
+            var sensor = esm._parentESMSystem;
+            var bands = esm._ep._frequencies;
+            if (observer == null || bands == null || subscribers == null) return;
+            int count = EwDatalinkRelayManager.CopyActiveHostileRelays(observer, RelayScratch);
+            for (int i = 0; i < count; i++)
+            {
+                var hub = RelayScratch[i];
+                var host = hub.Unit;
+                if (host == null || host.IsDestroyed || host.Entity == Entity.Null ||
+                    !EwDatalinkRelayManager.InHorizon(observer, host, sensor.SensorPosition)) continue;
+                float best = -1;
+                var band = Globals.Frequency.Undefined;
+                for (int j = 0; j < bands.Count; j++)
+                {
+                    var f = bands[j];
+                    if (f == Globals.Frequency.Undefined || (hub.RelayedBandMask & (1u << (int)f)) == 0) continue;
+                    float reception = Reception(esm, receiver, f);
+                    if (reception > best) { best = reception; band = f; }
+                }
+                if (best < 0) continue;
+                float nm = UnityEngine.Vector3.Distance(sensor.SensorPosition, host.transform.position) / EscortAndSurgeMath.UnityPerNmi;
+                float strength = DatalinkRelayMath.ComputeRelayEsmSignal(receiver.Tier, hub.TxPowerKw, nm, best, out _, out float speed);
+                if (strength <= 0) continue;
+
+                int key = -(host.UniqueID ^ 0x40000000);
+                int index = 0;
+                for (; index < receiver.Count; index++)
+                    if (receiver.Contacts[index].Relay && receiver.Contacts[index].EmitterKey == key) break;
+                if (index == receiver.Count)
+                {
+                    if (receiver.RelayCount < MaxRelays)
+                    {
+                        receiver.RelayCount++;
+                        receiver.Count++;
+                    }
+                    else
+                    {
+                        double oldest = double.PositiveInfinity;
+                        for (int j = 0; j < receiver.Count; j++)
+                        {
+                            ref var old = ref receiver.Contacts[j];
+                            if (!old.Relay || old.Scan == receiver.Scan || old.LastHeard >= oldest) continue;
+                            oldest = old.LastHeard;
+                            index = j;
+                        }
+                        if (index == receiver.Count) continue;
+                    }
+                    receiver.Contacts[index] = new Contact { EmitterKey = key, Platform = host.Entity,
+                        Relay = true, RelayUnit = host, State = "RELAY" };
+                }
+                ref var c = ref receiver.Contacts[index];
+                if (!c.Clock.Observe(receiver.Scan, now, elapsed * speed, 12f)) continue;
+                c.Bearing = (observer._geoPosition.HeadingRangeMeters(host.Position.Value).heading + 360f) % 360f;
+                c.Band = band;
+                c.Signal = strength * Globals.RcsValues._minDetectableReturnPowerESM;
+                if (c.Classified) c.EmitterName = "Datalink relay";
+                EwElintJournal.Observe(observer, host, ref c, now, receiver.FreshUntil);
+
+                var world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+                if (world == null) continue;
+                var track = TrackComponent.MakeEmptyTrack(world, observer, host, sensor.DisplayName.Value,
+                    SensorSystem.SensorType.ESM, sensor.InstanceEntity, BearingTypes);
+                var em = world.EntityManager;
+                em.SetComponentData(track, new TrackBearing { Estimate = new PointEstimate { Estimate = c.Bearing, Error = 3f } });
+                em.SetComponentData(track, default(DetectedSignature));
+                em.AddComponentData(track, new IncomingSignalData
+                {
+                    _sensorType = SensorSystem.SensorType.ESM,
+                    _contactType = c.Classified ? EsmInterceptPatch.ClassifiedRelaySignal : EsmInterceptPatch.UnknownRelaySignal,
+                    _incomingSignalValue = c.Signal
+                });
+                if (!sensor._detectedObjects.Contains(host)) sensor._detectedObjects.Add(host);
+                subscribers.OnNext(track);
+                EwDatalinkRelayManager.TotalRelayEsmDetections++;
+            }
+        }
+
+        internal static bool TryGetRelayReport(SensorSystemESM sensor, ObjectBase host, out bool classified)
+        {
+            classified = false;
+            if (sensor?._esm == null || !Receivers.TryGetValue(sensor._esm, out var r)) return false;
+            for (int i = 0; i < r.Count; i++)
+            {
+                ref var c = ref r.Contacts[i];
+                if (!c.Relay || c.Scan != r.Scan || c.RelayUnit != host) continue;
+                classified = c.Classified;
+                return true;
+            }
+            return false;
         }
 
         private static void Observe(ESM esm, Receiver receiver, SensorSystem emitter, ulong scan,
@@ -244,13 +351,13 @@ namespace DynamicEwMod.State
             {
                 bool isRadar = radar != null;
                 // Keep radar traffic from evicting the first pass's retained jammer reports.
-                if (isRadar ? receiver.RadarCount >= MaxRadars : receiver.Count - receiver.RadarCount >= MaxJammers)
+                if (isRadar ? receiver.RadarCount >= MaxRadars : receiver.Count - receiver.RadarCount - receiver.RelayCount >= MaxJammers)
                 {
                     double oldest = double.PositiveInfinity;
                     for (int i = 0; i < receiver.Count; i++)
                     {
                         ref Contact candidate = ref receiver.Contacts[i];
-                        if (candidate.Radar == isRadar && candidate.Scan != scan && candidate.LastHeard < oldest)
+                        if (!candidate.Relay && candidate.Radar == isRadar && candidate.Scan != scan && candidate.LastHeard < oldest)
                         {
                             index = i;
                             oldest = candidate.LastHeard;
@@ -341,7 +448,7 @@ namespace DynamicEwMod.State
                         if (c.Scan != r.Scan) continue;
                         var record = journal.MarkLive(c.EmitterKey, r.FreshUntil);
                         if (record == null) continue;
-                        bool shared = !c.WarningOnly && EwTriangulationManager.HasFix(unit, c.Emitter?._baseObject);
+                        bool shared = !c.WarningOnly && EwTriangulationManager.HasFix(unit, c.Host);
                         record.SetSource(shared ? SourceKind.SharedFix : SourceKind.Local, now);
                     }
                 }
@@ -386,7 +493,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < receiver.Count; i++)
             {
                 ref Contact c = ref receiver.Contacts[i];
-                if (c.Radar || c.Scan != receiver.Scan || c.Platform != target)
+                if (c.Relay || c.Radar || c.Scan != receiver.Scan || c.Platform != target)
                     continue;
                 found = true;
                 classified |= c.Classified;
@@ -409,7 +516,7 @@ namespace DynamicEwMod.State
                 for (int j = 0; j < receiver.Count; j++)
                 {
                     ref Contact c = ref receiver.Contacts[j];
-                    if (!c.Radar && c.Platform == target && c.Classified && !c.Clock.Expired(now, retention))
+                    if (!c.Relay && !c.Radar && c.Platform == target && c.Classified && !c.Clock.Expired(now, retention))
                         return true;
                 }
             }
@@ -429,8 +536,8 @@ namespace DynamicEwMod.State
                 for (int j = 0; j < r.Count; j++)
                 {
                     ref Contact c = ref r.Contacts[j];
-                    if (c.Radar && c.Scan == r.Scan)
-                        EwTriangulationManager.AddRadarReport(c.Emitter?._baseObject, unit, sensor);
+                    if ((c.Radar || (c.Relay && EwConfig.EnableRelayEsmSignature && r.Tier == ReceiverTier.Wideband)) && c.Scan == r.Scan)
+                        EwTriangulationManager.AddRadarReport(c.Host, unit, sensor);
                 }
             }
         }
@@ -461,7 +568,7 @@ namespace DynamicEwMod.State
                         continue;
                     int index = 0;
                     for (; index < results.Count; index++)
-                        if (ReferenceEquals(results[index].Contact.Emitter, c.Emitter))
+                        if (c.Relay ? results[index].Contact.EmitterKey == c.EmitterKey : ReferenceEquals(results[index].Contact.Emitter, c.Emitter))
                             break;
                     if (index == results.Count)
                         results.Add((c, live));

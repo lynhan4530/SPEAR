@@ -143,6 +143,7 @@ namespace DynamicEwMod.UI
             GUILayout.Label(profiles.ToString(), EwGuiStyles.LabelMuted);
             for (int i = 0; i < profiles.Warnings.Count; i++)
                 GUILayout.Label(profiles.Warnings[i], EwGuiStyles.LabelText);
+            GUILayout.Label($"Comms Relay · {EwDatalinkRelayManager.ActiveRelayNodeCount} hubs · {EwDatalinkRelayManager.ActiveRelayedPeerCount} peers · {EwDatalinkRelayManager.ActiveRelayedUplinkCount} uplinks · {EwDatalinkRelayManager.TotalC2IsolationReliefs} C2 reliefs · {EwDatalinkRelayManager.TotalRelayEsmDetections} ESM hits · {EwConfig.MapRelayOverlayMode}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"C2 Attack · {EwC2AttackManager.ActiveC2JammerCount} jammers · {EwC2AttackManager.TotalDisruptedUnits} disrupted · {EwC2AttackManager.TotalIsolatedUnits} isolated · {EwC2AttackManager.TotalBlockedOffboardTargets} off-board blocks · {EwC2AttackManager.TotalDelayedAiLaunches} launch delays · {EwC2AttackManager.TotalDeferredAlerts} deferred alerts", EwGuiStyles.LabelMuted);
             EwConfig.EnableDirectionalJamming = GUILayout.Toggle(EwConfig.EnableDirectionalJamming, " Directional Mainlobe vs. Sidelobe Attenuation");
             EwConfig.EnableFiniteBandPower = GUILayout.Toggle(EwConfig.EnableFiniteBandPower, " Finite Jammer Band Power Dilution");
@@ -472,7 +473,7 @@ namespace DynamicEwMod.UI
                 {
                     var u = _uplinkScratch[i];
                     GUILayout.Label(
-                        $"  • Uplink: {u.AmmoName} ({u.GuiderName}) [{u.Tier}] Load={u.JamLoad:0.00} {(u.Dropped ? "DROPPED" : "STRESSED")}",
+                        $"  • Uplink: {u.AmmoName} ({u.GuiderName}) [{u.Tier}] Load={u.JamLoad:0.00} {(u.Dropped ? "DROPPED" : u.Relayed ? "RELAYED" : "STRESSED")}",
                         EwGuiStyles.LabelText);
                 }
                 for (int i = 0; i < _peerJamScratch.Count; i++)

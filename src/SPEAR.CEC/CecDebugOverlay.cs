@@ -304,12 +304,15 @@ namespace SPEAR.CEC
                     {
                         var consortProf = CecCapability.GetPlatformProfile(consort);
                         var consortSource = CecCapability.GetPlatformProfileSource(consort);
-                        var interaction = CecCapability.EvaluateInteraction(selected, consort);
+                        var interaction = CecCapability.ResolveRoute(selected, consort, out _, out _, out _, out var relay);
                         float linkDist = CecCapability.HorizontalDistance(selected.transform.position, consort.transform.position);
                         float consortDistNm = linkDist * 0.036285132f;
-                        bool inReach = CecCapability.ArePlatformsInDatalinkReach(selected, consort, linkDist);
+                        bool inReach = CecConfig.RealisticDatalinkHorizon ? interaction != InteractionTier.Incompatible
+                            : CecCapability.ArePlatformsInDatalinkReach(selected, consort, linkDist);
                         float maxReachNm = CecCapability.GetDatalinkMaxReachNm(selected, consort);
                         string maxReachStr = CecEquipmentStatus.ReachLabel(maxReachNm);
+                        if (inReach && relay != null)
+                            GUILayout.Label($"Relayed via {relay.DisplayNameShort} (OTH)");
 
                         GUILayout.Label($"<b>Consort:</b> {consort.FullIDData()} ({consort._obp?._objectIniName})");
                         GUILayout.Label($"<b>Consort Source:</b> {FormatProfileSource(consortSource)}");
@@ -1128,8 +1131,10 @@ namespace SPEAR.CEC
                 sb.Append($" | Target: {target.FullIDData()} | LocalSight: {localSight}");
                 if (consort != null)
                 {
-                    bool inReach = CecCapability.ArePlatformsInDatalinkReach(
-                        shooter, consort, CecCapability.HorizontalDistance(shooter.transform.position, consort.transform.position));
+                    bool inReach = CecConfig.RealisticDatalinkHorizon
+                        ? CecCapability.EvaluateInteraction(shooter, consort) != InteractionTier.Incompatible
+                        : CecCapability.ArePlatformsInDatalinkReach(shooter, consort,
+                            CecCapability.HorizontalDistance(shooter.transform.position, consort.transform.position));
                     sb.Append($" | Consort: {consort.FullIDData()} (InReach: {inReach})");
                 }
                 else

@@ -44,6 +44,14 @@ namespace DynamicEwMod.Compat
             if (!ModCompat.HasCecMod)
                 return;
 
+            if (SPEAR.CEC.CecPlugin.IsLoaded && EwConfig.EnableMod)
+            {
+                SPEAR.CEC.CecCapability.ExternalRelayEnabledCheck = EwDatalinkRelayManager.IsCommsRelayEnabled;
+                SPEAR.CEC.CecCapability.ExternalDirectHopJammedCheck = EwDatalinkManager.IsDirectPeerHopJammed;
+                SPEAR.CEC.CecCapability.ExternalRouteLoad = EwDatalinkRelayManager.RouteLoad;
+                SPEAR.CEC.CecCapability.ExternalRouteUsed = EwDatalinkRelayManager.RecordOth;
+            }
+
             Type capType = SPEAR.CEC.CecPlugin.IsLoaded ? typeof(SPEAR.CEC.CecCapability) : FindType("CecMod.CecCapability");
             Type platProfType = SPEAR.CEC.CecPlugin.IsLoaded ? typeof(SPEAR.CEC.PlatformProfile) : FindType("CecMod.PlatformProfile");
             Type misProfType = SPEAR.CEC.CecPlugin.IsLoaded ? typeof(SPEAR.CEC.MissileProfile) : FindType("CecMod.MissileProfile");
@@ -89,6 +97,15 @@ namespace DynamicEwMod.Compat
             }
 
             log?.LogInfo($"[DynamicEW] CecEwBridge initialized (Active={IsActive}, Resolve={_resolveBestDatalinkPair != null}, ReachPatch={HasReachPatch}).");
+        }
+
+        internal static void Shutdown()
+        {
+            SPEAR.CEC.CecCapability.ExternalRelayEnabledCheck = null;
+            SPEAR.CEC.CecCapability.ExternalDirectHopJammedCheck = null;
+            SPEAR.CEC.CecCapability.ExternalRouteLoad = null;
+            SPEAR.CEC.CecCapability.ExternalRouteUsed = null;
+            EwDatalinkRelayManager.Reset();
         }
 
         internal static bool TryGetPlatformDatalinkInfo(ObjectBase unit, out EwDatalinkFlags flags, out int cecTier)

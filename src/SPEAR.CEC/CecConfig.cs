@@ -16,6 +16,9 @@ namespace SPEAR.CEC
     {
         internal static bool SimulateRadarDamage { get; set; } = true;
 
+        public static volatile bool RealisticDatalinkHorizon = true;
+        public static volatile bool EnableOthDatalinkRelay = true;
+
         private static volatile bool _enableExternalProfiles = true;
         private static volatile bool _allowExternalOverrides = false;
 
@@ -70,10 +73,13 @@ namespace SPEAR.CEC
         /// <summary>
         /// Resets configuration flags directly for standalone unit tests without touching BepInEx.
         /// </summary>
-        public static void ResetForTests(bool enableExternalProfiles = true, bool allowExternalOverrides = false)
+        public static void ResetForTests(bool enableExternalProfiles = true, bool allowExternalOverrides = false,
+            bool realisticDatalinkHorizon = true, bool enableOthDatalinkRelay = true)
         {
             _enableExternalProfiles = enableExternalProfiles;
             _allowExternalOverrides = allowExternalOverrides;
+            RealisticDatalinkHorizon = realisticDatalinkHorizon;
+            EnableOthDatalinkRelay = enableOthDatalinkRelay;
             IsBound = false;
             ConfigFilePath = string.Empty;
         }
@@ -88,6 +94,7 @@ namespace SPEAR.CEC
         private const string ExternalProfilesSection = "ExternalProfiles";
 
         private static ConfigFile _configFile;
+        private static ConfigEntry<bool> _horizon, _relay;
         private static ConfigEntry<bool> _simulateRadarDamage;
         private static ConfigEntry<bool> _enableExternalProfilesEntry;
         private static ConfigEntry<bool> _allowExternalOverridesEntry;
@@ -103,6 +110,8 @@ namespace SPEAR.CEC
 
                 var settings = new SPEAR.Game.PillarSettings(config, "CEC", "com.cecmod.seapower");
 
+                _horizon = settings.Bind("Relay", "RealisticDatalinkHorizon", true, "Use per-standard reach and cue-only satellite links.");
+                _relay = settings.Bind("Relay", "EnableOthDatalinkRelay", true, "Allow one intermediate relay beyond direct reach.");
                 _simulateRadarDamage = settings.Bind("Simulation", "RadarDamageDisablesLink", true,
                     "SPEAR gameplay rule: air-search damage progressively reduces CEC sharing and peer resistance. Switching off alone has no effect.");
 
@@ -144,6 +153,8 @@ namespace SPEAR.CEC
 
         private static void SyncFromEntries()
         {
+            CecConfig.RealisticDatalinkHorizon = _horizon?.Value ?? true;
+            CecConfig.EnableOthDatalinkRelay = _relay?.Value ?? true;
             if (_simulateRadarDamage != null)
                 CecConfig.SimulateRadarDamage = _simulateRadarDamage.Value;
             if (_enableExternalProfilesEntry != null)

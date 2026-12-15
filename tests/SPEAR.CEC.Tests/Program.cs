@@ -13,10 +13,72 @@ namespace CecMod.Tests
         private static int _passed;
         private static int _failed;
 
+        private static void TestRelayReach()
+        {
+            const float nm = 27.559496f;
+            static float Reach(DatalinkStandard s, float factor = 1) =>
+                CecRelayMath.Reach(s, true, 25 * 27.559496f, factor, true, 150 * 27.559496f) / 27.559496f;
+            CecConfig.ResetForTests();
+            var common = CecDataTables.Platforms["usn_cvn_nimitz"].Datalinks &
+                CecDataTables.Platforms["usn_cg_ticonderoga"].Datalinks;
+            Assert(common == (DatalinkStandard.Link16 | DatalinkStandard.Link11), "CEC-03 profiles");
+            foreach (var s in new[] { DatalinkStandard.Usg2Cec, DatalinkStandard.Ttnt, DatalinkStandard.Madl,
+                DatalinkStandard.Ifdl, DatalinkStandard.Link16, DatalinkStandard.Jsidls, DatalinkStandard.RuFortTvm,
+                DatalinkStandard.Tks2Apd518, common })
+                Assert(Math.Abs(Reach(s) - 25) < .001f, "LOS cap including mixed protocol");
+            foreach (var s in new[] { DatalinkStandard.Link11, DatalinkStandard.Hn900, DatalinkStandard.RuNavalTactical })
+            {
+                Assert(Math.Abs(Reach(s) - 250) < .001f && Math.Abs(Reach(s, .5f) - 125) < .001f, "HF reach");
+                Assert(Reach(s, 2f/3) > 110 && Reach(s, 1f/3) < 110, "110 nmi cutoff");
+                Assert(CecRelayMath.Reach(s, false, 50 * nm, 1, false, 300 * nm) == 50 * nm, "air leg LOS");
+            }
+            Assert(Reach(DatalinkStandard.Link16) < 110 && Reach(DatalinkStandard.Link11) >= 110 &&
+                CecDataTables.QueryDatalinkMatrix(DatalinkStandard.Link11, DatalinkStandard.Link11) ==
+                InteractionTier.Tier3_TrackRelay, "CEC-03 direct fallback without a hub");
+            Assert(float.IsPositiveInfinity(Reach(DatalinkStandard.SatcomUplink)) &&
+                Math.Abs(Reach(DatalinkStandard.SatcomUplink, .5f) - 150) < .001f &&
+                CecRelayMath.SatelliteTier == InteractionTier.Tier2_CueOnly, "cue-only SATCOM");
+            try
+            {
+                CecConfig.ResetForTests(realisticDatalinkHorizon: false, enableOthDatalinkRelay: false);
+                Assert(!CecConfig.EnableOthDatalinkRelay && float.IsPositiveInfinity(Reach(DatalinkStandard.Link16)) &&
+                    Math.Abs(Reach(DatalinkStandard.Link16, .5f) - 75) < .001f, "legacy ships");
+            }
+            finally { CecConfig.ResetForTests(); }
+        }
+
+        private static void TestRelayTiers()
+        {
+            static CecRelayTier Air(string name) =>
+                CecRelayMath.ClassifyRelayTierFromMetadata(true, false, false, false, CecTier.Tier2, name);
+            foreach (var name in new[] { "E-2D", "A-50", "KJ-500", "BACN" })
+                Assert(Air(name) == CecRelayTier.TierA_DedicatedAirGateway && CecRelayMath.GetRelayMaxConcurrentLinks(Air(name)) == 10, name);
+            foreach (var name in new[] { "CG", "DDG" })
+                Assert(CecRelayMath.GetRelayMaxConcurrentLinks(CecRelayMath.ClassifyRelayTierFromMetadata(
+                    false, false, true, false, CecTier.Tier3, name)) == 6, name);
+            Assert(CecRelayMath.GetRelayMaxConcurrentLinks(Air("F-35")) == 3 && Air("F/A-18") == CecRelayTier.TierC_HeloOrFighter &&
+                CecRelayMath.ClassifyRelayTierFromMetadata(false, true, false, false, CecTier.Tier3, "SH-60") ==
+                CecRelayTier.TierC_HeloOrFighter, "tier C");
+            Assert(CecRelayMath.ClassifyRelayTierFromMetadata(true, false, false, true, CecTier.Tier0, "BACN") ==
+                CecRelayTier.None, "tier zero");
+            static float Hot() => CecRelayMath.ComputeRelayScore(.5f, Air("E-2D"), 100) +
+                CecRelayMath.GetRelayMaxConcurrentLinks(Air("F-35")) +
+                CecRelayMath.Reach(DatalinkStandard.Link11, true, 10, .5f, false, 1);
+            Assert(Math.Abs(CecRelayMath.ComputeRelayScore(.5f, Air("BACN"), 100) - .30f) < .00001f, "score");
+            Assert(CecRelayMath.Prefer(.3f, 7, .3f, 9) && !CecRelayMath.Prefer(.3f, 9, .3f, 7) &&
+                CecRelayMath.Prefer(.2f, 9, .3f, 7), "lower score then lower ID");
+            float sum = Hot();
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++) sum += Hot();
+            Assert(GC.GetAllocatedBytesForCurrentThread() == start && sum > 0, "steady-state relay allocation");
+        }
+
         private static int Main()
         {
             Console.WriteLine("=== SPEAR CEC profiles and diagnostics ===");
 
+            Run("Relay propagation and legacy mode", TestRelayReach);
+            Run("Relay tiers, score and allocation", TestRelayTiers);
             Run("ProgressiveRoles", TestProgressiveRoles);
             Run("ProgressivePairLimits", TestProgressivePairLimits);
             Run("ProgressiveRangeAndEw", TestProgressiveRangeAndEw);

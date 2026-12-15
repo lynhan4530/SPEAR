@@ -8,6 +8,81 @@ namespace EwCalibrationTest
     {
         private static int _failures;
 
+        private static void CheckRelay()
+        {
+            static float Load(float distance, float jammerRange, float angle)
+            {
+                var profile = DatalinkEwProfile.FromTier(DatalinkJamTier.Tier1_DirectionalLpi);
+                return NetworkEwMath.ComputeDatalinkJamLoad(in profile, distance, jammerRange,
+                    75f, 5f, 1f, 1f, EcmArchitecture.MultiBeamAESA, 0f, 180f, angle);
+            }
+            float direct = Load(80, 12, 0), first = Load(50, 12, 60), second = Load(60, 30, 60);
+            Assert(direct >= 1 && Math.Max(first, second) < 1 && Load(80, .5f, 60) >= 1,
+                "Relay.Spatial", "Direct loss, clear bypass, close-in flooding still blocks a leg");
+            var a = EwRelayTier.TierA_DedicatedAirGateway;
+            var b = EwRelayTier.TierB_SurfaceShip;
+            var c = EwRelayTier.TierC_HeloOrFighter;
+            Assert(DatalinkRelayMath.GetMaxConcurrentLinks(a) == 10 && DatalinkRelayMath.GetMaxConcurrentLinks(b) == 6 &&
+                DatalinkRelayMath.GetMaxConcurrentLinks(c) == 3 && DatalinkRelayMath.GetMaxConcurrentLinks(EwRelayTier.None) == 0,
+                "Relay.Capacity", "10/6/3/0");
+            Assert(Math.Abs(DatalinkRelayMath.ComputeCandidateScore(.5f, a, 100) - .30f) < .00001f &&
+                DatalinkRelayMath.ComputeCandidateScore(.5f, b, 100) < DatalinkRelayMath.ComputeCandidateScore(.5f, c, 100),
+                "Relay.Score", "Load, tier bias and path length");
+            foreach (var arch in new[] { EcmArchitecture.Barrage, EcmArchitecture.Spot, EcmArchitecture.Deceptive, EcmArchitecture.MultiBeamAESA })
+                Assert(DatalinkRelayMath.IsCoBandSelfJammingBlocked(true, arch) == (arch != EcmArchitecture.MultiBeamAESA) &&
+                    !DatalinkRelayMath.IsCoBandSelfJammingBlocked(false, arch), "Relay.SelfJam", arch.ToString());
+            Assert(DatalinkRelayMath.IsMissileEligibleForRelay(true, false, false, false) &&
+                !DatalinkRelayMath.IsMissileEligibleForRelay(false, false, false, false) &&
+                !DatalinkRelayMath.IsMissileEligibleForRelay(true, true, false, false) &&
+                !DatalinkRelayMath.IsMissileEligibleForRelay(true, false, true, false) &&
+                !DatalinkRelayMath.IsMissileEligibleForRelay(true, false, false, true),
+                "Relay.Uplink", "Launcher-guided RF only, excluding command-only, active terminal and non-RF");
+            Assert(DatalinkRelayMath.ComputeRelayedMissileEffectiveLoad(.8f, .1f) == .4f &&
+                DatalinkRelayMath.ComputeRelayedMissileEffectiveLoad(.4f, .7f) == .7f, "Relay.Load", "Worse effective leg");
+            var raw = new DynamicEwMod.State.C2VictimSnapshot(1.6f);
+            var held = new DynamicEwMod.State.C2VictimSnapshot(1.6f, "R");
+            var light = new DynamicEwMod.State.C2VictimSnapshot(.5f, "R");
+            Assert(raw.LocalPlotOnly && raw.NoDatalinkSource && !raw.RelayRelievedIsolation &&
+                held.Level == C2DisruptionLevel.Heavy && !held.LocalPlotOnly && !held.NoDatalinkSource &&
+                held.RelayRelievedIsolation && held.NoRemoteOrient && held.NoDeconflict && held.OrientMult == raw.OrientMult &&
+                held.LocalLevel == raw.Level && !light.RelayRelievedIsolation && light.C2Load == .5f,
+                "Relay.C2", "Only severe network isolation is relieved");
+            static float Signal(ReceiverTier tier, float range, float look = 1) =>
+                DatalinkRelayMath.ComputeRelayEsmSignal(tier, .25f, range, look, out _, out _);
+            Assert(Signal(ReceiverTier.Analog, 1) == 0 && Signal(ReceiverTier.EarlyDigital, 20) >= 1 &&
+                Signal(ReceiverTier.EarlyDigital, 35) == 0 && Signal(ReceiverTier.Wideband, 45) > Signal(ReceiverTier.Wideband, 68) &&
+                Signal(ReceiverTier.Wideband, 68) == 1 && Signal(ReceiverTier.Wideband, 90) == 0 &&
+                Signal(ReceiverTier.Wideband, 45, .5f) == 0 && Signal(ReceiverTier.Wideband, 10, .6f) > Signal(ReceiverTier.Wideband, 10, .3f),
+                "Relay.ESM", "Tier, inverse-square signal and look-through");
+            var journal = new DynamicEwMod.State.ElintJournalStore();
+            var observation = new DynamicEwMod.State.ElintObservation
+            {
+                EmitterKey = -(13 ^ 0x40000000), PlatformKey = 13, State = "RELAY", PlatformLabel = "hidden"
+            };
+            var firstReport = journal.Observe(observation, 1, 3).Snapshot;
+            observation.Classified = true;
+            observation.EmitterLabel = "hidden";
+            var identified = journal.Observe(observation, 2, 4).Snapshot;
+            Assert(journal.Count == 1 && firstReport.EmitterLabel == "Unknown datalink" &&
+                identified.EmitterLabel == "Datalink relay" && firstReport.PlatformLabel == null &&
+                identified.PlatformLabel == null && !identified.IsRadar, "Relay.Journal", "Anonymous before and after classification");
+
+            static float Hot()
+            {
+                var tier = EwRelayTier.TierB_SurfaceShip;
+                float load = DatalinkRelayMath.ComputeRelayedMissileEffectiveLoad(.7f, .4f);
+                if (!DatalinkRelayMath.IsMissileEligibleForRelay(true, false, false, false) ||
+                    DatalinkRelayMath.IsCoBandSelfJammingBlocked(true, EcmArchitecture.MultiBeamAESA)) return 0;
+                return DatalinkRelayMath.ComputeCandidateScore(load, tier, 100) + DatalinkRelayMath.GetMaxConcurrentLinks(tier) +
+                    DatalinkRelayMath.ComputeRelievedC2Snapshot(1.4f, true, out _) + Signal(ReceiverTier.Wideband, 30);
+            }
+            float sum = Hot();
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 10000; i++) sum += Hot();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert(bytes == 0 && sum > 0, "Relay.GC", $"{bytes} bytes");
+        }
+
         private static int Main()
         {
             Console.WriteLine("=== SP_DynamicEW Phase 1 & Phase 2 Offline Calibration & Zero-GC Suite ===");
@@ -15,6 +90,7 @@ namespace EwCalibrationTest
             EwTableDatabase.Initialize(Console.WriteLine, typeof(Program).Assembly);
 
             Check1_TablesAndBandNormalization();
+            CheckRelay();
             Check2_DirectionalMainlobeVsSidelobe();
             Check3_EraStandoffBalance();
             Check4_FiniteBandDilution();

@@ -593,6 +593,7 @@ namespace DynamicEwMod.UI
         private readonly TextBlock _dlTipTitleText;
         private readonly TextBlock _dlTipClearHdr;
         private readonly TextBlock _dlTipClearText;
+        private readonly TextBlock _dlTipRelayHdr, _dlTipRelayText;
         private readonly TextBlock _dlTipDisruptedHdr;
         private readonly TextBlock _dlTipDisruptedText;
         private readonly TextBlock _dlTipUplinksText;
@@ -1009,7 +1010,7 @@ namespace DynamicEwMod.UI
             };
             _dlTipClearHdr = new TextBlock
             {
-                Text = "PEERS — EW CLEAR",
+                Text = "DIRECT CLEAR:",
                 Foreground = BrushGreen,
                 FontSize = 10f,
                 FontWeight = FontWeights.Bold,
@@ -1025,7 +1026,7 @@ namespace DynamicEwMod.UI
             };
             _dlTipDisruptedHdr = new TextBlock
             {
-                Text = "PEERS — EW DISRUPTION",
+                Text = "DISRUPTED:",
                 Foreground = BrushRed,
                 FontSize = 10f,
                 FontWeight = FontWeights.Bold,
@@ -1060,6 +1061,12 @@ namespace DynamicEwMod.UI
             dlTipStack.Children.Add(_dlTipTitleText);
             dlTipStack.Children.Add(_dlTipClearHdr);
             dlTipStack.Children.Add(_dlTipClearText);
+            _dlTipRelayHdr = new TextBlock { Text = "RELAYED (1-HOP):", Foreground = BrushCyan, FontSize = 10f,
+                FontWeight = FontWeights.Bold, Margin = new Thickness(0f, 5f, 0f, 1f), Visibility = Visibility.Collapsed };
+            _dlTipRelayText = new TextBlock { Foreground = BrushTextLight, FontSize = 10.5f,
+                TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+            dlTipStack.Children.Add(_dlTipRelayHdr);
+            dlTipStack.Children.Add(_dlTipRelayText);
             dlTipStack.Children.Add(_dlTipDisruptedHdr);
             dlTipStack.Children.Add(_dlTipDisruptedText);
             dlTipStack.Children.Add(_dlTipUplinksText);
@@ -2857,6 +2864,14 @@ namespace DynamicEwMod.UI
                 _spectrumDatalinkText.Foreground = BrushTextMuted;
             }
 
+            int relayedPeers = 0, relayedUplinks = 0;
+            for (int i = 0; i < _dlPeerScratch.Count; i++) if (_dlPeerScratch[i].IsRelayed) relayedPeers++;
+            for (int i = 0; i < _dlUplinkScratch.Count; i++) if (_dlUplinkScratch[i].Relayed) relayedUplinks++;
+            if (available && !simulatedOutage && (relayedPeers + relayedUplinks > 0))
+            {
+                _spectrumDatalinkText.Text = $"Datalink / CEC: {relayedPeers} peers · {relayedUplinks} uplinks relayed · {dlJamPeers} disrupted{uplinkSuffix}  [hover]";
+                _spectrumDatalinkText.Foreground = dlJamPeers > 0 ? BrushTextAmber : BrushCyan;
+            }
             UpdateDatalinkTooltip(available, simulatedOutage);
 
             RefreshSurgeAndEscortReadout();
@@ -2894,7 +2909,7 @@ namespace DynamicEwMod.UI
             _lookThrough.Content = auto ? "Look-through · Auto" : "Look-through · Continuous";
             StyleAmberToggleButton(_lookThrough, auto);
             // Keep the first-pass jammer list independent of the expanded live console.
-            _passiveIntercepts.RemoveAll(static item => item.Contact.Radar);
+            _passiveIntercepts.RemoveAll(static item => item.Contact.Radar || item.Contact.Relay);
             _passiveInterceptText.Visibility = passive ? Visibility.Visible : Visibility.Collapsed;
             _passiveInterceptDetailsButton.Visibility = _passiveIntercepts.Count > 0
                 ? Visibility.Visible : Visibility.Collapsed;
@@ -3337,13 +3352,15 @@ namespace DynamicEwMod.UI
             {
                 _spectrumC2Host.Visibility = Visibility.Visible;
                 _spectrumC2Host.Background = snap.LocalPlotOnly ? BrushRed : BrushTextAmber;
-                _spectrumC2Text.Text = $"C2 disruption · {snap.Level}  [hover]";
+                _spectrumC2Text.Text = $"C2 disruption · {snap.Level}" +
+                    (snap.RelayRelievedIsolation ? " (Relay holding off-board link · local OODA slowed)" : "  [hover]");
                 bool enabled = ReactionTime.EnabledFor(_unit);
                 bool local = enabled && snap.LocalPlotOnly && ReactionTime.OrientActive(_unit);
                 _spectrumC2Tip.Text = enabled
                     ? $"Orient ×{snap.OrientMult:0.00} · Acquisition ×{C2AttackMath.ComputeAcquisitionMultiplier(snap.C2Load, false):0.00}\n" +
                       $"Local plot only {(local ? "forced" : "unchanged")} · Deconfliction {(snap.NoDeconflict ? "blocked" : "unchanged")}"
                     : "Reaction time disabled by difficulty. Local plot and deconfliction unchanged.";
+                if (snap.RelayRelievedIsolation) _spectrumC2Tip.Text += $"\nNetwork link via {snap.ReliefRelayName}";
             }
             else _spectrumC2Host.Visibility = Visibility.Collapsed;
 
@@ -3745,6 +3762,21 @@ namespace DynamicEwMod.UI
             Grid.SetColumn(btnSurf, 4);
             grpGrid.Children.Add(btnSurf);
 
+            var tier = EwDatalinkRelayManager.GetUnitRelayTier(_unit);
+            int max = DatalinkRelayMath.GetMaxConcurrentLinks(tier);
+            Button relay = null;
+            int lastLinks = -1;
+            if (max > 0)
+            {
+                grpGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5f, GridUnitType.Pixel) });
+                grpGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+                relay = new Button { Content = "Relay", FontSize = 9.5f, Padding = new Thickness(1f, 4f, 1f, 4f),
+                    BorderThickness = new Thickness(1f), Background = BrushBtnInactive };
+                relay.Click += (s, e) => EwDatalinkRelayManager.ToggleCommsRelay(_unit);
+                Grid.SetColumn(relay, 6);
+                grpGrid.Children.Add(relay);
+            }
+
             TextBlock capturedPill = statusPill;
             _refreshers.Add(() =>
             {
@@ -3771,6 +3803,28 @@ namespace DynamicEwMod.UI
                 int activeCount = CountActiveRadars(_unit);
                 capturedPill.Text = emconOn || activeCount == 0 ? "SILENT (EMCON)" : $"{activeCount} Radar(s) Active";
                 capturedPill.Foreground = emconOn || activeCount == 0 ? BrushTextAmber : BrushGreen;
+                if (relay == null) return;
+                bool damaged = SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecModuleSimulation.BlocksSender(_unit);
+                bool enabled = EwDatalinkRelayManager.IsCommsRelayEnabled(_unit);
+                EwDatalinkRelayManager.TryGetRelayHubStatus(_unit, out var hub);
+                int links = emconOn || damaged || !enabled ? 0 : hub.ActivePeerCount + hub.ActiveUplinkCount;
+                relay.Content = emconOn ? "Relay: EMCON" : damaged ? "Relay: DMG" : !enabled ? "Relay: OFF" :
+                    links > 0 ? $"● Relay: ON ({links}/{max})" : $"Relay: ON (0/{max})";
+                relay.Foreground = emconOn || damaged ? BrushTextAmber : !enabled ? BrushTextMuted :
+                    links > 0 ? BrushCyan : BrushTextLight;
+                relay.BorderBrush = links > 0 ? BrushCyan : BrushCardBorder;
+                if (links > 0)
+                {
+                    capturedPill.Text = (activeCount == 0 ? "Radar quiet" : capturedPill.Text) + $" · Relaying {links}";
+                    capturedPill.Foreground = BrushCyan;
+                }
+                if (links != lastLinks)
+                {
+                    lastLinks = links;
+                    string role = max == 10 ? "Tier A · Air gateway" : max == 6 ? "Tier B · Surface ship" : "Tier C · Aircraft";
+                    AttachTooltip(relay, $"Comms Relay · {role}", "Click to allow or stop forwarding friendly links. EMCON and module damage override this choice.",
+                        $"{links}/{max} slots active. Only active forwarding can be heard by hostile digital ESM.");
+                }
             });
             stack.Children.Add(grpGrid);
 
@@ -4104,7 +4158,7 @@ namespace DynamicEwMod.UI
             for (int i = 0; i < _dlPeerScratch.Count; i++)
             {
                 LivePeerLinkRecord rec = _dlPeerScratch[i];
-                if (rec.Jammed)
+                if (rec.Jammed || rec.IsRelayed)
                     continue;
                 if (okShown < MaxDisplayPerSection)
                 {
@@ -4126,6 +4180,25 @@ namespace DynamicEwMod.UI
             if (_dlTipClearHdr.Visibility != okVis)
                 _dlTipClearHdr.Visibility = okVis;
             SetTooltipTextIfChanged(_dlTipClearText, okShown > 0 ? _dlTipSb.ToString() : string.Empty, okVis);
+
+            _dlTipSb.Clear();
+            int relays = 0;
+            for (int i = 0; i < _dlPeerScratch.Count; i++)
+            {
+                var rec = _dlPeerScratch[i];
+                if (!rec.IsRelayed || ++relays > MaxDisplayPerSection) continue;
+                if (relays > 1) _dlTipSb.Append('\n');
+                _dlTipSb.Append("⇄ ").Append(rec.PeerName).Append(" [")
+                    .Append(EwDatalinkManager.FormatDatalinkStandardName(rec.LinkFlags, rec.Tier))
+                    .Append("] — via ").Append(rec.RelayName);
+                if (rec.RelayKind == RelayReason.AntiJam)
+                    _dlTipSb.Append(" (Anti-Jam · load ").Append(rec.JamLoad.ToString("0.00")).Append(')');
+                else _dlTipSb.Append(" (OTH · ").Append(rec.DistanceNm.ToString("0")).Append(" nmi)");
+            }
+            if (relays > MaxDisplayPerSection) _dlTipSb.Append("\n+").Append(relays - MaxDisplayPerSection).Append(" more");
+            var relayVis = relays > 0 ? Visibility.Visible : Visibility.Collapsed;
+            _dlTipRelayHdr.Visibility = relayVis;
+            SetTooltipTextIfChanged(_dlTipRelayText, _dlTipSb.ToString(), relayVis);
 
             int jamShown = 0;
             int jamExtra = 0;
@@ -4166,7 +4239,10 @@ namespace DynamicEwMod.UI
                 for (int i = 0; i < _dlUplinkScratch.Count && shown < MaxUplinks; i++)
                 {
                     LiveUplinkSummary up = _dlUplinkScratch[i];
-                    _dlTipSb.Append("\n• ").Append(up.AmmoName).Append(up.Dropped ? " — packet loss" : " — degraded");
+                    _dlTipSb.Append("\n• ").Append(up.AmmoName);
+                    if (up.Relayed) _dlTipSb.Append(" — Relayed via ").Append(up.RelayName)
+                        .Append(up.RelayKind == RelayReason.AntiJam ? " (Anti-Jam)" : " (OTH)");
+                    else _dlTipSb.Append(up.Dropped ? " — packet loss" : " — degraded");
                     shown++;
                 }
                 if (_dlUplinkScratch.Count > MaxUplinks)

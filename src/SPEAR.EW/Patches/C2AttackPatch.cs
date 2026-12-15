@@ -25,7 +25,7 @@ namespace DynamicEwMod.Patches
         {
             if (!EwConfig.EnableMod || !EwConfig.EnableC2Attack || unit == null || !ReactionTime.EnabledFor(unit)) return;
             if (EwC2AttackManager.TryGetVictimState(unit, out var snap))
-                __result = C2AttackMath.ComputeDegradedOrientLimit(__result, snap.Level);
+                __result = C2AttackMath.ComputeDegradedOrientLimit(__result, snap.LocalLevel);
         }
 
         [HarmonyPatch(typeof(ReactionTime), nameof(ReactionTime.Acquisition))]

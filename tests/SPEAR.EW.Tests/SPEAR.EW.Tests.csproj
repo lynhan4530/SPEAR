@@ -9,11 +9,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../src/SPEAR.EW/Physics/DatalinkRelayMath.cs" Link="Physics/DatalinkRelayMath.cs" />
     <Compile Include="../../src/SPEAR.EW/Physics/AutoEwMath.cs" Link="Physics/AutoEwMath.cs" />
     <Compile Include="../../src/SPEAR.EW/Physics/C2AttackMath.cs" Link="Physics/C2AttackMath.cs" />
     <Compile Include="../../src/SPEAR.EW/Data/EwExternalProfileParser.cs" Link="Data/EwExternalProfileParser.cs" />
     <Compile Include="../../src/SPEAR.EW/Data/EwCapabilityBridge.cs" Link="Data/EwCapabilityBridge.cs" />
     <Compile Include="../../src/SPEAR.EW/UI/EwWindowLayout.cs" Link="UI/EwWindowLayout.cs" />
+    <Compile Include="../../src/SPEAR.EW/State/C2VictimSnapshot.cs" Link="State/C2VictimSnapshot.cs" />
     <Compile Include="../../src/SPEAR.EW/State/InterceptProgress.cs" Link="State/InterceptProgress.cs" />
     <Compile Include="../../src/SPEAR.EW/State/ElintJournalStore.cs" Link="State/ElintJournalStore.cs" />
     <Compile Include="..\..\src\SPEAR.EW\Data\EwTypes.cs" Link="Data\EwTypes.cs" />

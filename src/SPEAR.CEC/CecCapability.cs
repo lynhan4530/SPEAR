@@ -12,7 +12,7 @@ namespace SPEAR.CEC
     /// Soviet/Russian Fort/Poliment-Redut/Zaslon/TKS-2, and PLA/PLAN JSIDLS/HN-900 multi-tier
     /// qualification and combat datalink network engine for Sea Power.
     /// </summary>
-    internal static class CecCapability
+    internal static partial class CecCapability
     {
         [Flags]
         public enum CecNetwork
@@ -56,9 +56,14 @@ namespace SPEAR.CEC
         // 1. PROFILE RESOLVERS & LOOKUPS ($O(1)$ fast path via CecExternalProfileLoader + CecDataTables)
         // =========================================================================================
 
+        // Avoid repeatedly allocating the stripped "(P2027)" suffix during route scans.
+        private static readonly Dictionary<string, string> ProfileKeys = new(4096, StringComparer.Ordinal);
         public static string NormalizeRadarKey(string systemName)
         {
-            return CecExternalProfileLoader.NormalizeKey(systemName);
+            if (string.IsNullOrEmpty(systemName)) return string.Empty;
+            if (!ProfileKeys.TryGetValue(systemName, out var normalized))
+                ProfileKeys[systemName] = normalized = CecExternalProfileLoader.NormalizeKey(systemName);
+            return normalized;
         }
 
         public static PlatformProfile GetPlatformProfile(ObjectBase platform)
@@ -292,13 +297,15 @@ namespace SPEAR.CEC
             };
         }
 
-        public static InteractionTier ResolveBestDatalinkPair(
-            ObjectBase shooter,
-            ObjectBase consort,
-            out DatalinkStandard bestS1,
-            out DatalinkStandard bestS2,
-            out bool usedGateway)
+        public static InteractionTier ResolveBestDatalinkPair(ObjectBase shooter, ObjectBase consort,
+            out DatalinkStandard bestS1, out DatalinkStandard bestS2, out bool usedGateway)
+            => ResolveRoute(shooter, consort, out bestS1, out bestS2, out usedGateway, out _);
+
+        internal static InteractionTier ResolveRoute(ObjectBase shooter, ObjectBase consort,
+            out DatalinkStandard bestS1, out DatalinkStandard bestS2, out bool usedGateway,
+            out ObjectBase relay, float distance = -1f, bool directOnly = false)
         {
+            relay = null;
             bestS1 = DatalinkStandard.None;
             bestS2 = DatalinkStandard.None;
             usedGateway = false;
@@ -320,7 +327,8 @@ namespace SPEAR.CEC
                     if (s != DatalinkStandard.SatcomUplink)
                         break;
                 }
-                return p1.CecTier == CecTier.Tier0 ? InteractionTier.Incompatible : InteractionTier.Tier1_FullCec;
+                return p1.CecTier == CecTier.Tier0 ? InteractionTier.Incompatible :
+                    CecRelayMath.IsSatcom(bestS1) ? CecRelayMath.SatelliteTier : InteractionTier.Tier1_FullCec;
             }
 
             if (p1.CecTier == CecTier.Tier0 || p2.CecTier == CecTier.Tier0)
@@ -332,8 +340,11 @@ namespace SPEAR.CEC
             if (receiving.Offline || !sending.CanSend(p2.CecTier))
                 return InteractionTier.Incompatible;
 
-            // SATCOM weapons/platforms bypass terrestrial links
-            if ((p1.Datalinks & DatalinkStandard.SatcomUplink) != 0 || (p2.Datalinks & DatalinkStandard.SatcomUplink) != 0)
+            if (distance < 0) distance = HorizontalDistance(shooter.transform.position, consort.transform.position);
+            bool realistic = CecConfig.RealisticDatalinkHorizon;
+            bool satellite = CecRelayMath.IsSatcom(p1.Datalinks | p2.Datalinks);
+            float losReach = -1f, hfReach = -1f;
+            if (!realistic && satellite)
             {
                 bestS1 = DatalinkStandard.SatcomUplink;
                 bestS2 = DatalinkStandard.SatcomUplink;
@@ -341,8 +352,10 @@ namespace SPEAR.CEC
             }
 
             bool sameFlight = IsSameFlightGroup(shooter, consort);
-            bool hasAwacs = HasAwacsRadar(shooter) || HasAwacsRadar(consort);
-            bool hasGateway = TaskforceHasActiveGateway(shooter._taskforce, shooter, consort);
+            bool hasAwacs = (p1.Datalinks & p2.Datalinks & DatalinkStandard.Tks2Apd518) != 0 &&
+                (HasAwacsRadar(shooter) || HasAwacsRadar(consort));
+            bool hasGateway = !directOnly && !realistic && TaskforceHasActiveGateway(shooter._taskforce, shooter, consort);
+            bool tacticalFallback = false;
             bool involvesStealthLink = ((p1.Datalinks | p2.Datalinks) & (DatalinkStandard.Madl | DatalinkStandard.Ifdl)) != 0;
 
             InteractionTier bestTier = InteractionTier.Incompatible;
@@ -357,6 +370,10 @@ namespace SPEAR.CEC
                     var s2 = (DatalinkStandard)bits2;
                     if ((p2.Datalinks & s2) == 0) continue;
                     InteractionTier raw = CecDataTables.QueryDatalinkMatrix(s1, s2);
+                    if (realistic && (raw == InteractionTier.GatewayRequired ||
+                        (raw == InteractionTier.Tier1_IntraFlightOnly && !sameFlight && (s1 == DatalinkStandard.Madl || s1 == DatalinkStandard.Ifdl))))
+                        hasGateway = !directOnly && (IsEndpointGateway(shooter, p1) || IsEndpointGateway(consort, p2) ||
+                            TryFindOthRelay(shooter, consort, s1 | s2, out _));
                     InteractionTier effective = raw;
                     bool pairUsedGw = false;
 
@@ -409,7 +426,22 @@ namespace SPEAR.CEC
                         effective = InteractionTier.Tier1_FullCec;
                     }
 
-                    int rank = GetEffectiveInteractionRank(effective);
+                    if (effective == InteractionTier.Incompatible || effective == InteractionTier.SatcomGlobal) continue;
+                    var standard = s1 | s2;
+                    bool hf = CecRelayMath.IsHfGroundwave(standard) && !CecRelayMath.IsStrictLosMicrowave(standard)
+                        && !CecRelayMath.IsStrictLosTactical(standard);
+                    ref float reach = ref (hf ? ref hfReach : ref losReach);
+                    if (realistic && reach < 0) reach = GetDirectReachForStandardUnity(shooter, consort, standard);
+                    bool direct = !realistic || distance <= reach;
+                    ObjectBase via = null;
+                    if (!direct || (realistic && pairUsedGw && !IsEndpointGateway(shooter, p1) && !IsEndpointGateway(consort, p2)))
+                    {
+                        tacticalFallback |= CecRelayMath.IsStrictLosTactical(standard) && !CecRelayMath.IsStrictLosMicrowave(standard);
+                        if (directOnly || GetEffectiveInteractionRank(effective) * 2 < bestRank ||
+                            !TryFindOthRelay(shooter, consort, standard, out via)) continue;
+                    }
+
+                    int rank = GetEffectiveInteractionRank(effective) * 2 + (via == null ? 1 : 0);
                     bool isBetter = rank > bestRank
                         || (rank == bestRank && rank > 0 && s1 == s2 && bestS1 != bestS2)
                         || (rank == bestRank && rank > 0 && !pairUsedGw && usedGateway);
@@ -421,10 +453,18 @@ namespace SPEAR.CEC
                         bestS1 = s1;
                         bestS2 = s2;
                         usedGateway = pairUsedGw;
+                        relay = via;
                     }
                 }
             }
 
+            if (realistic && !directOnly && bestTier == InteractionTier.Incompatible &&
+                (satellite || tacticalFallback) && HasSatcomTransceiver(shooter) && HasSatcomTransceiver(consort) &&
+                ArePlatformsInDirectDatalinkReach(shooter, consort, distance, DatalinkStandard.SatcomUplink))
+            {
+                bestS1 = bestS2 = DatalinkStandard.SatcomUplink;
+                bestTier = CecRelayMath.SatelliteTier;
+            }
             return receiving.Limit(sending.Limit(bestTier, p2.CecTier), p1.CecTier);
         }
 
@@ -459,17 +499,18 @@ namespace SPEAR.CEC
 
         private static bool IsGatewayInRadioReach(ObjectBase gw, ObjectBase peer)
         {
-            if (CecModuleSimulation.BlocksSender(gw) || CecModuleSimulation.IsOffline(peer))
+            if (!IsEligibleRelayNode(gw) || CecModuleSimulation.IsOffline(peer))
                 return false;
             if (gw == null || peer == null || gw == peer)
                 return true;
 
+            if (CecConfig.RealisticDatalinkHorizon)
+                return ArePlatformsInDirectDatalinkReach(peer, gw, HorizontalDistance(gw.transform.position, peer.transform.position), DatalinkStandard.Link16);
             if ((gw is Vessel && peer is Vessel) || HasSatcomTransceiver(gw) || HasSatcomTransceiver(peer))
                 return CecModuleSimulation.PairFactor(gw, peer) >= 1f ||
                     HorizontalDistance(gw.transform.position, peer.transform.position) <= ScaledReach(gw, peer, float.PositiveInfinity);
 
-            // Use requireRadarOn: false so an E-2D / gateway flying with search radar OFF (EMCON)
-            // still relays MADL/TTNT/CEC radio traffic within LOS horizon and instrumented range.
+            // A quiet radar alone does not imply EMCON.
             float hGw = DatalinkMastHeight(gw, requireRadarOn: false);
             float hPeer = DatalinkMastHeight(peer, requireRadarOn: false);
             if (hGw < 0f || hPeer < 0f)
@@ -534,7 +575,7 @@ namespace SPEAR.CEC
                 CecModuleSimulation.PairFactor(p1, p2));
         }
 
-        private static float GetDatalinkMaxReachUnity(ObjectBase p1, ObjectBase p2)
+        private static float LegacyReach(ObjectBase p1, ObjectBase p2)
         {
             if (p1 == null || p2 == null) return -1f;
             if (p1 != p2 && (CecModuleSimulation.IsOffline(p1) || CecModuleSimulation.BlocksSender(p2))) return -1f;
@@ -542,30 +583,33 @@ namespace SPEAR.CEC
             float h2 = DatalinkMastHeight(p2, requireRadarOn: true);
             if (h1 < 0f || h2 < 0f) return -1f;
 
-            // Ship-to-ship datalinks have unlimited range (naval SATCOM)
-            if (p1 is Vessel && p2 is Vessel) return ScaledReach(p1, p2, float.PositiveInfinity);
-
-            // If SATCOM transceiver present, range is planetary
-            if (HasSatcomTransceiver(p1) || HasSatcomTransceiver(p2)) return ScaledReach(p1, p2, float.PositiveInfinity);
+            if ((p1 is Vessel && p2 is Vessel) || HasSatcomTransceiver(p1) || HasSatcomTransceiver(p2))
+                return CecRelayMath.Reach(DatalinkStandard.None, false, 0, CecModuleSimulation.PairFactor(p1, p2),
+                    true, Mathf.Max(GetMaxDatalinkRange(p1), GetMaxDatalinkRange(p2)));
 
             return ComputeHorizonReachUnity(p1, p2, h1, h2);
         }
 
         public static bool ArePlatformsInDatalinkReach(ObjectBase p1, ObjectBase p2, float linkDist)
         {
-            float maxReach = GetDatalinkMaxReachUnity(p1, p2);
-            if (maxReach < 0f) return false;
-            return linkDist <= maxReach;
+            if (p1 == null || p2 == null) return false;
+            if (p1 == p2) return true;
+            if (!CecConfig.RealisticDatalinkHorizon)
+                return linkDist >= 0 && linkDist <= LegacyReach(p1, p2);
+            if (ResolveRoute(p1, p2, out var s1, out var s2, out _, out var relay, linkDist) == InteractionTier.Incompatible)
+                return false;
+            if (relay != null) CommitRoute(p1, p2, relay, s1 | s2);
+            return true;
         }
 
         /// <summary>
         /// Returns maximum cooperative datalink reach between <paramref name="p1"/> and
-        /// <paramref name="p2"/> in nautical miles (<c>+Infinity</c> for naval/platform SATCOM,
+        /// <paramref name="p2"/> in nautical miles (<c>+Infinity</c> for unlimited direct links,
         /// <c>0</c> if either platform lacks an eligible antenna).
         /// </summary>
         public static float GetDatalinkMaxReachNm(ObjectBase p1, ObjectBase p2)
         {
-            float maxReach = GetDatalinkMaxReachUnity(p1, p2);
+            float maxReach = CecConfig.RealisticDatalinkHorizon ? DirectMaximum(p1, p2) : LegacyReach(p1, p2);
             if (maxReach < 0f) return 0f;
             return float.IsPositiveInfinity(maxReach) ? float.PositiveInfinity : maxReach * 0.036285132f;
         }
@@ -2206,35 +2250,33 @@ namespace SPEAR.CEC
             {
                 if (coop == null || coop == shooter || coop.IsDestroyed) return;
                 InteractionTier tier = EvaluateInteraction(shooter, coop);
-                if (tier == InteractionTier.Incompatible) return;
+                if (tier == InteractionTier.Incompatible || !SharedTrackVisible(shooter, coop, target)) return;
 
                 bool inReach = true;
                 if (!shooter.IsDestroyed)
                 {
                     float linkDist = HorizontalDistance(shooter.transform.position, coop.transform.position);
-                    inReach = ArePlatformsInDatalinkReach(shooter, coop, linkDist);
+                    inReach = enforceReach ? ArePlatformsInDatalinkReach(shooter, coop, linkDist)
+                        : CecConfig.RealisticDatalinkHorizon || linkDist <= LegacyReach(shooter, coop);
                     if (enforceReach && !inReach) return;
                 }
 
-                if (SharedTrackVisible(shooter, coop, target))
+                int rank = GetEffectiveInteractionRank(tier);
+                bool isTier1 = CecModuleSimulation.GetState(coop).Role(GetPlatformProfile(coop).CecTier) == CecRole.Tier1;
+                float distSq = (coop.transform.position - target.transform.position).sqrMagnitude;
+
+                bool isBetter = (inReach && !bestInReach)
+                    || (inReach == bestInReach && (rank > bestRank
+                        || (rank == bestRank && isTier1 && !bestIsTier1)
+                        || (rank == bestRank && isTier1 == bestIsTier1 && distSq < bestDistSq)));
+
+                if (isBetter)
                 {
-                    int rank = GetEffectiveInteractionRank(tier);
-                    bool isTier1 = CecModuleSimulation.GetState(coop).Role(GetPlatformProfile(coop).CecTier) == CecRole.Tier1;
-                    float distSq = (coop.transform.position - target.transform.position).sqrMagnitude;
-
-                    bool isBetter = (inReach && !bestInReach)
-                        || (inReach == bestInReach && (rank > bestRank
-                            || (rank == bestRank && isTier1 && !bestIsTier1)
-                            || (rank == bestRank && isTier1 == bestIsTier1 && distSq < bestDistSq)));
-
-                    if (isBetter)
-                    {
-                        bestInReach = inReach;
-                        bestRank = rank;
-                        bestIsTier1 = isTier1;
-                        bestDistSq = distSq;
-                        best = coop;
-                    }
+                    bestInReach = inReach;
+                    bestRank = rank;
+                    bestIsTier1 = isTier1;
+                    bestDistSq = distSq;
+                    best = coop;
                 }
             }
 

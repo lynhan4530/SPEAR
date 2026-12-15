@@ -133,7 +133,7 @@ namespace DynamicEwMod.UI
             {
                 Report c = report.Contact;
                 if (!report.Live || (_alertsOnly && !Alert(c.State))) continue;
-                bool fix = !c.WarningOnly && EwTriangulationManager.HasFix(_unit, c.Emitter?._baseObject);
+                bool fix = !c.WarningOnly && EwTriangulationManager.HasFix(_unit, c.Host);
                 AddRow(c.EmitterKey, false, new[] {
                     c.Label, c.WarningOnly ? "RWR" : c.Classified ? "Known" : $"{(int)(100 * c.Progress)}%",
                     $"{(int)Math.Round(c.Bearing) % 360:000}°",

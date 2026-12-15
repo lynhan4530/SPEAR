@@ -13,6 +13,9 @@ namespace DynamicEwMod.State
     internal struct ActiveJammedUplinkRecord
     {
         internal int MissileId;
+        internal ObjectBase Guider;
+        internal Missile Missile;
+        internal bool Relayed;
         internal string AmmoName;
         internal string GuiderName;
         internal DatalinkJamTier Tier;
@@ -33,6 +36,11 @@ namespace DynamicEwMod.State
     internal struct LivePeerLinkRecord
     {
         internal string PeerName;
+        internal bool IsRelayed;
+        internal RelayReason RelayKind;
+        internal int RelayUnitId;
+        internal string RelayName;
+        internal float DistanceNm;
         internal EwDatalinkFlags LinkFlags;
         internal DatalinkJamTier Tier;
         internal float JamLoad;
@@ -41,6 +49,9 @@ namespace DynamicEwMod.State
 
     internal struct LiveUplinkSummary
     {
+        internal bool Relayed;
+        internal RelayReason RelayKind;
+        internal string RelayName;
         internal string AmmoName;
         internal bool Dropped;
     }
@@ -50,15 +61,33 @@ namespace DynamicEwMod.State
         private struct PeerCacheEntry
         {
             internal bool Jammed;
+            internal bool Incompatible;
             internal double ExpiresAt;
             internal float FactorA, FactorB;
+            internal bool IsRelayed;
+            internal RelayReason RelayKind;
+            internal int RelayUnitId;
+            internal string RelayName;
+            internal float Load, HubFactor, DistanceNm;
+            internal DatalinkJamTier Tier;
+            internal EwDatalinkFlags Flags;
         }
+
+        // Fixed direct-mapped scratch cache, separate from full routes. A collision just recomputes a leg.
+        private struct DirectSample
+        {
+            internal long Pair;
+            internal EwDatalinkFlags Flags;
+            internal float FactorA, FactorB, Load;
+            internal double Until;
+        }
+        private static readonly DirectSample[] Direct = new DirectSample[2048];
 
         private const float RadToDeg = 57.29578f;
         private const int MaxOverlayRecords = 12;
 
         private static readonly Dictionary<long, PeerCacheEntry> _peerJamCache =
-            new Dictionary<long, PeerCacheEntry>(64);
+            new Dictionary<long, PeerCacheEntry>(1024);
 
         private static readonly Dictionary<int, ActiveJammedUplinkRecord> _activeUplinksByMissileId =
             new Dictionary<int, ActiveJammedUplinkRecord>(32);
@@ -81,7 +110,9 @@ namespace DynamicEwMod.State
                 return false;
 
             double now = GameTime.missionElapsedTime;
-            if (jamLoad >= 0.25f)
+            var guider = missile._guidingRadarSystem?._baseObject ?? missile._launchPlatform;
+            bool relayed = EwDatalinkRelayManager.TryGetHop(guider, missile, out _);
+            if (jamLoad >= 0.25f || relayed)
             {
                 string guiderName = missile._guidingRadarSystem?._baseObject?.DisplayNameShort
                     ?? missile._launchPlatform?.DisplayNameShort
@@ -89,6 +120,7 @@ namespace DynamicEwMod.State
                 _activeUplinksByMissileId[missile.UniqueID] = new ActiveJammedUplinkRecord
                 {
                     MissileId = missile.UniqueID,
+                    Guider = guider, Missile = missile, Relayed = relayed,
                     AmmoName = missile._ap?._ammunitionFileName ?? missile.DisplayNameShort,
                     GuiderName = guiderName,
                     Tier = tier,
@@ -97,6 +129,8 @@ namespace DynamicEwMod.State
                     Timestamp = now
                 };
             }
+            else
+                _activeUplinksByMissileId.Remove(missile.UniqueID);
 
             if (shouldDrop)
                 TotalMissileUplinkDrops++;
@@ -157,7 +191,21 @@ namespace DynamicEwMod.State
                 linkRangeKm,
                 linkBandMask);
 
-            shouldDrop = NetworkEwMath.ShouldDropLinkPacket(jamLoad, missile.UniqueID, GameTime.missionElapsedTime);
+            EwDatalinkRelayManager.Tick(GameTime.missionElapsedTime);
+            bool oth = false;
+            if (EwConfig.EnableAntiJamRelay && EwDatalinkRelayManager.IsMidcourse(missile))
+            {
+                oth = !EwDatalinkRelayManager.InHorizon(guider, missile, txPos);
+                if ((oth || jamLoad >= .35f) && EwDatalinkRelayManager.TryFindMissileUplinkRelay(
+                    guider, missile, in linkProfile, linkBandMask, jamLoad, oth, out float effective))
+                {
+                    jamLoad = effective;
+                    oth = false;
+                }
+                else EwDatalinkRelayManager.Release(guider, missile);
+            }
+            if (oth) jamLoad = Math.Max(jamLoad, 1f);
+            shouldDrop = oth || NetworkEwMath.ShouldDropLinkPacket(jamLoad, missile.UniqueID, GameTime.missionElapsedTime);
             return true;
         }
 
@@ -168,45 +216,168 @@ namespace DynamicEwMod.State
             if (p1.IsDestroyed || p2.IsDestroyed)
                 return false;
 
+            var status = EvaluatePeerStatus(p1, p2, linkDistUnity, true);
             long key = MakePairKey(p1.UniqueID, p2.UniqueID);
-            float a = SPEAR.CEC.CecModuleSimulation.GetState(p1).Factor;
-            float b = SPEAR.CEC.CecModuleSimulation.GetState(p2).Factor;
-            if (p1.UniqueID > p2.UniqueID) (a, b) = (b, a);
-            double now = GameTime.missionElapsedTime;
-            if (_peerJamCache.TryGetValue(key, out PeerCacheEntry cached) && now < cached.ExpiresAt &&
-                cached.FactorA == a && cached.FactorB == b)
-                return cached.Jammed;
-
-            float worstLoad = EvaluatePeerJamLoad(p1, p2, linkDistUnity, out DatalinkJamTier tier);
-            bool jammed = worstLoad >= 1.00f;
-            _peerJamCache[key] = new PeerCacheEntry { Jammed = jammed, ExpiresAt = now + 0.5, FactorA = a, FactorB = b };
-
+            if (status.Incompatible) return SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecConfig.RealisticDatalinkHorizon;
+            bool jammed = status.Jammed;
+            if (!jammed) _activePeerJams.Remove(key);
             if (jammed)
             {
-                if (!_activePeerJams.ContainsKey(key))
+                if (!_activePeerJams.TryGetValue(key, out var previous))
                     TotalPeerLinksJammed++;
                 _activePeerJams[key] = new ActiveJammedPeerRecord
                 {
                     PairKey = key,
-                    PairLabel = $"{p1.DisplayNameShort} <-> {p2.DisplayNameShort}",
-                    Tier = tier,
-                    JamLoad = worstLoad,
-                    Timestamp = now
+                    PairLabel = previous.PairLabel ?? $"{p1.DisplayNameShort} <-> {p2.DisplayNameShort}",
+                    Tier = status.Tier,
+                    JamLoad = status.Load,
+                    Timestamp = GameTime.missionElapsedTime
                 };
             }
 
             return jammed;
         }
 
-        internal static float EvaluatePeerJamLoad(ObjectBase p1, ObjectBase p2, float linkDistUnity, out DatalinkJamTier tier)
+        internal static void ResetPeerCache()
         {
-            return EvaluatePeerJamLoad(p1, p2, linkDistUnity, out tier, out _);
+            _peerJamCache.Clear();
+            Array.Clear(Direct, 0, Direct.Length);
         }
 
-        internal static float EvaluatePeerJamLoad(ObjectBase p1, ObjectBase p2, float linkDistUnity, out DatalinkJamTier tier, out EwDatalinkFlags bestFlags)
+        internal static void ResetMission()
         {
-            DatalinkEwProfile profile = ResolvePeerLinkProfile(p1, p2, out bestFlags);
-            tier = profile.Tier;
+            _peerJamCache.Clear();
+            _activeUplinksByMissileId.Clear();
+            _activePeerJams.Clear();
+            TotalPeerLinksJammed = TotalMissileUplinkDrops = 0;
+        }
+
+        private static PeerCacheEntry EvaluatePeerStatus(ObjectBase p1, ObjectBase p2, float distance, bool commit)
+        {
+            double now = GameTime.missionElapsedTime;
+            EwDatalinkRelayManager.Tick(now);
+            long key = MakePairKey(p1.UniqueID, p2.UniqueID);
+            float a = SPEAR.CEC.CecModuleSimulation.GetState(p1).Factor;
+            float b = SPEAR.CEC.CecModuleSimulation.GetState(p2).Factor;
+            if (p1.UniqueID > p2.UniqueID) (a, b) = (b, a);
+            if (_peerJamCache.TryGetValue(key, out var cached) && now < cached.ExpiresAt &&
+                cached.FactorA == a && cached.FactorB == b && (!cached.IsRelayed ||
+                (EwDatalinkRelayManager.TryGetHop(p1, p2, out var live) && live.Hub.UniqueID == cached.RelayUnitId &&
+                 SPEAR.CEC.CecModuleSimulation.GetState(live.Hub).Factor == cached.HubFactor))) return cached;
+
+            EwDatalinkFlags flags = 0;
+            ObjectBase hub = null;
+            if (SPEAR.CEC.CecPlugin.IsLoaded)
+            {
+                var result = SPEAR.CEC.CecCapability.ResolveRoute(p1, p2, out var s1, out var s2, out _, out hub, distance);
+                if (result == SPEAR.CEC.InteractionTier.Incompatible && !commit)
+                    result = SPEAR.CEC.CecCapability.ResolveRoute(p2, p1, out s1, out s2, out _, out hub, distance);
+                if (result == SPEAR.CEC.InteractionTier.Incompatible)
+                    return new PeerCacheEntry { Incompatible = true };
+                flags = (EwDatalinkFlags)(s1 | s2);
+            }
+            else if (CecEwBridge.IsActive &&
+                CecEwBridge.TryResolvePairDatalink(p1, p2, out flags, out var inter, out _) &&
+                inter == EwCecInteractionTier.Incompatible &&
+                (!CecEwBridge.TryResolvePairDatalink(p2, p1, out flags, out inter, out _) ||
+                 inter == EwCecInteractionTier.Incompatible))
+                return new PeerCacheEntry { Incompatible = true };
+
+            float load;
+            RelayReason reason = RelayReason.None;
+            // A UI read can observe traffic but must not start forwarding or emitting.
+            if (!commit && EwDatalinkRelayManager.TryGetHop(p1, p2, out var active))
+            {
+                hub = active.Hub;
+                reason = active.Reason;
+                load = active.Load;
+            }
+            else if (hub != null)
+            {
+                if (!commit) return new PeerCacheEntry { Incompatible = true };
+                reason = RelayReason.Oth;
+                load = EwDatalinkRelayManager.RouteLoad(p1, p2, hub, (SPEAR.CEC.DatalinkStandard)flags);
+            }
+            else
+            {
+                load = EvaluateDirectPeerJamLoad(p1, p2, distance, flags);
+                if (commit && load >= 1 && EwConfig.EnableAntiJamRelay &&
+                    EwDatalinkRelayManager.TryFindAntiJamPeerRelay(p1, p2, flags, out hub, out float via))
+                {
+                    load = via;
+                    reason = RelayReason.AntiJam;
+                    EwDatalinkRelayManager.RecordAntiJam(p1, p2, hub, load, flags);
+                }
+                else if (commit) EwDatalinkRelayManager.Release(p1, p2);
+            }
+            var status = new PeerCacheEntry
+            {
+                FactorA = a, FactorB = b, ExpiresAt = now + .5, Tier = DatalinkEwProfile.FromDatalinkStandard(flags, 3).Tier, Flags = flags,
+                Load = load, Jammed = load >= 1, IsRelayed = hub != null && load < 1,
+                RelayKind = reason, RelayUnitId = hub?.UniqueID ?? 0, RelayName = hub?.DisplayNameShort,
+                HubFactor = SPEAR.CEC.CecModuleSimulation.GetState(hub).Factor,
+                DistanceNm = distance / EscortAndSurgeMath.UnityPerNmi
+            };
+            if (commit) _peerJamCache[key] = status;
+            return status;
+        }
+
+        // CecProbe reads these by reflection to compare unrelayed endpoint loads.
+        internal static float EvaluatePeerJamLoad(ObjectBase p1, ObjectBase p2, float linkDistUnity, out DatalinkJamTier tier)
+            => EvaluatePeerJamLoad(p1, p2, linkDistUnity, out tier, out _);
+
+        internal static float EvaluatePeerJamLoad(ObjectBase p1, ObjectBase p2, float linkDistUnity,
+            out DatalinkJamTier tier, out EwDatalinkFlags bestFlags)
+        {
+            tier = ResolvePeerLinkProfile(p1, p2, out bestFlags).Tier;
+            return EvaluateDirectPeerJamLoad(p1, p2, linkDistUnity, bestFlags);
+        }
+
+        private static DatalinkEwProfile ResolvePeerLinkProfile(ObjectBase p1, ObjectBase p2, out EwDatalinkFlags bestFlags)
+        {
+            bestFlags = EwDatalinkFlags.None;
+            if (CecEwBridge.IsActive &&
+                CecEwBridge.TryResolvePairDatalink(p1, p2, out bestFlags, out EwCecInteractionTier inter, out _))
+            {
+                if (inter == EwCecInteractionTier.Incompatible)
+                    CecEwBridge.TryResolvePairDatalink(p2, p1, out bestFlags, out _, out _);
+                CecEwBridge.TryGetPlatformDatalinkInfo(p1, out _, out int t1);
+                CecEwBridge.TryGetPlatformDatalinkInfo(p2, out _, out int t2);
+                return DatalinkEwProfile.FromDatalinkStandard(bestFlags, Math.Min(t1, t2));
+            }
+
+            return DatalinkEwProfile.FromTier(DatalinkJamTier.Tier3_LegacyNarrowband);
+        }
+
+        internal static bool IsDirectPeerHopJammed(ObjectBase a, ObjectBase b, float distance)
+        {
+            var s1 = SPEAR.CEC.CecCapability.GetPlatformProfile(a).Datalinks;
+            var s2 = SPEAR.CEC.CecCapability.GetPlatformProfile(b).Datalinks;
+            return EvaluateDirectPeerJamLoad(a, b, distance, (EwDatalinkFlags)(s1 & s2)) >= 1;
+        }
+
+        internal static float EvaluateDirectPeerJamLoad(ObjectBase p1, ObjectBase p2, float linkDistUnity, EwDatalinkFlags bestFlags)
+        {
+            if (!EwConfig.EnableMod || !EwConfig.EnableDatalinkJamming) return 0;
+            if (EwJammerRegistry.ActiveJammers.Count == 0) return 0;
+            long key = MakePairKey(p1.UniqueID, p2.UniqueID);
+            int bucket = unchecked((int)key * 397 ^ (int)(key >> 32) ^ (int)bestFlags) & (Direct.Length - 1);
+            ref var sample = ref Direct[bucket];
+            double now = GameTime.missionElapsedTime;
+            var first = SPEAR.CEC.CecModuleSimulation.GetState(p1);
+            var second = SPEAR.CEC.CecModuleSimulation.GetState(p2);
+            float a = first.Factor, b = second.Factor;
+            if (p1.UniqueID > p2.UniqueID) (a, b) = (b, a);
+            if (sample.Pair == key && sample.Flags == bestFlags && sample.Until > now &&
+                sample.FactorA == a && sample.FactorB == b) return sample.Load;
+            int tier = 3;
+            if (CecEwBridge.IsActive)
+            {
+                CecEwBridge.TryGetPlatformDatalinkInfo(p1, out _, out int t1);
+                CecEwBridge.TryGetPlatformDatalinkInfo(p2, out _, out int t2);
+                tier = Math.Min(t1, t2);
+            }
+            var profile = DatalinkEwProfile.FromDatalinkStandard(bestFlags, tier);
             if (profile.IsSatcom)
                 return 0f;
 
@@ -218,9 +389,9 @@ namespace DynamicEwMod.State
 
             float load1 = ComputeReceiverBandJamLoad(pos1, pos2, p1._taskforce, in profile, linkRangeKm, bandMask);
             float load2 = ComputeReceiverBandJamLoad(pos2, pos1, p2._taskforce, in profile, linkRangeKm, bandMask);
-            load1 = SPEAR.CEC.CecModuleSimulation.GetState(p1).PeerLoad(load1);
-            load2 = SPEAR.CEC.CecModuleSimulation.GetState(p2).PeerLoad(load2);
-            return load1 > load2 ? load1 : load2;
+            sample = new DirectSample { Pair = key, Flags = bestFlags, FactorA = a, FactorB = b,
+                Load = Math.Max(first.PeerLoad(load1), second.PeerLoad(load2)), Until = now + .5 };
+            return sample.Load;
         }
 
         // A false evaluation result means no disruption OR no evaluation.
@@ -260,16 +431,19 @@ namespace DynamicEwMod.State
             EvaluatePeerList(unit, tf._taskforceHelicopters, ref jammedPeerCount, ref totalPeerCount, ref worstLoad, ref worstTier, ref tier1JammedCount, ref tier1TotalCount, peersOut);
 
             double now = GameTime.missionElapsedTime;
-            string unitShort = unit.DisplayNameShort ?? string.Empty;
+            EwDatalinkRelayManager.Tick(now);
             foreach (var kv in _activeUplinksByMissileId)
             {
                 ActiveJammedUplinkRecord rec = kv.Value;
-                if (now - rec.Timestamp <= 4.0 && string.Equals(rec.GuiderName, unitShort, StringComparison.Ordinal))
+                if (now - rec.Timestamp <= 4.0 && rec.Guider == unit)
                 {
-                    activeJammedUplinkCount++;
+                    bool relayed = EwDatalinkRelayManager.TryGetHop(unit, rec.Missile, out var hop);
+                    if (rec.Relayed && !relayed) continue;
+                    if (!relayed) activeJammedUplinkCount++;
                     uplinksOut?.Add(new LiveUplinkSummary
                     {
                         AmmoName = string.IsNullOrEmpty(rec.AmmoName) ? "Missile" : rec.AmmoName,
+                        Relayed = relayed, RelayName = hop.Hub?.DisplayNameShort, RelayKind = hop.Reason,
                         Dropped = rec.Dropped
                     });
                 }
@@ -298,19 +472,14 @@ namespace DynamicEwMod.State
                 if (peer == null || peer == unit || peer.IsDestroyed || peer.isSubmerged())
                     continue;
 
-                if (CecEwBridge.IsActive &&
-                    CecEwBridge.TryResolvePairDatalink(unit, peer, out _, out EwCecInteractionTier inter, out _) &&
-                    inter == EwCecInteractionTier.Incompatible &&
-                    (!CecEwBridge.TryResolvePairDatalink(peer, unit, out _, out EwCecInteractionTier revInter, out _) ||
-                     revInter == EwCecInteractionTier.Incompatible))
-                {
-                    continue;
-                }
-
-                float distUnity = Vector3.Distance(unit.transform.position, peer.transform.position);
+                float distUnity = SPEAR.CEC.CecCapability.HorizontalDistance(unit.transform.position, peer.transform.position);
+                var status = EvaluatePeerStatus(unit, peer, distUnity, false);
+                if (status.Incompatible) continue;
                 totalPeerCount++;
-                float load = EvaluatePeerJamLoad(unit, peer, distUnity, out DatalinkJamTier pTier, out EwDatalinkFlags pFlags);
-                bool jammed = load >= 1.00f;
+                float load = status.Load;
+                var pTier = status.Tier;
+                var pFlags = status.Flags;
+                bool jammed = status.Jammed;
                 bool isTier1OrSat = pTier == DatalinkJamTier.Tier1_DirectionalLpi || pTier == DatalinkJamTier.Tier0_SatcomImmune;
                 if (isTier1OrSat)
                     tier1TotalCount++;
@@ -333,6 +502,8 @@ namespace DynamicEwMod.State
                     peersOut.Add(new LivePeerLinkRecord
                     {
                         PeerName = !string.IsNullOrEmpty(peer.DisplayNameShort) ? peer.DisplayNameShort : peer.name,
+                        IsRelayed = status.IsRelayed, RelayName = status.RelayName, RelayKind = status.RelayKind,
+                        RelayUnitId = status.RelayUnitId, DistanceNm = status.DistanceNm,
                         LinkFlags = pFlags,
                         Tier = pTier,
                         JamLoad = load,
@@ -422,14 +593,19 @@ namespace DynamicEwMod.State
                 return;
 
             int uid = unit.UniqueID;
+            EwDatalinkRelayManager.OnUnitDestroyed(unit);
             _activeUplinksByMissileId.Remove(uid);
+            _staleIntKeys.Clear();
+            foreach (var entry in _activeUplinksByMissileId)
+                if (entry.Value.Guider == unit) _staleIntKeys.Add(entry.Key);
+            for (int i = 0; i < _staleIntKeys.Count; i++) _activeUplinksByMissileId.Remove(_staleIntKeys[i]);
 
             _staleLongKeys.Clear();
             foreach (var kv in _peerJamCache)
             {
                 int a = (int)(kv.Key >> 32);
                 int b = (int)(kv.Key & 0xFFFFFFFFL);
-                if (a == uid || b == uid)
+                if (a == uid || b == uid || (kv.Value.IsRelayed && kv.Value.RelayUnitId == uid))
                     _staleLongKeys.Add(kv.Key);
             }
             for (int i = 0; i < _staleLongKeys.Count; i++)
@@ -494,22 +670,6 @@ namespace DynamicEwMod.State
             return DatalinkEwProfile.FromTier(DatalinkJamTier.Tier3_LegacyNarrowband);
         }
 
-        private static DatalinkEwProfile ResolvePeerLinkProfile(ObjectBase p1, ObjectBase p2, out EwDatalinkFlags bestFlags)
-        {
-            bestFlags = EwDatalinkFlags.None;
-            if (CecEwBridge.IsActive &&
-                CecEwBridge.TryResolvePairDatalink(p1, p2, out bestFlags, out EwCecInteractionTier inter, out _))
-            {
-                if (inter == EwCecInteractionTier.Incompatible)
-                    CecEwBridge.TryResolvePairDatalink(p2, p1, out bestFlags, out _, out _);
-                CecEwBridge.TryGetPlatformDatalinkInfo(p1, out _, out int t1);
-                CecEwBridge.TryGetPlatformDatalinkInfo(p2, out _, out int t2);
-                return DatalinkEwProfile.FromDatalinkStandard(bestFlags, Math.Min(t1, t2));
-            }
-
-            return DatalinkEwProfile.FromTier(DatalinkJamTier.Tier3_LegacyNarrowband);
-        }
-
         private static uint ResolveMissileLinkBandMask(
             Missile missile,
             ObjectBase guider,
@@ -539,7 +699,7 @@ namespace DynamicEwMod.State
             return mask;
         }
 
-        private static uint GetBandMaskForDatalinkFlags(EwDatalinkFlags flags, DatalinkJamTier tier)
+        internal static uint GetBandMaskForDatalinkFlags(EwDatalinkFlags flags, DatalinkJamTier tier)
         {
             uint mask = 0u;
             if ((flags & (EwDatalinkFlags.Link11 | EwDatalinkFlags.RuNavalTactical | EwDatalinkFlags.Hn900)) != 0)
@@ -565,7 +725,7 @@ namespace DynamicEwMod.State
             return mask;
         }
 
-        private static float ComputeReceiverBandJamLoad(
+        internal static float ComputeReceiverBandJamLoad(
             Vector3 rxPos,
             Vector3 txPos,
             Taskforce friendlyTf,

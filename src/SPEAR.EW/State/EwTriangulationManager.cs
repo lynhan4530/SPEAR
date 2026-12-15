@@ -391,13 +391,15 @@ namespace DynamicEwMod.State
             }
 
             // A position fix carries only knowledge the anchor has already earned.
+            bool relay = EwPassiveIntercepts.TryGetRelayReport(anchorEsm, jamHost, out bool relayClassified);
             bool classified = EwPassiveIntercepts.HasClassification(anchor, jamHost.Entity);
             bool jammerLabel = anyHostileJammed || classified ||
                 (anchorEsm?._esm != null && EwPassiveIntercepts.TryGetCurrent(anchorEsm._esm, jamHost.Entity, out _));
             em.AddComponentData(trackEntity, new IncomingSignalData
             {
                 _sensorType = SensorSystem.SensorType.ESM,
-                _contactType = !jammerLabel ? "ESMContact" : classified ? Patches.EsmInterceptPatch.ClassifiedSignal : Patches.EsmInterceptPatch.UnknownSignal,
+                _contactType = relay ? (relayClassified ? Patches.EsmInterceptPatch.ClassifiedRelaySignal : Patches.EsmInterceptPatch.UnknownRelaySignal)
+                    : !jammerLabel ? "ESMContact" : classified ? Patches.EsmInterceptPatch.ClassifiedSignal : Patches.EsmInterceptPatch.UnknownSignal,
                 _incomingSignalValue = 1000.0
             });
 
@@ -415,7 +417,8 @@ namespace DynamicEwMod.State
                 _playerFixes.Add(new TriangulatedFixRecord
                 {
                     JamHostId = jamHost.UniqueID,
-                    JamHostName = EwPassiveIntercepts.HasPlatformIdentity(anchor, jamHost)
+                    JamHostName = relay ? (relayClassified ? "Datalink relay" : "Unknown datalink")
+                        : EwPassiveIntercepts.HasPlatformIdentity(anchor, jamHost)
                         ? jamHost.DisplayNameShort : !jammerLabel ? "Radar report" : classified ? "Jammer classified" : "Unknown jammer",
                     FixGeo = fixGeo,
                     RangeErrorNm = clampedRangeErrM / 1852.0f,
