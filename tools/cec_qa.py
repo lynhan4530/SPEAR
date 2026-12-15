@@ -135,6 +135,7 @@ def capture(directory, pid, mission, bridge, check_status):
         probe("near")
         change("SPN-43")
         power(CARRIER, True)
+        wait(2)
         snapshot("fourBefore", NEAR)
         trace("four", NEAR, 4)
 
@@ -362,12 +363,22 @@ def check_case(number, data, folder):
             for key, unit, inside in (("near", NEAR, True), ("far", FAR, False)):
                 full = pair("healthy" + key.title(), unit, CARRIER)
                 reduced = pair(key, unit, CARRIER)
-                evidence((reduced["nm"] < 100) == inside and reduced["source"], "Bad range fixture")
-                expect(full["unlimited"] and full["inReach"] and not reduced["unlimited"]
-                       and close(reduced["maxNm"], 100) and reduced["inReach"] == inside,
-                       f"{key} incorrect range")
-            return (f"Unlimited to {data['near']['maxNm']:.2f} nmi, "
-                    f"{data['near']['nm']:.1f} in, {data['far']['nm']:.1f} out")
+                if full["unlimited"]:
+                    evidence((reduced["nm"] < 100) == inside and reduced["source"], "Bad range fixture")
+                    expect(full["inReach"] and not reduced["unlimited"]
+                           and close(reduced["maxNm"], 100) and reduced["inReach"] == inside,
+                           f"{key} incorrect range")
+                else:
+                    evidence((reduced["nm"] < 100) == inside and reduced["source"], "Bad range fixture")
+                    expected_reduced = full["maxNm"] * (2.0 / 3.0)
+                    expect(close(full["maxNm"], 250) and full["inReach"] and not reduced["unlimited"]
+                           and close(reduced["maxNm"], expected_reduced)
+                           and reduced["inReach"] == (reduced["nm"] <= expected_reduced),
+                           f"{key} incorrect range")
+            baseline_label = "Unlimited" if data["healthyNear"]["unlimited"] else f"{data['healthyNear']['maxNm']:.2f} nmi"
+            return (f"{baseline_label} to {data['near']['maxNm']:.2f} nmi, "
+                    f"{data['near']['nm']:.1f} ({'in' if data['near']['inReach'] else 'out'}), "
+                    f"{data['far']['nm']:.1f} ({'in' if data['far']['inReach'] else 'out'})")
     elif number == 8:
         band("receive", 1, 3, "ReceiveOnly", 12)
         out = pair("outgoing", NEAR, CARRIER)
@@ -406,7 +417,9 @@ def check_case(number, data, folder):
         result = pair("recovered", CARRIER, NEAR)
         evidence(result["source"] and not result["local"] and result["time"] == data["three"]["time"],
                  "Missing immediate recovery control")
-        expect(result["consort"] == ids[NEAR] and result["unlimited"], "Track or reach did not recover")
+        expect(result["consort"] == ids[NEAR] and result["inReach"]
+               and (result["unlimited"] or close(result["maxNm"], data["healthyNear"]["maxNm"])),
+               "Track or reach did not recover")
         return "1/3 (+12s), 2/3 (+4s), 3/3 (+0s) with immediate track and restored range"
     elif number == 12:
         band("ewFull", 3, 3, "Tier2", 0)

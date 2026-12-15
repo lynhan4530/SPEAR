@@ -43,8 +43,9 @@ def profile_files(original, owners):
 
 
 def powershell(*args):
-    return subprocess.check_output([shutil.which("pwsh") or "powershell.exe", "-NoProfile", *args],
-                                   text=True, errors="replace").strip()
+    return subprocess.check_output(
+        [shutil.which("pwsh") or "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", *args],
+        text=True, errors="replace").strip()
 
 
 def processes():

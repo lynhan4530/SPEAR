@@ -546,6 +546,7 @@ namespace DynamicEwMod.UI
         private readonly UnitStatusViewModel _ownerVm;
         private readonly ObjectBase _unit;
         private readonly List<Action> _refreshers = new List<Action>();
+        private Action _refreshEmitterPower;
 
         private readonly TextBlock _policyBadgeText;
         private readonly Border _policyBadgeBorder;
@@ -2869,12 +2870,19 @@ namespace DynamicEwMod.UI
             for (int i = 0; i < _dlUplinkScratch.Count; i++) if (_dlUplinkScratch[i].Relayed) relayedUplinks++;
             if (available && !simulatedOutage && (relayedPeers + relayedUplinks > 0))
             {
-                _spectrumDatalinkText.Text = $"Datalink / CEC: {relayedPeers} peers · {relayedUplinks} uplinks relayed · {dlJamPeers} disrupted{uplinkSuffix}  [hover]";
+                string peerPart = relayedPeers > 0 ? $"{relayedPeers} {(relayedPeers == 1 ? "peer" : "peers")}" : string.Empty;
+                string uplinkPart = relayedUplinks > 0 ? $"{relayedUplinks} {(relayedUplinks == 1 ? "uplink" : "uplinks")}" : string.Empty;
+                string relaySummary = peerPart.Length > 0 && uplinkPart.Length > 0
+                    ? $"{peerPart} · {uplinkPart} relayed"
+                    : $"{peerPart}{uplinkPart} relayed";
+                string statusPart = dlJamPeers > 0 ? $" · {dlJamPeers} disrupted" : " · EW clear";
+                _spectrumDatalinkText.Text = $"Datalink / CEC: {relaySummary}{statusPart}{uplinkSuffix}  [hover]";
                 _spectrumDatalinkText.Foreground = dlJamPeers > 0 ? BrushTextAmber : BrushCyan;
             }
             UpdateDatalinkTooltip(available, simulatedOutage);
 
             RefreshSurgeAndEscortReadout();
+            _refreshEmitterPower?.Invoke();
             RefreshHeaderAndMeters();
         }
 
@@ -3743,21 +3751,21 @@ namespace DynamicEwMod.UI
             grpGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
 
             var btnEmcon = new Button { Content = "EMCON", FontSize = 10.5f, Padding = new Thickness(4f, 4f, 4f, 4f), BorderThickness = new Thickness(1f) };
-            btnEmcon.Click += (s, e) => EwUnitStateManager.ToggleUnitEmcon(_unit);
+            btnEmcon.Click += (s, e) => { EwUnitStateManager.ToggleUnitEmcon(_unit); OnStateChanged(); RefreshLiveStatus(force: true); };
             AttachTooltip(btnEmcon, "EMCON (Emission Control)", "Toggles all active radars and jammers OFF on this unit, or restores them.", "Silent unit = 0 radar & 0 jammer emissions");
             Grid.SetColumn(btnEmcon, 0);
             grpGrid.Children.Add(btnEmcon);
 
             bool hasAir = (_unit._obp?._airSearchRadars?.Count ?? 0) > 0;
             var btnAir = new Button { Content = "Air Radar", FontSize = 10.5f, Padding = new Thickness(4f, 4f, 4f, 4f), BorderThickness = new Thickness(1f), IsEnabled = hasAir };
-            btnAir.Click += (s, e) => EwUnitStateManager.ToggleUnitAirSearchRadars(_unit);
+            btnAir.Click += (s, e) => { EwUnitStateManager.ToggleUnitAirSearchRadars(_unit); OnStateChanged(); RefreshLiveStatus(force: true); };
             AttachTooltip(btnAir, "Air Search Radars", "Turns all Air-search radars on this unit ON or OFF together.", "Matches Radio Routine → Air search radar");
             Grid.SetColumn(btnAir, 2);
             grpGrid.Children.Add(btnAir);
 
             bool hasSurf = (_unit._obp?._surfaceSearchRadars?.Count ?? 0) > 0;
             var btnSurf = new Button { Content = hasSurf ? "Surface" : "No Surf", FontSize = 10.5f, Padding = new Thickness(4f, 4f, 4f, 4f), BorderThickness = new Thickness(1f), IsEnabled = hasSurf };
-            btnSurf.Click += (s, e) => EwUnitStateManager.ToggleUnitSurfaceSearchRadars(_unit);
+            btnSurf.Click += (s, e) => { EwUnitStateManager.ToggleUnitSurfaceSearchRadars(_unit); OnStateChanged(); RefreshLiveStatus(force: true); };
             AttachTooltip(btnSurf, "Surface Search Radars", "Turns all Surface-search radars on this unit ON or OFF together.", "Matches Radio Routine → Surface search radar");
             Grid.SetColumn(btnSurf, 4);
             grpGrid.Children.Add(btnSurf);
@@ -3772,15 +3780,15 @@ namespace DynamicEwMod.UI
                 grpGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
                 relay = new Button { Content = "Relay", FontSize = 9.5f, Padding = new Thickness(1f, 4f, 1f, 4f),
                     BorderThickness = new Thickness(1f), Background = BrushBtnInactive };
-                relay.Click += (s, e) => EwDatalinkRelayManager.ToggleCommsRelay(_unit);
+                relay.Click += (s, e) => { EwDatalinkRelayManager.ToggleCommsRelay(_unit); OnStateChanged(); RefreshLiveStatus(force: true); };
                 Grid.SetColumn(relay, 6);
                 grpGrid.Children.Add(relay);
             }
 
             TextBlock capturedPill = statusPill;
-            _refreshers.Add(() =>
+            Action refreshEmitterPower = () =>
             {
-                bool emconOn = _unit.Emcon.Value;
+                bool emconOn = EwUnitStateManager.IsUnitEmconCommanded(_unit);
                 btnEmcon.Background = emconOn ? BrushBtnActive : BrushBtnInactive;
                 btnEmcon.Foreground = emconOn ? BrushTextDark : BrushTextLight;
                 btnEmcon.BorderBrush = emconOn ? BrushBtnActive : BrushCardBorder;
@@ -3805,12 +3813,13 @@ namespace DynamicEwMod.UI
                 capturedPill.Foreground = emconOn || activeCount == 0 ? BrushTextAmber : BrushGreen;
                 if (relay == null) return;
                 bool damaged = SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecModuleSimulation.BlocksSender(_unit);
-                bool enabled = EwDatalinkRelayManager.IsCommsRelayEnabled(_unit);
+                bool relayEmcon = EwDatalinkRelayManager.IsRelayMutedByEmcon(_unit);
+                bool manualOff = EwDatalinkRelayManager.IsManualRelayDisabled(_unit);
                 EwDatalinkRelayManager.TryGetRelayHubStatus(_unit, out var hub);
-                int links = emconOn || damaged || !enabled ? 0 : hub.ActivePeerCount + hub.ActiveUplinkCount;
-                relay.Content = emconOn ? "Relay: EMCON" : damaged ? "Relay: DMG" : !enabled ? "Relay: OFF" :
+                int links = damaged || relayEmcon || manualOff ? 0 : hub.ActivePeerCount + hub.ActiveUplinkCount;
+                relay.Content = damaged ? "Relay: DMG" : relayEmcon ? "Relay: EMCON" : manualOff ? "Relay: OFF" :
                     links > 0 ? $"● Relay: ON ({links}/{max})" : $"Relay: ON (0/{max})";
-                relay.Foreground = emconOn || damaged ? BrushTextAmber : !enabled ? BrushTextMuted :
+                relay.Foreground = damaged || relayEmcon ? BrushTextAmber : manualOff ? BrushTextMuted :
                     links > 0 ? BrushCyan : BrushTextLight;
                 relay.BorderBrush = links > 0 ? BrushCyan : BrushCardBorder;
                 if (links > 0)
@@ -3818,14 +3827,21 @@ namespace DynamicEwMod.UI
                     capturedPill.Text = (activeCount == 0 ? "Radar quiet" : capturedPill.Text) + $" · Relaying {links}";
                     capturedPill.Foreground = BrushCyan;
                 }
+                else if (emconOn && !relayEmcon && !damaged && !manualOff)
+                {
+                    capturedPill.Text = "Radar quiet · Relay ON";
+                    capturedPill.Foreground = BrushCyan;
+                }
                 if (links != lastLinks)
                 {
                     lastLinks = links;
                     string role = max == 10 ? "Tier A · Air gateway" : max == 6 ? "Tier B · Surface ship" : "Tier C · Aircraft";
-                    AttachTooltip(relay, $"Comms Relay · {role}", "Click to allow or stop forwarding friendly links. EMCON and module damage override this choice.",
+                    AttachTooltip(relay, $"Comms Relay · {role}", "Click to enable/disable forwarding (works radar-silent without turning radars ON). Clicking EMCON mutes all emitters including Relay.",
                         $"{links}/{max} slots active. Only active forwarding can be heard by hostile digital ESM.");
                 }
-            });
+            };
+            _refreshEmitterPower = refreshEmitterPower;
+            _refreshers.Add(refreshEmitterPower);
             stack.Children.Add(grpGrid);
 
             // Individual Emitter Chips WrapPanel
@@ -3923,12 +3939,12 @@ namespace DynamicEwMod.UI
                     BorderThickness = new Thickness(1f),
                     Content = chipStack
                 };
-                btn.Click += (s, e) => EwUnitStateManager.ToggleSingleSensor(_unit, sys);
+                btn.Click += (s, e) => { EwUnitStateManager.ToggleSingleSensor(_unit, sys); OnStateChanged(); RefreshLiveStatus(force: true); };
                 AttachTooltip(btn, sys.DisplayName.Value ?? shortLabel, tipBody, tipStats);
 
                 _refreshers.Add(() =>
                 {
-                    bool on = EwUnitStateManager.IsSensorEffectivelyOn(sys) &&
+                    bool on = EwUnitStateManager.IsSensorCommandedOn(sys) &&
                         !(sys is SensorSystemECM ecmChip && CarrierLaunchStandby.IsSilent(ecmChip));
                     dot.Background = on ? (isJammer ? BrushPurple : BrushGreen) : BrushTextMuted;
                     btn.Background = on ? BrushCardBg : BrushBtnInactive;
@@ -3990,7 +4006,7 @@ namespace DynamicEwMod.UI
                 for (int i = 0; i < search.Count; i++)
                 {
                     SensorSystemRadar r = search[i];
-                    if (r != null && !EwUnitStateManager.IsPointDefenseRadar(unit, r) && EwUnitStateManager.IsSensorEffectivelyOn(r))
+                    if (r != null && !EwUnitStateManager.IsPointDefenseRadar(unit, r) && EwUnitStateManager.IsSensorCommandedOn(r))
                         count++;
                 }
             }
@@ -4003,7 +4019,7 @@ namespace DynamicEwMod.UI
             for (int i = 0; i < list.Count; i++)
             {
                 SensorSystemRadar r = list[i];
-                if (r != null && !EwUnitStateManager.IsPointDefenseRadar(unit, r) && EwUnitStateManager.IsSensorEffectivelyOn(r))
+                if (r != null && !EwUnitStateManager.IsPointDefenseRadar(unit, r) && EwUnitStateManager.IsSensorCommandedOn(r))
                     return true;
             }
             return false;

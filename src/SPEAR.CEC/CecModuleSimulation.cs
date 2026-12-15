@@ -192,22 +192,34 @@ namespace SPEAR.CEC
                 if (!radar.IsDestroyed && radar.CurrentDamageType == DamageValues.DamageType.No) intact++;
             }
             var state = new CecAvailability(intact, total);
+            bool factorChanged = false;
+            bool offlineChanged = false;
+            bool becameReceiveOnly = false;
             if (found)
             {
-                ref Sample prev = ref Samples[targetIdx];
-                if (prev.State.Factor != state.Factor) CecCapability.InvalidateRelayChoices();
-                if (prev.State.Offline != state.Offline)
-                {
-                    InvalidateTracks(id);
-                }
-                else if (prev.State.Delay != state.Delay)
+                var prevState = Samples[targetIdx].State;
+                factorChanged = prevState.Factor != state.Factor;
+                offlineChanged = prevState.Offline != state.Offline;
+                if (!offlineChanged && prevState.Delay != state.Delay)
                 {
                     var tier = CecCapability.GetPlatformProfile(unit).CecTier;
-                    if (prev.State.CanSend(tier) && !state.CanSend(tier))
-                        InvalidateOutgoingTracks(id);
+                    becameReceiveOnly = prevState.CanSend(tier) && !state.CanSend(tier);
                 }
             }
+            // Write the new sample BEFORE firing any invalidation callbacks so re-entrant GetState() sees the updated state.
             Samples[targetIdx] = new Sample { InstanceId = id, Frame = frame, Time = now, State = state };
+            if (offlineChanged)
+            {
+                InvalidateTracks(id);
+            }
+            else if (becameReceiveOnly)
+            {
+                InvalidateOutgoingTracks(id);
+            }
+            if (factorChanged)
+            {
+                CecCapability.NotifyDamageStateChanged();
+            }
             return state;
         }
 

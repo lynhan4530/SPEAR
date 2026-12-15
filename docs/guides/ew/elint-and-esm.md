@@ -14,6 +14,7 @@ Select any friendly unit with a passive ESM or RWR receiver and open **Radio Rou
 
 - **Progressive classification:** When your receiver first picks up a hostile jammer, it does not magically know its name. It begins as **Unknown jammer** with a bearing and advances its identification percentage over continued observations until the emitter is classified.
 - **Independent identities:** Identifying an emitter (or getting a triangulated position fix) does not automatically identify the ship or aircraft carrying it—emitter identity and platform identity remain realistically separate.
+- **Huntable hostile relays:** Digital ESM receivers (`Wideband` out to ~80–95 nmi; `Early digital` inside ~30–40 nmi) can detect enemy aircraft or ships that are **actively forwarding** datalink traffic even while radar-silent—starting as **Unknown datalink** and classifying to **Datalink relay** (`State: RELAY`) without leaking platform identity. Idle relays and analog receivers stay silent. See [Comms Relay Guide](comms-relay.md#huntable-relay-emissions-elint).
 - **Receiver summary:** At a glance, the card shows your unit's passive receiver tier, active emitter count, current warning counts, and look-through status. If all receivers are off or damaged, it clearly reports **Receiver inactive**.
 
 ## The Live ELINT Window
@@ -24,7 +25,7 @@ Click **ELINT** beside **3D Profile** to open the full intercept table for the c
 | --- | --- |
 | **Emitter & ID** | Shows **Unknown** while classifying, then the emitter name once identified (RWR-only rows show warnings without ID progress). |
 | **Bearing & Band** | Rounded bearing (`000°–359°`) and confirmed frequency band (or a dash if unavailable). |
-| **State** | Current activity: `SEARCH`, `TRACK`, `LOCK`, `LAUNCH`, or `JAM`. |
+| **State** | Current activity: `SEARCH`, `TRACK`, `LOCK`, `LAUNCH`, `JAM`, or `RELAY` (active hostile datalink relay). |
 | **Strength** | `Weak`, `Medium`, or `Strong` relative to your receiver's threshold. |
 | **Position** | Bearing-only line or a shared triangulated fix. |
 

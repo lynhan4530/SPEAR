@@ -50,6 +50,7 @@ namespace DynamicEwMod.Compat
                 SPEAR.CEC.CecCapability.ExternalDirectHopJammedCheck = EwDatalinkManager.IsDirectPeerHopJammed;
                 SPEAR.CEC.CecCapability.ExternalRouteLoad = EwDatalinkRelayManager.RouteLoad;
                 SPEAR.CEC.CecCapability.ExternalRouteUsed = EwDatalinkRelayManager.RecordOth;
+                SPEAR.CEC.CecCapability.ExternalRelayStateInvalidated = EwDatalinkRelayManager.OnExternalStateChanged;
             }
 
             Type capType = SPEAR.CEC.CecPlugin.IsLoaded ? typeof(SPEAR.CEC.CecCapability) : FindType("CecMod.CecCapability");
@@ -105,6 +106,7 @@ namespace DynamicEwMod.Compat
             SPEAR.CEC.CecCapability.ExternalDirectHopJammedCheck = null;
             SPEAR.CEC.CecCapability.ExternalRouteLoad = null;
             SPEAR.CEC.CecCapability.ExternalRouteUsed = null;
+            SPEAR.CEC.CecCapability.ExternalRelayStateInvalidated = null;
             EwDatalinkRelayManager.Reset();
         }
 

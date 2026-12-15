@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | **DynamicRCS** | Realistic aspect- and loadout-dependent Radar Cross Section signatures | [DynamicRCS Guide](docs/guides/rcs.md) |
 | **DynamicIR** | Dynamic infrared/thermal signatures, plume heating, and DIRCM effects | [DynamicIR Guide](docs/guides/ir.md) |
-| **CEC** | Cooperative Engagement Capability datalink sharing and damage degradation | [CEC Guide](docs/guides/cec.md) |
-| **DynamicEW** | Electronic warfare, jamming, counter-ARM, Auto-EW Crew, and live ELINT intercept panel | [DynamicEW Guide](docs/guides/ew.md) |
+| **CEC** | Realistic per-standard datalink horizons, 1-hop OTH relay, and battle-damage degradation | [CEC Guide](docs/guides/cec.md) |
+| **DynamicEW** | Directional jamming, anti-jam comms relay, counter-ARM, Auto-EW Crew, and live ELINT | [DynamicEW Guide](docs/guides/ew.md) |
 
 ## Quick Install
 

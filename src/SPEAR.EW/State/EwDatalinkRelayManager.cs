@@ -36,11 +36,16 @@ namespace DynamicEwMod.State
     internal static class EwDatalinkRelayManager
     {
         private static readonly Dictionary<int, bool> _manualDisabledByUnitId = new(256);
+        private static readonly HashSet<int> _covertRelayAllowedByUnitId = new();
         private static readonly List<RelayHop> Links = new(1024);
         private static readonly List<ActiveRelayRecord> Hubs = new(256);
         private static readonly Dictionary<int, int> HubIndex = new(256);
+        private static readonly List<ObjectBase> SyncUnits = new(64);
         private static double _lastTime = -1;
+        private static double _lastSyncTime = -1;
         private static bool _dirty;
+        private static bool _syncDirty;
+        private static bool _inSync;
         internal static int TotalAntiJamSaves, TotalOthRelayLinks, TotalC2IsolationReliefs, TotalRelayEsmDetections;
         internal static int ActiveRelayedPeerCount { get; private set; }
         internal static int ActiveRelayedUplinkCount { get; private set; }
@@ -49,6 +54,7 @@ namespace DynamicEwMod.State
         internal static void Reset()
         {
             _manualDisabledByUnitId.Clear();
+            _covertRelayAllowedByUnitId.Clear();
             EwDatalinkManager.ResetMission();
             Links.Clear();
             Hubs.Clear();
@@ -56,12 +62,16 @@ namespace DynamicEwMod.State
             TotalAntiJamSaves = TotalOthRelayLinks = TotalC2IsolationReliefs = TotalRelayEsmDetections = 0;
             ActiveRelayedPeerCount = ActiveRelayedUplinkCount = 0;
             _lastTime = -1;
+            _lastSyncTime = -1;
+            _syncDirty = false;
+            _inSync = false;
             Invalidate();
         }
 
         private static void Invalidate()
         {
             _dirty = true;
+            _syncDirty = true;
             EwDatalinkManager.ResetPeerCache();
             if (CecPlugin.IsLoaded) CecCapability.InvalidateRelayChoices();
         }
@@ -69,29 +79,113 @@ namespace DynamicEwMod.State
         internal static void Tick(double now)
         {
             if (now < _lastTime) Reset();
-            if (now == _lastTime) return;
-            _lastTime = now;
-            for (int i = Links.Count - 1; i >= 0; i--)
+            if (now != _lastTime || _syncDirty)
             {
-                var h = Links[i];
-                if (now - h.Time <= 2 && h.A != null && !h.A.IsDestroyed && h.B != null && !h.B.IsDestroyed &&
-                    h.Hub != null && h.A._taskforce == h.Hub._taskforce && (h.B._taskforce == h.A._taskforce || (h.Missile && h.B._taskforce == null)) &&
-                    CanUnitRelay(h.Hub, h.Bands, out _) && (!h.Missile || IsMidcourse((Missile)h.B))) continue;
-                Links.RemoveAt(i);
-                _dirty = true;
+                _lastTime = now;
+                for (int i = Links.Count - 1; i >= 0; i--)
+                {
+                    var h = Links[i];
+                    if (now - h.Time <= 2 && h.A != null && !h.A.IsDestroyed && h.B != null && !h.B.IsDestroyed &&
+                        h.Hub != null && h.A._taskforce == h.Hub._taskforce && (h.B._taskforce == h.A._taskforce || (h.Missile && h.B._taskforce == null)) &&
+                        CanUnitRelay(h.Hub, h.Bands, out _) && (!h.Missile || IsMidcourse((Missile)h.B))) continue;
+                    Links.RemoveAt(i);
+                    _dirty = true;
+                }
+            }
+            if (!_inSync && (_syncDirty || _lastSyncTime < 0 || now - _lastSyncTime >= 0.75))
+                SyncTaskforceRelayLinks(now);
+        }
+
+        private static void SyncTaskforceRelayLinks(double now)
+        {
+            if (_inSync) return;
+            _syncDirty = false;
+            _lastSyncTime = now;
+            if (!EwConfig.EnableMod) return;
+            bool needOth = CecPlugin.IsLoaded && CecConfig.RealisticDatalinkHorizon && CecConfig.EnableOthDatalinkRelay;
+            bool needAntiJam = EwConfig.EnableDatalinkJamming && EwConfig.EnableAntiJamRelay;
+            if (!needOth && !needAntiJam) return;
+
+            _inSync = true;
+            try
+            {
+                SyncTaskforce(Globals._playerTaskforce);
+                SyncTaskforce(Globals._enemyTaskforce);
+            }
+            finally
+            {
+                _inSync = false;
             }
         }
 
+        private static void SyncTaskforce(Taskforce tf)
+        {
+            if (tf == null) return;
+            SyncUnits.Clear();
+            bool hasAnyRelay = false;
+            for (int g = 0; g < 3; g++)
+            {
+                var list = Group(tf, g);
+                if (list == null) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var u = list[i];
+                    if (u == null || u.IsDestroyed || u.transform == null || u.isSubmerged() ||
+                        u._obp == null || u._obp._isCivilian || u._type == ObjectBase.ObjectType.Decoy ||
+                        u._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Deco) ||
+                        u._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine) ||
+                        (u is Aircraft ac && !ac._isInFlight) || (u is Helicopter helo && !helo._isInFlight))
+                        continue;
+                    if (CecPlugin.IsLoaded)
+                    {
+                        if (CecCapability.GetPlatformProfile(u).CecTier == CecTier.Tier0 || CecModuleSimulation.IsOffline(u))
+                            continue;
+                    }
+                    SyncUnits.Add(u);
+                    if (!hasAnyRelay && CanUnitRelay(u, 0, out _))
+                        hasAnyRelay = true;
+                }
+            }
+            if (!hasAnyRelay || SyncUnits.Count < 2)
+            {
+                SyncUnits.Clear();
+                return;
+            }
+            for (int i = 0; i < SyncUnits.Count; i++)
+            {
+                var a = SyncUnits[i];
+                for (int j = i + 1; j < SyncUnits.Count; j++)
+                {
+                    var b = SyncUnits[j];
+                    EwDatalinkManager.SyncPeerRelay(a, b, Distance(a, b));
+                }
+            }
+            SyncUnits.Clear();
+        }
+
+        internal static bool IsRelayMutedByEmcon(ObjectBase unit) =>
+            unit != null && EwUnitStateManager.IsUnitEmconCommanded(unit) && !_covertRelayAllowedByUnitId.Contains(unit.UniqueID);
+
         internal static bool IsCommsRelayEnabled(ObjectBase unit) =>
-            unit != null && !_manualDisabledByUnitId.ContainsKey(unit.UniqueID);
+            unit != null && !_manualDisabledByUnitId.ContainsKey(unit.UniqueID) && !IsRelayMutedByEmcon(unit);
+
+        internal static bool IsManualRelayDisabled(ObjectBase unit) =>
+            unit != null && _manualDisabledByUnitId.ContainsKey(unit.UniqueID);
 
         internal static void SetCommsRelayEnabled(ObjectBase unit, bool enabled)
         {
             if (unit == null) return;
-            if (enabled) _manualDisabledByUnitId.Remove(unit.UniqueID);
+            int id = unit.UniqueID;
+            if (enabled)
+            {
+                _manualDisabledByUnitId.Remove(id);
+                if (EwUnitStateManager.IsUnitEmconCommanded(unit))
+                    _covertRelayAllowedByUnitId.Add(id);
+            }
             else
             {
-                _manualDisabledByUnitId[unit.UniqueID] = true;
+                _covertRelayAllowedByUnitId.Remove(id);
+                _manualDisabledByUnitId[id] = true;
                 for (int i = Links.Count - 1; i >= 0; i--)
                     if (Links[i].Hub == unit) Links.RemoveAt(i);
             }
@@ -99,11 +193,48 @@ namespace DynamicEwMod.State
             EwUnitStateManager.NotifyMapOverlayChanged();
         }
 
-        internal static void ToggleCommsRelay(ObjectBase unit) => SetCommsRelayEnabled(unit, !IsCommsRelayEnabled(unit));
+        internal static void ToggleCommsRelay(ObjectBase unit)
+        {
+            if (unit == null) return;
+            // Clicking Relay while muted by EMCON enables covert radar-silent relaying without turning radars on.
+            if (IsRelayMutedByEmcon(unit) || IsManualRelayDisabled(unit))
+                SetCommsRelayEnabled(unit, true);
+            else
+                SetCommsRelayEnabled(unit, false);
+        }
+
+        internal static void PreserveRelayAcrossRadarShutoff(ObjectBase unit)
+        {
+            if (unit == null) return;
+            if (!_manualDisabledByUnitId.ContainsKey(unit.UniqueID) && !IsRelayMutedByEmcon(unit))
+                _covertRelayAllowedByUnitId.Add(unit.UniqueID);
+        }
+
+        internal static void OnEmconChanged(ObjectBase unit, bool emconOn)
+        {
+            if (unit == null) return;
+            if (emconOn)
+            {
+                _covertRelayAllowedByUnitId.Remove(unit.UniqueID);
+                for (int i = Links.Count - 1; i >= 0; i--)
+                    if (Links[i].Hub == unit) Links.RemoveAt(i);
+            }
+            Invalidate();
+            EwUnitStateManager.NotifyMapOverlayChanged();
+        }
+
+        internal static void OnExternalStateChanged()
+        {
+            _dirty = true;
+            _syncDirty = true;
+            EwDatalinkManager.ResetPeerCache();
+            EwUnitStateManager.NotifyMapOverlayChanged();
+        }
 
         internal static void OnUnitDestroyed(ObjectBase unit)
         {
             _manualDisabledByUnitId.Remove(unit.UniqueID);
+            _covertRelayAllowedByUnitId.Remove(unit.UniqueID);
             int previous = Links.Count;
             for (int i = Links.Count - 1; i >= 0; i--)
                 if (Links[i].Hub == unit || Links[i].A == unit || Links[i].B == unit)
@@ -132,8 +263,8 @@ namespace DynamicEwMod.State
             if (unit == null || unit.IsDestroyed || unit.isSubmerged() || unit._taskforce == null ||
                 (unit is Aircraft ac && !ac._isInFlight) || (unit is Helicopter helo && !helo._isInFlight) ||
                 GetUnitRelayTier(unit) == EwRelayTier.None) return false;
-            if (unit.Emcon.Value) { blockedReason = "EMCON"; return false; }
-            if (!IsCommsRelayEnabled(unit)) { blockedReason = "OFF"; return false; }
+            if (IsRelayMutedByEmcon(unit)) { blockedReason = "EMCON"; return false; }
+            if (IsManualRelayDisabled(unit)) { blockedReason = "OFF"; return false; }
             if (CecPlugin.IsLoaded && CecModuleSimulation.BlocksSender(unit)) { blockedReason = "DMG"; return false; }
             var jammers = unit._obp._ecmSystems;
             for (int i = 0; jammers != null && i < jammers.Count; i++)
@@ -243,6 +374,7 @@ namespace DynamicEwMod.State
                 if (Links[i].Matches(a, b))
                 {
                     if (relief && !Links[i].Relief) TotalC2IsolationReliefs++;
+                    if (Links[i].Relief && !relief) hop.Relief = true;
                     Links[i] = hop;
                     return;
                 }
@@ -285,7 +417,7 @@ namespace DynamicEwMod.State
         {
             bands = 0;
             if (a == null || b == null || a == b || a.IsDestroyed || b.IsDestroyed || a.isSubmerged() || b.isSubmerged() ||
-                a._taskforce != b._taskforce || b.Emcon.Value || b._obp == null || b._obp._isCivilian ||
+                a._taskforce != b._taskforce || (b == relay ? IsRelayMutedByEmcon(b) : b.Emcon.Value) || b._obp == null || b._obp._isCivilian ||
                 b._type == ObjectBase.ObjectType.Decoy || b._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Deco) ||
                 b._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine) ||
                 (b is Aircraft ac && !ac._isInFlight) || (b is Helicopter helo && !helo._isInFlight)) return 1;
@@ -325,6 +457,12 @@ namespace DynamicEwMod.State
             if (!EwConfig.EnableMod) return;
             float load = RouteLoad(a, b, r, standard);
             if (load < 1) Record(a, b, r, RelayReason.Oth, load, Bands((EwDatalinkFlags)standard));
+        }
+
+        internal static void RecordOthLoad(ObjectBase a, ObjectBase b, ObjectBase r, float load, DatalinkStandard standard)
+        {
+            if (!EwConfig.EnableMod || load >= 1) return;
+            Record(a, b, r, RelayReason.Oth, load, Bands((EwDatalinkFlags)standard));
         }
 
         private static bool Better(ObjectBase a, ObjectBase b, ObjectBase r, float load, ref float bestScore, ObjectBase best)
@@ -386,7 +524,7 @@ namespace DynamicEwMod.State
         }
 
         internal static bool TryFindMissileUplinkRelay(ObjectBase guider, Missile missile, in DatalinkEwProfile profile,
-            uint mask, float directLoad, bool oth, out float load)
+            uint mask, float directLoad, bool oth, out float load, bool forceRescue = false)
         {
             load = directLoad;
             var tf = guider._taskforce;
@@ -417,7 +555,7 @@ namespace DynamicEwMod.State
                     float second = EwDatalinkManager.ComputeReceiverBandJamLoad(rx, tx, tf, in profile,
                         Vector3.Distance(tx, rx) * (float)(EwPhysicsMath.UnityToMeters / 1000.0), mask);
                     float candidate = DatalinkRelayMath.ComputeRelayedMissileEffectiveLoad(first, second);
-                    if (candidate >= 1 || (!oth && candidate >= directLoad) || !Better(guider, missile, r, candidate, ref score, best)) continue;
+                    if (candidate >= 1 || (!oth && !forceRescue && candidate >= directLoad) || !Better(guider, missile, r, candidate, ref score, best)) continue;
                     best = r;
                     load = candidate;
                     bestBands = bands | mask;

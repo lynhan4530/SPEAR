@@ -104,7 +104,7 @@ class QaTests(unittest.TestCase):
     def fake_runner(self, args, env, check):
         self.assertIn("-NoLaunch", args)
         self.assertTrue(check)
-        case = qa.read(Path(args[args.index("-File", 4) + 1]))
+        case = qa.read(Path(args[args.index("-File", args.index("-File") + 1) + 1]))
         self.mission = case["missionPath"]
         directory = Path(env["SEAPOWER_RUNS_DIR"]) / case["id"]
         directory.mkdir()
@@ -260,7 +260,8 @@ class CecTests(unittest.TestCase):
                 (4, data["unknown"], dict(known=True), "FAIL"),
                 (5, data["partial"]["radars"][2], dict(grade="No"), "INCONCLUSIVE"),
                 (6, data["heldNear"], dict(consort=-1), "FAIL"),
-                (7, data["far"], dict(inReach=True), "FAIL"),
+                (7, data["far"], dict(inReach=False), "FAIL"),
+                (7, data["far"], dict(maxNm=250), "FAIL"),
                 (8, data["outgoing"], dict(consort=1), "FAIL"),
                 (9, data["half"], dict(role="Tier3"), "FAIL"),
                 (10, data["offlineIn"], dict(inReach=True), "FAIL"),

@@ -400,7 +400,8 @@ def live(matrix, profile, runner, game, batch, expected_pid=None):
     try:
         for name, spec in cases.items():
             check_status(bridge("get_game_status"), pid, previous)
-            subprocess.run([shutil.which("pwsh") or "powershell.exe", "-NoProfile", "-File", str(runner), "-File",
+            subprocess.run([shutil.which("pwsh") or "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                            "-File", str(runner), "-File",
                             str(QA / (name + ".json")), "-NoLaunch", "-Timeout", "300"],
                            env=env, check=True)
             previous = name + ".ini"

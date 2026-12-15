@@ -7,6 +7,7 @@ Add CEC design notes, reference files, and test reports directly to this folder.
 - [SPEAR source](../../src/SPEAR.CEC/)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
 - [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
+- [Realistic CEC horizon & 1-hop airborne/ship datalink relay](../EW/ANTI_JAM_COMMS_RELAY.md) *(design spec — Bucket #8)*
 - [Offline tests](../../tests/SPEAR.CEC.Tests/)
 - [Module damage discovery](MODULE_DAMAGE_DISCOVERY.md) — equipment state, repair and CEC reporting
 

@@ -18,6 +18,15 @@ Every ship, aircraft, and AWACS in a task force is assigned a CEC tier based on 
 
 When a healthy gateway spots a hostile aircraft or sea-skimming missile over the horizon, networked consorts receive that shared track and can prepare—or launch—engagements without ever lighting up their own search radars.
 
+## Realistic Datalink Horizons & 1-Hop Relay
+
+SPEAR models each datalink standard's real-world propagation limits rather than granting infinite ship-to-ship reach:
+
+- **Line-of-sight microwave & tactical links (`USG-2 CEC`, `Link 16`, `TTNT`, `MADL`, `IFDL`, `TKS-2`, `Fort-TVM`):** Ship-to-ship links are bound by the radar horizon (~24–28 nmi depending on mast height), while airborne units extend reach to ~200+ nmi.
+- **HF groundwave fallback (`Link 11`, `HN-900`, `RuNaval`):** Ships beyond line of sight automatically fall back to surface-wave HF links up to **250 nmi** (scaled by radar damage), trading bandwidth and jamming resistance for over-the-horizon reach.
+- **SATCOM cue-only:** Satellite-equipped units maintain a global cue-only tactical picture even when tactical links drop, without permitting fire-control engagements.
+- **1-hop airborne & warship relay:** An eligible friendly AWACS, picket warship, or helicopter within direct reach of both endpoints automatically bridges over-the-horizon `Link 16` / `CEC` traffic (up to 10 links for dedicated air gateways, 6 for surface warships, 3 for tactical aircraft/helos). See the [Comms Relay Guide](../ew/comms-relay.md) for anti-jam bypass, covert radar-silent relaying, and relay ELINT detection.
+
 ## Progressive Radar Damage
 
 In combat, topside hits shred antennas, waveguides, and radar arrays. Rather than treating a ship's datalink as an unrealistic all-or-nothing switch, SPEAR tracks the fraction of **intact air-search radars** on each unit and degrades its simulated CEC performance step by step:
@@ -26,7 +35,7 @@ In combat, topside hits shred antennas, waveguides, and radar arrays. Rather tha
 | --- | --- | --- | --- |
 | **All intact** | Normal configured tier | **0 s** | Full sharing range, full EW resistance, instant updates. |
 | **More than half intact** | Steps down one tier (Tier 1 → 2, Tier 2 → 3, Tier 3 → Receive-Only) | **+4 s** | Reduced reach and EW resistance; new shared tracks lag by 4 seconds. |
-| **Half or fewer intact** | **Receive-Only** | **+12 s** | Can still receive ally tracks, but can no longer contribute or relay outgoing tracks. |
+| **Half or fewer intact** | **Receive-Only** | **+12 s** | Can still receive ally tracks, but can no longer contribute or relay outgoing tracks (**`Relay: DMG`** lockout). |
 | **None intact** | **Offline** | **No sharing** | Completely cut off from the CEC network; fights on local sensors only. |
 
 A few details make this feel fair and predictable in battle:
@@ -49,7 +58,7 @@ A few details make this feel fair and predictable in battle:
   - **Configured** shows the unit's baseline CEC tier and profile source.
   - **Observed** lists its live onboard sensors and whether they are intact or damaged.
   - **SPEAR simulation** shows the current intact air-search fraction, effective sharing role, and any active track delay.
-- **Optional toggle:** If you prefer classic behavior without radar-damage link degradation, you can disable `RadarDamageDisablesLink` under `[CEC.Simulation]` in `BepInEx/config/com.spear.seapower.cfg` and restart.
+- **Optional toggles:** Under `[CEC.Simulation]` and `[CEC.Relay]` in `BepInEx/config/com.spear.seapower.cfg`, you can toggle `RadarDamageDisablesLink`, `RealisticDatalinkHorizon`, and `EnableOthDatalinkRelay` and restart.
 
 ---
 

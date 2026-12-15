@@ -33,11 +33,12 @@ Every half second, active C2 jammers build disruption load on eligible hostile u
 
 - **Counter-ARM synergy:** C2 jamming adds **2–8 seconds** to enemy Counter-ARM reaction and blink handoff timers—and Heavy or Severe disruption breaks remote land-site blinking coordination beyond 5 nmi.
 - **SATCOM resilience:** Units with explicit SATCOM links are harder to fully isolate, capping their C2 load below Severe.
+- **Comms relay relief:** If a **Severe** isolated unit has an active, unjammed 1-hop relay to a non-isolated friendly peer (such as an off-axis `E-2C` or picket ship), the relay lifts **network isolation**—stepping the unit back to **Heavy** with off-board track sharing restored, while its local OODA slowdown and deconfliction penalties remain active. See [Comms Relay Guide](comms-relay.md#compass-call-c2-isolation-relief).
 
 ## Reading Feedback on Screen
 
 - **On your jammer:** The EW status line shows how many hostile units are currently disrupted and how many have reached **Severe**. Press **Alt+E** to see the amber/violet (C2 Attack) or teal/amber (Hybrid) overlay on the tactical map.
-- **When *you* are being jammed:** Check **Incoming Spectrum Picture**—a **C2** badge appears whenever your unit is disrupted, and hovering explains the exact reaction and datalink penalties currently active.
+- **When *you* are being jammed:** Check **Incoming Spectrum Picture**—a **C2** badge appears whenever your unit is disrupted (turning amber **`Heavy (Relay holding off-board link · local OODA slowed)`** if a friendly relay is relieving Severe isolation), and hovering explains the exact penalties and relay link active.
 
 ## Tactical Takeaways
 

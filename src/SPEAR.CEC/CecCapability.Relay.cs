@@ -12,6 +12,7 @@ namespace SPEAR.CEC
         public static Func<ObjectBase, ObjectBase, float, bool> ExternalDirectHopJammedCheck;
         internal static Func<ObjectBase, ObjectBase, ObjectBase, DatalinkStandard, float> ExternalRouteLoad;
         internal static Action<ObjectBase, ObjectBase, ObjectBase, DatalinkStandard> ExternalRouteUsed;
+        internal static Action ExternalRelayStateInvalidated;
 
         private struct RouteCache
         {
@@ -25,6 +26,12 @@ namespace SPEAR.CEC
         private static double _lastRouteTime;
 
         internal static void InvalidateRelayChoices() => Routes.Clear();
+
+        internal static void NotifyDamageStateChanged()
+        {
+            Routes.Clear();
+            ExternalRelayStateInvalidated?.Invoke();
+        }
 
         internal static void ResetRelays()
         {
@@ -49,10 +56,10 @@ namespace SPEAR.CEC
         }
 
         public static bool IsEligibleRelayNode(ObjectBase unit) =>
-            unit != null && !unit.IsDestroyed && !unit.isSubmerged() && !unit.Emcon.Value &&
+            unit != null && !unit.IsDestroyed && !unit.isSubmerged() &&
             !(unit is Aircraft ac && !ac._isInFlight) && !(unit is Helicopter helo && !helo._isInFlight) &&
             GetRelayTier(unit) != CecRelayTier.None && !CecModuleSimulation.BlocksSender(unit) &&
-            (ExternalRelayEnabledCheck == null || ExternalRelayEnabledCheck(unit));
+            (ExternalRelayEnabledCheck != null ? ExternalRelayEnabledCheck(unit) : !unit.Emcon.Value);
 
         private static bool IsEndpointGateway(ObjectBase unit, PlatformProfile profile)
             => profile.IsGateway && IsEligibleRelayNode(unit);

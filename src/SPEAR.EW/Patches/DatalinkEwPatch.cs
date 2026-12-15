@@ -20,8 +20,26 @@ namespace DynamicEwMod.Patches
                 return;
             if (EgEwBridge.IsMissileManagedByEg(__instance))
                 return;
-            if (__instance.ConnectionLost.Value || __instance.ConnectionLostForever.Value)
+            if (__instance.ConnectionLostForever.Value)
                 return;
+
+            if (__instance.ConnectionLost.Value)
+            {
+                bool sarhTerminal = __instance._seeker != null &&
+                    __instance._seeker._guidanceType == AmmunitionParameters.GuidanceType.SemiActiveRadarHoming &&
+                    __instance._seeker.isActive();
+                if (!sarhTerminal && EwConfig.EnableAntiJamRelay &&
+                    __instance._launchPlatform != null && !__instance._launchPlatform.IsDestroyed &&
+                    __instance._guidingRadarSystem != null && __instance._guidingRadarSystem.IsOn.Value &&
+                    __instance._guidingRadarSystem.IsGuidingWeapon(__instance) &&
+                    __instance.CurrentIntendedTargetObject != null && !__instance.CurrentIntendedTargetObject.IsDestroyed &&
+                    EwDatalinkRelayManager.IsMidcourse(__instance) &&
+                    EwDatalinkManager.TryRescueMissileUplink(__instance))
+                {
+                    __instance.ConnectionLost.Value = false;
+                }
+                return;
+            }
 
             if (EwDatalinkManager.IsMissileUplinkJammed(__instance))
             {

@@ -12,6 +12,7 @@ Add EW design notes, reference files, and test reports directly to this folder.
 - [Offline tests](../../tests/SPEAR.EW.Tests/)
 - [Epic 2 (Part A) — Counter-ARM, Blinking & 3-Gen ARMs](EPIC_2_COUNTER_ARM.md) ([manual test sheet](COUNTER_ARM_MANUAL_TEST.md))
 - [Epic 2 (Part B) — Auto-EW Crew and AI EW Commander](EPIC_2_AUTO_EW_CREW.md) ([manual test sheet](AUTO_EW_CREW_MANUAL_TEST.md))
+- [Bucket #8 — Anti-Jamming Comms, Airborne/Ship Relay & Realistic CEC Horizon](ANTI_JAM_COMMS_RELAY.md) ([test table](COMMS_RELAY_MANUAL_TEST.md))
 - [Codex's ideas for the future — optional ELINT journal](CODEX_FUTURE_IDEAS.md)
 
 ## Peer reporting

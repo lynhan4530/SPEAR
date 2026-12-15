@@ -281,6 +281,7 @@ namespace SeaPowerTestBridge
                 var state = Call(Api.Sim, "GetState", unit);
                 return new { raw, scaled = state.GetType().GetMethod("PeerLoad", Flags).Invoke(state, new[] { raw }) };
             }
+            Call(Api.Ew, "ResetPeerCache");
             return new {
                 time = GameTime.missionElapsedTime, active, immune = Member(profile, "IsSatcom"),
                 carrierId = a.UniqueID, peerId = b.UniqueID, jammerId = jammer.UniqueID, mask,

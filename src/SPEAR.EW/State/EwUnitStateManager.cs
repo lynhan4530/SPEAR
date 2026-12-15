@@ -750,6 +750,73 @@ namespace DynamicEwMod.State
             return false;
         }
 
+        private static readonly AccessTools.FieldRef<SensorSystem, bool> RequestEnableRef =
+            AccessTools.FieldRefAccess<SensorSystem, bool>("_requestEnable");
+
+        private static readonly AccessTools.FieldRef<SensorSystem, bool> RequestDisableRef =
+            AccessTools.FieldRefAccess<SensorSystem, bool>("_requestDisable");
+
+        internal static bool IsSensorCommandedOn(SensorSystem sensor)
+        {
+            if (sensor == null || sensor.IsDestroyed || sensor.Inoperable.Value)
+                return false;
+            if (RequestDisableRef != null && RequestDisableRef(sensor))
+                return false;
+            if (RequestEnableRef != null && RequestEnableRef(sensor))
+                return true;
+            return IsSensorEffectivelyOn(sensor);
+        }
+
+        internal static bool IsUnitEmconCommanded(ObjectBase unit)
+        {
+            if (unit == null || unit.IsDestroyed)
+                return false;
+            var obp = unit._obp;
+            if (obp == null)
+                return unit.Emcon.Value;
+
+            bool anySearch = false;
+            bool anyCommandedOn = false;
+            bool anyPendingDisable = false;
+            var search = obp._searchRadarSystems;
+            if (search != null)
+            {
+                for (int i = 0; i < search.Count; i++)
+                {
+                    var r = search[i];
+                    if (r == null || r.IsDestroyed || IsPointDefenseRadar(unit, r))
+                        continue;
+                    anySearch = true;
+                    if (RequestEnableRef != null && RequestEnableRef(r))
+                        return false;
+                    if (IsSensorCommandedOn(r))
+                        anyCommandedOn = true;
+                    if (RequestDisableRef != null && RequestDisableRef(r))
+                        anyPendingDisable = true;
+                }
+            }
+
+            if (anyCommandedOn)
+                return false;
+            if (anySearch && anyPendingDisable)
+                return true;
+
+            var ecms = obp._ecmSystems;
+            if (ecms != null)
+            {
+                for (int i = 0; i < ecms.Count; i++)
+                {
+                    var ecm = ecms[i];
+                    if (ecm == null || ecm.IsDestroyed || CarrierLaunchStandby.IsSilent(ecm))
+                        continue;
+                    if (RequestEnableRef != null && RequestEnableRef(ecm))
+                        return false;
+                }
+            }
+
+            return unit.Emcon.Value;
+        }
+
         internal static void ApplyUnitEmcon(ObjectBase unit, bool enableEmcon, bool message)
         {
             if (unit == null || unit.IsDestroyed)
@@ -843,6 +910,8 @@ namespace DynamicEwMod.State
                     }
                 }
             }
+
+            EwDatalinkRelayManager.OnEmconChanged(unit, enableEmcon);
         }
 
         internal static void SetFormationEmcon(ObjectBase referenceShip, bool enableEmcon)
@@ -894,7 +963,7 @@ namespace DynamicEwMod.State
             if (unit == null || unit.IsDestroyed)
                 return;
 
-            ApplyUnitEmcon(unit, !unit.Emcon.Value, message: true);
+            ApplyUnitEmcon(unit, !IsUnitEmconCommanded(unit), message: true);
             NotifyMapOverlayChanged();
         }
 
@@ -908,7 +977,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < list.Count; i++)
             {
                 SensorSystemRadar r = list[i];
-                if (r != null && !IsPointDefenseRadar(unit, r) && IsSensorEffectivelyOn(r))
+                if (r != null && !IsPointDefenseRadar(unit, r) && IsSensorCommandedOn(r))
                 {
                     anyOn = true;
                     break;
@@ -916,6 +985,9 @@ namespace DynamicEwMod.State
             }
 
             bool turnOn = !anyOn;
+            bool wasEmcon = IsUnitEmconCommanded(unit);
+            if (!turnOn)
+                EwDatalinkRelayManager.PreserveRelayAcrossRadarShutoff(unit);
             if (turnOn && unit.Emcon.Value)
             {
                 unit.Emcon.Value = false;
@@ -929,6 +1001,8 @@ namespace DynamicEwMod.State
                 if (turnOn) r.Enable(); else r.Disable();
             }
             unit.IsAirSearchRadarsOn.Value = turnOn;
+            if (turnOn && wasEmcon)
+                EwDatalinkRelayManager.OnEmconChanged(unit, false);
             NotifyMapOverlayChanged();
         }
 
@@ -942,7 +1016,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < list.Count; i++)
             {
                 SensorSystemRadar r = list[i];
-                if (r != null && !IsPointDefenseRadar(unit, r) && IsSensorEffectivelyOn(r))
+                if (r != null && !IsPointDefenseRadar(unit, r) && IsSensorCommandedOn(r))
                 {
                     anyOn = true;
                     break;
@@ -950,6 +1024,9 @@ namespace DynamicEwMod.State
             }
 
             bool turnOn = !anyOn;
+            bool wasEmcon = IsUnitEmconCommanded(unit);
+            if (!turnOn)
+                EwDatalinkRelayManager.PreserveRelayAcrossRadarShutoff(unit);
             if (turnOn && unit.Emcon.Value)
             {
                 unit.Emcon.Value = false;
@@ -963,6 +1040,8 @@ namespace DynamicEwMod.State
                 if (turnOn) r.Enable(); else r.Disable();
             }
             unit.IsSurfaceSearchRadarsOn.Value = turnOn;
+            if (turnOn && wasEmcon)
+                EwDatalinkRelayManager.OnEmconChanged(unit, false);
             NotifyMapOverlayChanged();
         }
 
@@ -972,8 +1051,11 @@ namespace DynamicEwMod.State
                 return;
 
             bool isSilentStandbyEcm = sensor is SensorSystemECM ecmToggle && CarrierLaunchStandby.IsSilent(ecmToggle);
-            bool currentlyOn = IsSensorEffectivelyOn(sensor) && !isSilentStandbyEcm;
+            bool currentlyOn = IsSensorCommandedOn(sensor) && !isSilentStandbyEcm;
             bool turnOn = !currentlyOn;
+            bool wasEmcon = IsUnitEmconCommanded(unit);
+            if (!turnOn && sensor is SensorSystemRadar)
+                EwDatalinkRelayManager.PreserveRelayAcrossRadarShutoff(unit);
             if (turnOn)
             {
                 if (unit.Emcon.Value)
@@ -984,6 +1066,8 @@ namespace DynamicEwMod.State
                 if (sensor is SensorSystemECM wakeEcm)
                     CarrierLaunchStandby.Release(wakeEcm);
                 sensor.Enable();
+                if (wasEmcon)
+                    EwDatalinkRelayManager.OnEmconChanged(unit, false);
             }
             else
             {

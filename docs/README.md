@@ -8,8 +8,8 @@ Documentation is split into **Player & GitHub Guides** (quick to read) and **Int
 - [Pillars Overview](guides/pillars.md) — Quick summary of all Stage 1 modules
 - [DynamicRCS](guides/rcs.md) — Radar signatures, external stores, and RCS diagnostics
 - [DynamicIR](guides/ir.md) — Dual-band thermal signatures, seekers, and IR diagnostics
-- [CEC](guides/cec.md) — Network datalink sharing and battle-damage degradation
-- [DynamicEW](guides/ew.md) — Electronic warfare, counter-ARM, Auto-EW Crew, ESM, and live ELINT
+- [CEC](guides/cec.md) — Network datalink sharing, realistic horizons, and battle-damage degradation
+- [DynamicEW](guides/ew.md) — Electronic warfare, anti-jam comms relay, counter-ARM, Auto-EW Crew, ESM, and live ELINT
 
 ## Internal & Agent Reference
 

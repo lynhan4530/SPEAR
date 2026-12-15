@@ -138,11 +138,44 @@ namespace DynamicEwMod.State
             return shouldDrop;
         }
 
+        internal static bool TryRescueMissileUplink(Missile missile)
+        {
+            if (!EwConfig.EnableMod || !EwConfig.EnableDatalinkJamming || !EwConfig.EnableAntiJamRelay ||
+                missile == null || missile.IsDestroyed)
+                return false;
+
+            if (!EvaluateMissileUplinkJamLoad(missile, out DatalinkJamTier tier, out float jamLoad, out bool shouldDrop, forceRelayAttempt: true))
+                return false;
+
+            var guider = missile._guidingRadarSystem?._baseObject ?? missile._launchPlatform;
+            bool relayed = EwDatalinkRelayManager.TryGetHop(guider, missile, out _);
+            if (!relayed || shouldDrop)
+                return false;
+
+            double now = GameTime.missionElapsedTime;
+            string guiderName = missile._guidingRadarSystem?._baseObject?.DisplayNameShort
+                ?? missile._launchPlatform?.DisplayNameShort
+                ?? "?";
+            _activeUplinksByMissileId[missile.UniqueID] = new ActiveJammedUplinkRecord
+            {
+                MissileId = missile.UniqueID,
+                Guider = guider, Missile = missile, Relayed = true,
+                AmmoName = missile._ap?._ammunitionFileName ?? missile.DisplayNameShort,
+                GuiderName = guiderName,
+                Tier = tier,
+                JamLoad = jamLoad,
+                Dropped = false,
+                Timestamp = now
+            };
+            return true;
+        }
+
         internal static bool EvaluateMissileUplinkJamLoad(
             Missile missile,
             out DatalinkJamTier tier,
             out float jamLoad,
-            out bool shouldDrop)
+            out bool shouldDrop,
+            bool forceRelayAttempt = false)
         {
             tier = DatalinkJamTier.Tier3_LegacyNarrowband;
             jamLoad = 0f;
@@ -196,8 +229,8 @@ namespace DynamicEwMod.State
             if (EwConfig.EnableAntiJamRelay && EwDatalinkRelayManager.IsMidcourse(missile))
             {
                 oth = !EwDatalinkRelayManager.InHorizon(guider, missile, txPos);
-                if ((oth || jamLoad >= .35f) && EwDatalinkRelayManager.TryFindMissileUplinkRelay(
-                    guider, missile, in linkProfile, linkBandMask, jamLoad, oth, out float effective))
+                if ((oth || forceRelayAttempt || jamLoad >= .35f) && EwDatalinkRelayManager.TryFindMissileUplinkRelay(
+                    guider, missile, in linkProfile, linkBandMask, jamLoad, oth, out float effective, forceRescue: forceRelayAttempt))
                 {
                     jamLoad = effective;
                     oth = false;
@@ -236,6 +269,16 @@ namespace DynamicEwMod.State
             }
 
             return jammed;
+        }
+
+        internal static void SyncPeerRelay(ObjectBase a, ObjectBase b, float linkDistUnity)
+        {
+            if (!EwConfig.EnableMod || a == null || b == null || a == b || a.IsDestroyed || b.IsDestroyed)
+                return;
+
+            var status = EvaluatePeerStatus(a, b, linkDistUnity, true);
+            if (status.Incompatible)
+                EvaluatePeerStatus(b, a, linkDistUnity, true);
         }
 
         internal static void ResetPeerCache()
@@ -285,7 +328,7 @@ namespace DynamicEwMod.State
 
             float load;
             RelayReason reason = RelayReason.None;
-            // A UI read can observe traffic but must not start forwarding or emitting.
+            // A UI read can observe traffic (and evaluate available relays read-only) without starting forwarding or emitting.
             if (!commit && EwDatalinkRelayManager.TryGetHop(p1, p2, out var active))
             {
                 hub = active.Hub;
@@ -294,19 +337,23 @@ namespace DynamicEwMod.State
             }
             else if (hub != null)
             {
-                if (!commit) return new PeerCacheEntry { Incompatible = true };
                 reason = RelayReason.Oth;
                 load = EwDatalinkRelayManager.RouteLoad(p1, p2, hub, (SPEAR.CEC.DatalinkStandard)flags);
+                if (commit)
+                {
+                    if (load < 1) EwDatalinkRelayManager.RecordOthLoad(p1, p2, hub, load, (SPEAR.CEC.DatalinkStandard)flags);
+                    else EwDatalinkRelayManager.Release(p1, p2);
+                }
             }
             else
             {
                 load = EvaluateDirectPeerJamLoad(p1, p2, distance, flags);
-                if (commit && load >= 1 && EwConfig.EnableAntiJamRelay &&
+                if (load >= 1 && EwConfig.EnableAntiJamRelay &&
                     EwDatalinkRelayManager.TryFindAntiJamPeerRelay(p1, p2, flags, out hub, out float via))
                 {
                     load = via;
                     reason = RelayReason.AntiJam;
-                    EwDatalinkRelayManager.RecordAntiJam(p1, p2, hub, load, flags);
+                    if (commit) EwDatalinkRelayManager.RecordAntiJam(p1, p2, hub, load, flags);
                 }
                 else if (commit) EwDatalinkRelayManager.Release(p1, p2);
             }
