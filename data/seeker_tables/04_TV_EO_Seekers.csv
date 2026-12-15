@@ -1,0 +1,37 @@
+FileName,DisplayName,Type,TargetType,SecondaryTargetType,LandAttackCapability,GuidanceType,LandAttackGuidanceType,VesselAttackGuidanceType,MidCourseCorrection,NightVisionLevel,Zoom,SeekerFovWideDeg,SeekerFovNarrowDeg,SeekerGimbalFovDeg,HasExplicitGimbalFov,SeekerPassiveRangeNm,SeekerActiveRangeNm,SharedSensorLink,TargetMemory,InsDriftDegPerMin,HasExplicitInsDrift,MaxVelocityKt,MaxLaunchRangeNm,InVanillaBaseGame,InActiveLoadOrder,SourceModName,SourceWorkshopId
+usn_rgm-109m,RGM-109M,Missile,ASuW,,Installation,ActiveRadarHoming,TVHoming,ActiveRadarHoming,RadioCommand,0,1,120,10,,False,30,30,True,False,,False,550,950,False,True,Euromod - Main Pack,3629144864
+dts_agm-130,AGM-130,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,2,40,40,,False,10,10,True,False,,False,1268,40,False,True,F-15E StrikeEagle,3553116604
+eu_pars_3_lr,PARS 3 LR,Missile,ASuW,AAW,All,TVHoming,TVHoming,TVHoming,None,0,2,90,90,,False,5,0,False,True,,False,564.3,3.78,False,True,French Helicopter Package,3567228449
+fr__mdcn,MdCN,Missile,ASuW,,Installation,TVHoming,TVHoming,TVHoming,None,0,1,60,60,,False,0,0,False,False,,False,550,540,False,True,Charles De Gaulle & Modern French Navy,3567256221
+fr__mdcn_sub,MdCN,Missile,ASuW,,Installation,TVHoming,TVHoming,TVHoming,None,0,1,60,60,,False,0,0,False,False,,False,550,540,False,True,Charles De Gaulle & Modern French Navy,3567256221
+fr_pgm2000_tv,PGM2000,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,3,40,40,,False,0,0,True,False,,False,992,16.21,False,True,French Air Force,3758943352
+fr_pgm500_tv,PGM500,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,3,40,40,,False,0,0,True,False,,False,992,16.21,False,True,French Air Force,3758943352
+gre_as11,AS-11,Missile,ASuW,,,TVHoming,TVHoming,TVHoming,WireGuided,0,1,60,60,,False,10,0,False,False,,False,370,3,False,True,Sea Lynx,3455931957
+gre_as12,AS-12,Missile,ASuW,,,TVHoming,TVHoming,TVHoming,WireGuided,0,1,60,60,,False,10,0,False,False,,False,200,8,False,True,Sea Lynx,3455931957
+iaf_agm-142_tv,AGM-142,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,3,40,40,,False,0,0,True,False,,False,1020,32.4,False,True,French Air Force,3758943352
+idaf_popeye_tv,AGM-142A,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,3,40,40,,False,0,0,True,False,,False,1020,43,False,True,F-16D Barak,3505388387
+plaaf_kab-1500kr,KAB-1500Kr,Bomb,ASuW,,,TVHoming,TVHoming,TVHoming,None,0,1,45,45,,False,5,0,False,True,,False,540,30,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_kd-63,KD-63,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,1.8,20,20,,False,0,0,True,False,,False,500,108,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_kd-88,KD-88,Missile,ASuW,,,TVHoming,TVHoming,TVHoming,RadioCommand,0,1,45,45,,False,50,15,True,True,,False,580,200,False,True,J10C,3481228992
+plaaf_kh-29te,Kh-29TE,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,30,30,,False,0,0,False,False,,False,850,16.2,False,True,PLAAF Aircraft Pack,3812111085
+raaf_agm-142e,AGM-142E,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,2,4,40,40,,False,0,0,True,False,,False,1020,50,False,True,Euromod - Modern Royal Australian Navy Mod,3820759806
+rn_sea_eagle_tv,AJ.168,Missile,ASuW,,,TVHoming,TVHoming,TVHoming,None,0,2,90,90,,False,20,0,False,True,,False,595,32.4,False,True,Royal Navy Expansion Mod,3491248180
+roc_agm65,AGM-65 Maverick,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,90,90,,False,20,0,False,True,,False,500,17,False,True,Republic of China Armed Forces (Under repair),3836580322
+su_as-14,Kh-29T,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,30,30,,False,0,0,False,False,,False,992,16.1,False,False,Georgia Campaign,3627612033
+su_as-14_LQS,Kh-29T,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,30,30,,False,20,0,False,False,,False,1500,16.1,False,True,SU-57,3503594612
+su_as-18,Kh-59M,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,1,2,30,30,,False,0,0,True,False,,False,582,110,False,True,Sukhoi Su-27,3434072450
+su_as-18a_LQS,Kh-59M,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,1,2,30,30,,False,0,0,True,False,,False,582,110,False,True,SU-57,3503594612
+su_kab-1500kr,KAB-1500KR,Bomb,ASuW,,,TVHoming,TVHoming,TVHoming,None,0,3,90,90,,False,20,0,False,True,,False,540,30,False,True,Sukhoi Su-27,3434072450
+usaf_gbu-15v1,GBU-15(V)1,Missile,,,,TVHoming,TVHoming,TVHoming,None,0,1,60,60,,False,0,0,False,False,,False,540,40,False,False,Custom Loadout Editor,3606134711
+usn_agm-62e,AGM-62E,Bomb,ASuW,,,TVHoming,TVHoming,TVHoming,WireGuided,1,5,90,90,,False,25,0,False,True,,False,540,40,False,True,US Naval Aviation,3737267013
+usn_agm-65b,AGM-65B,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,90,90,,False,20,0,False,True,,False,500,17,True,True,Vanilla,original
+usn_agm_84k,AGM-84K,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,1,90,90,,False,20,0,True,False,,False,590,150,False,False,Red Storm Arsenal,3413868677
+usn_walleye1,AGM-62A,Bomb,ASuW,,,TVHoming,TVHoming,TVHoming,None,0,3,90,90,,False,20,0,False,True,,False,540,22,False,False,Custom Loadout Editor,3606134711
+usn_walleye2,AGM-62B,Bomb,ASuW,,,TVHoming,TVHoming,TVHoming,RadioCommand,0,1,45,45,,False,5,0,True,True,,False,540,30,True,True,Vanilla,original
+wp_as-13,Kh-59,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,2,30,30,,False,0,0,True,False,,False,553,21.6,True,True,Vanilla,original
+wp_as-14,AS-14T,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,30,30,,False,0,0,False,False,,False,850,16.2,False,True,SU-25 Frogfoot,3451166840
+wp_as-14b,Kh-29T,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,30,30,,False,0,0,False,False,,False,850,16.2,True,True,Vanilla,original
+wp_as_18,Kh-59M,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,RadioCommand,0,2,30,30,,False,0,0,True,False,,False,600,115,False,False,Red Storm Arsenal,3413868677
+wp_kab-500kr,KAB-500Kr,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,45,45,,False,0,0,False,True,,False,1200,15,False,True,MIG-29 Family,3417446309
+wp_kab-500kr_LQS,KAB-500Kr,Missile,ASuW,,All,TVHoming,TVHoming,TVHoming,None,0,2,45,45,,False,0,0,False,True,,False,650,15,False,True,SU-57,3503594612
+wp_kab_1500kr,KAB-1500KR,Bomb,ASuW,,,TVHoming,TVHoming,TVHoming,None,0,3,90,90,,False,20,0,False,True,,False,540,30,False,False,Red Storm Arsenal,3413868677

@@ -1,0 +1,113 @@
+FileName,DisplayName,TargetType,GuidanceType,SecondaryPassiveRadarGuidanceType,PassiveRadarGuidanceFrequencies,IniFrequency,SeekerPassiveRangeNm,SeekerActiveRangeNm,SeekerFovWideDeg,SeekerFovNarrowDeg,SeekerGimbalFovDeg,HasExplicitGimbalFov,TargetMemory,ARSeekerDeviationCoefficient,MaxVelocityKt,MaxLaunchRangeNm,InVanillaBaseGame,InActiveLoadOrder,SourceModName,SourceWorkshopId
+ac_aim-120d,,AAW,ActiveRadarHoming,Full,All,X-Band,40,20,80,80,,False,True,0.02,1900,97.2,False,False,Georgia Campaign,3627612033
+b-2_agm-109b,AGM-109B,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,60,15,,False,False,0.02,550,243,False,True,B-2 Spirit,3480965706
+b-2_lrasm,AGM-158C,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,15,15,,False,True,0.02,580,500,False,True,B-2 Spirit,3480965706
+eu_aim-120d-3,AIM-120D-3,AAW,ActiveRadarHoming,Full,All,X-Band,14,14,60,60,,False,True,0.02,1600,89.2,False,True,Eurofighter Typhoon,3587877691
+fr_aster_30_blk1_nt_mi,,AAW,ActiveRadarHoming,Full,All,Ka-Band,11,11,60,60,,False,True,0.02,3000,86.5,False,True,SAM Pack,3437105712
+ins_barak_1,Barak_1,AAW,ActiveRadarHoming,Full,,X-Band,30,14,45,45,,False,True,0.02,1600,6,False,True,Euromod-India-Navy,3807164392
+ins_barak_8,Barak_8,AAW,ActiveRadarHoming,Full,,X-Band,30,14,45,45,,False,True,0.02,2700,27,False,True,Euromod-India-Navy,3807164392
+ins_barak_8-er,Barak_8-ER,AAW,ActiveRadarHoming,Full,,X-Band,40,14,45,45,,False,True,0.02,3200,81,False,True,Euromod-India-Navy,3807164392
+ins_stil-1,Stil-1,AAW,ActiveRadarHoming,Full,,X-Band,30,14,45,45,,False,True,0.02,2700,27,False,True,Euromod-India-Navy,3807164392
+jmsdf_type23_sam,Type 23 SAM,AAW,ActiveRadarHoming,Full,,X-Band,0,11,60,60,120,True,True,0.02,2835,28.35,False,True,JMSDF Fleet v1.4.3,3814016483
+KH-555S,KH-555S,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,60,15,,False,True,0.02,540,1619,False,True,TU-160,3509329205
+pla_yj-12b,YJ-12B-High-trajectory,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,60,10,,False,True,0.02,1650,270,False,True,PLA Land Unit Pack,3733719765
+pla_yj-62,YJ-62,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,60,10,,False,True,0.02,533,242,False,True,PLA Land Unit Pack,3733719765
+plaaf_akf-98a,AKF-98A,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,50,60,10,,False,False,0.02,550,320,False,True,J-16,3506979898
+plaaf_pl-12a,PL-12A,AAW,ActiveRadarHoming,Full,All,X-Band,9,9,90,90,,False,True,0.02,1600,64.86,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_pl-15_s,PL-15,AAW,ActiveRadarHoming,Full,All,X-Band,13,13,90,90,,False,True,0.02,1600,125,False,True,PLAAF Aircraft Pack,3812111085
+plan_3m_80mbe,3M-80MBE,ASuW,ActiveRadarHoming,Full,,X-Band,0,14,120,10,,False,True,0.02,1667,130,False,False,Red Storm Arsenal,3413868677
+plan_cj10k,CJ-10K,ASuW,ActiveRadarHoming,Full,All,Ku-Band,0,14,120,5,,False,True,0.02,550,300,False,False,Red Storm Arsenal,3413868677
+plan_pl12a,PL-12A,AAW,ActiveRadarHoming,Full,All,X-Band,9,9,90,90,,False,True,0.02,1600,64.86,False,False,Red Storm Arsenal,3413868677
+plan_pl15,PL-15,AAW,ActiveRadarHoming,Full,All,X-Band,13,13,90,90,,False,True,0.02,1600,125,False,False,Red Storm Arsenal,3413868677
+plan_yj-62,YJ-62,ASuW,ActiveRadarHoming,Full,All,Ku-Band,20,20,60,10,,False,False,0.02,533,216,False,True,PLAN Pack,3775128499
+plan_yj_62,YJ-62,ASuW,ActiveRadarHoming,Full,All,Ku-Band,0,14,60,10,,False,False,0.02,533,216,False,False,Red Storm Arsenal,3413868677
+rfn_3m54,3M54,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,35,60,10,,False,True,0.02,534,410,False,True,Russian Navy 21,3597650470
+rfn_3m54t,,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,35,60,10,,False,True,0.02,534,410,False,True,Russian Navy 21,3597650470
+rfn_3m55,SS-N-26,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,27,60,10,,False,True,0.02,1737,430,False,True,Russian Navy 21,3597650470
+roc_hf-2e,,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,60,10,,False,False,0.02,550,250,False,True,Republic of China Armed Forces (Under repair),3836580322
+rok_saam-400k,K-SAAM,AAW,ActiveRadarHoming,Full,,X-Band,30,14,45,45,,False,True,0.02,2000,31.3,False,True,Euromod-South Korea Navy,3789208859
+rok_saam-400k-er,K-SAAM-ER,AAW,ActiveRadarHoming,Full,,X-Band,30,14,45,45,,False,True,0.02,2700,31.3,False,True,Euromod-South Korea Navy,3789208859
+rok_ssm-700k,SSM-700K,ASuW,ActiveRadarHoming,Full,,Ku-Band,20,20,45,10,,False,True,0.02,610,118,False,True,Euromod-South Korea Navy,3789208859
+su_ss-n-22_air,P-270,ASuW,ActiveRadarHoming,Full,All,X-Band,20,20,60,10,,False,False,0.02,1555,135,False,True,1143.5 Kuznetsov,3438479626
+usn_agm_109b,AGM-109B,ASuW,ActiveRadarHoming,Full,All,Ku-Band,0,14,120,5,,False,True,0.02,550,300,False,False,Red Storm Arsenal,3413868677
+usn_agm_110l,AGM-110L,ASuW,ActiveRadarHoming,Full,All,Ku-Band,0,14,60,10,,False,True,0.02,10000,2500,False,False,Red Storm Arsenal,3413868677
+usn_agm_158c,AGM-158C,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,15,15,,False,True,0.02,580,564,False,False,Red Storm Arsenal,3413868677
+usn_aim-120d-3,AIM-120D-3,AAW,ActiveRadarHoming,Full,All,X-Band,13,13,60,60,,False,True,0.02,1600,89.2,False,True,F-22,3418252667
+usn_aim-120d3,AIM-120D3,AAW,ActiveRadarHoming,Full,All,X-Band,13,13,60,60,,False,True,0.02,1600,108.1,False,True,US Naval Aviation,3737267013
+usn_aim-260a,AIM-260A,AAW,ActiveRadarHoming,Full,All,X-Band,19,19,45,45,,False,True,0.02,1600,113.5,False,True,F-22,3418252667
+usn_aim-424,AIM-424,AAW,ActiveRadarHoming,Full,All,X-Band,19,19,60,60,,False,True,0.02,1600,250,False,True,US Naval Aviation,3737267013
+usn_aim_120d,AIM-120D-3,AAW,ActiveRadarHoming,Full,All,X-Band,13,13,60,60,,False,True,0.02,1600,108.1,False,False,Red Storm Arsenal,3413868677
+usn_rgm-109b,RGM-109B,ASuW,ActiveRadarHoming,Full,All,Ku-Band,50,50,60,10,,False,True,0.02,470,250,True,True,Vanilla,original
+usn_rgm-109b1,RGM-109B1,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,60,10,,False,False,0.02,550,250,False,True,Euromod - Main Pack,3629144864
+usn_rgm-109e5a,RGM-109E5a,ASuW,ActiveRadarHoming,Full,All,Ku-Band,100,20,60,10,,False,False,0.02,550,950,False,True,Euromod - Main Pack,3629144864
+usn_rgm-109m,RGM-109M,ASuW,ActiveRadarHoming,Full,All,,30,30,120,10,,False,False,0.02,550,950,False,True,Euromod - Main Pack,3629144864
+usn_rgm_109b3,RGM-109B,ASuW,ActiveRadarHoming,Full,All,Ku-Band,0,20,60,10,,False,False,0.02,550,423,False,False,Red Storm Arsenal,3413868677
+usn_rgm_110b,RGM-110B,ASuW,ActiveRadarHoming,Full,All,Ku-Band,150,75,60,10,,False,True,0.02,3670,428.6,False,False,Red Storm Arsenal,3413868677
+usn_rgm_110l,RGM-110L,ASuW,ActiveRadarHoming,Full,All,Ku-Band,150,75,60,10,,False,True,0.02,10000,2500,False,False,Red Storm Arsenal,3413868677
+usn_rgm_158c,RGM-158C,ASuW,ActiveRadarHoming,Full,All,Ku-Band,0,20,15,15,,False,True,0.02,580,564,False,False,Red Storm Arsenal,3413868677
+usn_rim-162h,RIM-162H,AAW,ActiveRadarHoming,Full,,X-Band,0,11,60,60,120,True,True,0.02,2700,27,False,True,Euromod - Main Pack,3629144864
+usn_rim_162a_blk2,RIM-162H,AAW,ActiveRadarHoming,Full,,X-Band,0,14,45,45,,False,True,0.02,2700,27,False,False,Red Storm Arsenal,3413868677
+usn_rim_174b,RIM-174B,AAW,ActiveRadarHoming,Full,All,X-Band,0,14,60,60,120,True,True,0.02,3500,260,False,False,Red Storm Arsenal,3413868677
+usn_rim_174c,RIM-174C,AAW,ActiveRadarHoming,Full,All,X-Band,0,14,60,60,120,True,True,0.02,5444,360,False,False,Red Storm Arsenal,3413868677
+usn_ugm-109b,UGM-109B,ASuW,ActiveRadarHoming,Full,All,Ku-Band,50,50,60,10,,False,True,0.02,470,250,True,True,Vanilla,original
+usn_ugm_109e,UGM-109M,ASuW,ActiveRadarHoming,Full,All,Ku-Band,25,25,90,6,,False,True,0.02,475,1000,False,False,Red Storm Arsenal,3413868677
+wp_ss-n-12,P-500,ASuW,ActiveRadarHoming,Full,All,X-Band,25,25,90,90,,False,True,0.02,1300,300,True,True,Vanilla,original
+wp_ss-n-19,P-700,ASuW,ActiveRadarHoming,Full,All,Ka-Band,35,35,120,120,,False,True,0.02,1100,270,True,True,Vanilla,original
+wp_ss-n-22,P-270,ASuW,ActiveRadarHoming,Full,All,X-Band,20,20,60,10,,False,False,0.02,1555,50,True,True,Vanilla,original
+wp_ss-n-22b,P-270M,ASuW,ActiveRadarHoming,Full,All,X-Band,20,20,60,10,,False,False,0.02,1555,135,True,True,Vanilla,original
+wp_ss-n-26a_mw,3M55 Oniks,ASuW,ActiveRadarHoming,Full,,X-Band,65,65,90,10,,False,False,0.02,1320,320,False,True,Russian Submarines,3468260539
+wp_ss_n_19a,SS-N-19A,ASuW,ActiveRadarHoming,Full,All,Ka-Band,35,35,120,120,,False,True,0.02,1100,483,False,False,Red Storm Arsenal,3413868677
+wp_ss_n_22b_air,Kh-41,ASuW,ActiveRadarHoming,Full,All,X-Band,20,20,60,10,,False,False,0.02,1555,135,False,False,Red Storm Arsenal,3413868677
+b-2_jsow_sead,AGM-154A-2,ASuW,AntiRadiationHoming,None,All,,25,0,60,60,,False,True,0.02,1000,70,False,True,B-2 Spirit,3480965706
+plaaf_ld-10,LD-10,ASuW,AntiRadiationHoming,None,All,X-Band,25,0,90,90,,False,True,0.02,1600,54,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_ld-8a,LD-8A,ASuW,AntiRadiationHoming,None,All,,25,0,60,60,,False,True,0.02,1600,60,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_ld-8a_LQS,LD-8A,ASuW,AntiRadiationHoming,None,All,,80,0,60,60,,False,True,0.02,1600,80,False,True,J-20A,3591563716
+plaaf_ld-8a_s,LD-8A,ASuW,AntiRadiationHoming,None,All,,25,0,60,60,,False,True,0.02,1600,60,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_yj-91,YJ-91,ASuW,AntiRadiationHoming,None,All,,40,0,60,60,,False,True,0.02,1824,59.45,False,True,J10C,3481228992
+plaaf_yj-91_ayone,YJ-91,ASuW,AntiRadiationHoming,None,All,,81,0,90,90,,False,True,0.02,2300,81,False,True,PLAN Type 001 Aircraft Carrier Liaoning,3774859959
+plaaf_yj-91_l111,YJ-91,ASuW,AntiRadiationHoming,None,X-Band,,40,0,60,60,,False,True,0.02,2310,59.45,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_yj-91_l112,YJ-91,ASuW,AntiRadiationHoming,None,L-Band;S-Band,,40,0,60,60,,False,True,0.02,2310,59.45,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_yj-91_l113,YJ-91,ASuW,AntiRadiationHoming,None,C-Band;X-Band,,40,0,60,60,,False,True,0.02,2310,59.45,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_yj-91a,YJ-91A,ASuW,AntiRadiationHoming,None,L-Band;S-Band;C-Band;X-Band,,45,0,60,60,,False,True,0.02,2640,59.45,False,True,PLAAF Aircraft Pack,3812111085
+plan_ld_10,LD-10,ASuW,AntiRadiationHoming,None,,X-Band,12,12,90,90,,False,True,0.02,2600,64.86,False,False,Red Storm Arsenal,3413868677
+rn_as-37,,ASuW,AntiRadiationHoming,None,All,,25,0,60,60,,False,True,0.02,553,60,False,True,Royal Navy Expansion Mod,3491248180
+rn_sea_eagle_arm,AS.37,ASuW,AntiRadiationHoming,None,All,,80,0,60,60,,False,True,0.02,595,32.4,False,True,Royal Navy Expansion Mod,3491248180
+roc_tc2a,Sky Sword IIA,ASuW,AntiRadiationHoming,None,All,,80,0,90,90,,False,True,0.02,2100,80,False,True,Republic of China Armed Forces (Under repair),3836580322
+ru_kh-31pd,KH-31PD,ASuW,AntiRadiationHoming,None,L-Band;S-Band;C-Band;X-Band,,45,0,60,60,,False,True,0.02,2640,85,False,True,MIG-29 Family,3417446309
+su_as-17a,KH-31P,ASuW,AntiRadiationHoming,None,All,,130,0,60,60,,False,True,0.02,1824,59.45,False,True,Sukhoi Su-27,3434072450
+usn_agm-122a,AGM-122A,ASuW,AntiRadiationHoming,None,S-Band;C-Band;X-Band,,25,0,60,60,,False,True,0.02,1450,10,True,True,Vanilla,original
+usn_agm-45,AGM-45B-10,ASuW,AntiRadiationHoming,None,S-Band;C-Band;X-Band,,25,0,60,60,,False,True,0.02,1000,21.5,True,True,Vanilla,original
+usn_agm-78,AGM-78D,ASuW,AntiRadiationHoming,None,All,,80,0,60,60,,False,True,0.02,2300,60,True,True,Vanilla,original
+usn_agm-88,AGM-88,ASuW,AntiRadiationHoming,None,All,,80,0,90,90,,False,True,0.02,2100,80,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+usn_agm-88a,AGM-88A,ASuW,AntiRadiationHoming,None,All,,80,0,90,90,,False,True,0.02,2100,80,True,True,Vanilla,original
+usn_agm-88b,AGM-88B,ASuW,AntiRadiationHoming,None,All,,80,0,90,90,,False,True,0.02,2100,80,False,True,Euromod - Main Pack,3629144864
+usn_agm-88b_blk3a,AGM-88B,ASuW,AntiRadiationHoming,HomeOnJam,All,,80,0,90,90,,False,True,0.02,2100,80,False,True,Euromod - Main Pack,3629144864
+usn_agm-88c,AGM-88C,ASuW,AntiRadiationHoming,None,All,,80,0,90,90,,False,True,0.02,2100,80,False,True,Euromod - Main Pack,3629144864
+usn_agm-88c_blk5,AGM-88C,ASuW,AntiRadiationHoming,HomeOnJam,All,,80,0,90,90,,False,True,0.02,2100,80,False,True,Euromod - Main Pack,3629144864
+usn_agm-88e,AGM-88E,ASuW,AntiRadiationHoming,None,All,,80,0,90,90,,False,True,0.02,2100,80,False,True,F-16D Barak,3505388387
+usn_agm-88g,AGM-88G,ASuW,AntiRadiationHoming,None,All,,50,0,150,150,,False,True,0.02,540,75.67,False,True,F-22,3418252667
+usn_agm_122,AGM-122,ASuW,AntiRadiationHoming,None,S-Band;C-Band;X-Band,,25,0,60,60,,False,True,0.02,1300,10,False,False,Red Storm Arsenal,3413868677
+usn_agm_188,AGM-188A,ASuW,AntiRadiationHoming,None,All,,100,0,120,120,,False,True,0.02,4000,400,False,False,Red Storm Arsenal,3413868677
+usn_agm_78d,AGM-78D,ASuW,AntiRadiationHoming,None,All,,80,0,60,60,,False,True,0.02,2300,60,False,False,Red Storm Arsenal,3413868677
+usn_agm_88a,AGM-88A,ASuW,AntiRadiationHoming,None,All,,80,0,90,90,,False,True,0.02,2100,80,False,False,Red Storm Arsenal,3413868677
+usn_agm_88g,AGM-88G,ASuW,AntiRadiationHoming,None,All,,80,0,150,150,,False,True,0.02,540,160,False,False,Red Storm Arsenal,3413868677
+usn_rgm-8h,RGM-8H,ASuW,AntiRadiationHoming,None,All,,130,0,60,60,,False,True,0.02,1500,130,True,True,Vanilla,original
+wp_as-11,Kh-58,ASuW,AntiRadiationHoming,None,All,,135,0,60,60,,False,True,0.02,2000,86,True,True,Vanilla,original
+wp_as-12,Kh-25MP,ASuW,AntiRadiationHoming,None,L-Band;S-Band;C-Band;X-Band,,25,0,60,60,,False,True,0.02,1700,32.4,True,True,Vanilla,original
+wp_as-17a,KH-31A,ASuW,AntiRadiationHoming,None,All,,40,0,60,60,,False,True,0.02,1824,59.45,False,True,J10C,3481228992
+wp_as-17a_l111,KH-31P,ASuW,AntiRadiationHoming,None,X-Band,,40,0,60,60,,False,True,0.02,2310,59.45,False,True,MIG-29 Family,3417446309
+wp_as-17a_l112,KH-31P,ASuW,AntiRadiationHoming,None,L-Band;S-Band,,40,0,60,60,,False,True,0.02,2310,59.45,False,True,MIG-29 Family,3417446309
+wp_as-17a_l113,KH-31P,ASuW,AntiRadiationHoming,None,C-Band;X-Band,,40,0,60,60,,False,True,0.02,2310,59.45,False,True,MIG-29 Family,3417446309
+wp_as-17c_l-130,KH-31P(L-130),ASuW,AntiRadiationHoming,None,L-Band;S-Band;C-Band;X-Band;Ku-Band,,50,0,80,80,,False,True,0.02,1670,46,False,False,Custom Loadout Editor,3606134711
+wp_as_11b,Kh-58U,ASuW,AntiRadiationHoming,None,All,,25,0,60,60,,False,True,0.02,2800,145,False,False,Red Storm Arsenal,3413868677
+wp_as_17p,Kh-31P,ASuW,AntiRadiationHoming,None,All,,130,0,60,60,,False,True,0.02,1824,59.45,False,False,Red Storm Arsenal,3413868677
+ger_IDAS,IDAS,AAW,IRHoming,Full,All,,8.1,0,15,15,80,True,True,0.02,467,10.8,False,True,Euromod - Main Pack,3629144864
+knm_nsm_1a,NSM,ASuW,IRHoming,Full,All,,20,0,120,10,,False,True,0.02,620,165.6,False,True,Euromod - Main Pack,3629144864
+spa_jsm-sl,JSM-SL,ASuW,IRHoming,Full,All,,16,0,45,10,120,True,True,0.02,713,162,False,True,Spanish Navy Mod (Modern),3731208477
+usn_rgm_109e,RGM-109M,ASuW,IRHoming,Full,All,,20,0,120,10,,False,True,0.02,500,950,False,False,Red Storm Arsenal,3413868677
+usn_rgm_184a,RGM-184A,ASuW,IRHoming,Full,All,,20,0,120,10,,False,True,0.02,620,165.6,False,False,Red Storm Arsenal,3413868677
+usn_rim-116a,RIM-116A,AAW,IRHoming,Full,All,,1.5,0,15,15,90,True,True,0.02,1350,5,False,True,Euromod - Main Pack,3629144864
+usn_rim_116a,RIM-116A,AAW,IRHoming,Full,All,,1.5,0,15,15,90,True,True,0.02,1350,5,False,False,Red Storm Arsenal,3413868677
+usn_rim_116b,RIM-116B,AAW,IRHoming,Full,All,,5.2,0,15,15,90,True,True,0.02,1350,5,False,False,Red Storm Arsenal,3413868677
+usn_rim_116c,RIM-116C,AAW,IRHoming,Full,All,,10,0,15,15,90,True,True,0.02,1650,7.5,False,False,Red Storm Arsenal,3413868677
+usn_rim_66m5,RIM-66M-5,AAW,SemiActiveRadarHoming,Full,,,100,0,60,60,,False,False,0.02,2800,90.2,False,False,Red Storm Arsenal,3413868677

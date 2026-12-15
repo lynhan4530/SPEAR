@@ -1,6 +1,6 @@
 # Epic 3 — live electronic reports
 
-This local build expands the [accepted first pass](ESM_MANUAL_TEST.md). Gameplay acceptance is pending. The [original backlog](Standalone/Task/POST_LAUNCH_IMPROVEMENTS_BUCKET.md) records the design. The optional [journal proposal](CODEX_FUTURE_IDEAS.md) remains separate.
+This build expands the [accepted first pass](ESM_MANUAL_TEST.md). Player gameplay and physical UI acceptance passed on 2026-12-16. The [original backlog](Standalone/Task/POST_LAUNCH_IMPROVEMENTS_BUCKET.md) records the design. The [journal proposal](CODEX_FUTURE_IDEAS.md) is implemented and closed.
 
 ## Automated panel check
 
@@ -16,7 +16,7 @@ The focused run `dist/qa-elint02` used Release DLL SHA-256 `8171684cc01fc8c81d5d
 
 ### Window placement retest on 2026-12-13
 
-The integrated run `dist/qa-elint-layout01` resolved the E3-10 default overlap on Release DLL SHA-256 `729a4fc8eb9377ddf04731628f9f81391bb85e4823f21b2cf1e2a031654a34a9`. At 1920 × 1080, ELINT started at (80, 110) with size 762 × 336 and 3D Profile at (854, 110) with size 648 × 332. The 12 px gap persisted after reopening ELINT. The focused case and replay check both rectangles against the screen and each other. See `integrated/both.png` and `integrated/reopened.png`. The case recorded 90.6 FPS, zero bridge and EW errors, and the existing BepInEx log writer error. Stacking at 720p and reverse opening order passed offline. Physical input checks remain pending.
+The integrated run `dist/qa-elint-layout01` resolved the E3-10 default overlap on Release DLL SHA-256 `729a4fc8eb9377ddf04731628f9f81391bb85e4823f21b2cf1e2a031654a34a9`. At 1920 × 1080, ELINT started at (80, 110) with size 762 × 336 and 3D Profile at (854, 110) with size 648 × 332. The 12 px gap persisted after reopening ELINT. The focused case and replay check both rectangles against the screen and each other. See `integrated/both.png` and `integrated/reopened.png`. The case recorded 90.6 FPS, zero bridge and EW errors, and the existing BepInEx log writer error. Stacking at 720p and reverse opening order passed offline. Physical input checks (`E3-01`–`E3-10`) passed player verification on 2026-12-16.
 
 ## Player controls
 
@@ -50,15 +50,15 @@ Use SPEAR with the standalone pillars disabled. Verify built-in EW ownership on 
 
 Open [SPEAR ESM 02 - Live ELINT](../../tests/manual/SPEAR-ESM-02-Live-ELINT.ini) from Single Missions. This base-game fixture starts with Blue radars off, two Red ships with radars on and both sides on weapons hold. Start with Spruance, open **Radio Routine → Electronic Warfare → ELINT**, and compare the reports with Ticonderoga and Bunker Hill. The E-2C and EA-6B are available for aircraft UI checks. No scripted events force warnings, jamming or a shared fix. A qualifying wideband pair for E3-06 requires a separate scenario.
 
-| Case | Check | Expected result |
-|---|---|---|
-| E3-01 | Repeat the [first-pass mission](../../tests/manual/SPEAR-ESM-01-Passive-Intercepts.ini). | Retention and independent identity still work. The card and console use unsigned bearings. |
-| E3-02 | In ESM 02, select different friendly units with ELINT open. | Unit name, tier and rows follow selection. A radar report never appears as a jammer on the card. |
-| E3-03 | Review receiver profiles across base game and Workshop units. | Specific IDs take precedence over generic platform defaults. Unknown systems use the documented fallback. |
-| E3-04 | Compare Continuous and Auto on an eligible unit. Review friendly interference with its EW setting on and off. | The summary updates, modes stay local to the unit and no native sensor power toggle changes. |
-| E3-05 | Review overlapping reports and a radar-only shared track. | Distinct bands stay visible. Shared fix status reflects participation. No jammer label or new platform identity comes from the fix. |
-| E3-06 | Compare Trail and Counter-rotate in a qualifying game scenario. | The formation bonus applies only to an eligible wideband formation. The existing minimum map uncertainty still applies. |
-| E3-07 | Check Warnings only and Show all alongside native warnings. | Rows are unique per emitter. Warnings without a source do not reveal a name. No duplicate voice alert. |
-| E3-08 | Close and reopen ELINT, hide the HUD and leave the mission. | No orphaned window, stale reports or overlap with the 3D Profile button. |
-| E3-09 | Drag the lower-right corner, scroll both ways, change units and reopen ELINT. Double-click the corner. | Headers stay aligned. Size persists until reset. The grip stays on screen. |
-| E3-10 | Open both ELINT and 3D Profile. Alternate between dragging each title, resizing ELINT, toggling its filter and moving the profile slider. | Both windows respond independently. Closing either leaves the other interactive. |
+| Case | Check | Expected result | Status |
+|---|---|---|---|
+| E3-01 | Repeat the [first-pass mission](../../tests/manual/SPEAR-ESM-01-Passive-Intercepts.ini). | Retention and independent identity still work. The card and console use unsigned bearings. | Passed (player acceptance, 2026-12-16) |
+| E3-02 | In ESM 02, select different friendly units with ELINT open. | Unit name, tier and rows follow selection. A radar report never appears as a jammer on the card. | Passed (player acceptance, 2026-12-16) |
+| E3-03 | Review receiver profiles across base game and Workshop units. | Specific IDs take precedence over generic platform defaults. Unknown systems use the documented fallback. | Passed (player acceptance, 2026-12-16) |
+| E3-04 | Compare Continuous and Auto on an eligible unit. Review friendly interference with its EW setting on and off. | The summary updates, modes stay local to the unit and no native sensor power toggle changes. | Passed (player acceptance, 2026-12-16) |
+| E3-05 | Review overlapping reports and a radar-only shared track. | Distinct bands stay visible. Shared fix status reflects participation. No jammer label or new platform identity comes from the fix. | Passed (player acceptance, 2026-12-16) |
+| E3-06 | Compare Trail and Counter-rotate in a qualifying game scenario. | The formation bonus applies only to an eligible wideband formation. The existing minimum map uncertainty still applies. | Passed (player acceptance, 2026-12-16) |
+| E3-07 | Check Warnings only and Show all alongside native warnings. | Rows are unique per emitter. Warnings without a source do not reveal a name. No duplicate voice alert. | Passed (player acceptance, 2026-12-16) |
+| E3-08 | Close and reopen ELINT, hide the HUD and leave the mission. | No orphaned window, stale reports or overlap with the 3D Profile button. | Passed (player acceptance, 2026-12-16) |
+| E3-09 | Drag the lower-right corner, scroll both ways, change units and reopen ELINT. Double-click the corner. | Headers stay aligned. Size persists until reset. The grip stays on screen. | Passed (player acceptance, 2026-12-16) |
+| E3-10 | Open both ELINT and 3D Profile. Alternate between dragging each title, resizing ELINT, toggling its filter and moving the profile slider. | Both windows respond independently. Closing either leaves the other interactive. | Passed (player acceptance, 2026-12-16) |

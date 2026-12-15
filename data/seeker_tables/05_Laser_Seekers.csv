@@ -1,0 +1,68 @@
+FileName,DisplayName,Type,TargetType,SecondaryTargetType,LandAttackCapability,GuidanceType,LandAttackGuidanceType,VesselAttackGuidanceType,MidCourseCorrection,SeekerFovWideDeg,SeekerFovNarrowDeg,SeekerGimbalFovDeg,HasExplicitGimbalFov,SeekerPassiveRangeNm,MaxGuidedCorrectionM,TargetMemory,MaxVelocityKt,MaxLaunchRangeNm,InVanillaBaseGame,InActiveLoadOrder,SourceModName,SourceWorkshopId
+b-2_gbu-57,GBU-57,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,True,B-2 Spirit,3480965706
+cv16_gb-500,GB-500,Bomb,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,True,PLAN Type 001 Aircraft Carrier Liaoning,3774859959
+dts_apkws-ii,APKWS II,Missile,AAW,ASuW,All,LaserHoming,LaserHoming,LaserHoming,None,15,15,90,True,6,800,False,2000,6,False,True,Dingtools Weapon Pack,3760871384
+eu_brimstone_l,Brimstone,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,13,False,True,Eurofighter Typhoon,3587877691
+eu_mk_18,Mk 18,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,10,10,,False,10,800,True,540,10,False,True,Eurofighter Typhoon,3587877691
+fr_as-30l,AS-30L,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,3,3,,False,5.5,800,True,874,10.4,False,True,super frelon realism and New Marine Nationale Daphné class variants (F17),3388634083
+fr_gbu-12,GBU-12,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,True,Charles De Gaulle & Modern French Navy,3567256221
+fr_gbu-24,GBU-24,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,15,False,True,French Air Force,3758943352
+fr_gbu-49,GBU-49,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,RadioCommand,90,90,,False,15,800,True,540,15,False,True,French Air Force,3758943352
+fr_hot_3,Euromissile HOT 3,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,608.4,5.94,False,True,French Helicopter Package,3567228449
+fr_sbu-64,SBU-64,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,15,800,True,400,12,False,True,French Air Force,3758943352
+ger_cal_127mm_vulcano_glr_sal,127mm,Projectile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,60,60,,False,0,1000,False,540,40,False,True,Euromod - Main Pack,3629144864
+plaaf_gb-1000,GB-1000,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_gb-250,GB-250,Bomb,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_gb-3,GB-3,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,999,800,True,1000,17,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_gb-500,GB-500,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_hs-90a,BRM-90A,Missile,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,70,70,,False,2.7,800,False,768.6,4.3,False,True,PLAAF Aircraft Pack,3812111085
+rn_cp123,CP-123,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,True,True,Vanilla,original
+rn_starstreak,Starstreak,Missile,AAW,,,LaserHoming,LaserHoming,LaserHoming,None,60,60,,False,3,800,False,2311,3.8,False,True,Euromod - Main Pack,3629144864
+rn_starstreak_air,ATASK,Missile,AAW,,,LaserHoming,LaserHoming,LaserHoming,None,60,60,,False,3,800,False,2311,3.8,False,True,Euromod - Main Pack,3629144864
+roc_ah1w_agm114k,AGM-114K,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_ah64_agm114b,AGM-114B,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,4.32,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_ah64_agm114k,AGM-114K,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_ah64_apkws_m282,M282,Missile,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,70,70,,False,2.7,800,False,768.6,3.5,False,True,Republic of China Armed Forces (Under repair),3836580322
+spa_agm-114m,AGM-114M,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,3,800,False,860,5.94,False,True,Spanish Navy Mod (Modern),3731208477
+uav_agm-114k,AGM-114K,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,608.4,4.32,False,True,French Air Force,3758943352
+uav_gbu-12d,GBU-12D,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,10,10,,False,10,800,True,540,10,False,True,French Air Force,3758943352
+uav_gbu-49,GBU-49,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,RadioCommand,90,90,,False,15,800,True,540,15,False,True,French Air Force,3758943352
+uk_brimstone_l_heli,Brimstone,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,AH-64  Apache,3425450153
+uk_starstreak,Starstreak​,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,45,45,,False,10,800,False,1600,3.78,False,True,AH-64  Apache,3425450153
+usa_agm-114b_misaka,AGM-114B,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,4.32,False,True,AH-64  Apache,3425450153
+usa_agm-114b_zz,AGM-114B,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,4.32,False,True,US Naval Aviation,3737267013
+usa_agm-114k,AGM 114 K,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,608.4,5.94,False,True,French Helicopter Package,3567228449
+usa_agm-114k_hh,AGM-114K,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,US Naval Aviation,3737267013
+usa_agm-114k_misaka,AGM-114K,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,AH-64  Apache,3425450153
+usa_agm-114m_bf,AGM-114M,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,French Helicopter Package,3567228449
+usa_agm-114r2_hob,AGM-114R2,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,Euromod - Modern Royal Australian Navy Mod,3820759806
+usa_agm-114r_mp,AGM-114R,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,5.94,False,True,French Helicopter Package,3567228449
+usa_agm-179_laser,AGM-179L,Missile,ASuW,AAW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1300,8.6,False,True,US Naval Aviation,3737267013
+usa_agm_114r,AGM-114R,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,98,98,,False,10,800,False,1300,4.32,False,False,Red Storm Arsenal,3413868677
+usa_apkws_2_m282,M282,Missile,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,70,70,,False,2.7,800,False,768.6,3.5,False,True,AH-64  Apache,3425450153
+usaf_agm-114_hellfire,AGM 114,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,20,800,True,863,11,False,False,MQ-9 Reaper & RQ-170 Sentinel,3448133380
+usaf_bolt-117,BOLT-117,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,False,Custom Loadout Editor,3606134711
+usaf_gbu-11,GBU-11,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,False,Custom Loadout Editor,3606134711
+usaf_gbu-12d_LQS,GBU-12D,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,10,10,,False,10,800,True,540,10,False,True,JAS-39 Gripen,3520352434
+usaf_gbu-2,GBU-2,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,True,True,Vanilla,original
+usaf_gbu-24,GBU-24,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,15,False,True,F-16D Barak,3505388387
+usaf_gbu-54,GBU-54,Bomb,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,5,5,15,True,10,800,True,540,15,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+usmc_agm-65e,AGM-65E,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,1.5,1.5,90,True,12,800,True,500,17,False,True,Euromod - Main Pack,3629144864
+usn_agm-123,AGM-123,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,14,800,True,600,13.5,True,True,Vanilla,original
+usn_agm-65e,AGM-65E,Missile,,,,LaserHoming,LaserHoming,LaserHoming,None,60,60,,False,0,800,False,540,40,False,True,Custom Loadout Editor,3606134711
+usn_agm_65e,AGM-65E,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,1.5,1.5,90,True,12,800,True,500,17,False,False,Red Storm Arsenal,3413868677
+usn_agr-20a,AGR-20A,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,14,800,True,1940,6.5,False,False,Custom Loadout Editor,3606134711
+usn_agr-20f,AGR-20F,Missile,AAW,ASuW,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,14,800,True,1940,6.5,False,False,Custom Loadout Editor,3606134711
+usn_cal_203mm_clgp,203mm CLGP,Projectile,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,60,60,,False,0,800,False,540,40,True,True,Vanilla,original
+usn_gbu-10,GBU-10,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,True,True,Vanilla,original
+usn_gbu-12,GBU-12,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,True,True,Vanilla,original
+usn_gbu-12d,GBU-12D,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,10,10,,False,10,800,True,540,10,False,True,F-16D Barak,3505388387
+usn_gbu-16,GBU-16,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,True,True,Vanilla,original
+usn_gbu-24,GBU-24,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,20,800,True,540,20,True,True,Vanilla,original
+usn_gbu-27_117,GBU-27,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,False,False,F-117,3448845252
+usn_hydra_apkws,APKWS II,Missile,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,False,1409,4,False,True,US Naval Aviation,3737267013
+wp_as-10,Kh-25,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,5.5,800,False,1700,6.5,True,True,Vanilla,original
+wp_as-14a,AS-14L,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,30,30,,False,5.5,800,False,850,16.2,True,True,Vanilla,original
+wp_at-10,9M117,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,3,800,False,720,2.2,True,True,Vanilla,original
+wp_kab-500l,KAB-500L,Bomb,ASuW,,,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,10,800,True,540,10,True,True,Vanilla,original
+wp_s-25l,S-25-L,Missile,ASuW,,All,LaserHoming,LaserHoming,LaserHoming,None,90,90,,False,3.8,800,True,1360,3.8,False,False,Custom Loadout Editor,3606134711

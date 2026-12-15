@@ -49,7 +49,7 @@ Record accepted scope or rollout changes in the blueprint, player-visible change
 - Give each behavior one owner. Coordinate shared hooks in the host. Each built-in yields its hooks and UI to an active standalone counterpart. Keep all pillars independently switchable with zero update work while disabled.
 - **No new ExtendedGuidance cross-mod support:** Leave existing Stage 1 ExtendedGuidance bridges already present in `SPEAR.RCS`, `SPEAR.IR`, `SPEAR.CEC`, and `SPEAR.EW` untouched, but do **not** add or maintain ExtendedGuidance compatibility in any new implementations (new features, Stage 2 `Radar`/`Seeker`, or Stage 3 `Guns`/`CIC`).
 - Open **F10 → SPEAR** or **Ctrl+Shift+F8** for diagnostics and restart toggles. Settings live in `BepInEx/config/com.spear.seapower.cfg` under the game root. Standalone settings can seed initial values. Integrate player controls with native UI and check existing window IDs and menu slots.
-- Target Unity 2022.3 Mono, .NET Standard 2.1, BepInEx 5.4.21, Harmony 2.2 and Keel. Verify symbols and fields against the target game build. Keep hot loops on the main thread and allocation-free. Reuse per-tick results and avoid LINQ, closures and per-frame raycasts.
+- Target Unity 2022.3 Mono, .NET Standard 2.1, BepInEx 5.4.21, Harmony 2.2 and Keel. Verify symbols and fields against the local gitignored decompile in `.game-ref/Seapower-Scripts/` before invoking `ilspycmd` ad-hoc; refresh it after a game update with [sync-game-ref.ps1](scripts/sync-game-ref.ps1) (uses SHA-256 staleness check in `.game-ref/manifest.json`). Keep hot loops on the main thread and allocation-free. Reuse per-tick results and avoid LINQ, closures and per-frame raycasts.
 
 ## Multi-agent and Codex workflow
 
@@ -65,6 +65,9 @@ When running multiple agents or splitting work between Antigravity (architecture
 Run from the repository root in PowerShell. Choose the check that fits the change.
 
 ```powershell
+# Sync local gitignored decompile of Seapower-Scripts.dll into .game-ref/ (no-op if unchanged)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sync-game-ref.ps1
+
 # Offline Core checks only (.NET 8)
 dotnet run --project .\tests\SPEAR.Core.Tests -c Release
 

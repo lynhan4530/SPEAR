@@ -1,0 +1,248 @@
+FileName,DisplayName,Type,TargetType,SecondaryTargetType,LandAttackCapability,IsAawIr,IsAsuwOrLandIir,GuidanceType,LandAttackGuidanceType,VesselAttackGuidanceType,MidCourseCorrection,IsRearAspectOnly,TargetRearConeDeg,SeekerFovWideDeg,SeekerFovNarrowDeg,SeekerGimbalFovDeg,HasExplicitGimbalFov,SeekerPassiveRangeNm,AntiCountermeasuresBonus,HasExplicitAntiCmBonus,MinAfterSpoofSec,MaxAfterSpoofSec,TargetMemory,InsDriftDegPerMin,HasExplicitInsDrift,SeaSkimmingAltFt,MaxVelocityKt,MaxLaunchRangeNm,InVanillaBaseGame,InActiveLoadOrder,SourceModName,SourceWorkshopId
+aausn_agm-65f,,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,90,90,,False,20,0.45,True,0,0,True,,False,,500,17,False,True,US Naval Aviation,3737267013
+all_tungsten_rod,Tungsten Rod,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,0.5,0.5,10,True,0.0001,,False,0,0,True,,False,,15200,2000,False,False,Red Storm Arsenal,3413868677
+b-2_jassm,AGM-158B-2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,45,,False,25,0.9,True,0,0,True,,False,20,600,538,False,False,F-35C Lightning II Alt. Loadouts,3607989779
+b-2_jsow,AGM-154A-1,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,45,,False,10,,False,0,0,True,,False,,530,70,False,False,F-35C Lightning II Alt. Loadouts,3607989779
+b-2_lrasm_ER,AGM-158C-3,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,90,90,,False,25,0.9,True,0,0,True,,False,20,600,550,False,False,F-35C Lightning II Alt. Loadouts,3607989779
+bra_python3,Python 3,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1.5,1.5,90,True,12,0.5,True,0,0,False,,False,,2128,10.8,False,True,Euromod-Brazilian Armed Forces(2000),3678767059
+bra_python4,Python 4,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,20,20,120,True,12,0.1,True,0,0,False,,False,,2380,11.8,False,True,Euromod-Brazilian Armed Forces(2000),3678767059
+dts_agm-154a,AGM-154A,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.01,0.01,,False,100,0.9,True,0,0,False,,False,,680,60,False,True,F-15EX,3636386513
+dts_agm-158b-2,AGM-158B-2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,10,10,,False,15,0.6,True,0,0,False,,False,,595,800,False,True,F-15EX,3636386513
+dts_agm-158c-3,AGM-158C-3,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,30,30,,False,15,0.6,True,0,0,True,,False,50,595,565,False,True,F-15EX,3636386513
+dts_agm-65d,AGM-65D,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,90,90,,False,20,,False,0,0,True,,False,,500,17,False,True,F-15E StrikeEagle,3553116604
+dts_aim-9m,AIM-9M,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2.5,2.5,90,True,12,0.65,True,0,0,False,,False,,1433.7,9.8,False,True,F-15E StrikeEagle,3553116604
+dts_aim-9x,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,10,10,300,True,10,0.8,True,0,0,False,,False,,1800,12,False,True,F-15EX,3636386513
+dts_b-61,B61,Bomb,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.1,0.1,,False,100,,False,0,0,True,,False,,540,15,False,True,B-52H,3741944366
+dts_gbu-31,GBU-31,Bomb,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.01,0.01,,False,50,,False,0,0,True,,False,,540,15,False,True,F-15E StrikeEagle,3553116604
+dts_gbu-32,GBU-32,Bomb,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.1,0.1,,False,100,,False,0,0,True,,False,,540,15,False,True,F-15E StrikeEagle,3553116604
+dts_gbu-39,GBU-39,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.1,0.1,,False,100,,False,0,0,True,,False,,680,40,False,True,F-15E StrikeEagle,3553116604
+dts_gbu-53,GBU-53/B,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,0.1,0.1,,False,100,,False,0,0,True,,False,,680,60,False,True,F-15EX,3636386513
+dts_gbu-75,,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1,1,,False,1,,False,0,0,True,,False,,595,250,False,True,Dingtools Weapon Pack,3760871384
+eu_aim-9l-i,AIM-9L/I,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,5,0.25,True,0,0,False,,False,,1450,10,False,True,Eurofighter Typhoon,3587877691
+eu_iris-t,IRIS-T,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,140,True,15,0.95,True,0,0,False,,False,,1600,13.5,False,True,Eurofighter Typhoon,3587877691
+eu_iris-t_LQS,IRIS-T,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,140,True,15,0.95,True,0,0,False,,False,,1600,13.5,False,True,JAS-39 Gripen,3520352434
+eu_kepd_350,KEPD-350,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,120,5,5,50,True,10,0.95,True,0,0,True,,False,,650,270,False,True,Eurofighter Typhoon,3587877691
+eu_scalp-eg,SCALP-EG,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,120,5,5,50,True,10,0.95,True,0,0,True,,False,,550,270,False,True,Eurofighter Typhoon,3587877691
+f16_agm-154c,AGM-154C,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,15,True,10,0.9,True,0,0,False,,False,,680,65,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+f16_agm-158b-2,AGM-158B-2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,10,10,15,True,10,0.6,True,0,0,True,,False,,595,575,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+f16_agm-158c-3,AGM-158C-3,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,30,30,15,True,15,0.6,True,0,0,True,,False,50,595,565,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+f16_gbu-31,GBU-31,Bomb,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,30,30,,False,14,,False,0,0,True,,False,,540,57,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+f16_gbu-32,GBU-32,Bomb,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.1,0.1,,False,50,,False,0,0,True,,False,,540,60,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+f16_gbu-39,GBU-39,Bomb,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,2,2,,False,100,,False,0,0,True,,False,,540,60,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+f16_gbu-53,GBU-53/B,Bomb,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,2,2,2,True,100,,False,0,0,True,,False,,540,69,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+fork_agm-158c-1,AGM-158C-1,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,25,25,,False,15,0.6,True,0,0,True,,False,15,595,300,False,True,Pacific 2027 - Dynamic Campaign,3820272150
+fr_akeron,Akeron MP,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,70,0.5,0.5,70,True,5,0.7,True,0,0,True,,False,600,550,2.7,False,True,French army vehicule,3736147136
+fr_mica-ir,MICA-IR,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,2,2,130,True,10,0.7,True,0,0,True,,False,,1600,34,False,True,French Air Force,3758943352
+fr_mica-ir_vls,MICA-IR,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,2,2,130,True,10,0.4,True,0,0,True,,False,,1600,34,False,True,SAM Pack,3437105712
+fr_mica-ng-ir,MICA-IR NG,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,2,2,130,True,12,0.95,True,0,0,True,,False,,1600,57,False,True,French Air Force,3758943352
+fr_mistral,Mistral,Missile,AAW,ASuW,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,2.16,0.35,True,0,0,False,,False,,1809,4.32,False,True,Euromod - Main Pack,3629144864
+fr_mistral_air,Mistral,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,2.16,0.1,True,0,0,False,,False,,1809,4.32,False,True,French Helicopter Package,3567228449
+fr_mistral_f3,Mistral F3,Missile,AAW,ASuW,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,90,90,,False,7,0.6,True,0,0,False,,False,,1800,5,False,True,Charles De Gaulle & Modern French Navy,3567256221
+fr_mistral_ground,Mistral,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,3.24,0.25,True,0,0,False,,False,,1600,6.48,False,False,Ground upgrade: SPAA,3508275114
+fr_r530e,R.530E,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,120,5,5,30,True,10,0.3,True,0,0,False,,False,,1786,7.8,False,True,F-8 Crusader,3591820675
+fr_r550,R.550,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,230,4,4,60,True,3.5,0.05,True,0,0,False,,False,,1310,5.4,True,True,Vanilla,original
+fr_r550-2,R.550-2,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,10,0.5,True,0,0,False,,False,,1310,5.4,False,True,Etendard Family Jets,3555361900
+fr_r550_magic_2,R.550,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,230,4,4,60,True,5.9,0.1,True,0,0,False,,False,,1310,5.4,False,True,Euromod - Main Pack,3629144864
+fr_sbu-54,SBU-54,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.05,0.05,50,True,12,,False,0,0,True,,False,,400,12,False,True,French Air Force,3758943352
+fr_scalp-eg,SCALP-EG,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,120,5,5,50,True,10,0.95,True,0,0,True,,False,,550,270,False,True,French Air Force,3758943352
+fr_scalp-eg_LQS,SCALP-EG,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,120,5,5,50,True,10,0.95,True,0,0,True,,False,,550,270,False,True,JAS-39 Gripen,3520352434
+ger_aim-9l-i,AIM-9L/I,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.25,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+ger_cal_127mm_vulcano_glr_ir,127mm,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,12,0.5,True,0,0,True,,False,,2140,43,False,True,Euromod - Main Pack,3629144864
+ger_IDAS,IDAS,Missile,AAW,ASuW,,True,False,IRHoming,IRHoming,IRHoming,WireGuided,False,120,15,15,80,True,8.1,0.85,True,0,0,True,,False,,467,10.8,False,True,Euromod - Main Pack,3629144864
+ger_IRIS-T_SLM,IRIS-T SLM,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,Datalink,False,90,30,30,90,True,10,0.65,True,0,0,True,,False,,2000,21.6,False,True,Euromod - Main Pack,3629144864
+ger_IRIS-T_SLX,IRIS-T SLX,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,Datalink,False,90,30,30,90,True,12,0.85,True,0,0,True,,False,,2400,54,False,True,Euromod - Main Pack,3629144864
+idaf_python3,Python 3,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,3,3,90,True,5.5,0.5,True,0,0,False,,False,,1600,10.8,False,True,F-16D Barak,3505388387
+idaf_python5,Python 5,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1.5,1.5,180,True,8,0.05,True,0,0,False,,False,,1600,12.8,False,True,F-16D Barak,3505388387
+idaf_spice-1000,Spice-1000,Bomb,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,15,15,2,True,10,,False,0,0,True,,False,,540,55.4,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+idaf_spice-2000,Spice-2000,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,90,90,,False,10,,False,0,0,True,,False,,550,32.4,False,True,F-16D Barak,3505388387
+is_python3,Python 3,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1.5,1.5,90,True,12,0.5,True,0,0,False,,False,,2128,10.8,False,True,Euromod - Modern Armada de Chile,3776730617
+is_python4,Python 4,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,20,20,120,True,12,0.1,True,0,0,False,,False,,2380,11.8,False,True,Euromod - Modern Armada de Chile,3776730617
+isaf_shafrir_2,Shafrir 2,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,120,4,4,90,True,2.2,-0.05,True,0,0,False,,False,,1667,10,False,True,Euromod - Main Pack,3629144864
+jmsdf_type07_vlasroc,Type 07 VL-ASROC,Missile,ASW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,0,,False,0,0,False,,False,,787.5,16.8,False,True,JMSDF Fleet v1.4.3,3814016483
+jp_aam-3,AAM-3,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,5,5,120,True,4.5,0.35,True,0,0,False,,False,,1450,10,False,True,F-2A 'Viper Zero',3755769170
+jsdf_sam1,Tan-SAM 1,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,2.5,2.5,90,True,6,0.3,True,0,0,False,,False,,1370,5.4,True,True,Vanilla,original
+KH-101,KH-101,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,10,,False,80,0.9,True,0,0,True,,False,,496,2159,False,True,TU-160,3509329205
+knm_nsm_1a,NSM,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,120,10,,False,20,0.65,True,0,0,True,,False,12,620,165.6,False,True,Euromod - Main Pack,3629144864
+knm_penguin_mk2,AGM-119,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,10,,False,10,0.35,True,0,0,False,,False,30,563,19,True,True,Vanilla,original
+knm_penguin_mk3,AGM-119,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,10,,False,10,0.2,True,0,0,False,,False,20,563,30,False,False,Red Storm Arsenal,3413868677
+ko_bilyong_130mm,Bilyong,Missile,ASuW,AAW,ShoreTargetsOnly,True,True,IRHoming,IRHoming,IRHoming,Datalink,False,90,45,45,,False,40,0.35,True,0,0,False,,False,,1600,16,False,True,Euromod-South Korea Navy,3789208859
+mm_mistral,Mistral,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,90,90,,False,3,0.35,True,0,0,False,,False,,1800,5,False,True,Euromod - Main Pack,3629144864
+pla_hj-10a,HJ-10A,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,WireGuided,False,70,20,20,50,True,5,,False,0,0,True,,False,,330,13.5,False,True,PLA Land Unit Pack,3733719765
+pla_hq-19,HQ-19,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,60,60,,False,50,0.5,True,0,0,True,,False,,5600,175,False,True,PLA Land Unit Pack,3733719765
+pla_pl-2,PL-2A,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,40,4,4,56,True,2,-0.2,True,0,0,False,,False,,1130,6.5,True,True,Vanilla,original
+pla_pl-2b,PL-2B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,60,4,4,56,True,2,-0.1,True,0,0,False,,False,,1130,6.5,True,True,Vanilla,original
+pla_pl-5b,PL-5B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,120,4,4,80,True,3,-0.1,True,0,0,False,,False,,1280,8.6,True,True,Vanilla,original
+pla_pl-5c,PL-5C,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,80,True,5,0.25,True,0,0,False,,False,,1430,11,True,True,Vanilla,original
+plaaf_bbm2,BBM2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,20,,False,0,0,True,,False,,550,35.13,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_kd-63c,KD-63C,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,60,5,50,True,10.81,0.75,True,0,0,False,,False,200,500,135,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_kd-88a,KD-88,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,60,5,50,True,10.81,0.75,True,0,0,False,,False,200,560,97,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_pl-10,PL-10,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,0.5,0.5,150,True,8,0.05,True,0,0,True,,False,,2128,15.13,False,True,J10C,3481228992
+plaaf_pl-10_LQS,PL-10,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,0.5,0.5,150,True,8,0.05,True,0,0,True,,False,,2128,15.13,False,True,J-20A,3591563716
+plaaf_pl-2,PL-2,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,40,4,4,56,True,2,-0.2,True,0,0,False,,False,,1130,6.5,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_pl-5b,PL-5B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,120,4,4,80,True,3,-0.1,True,0,0,False,,False,,1280,8.6,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_pl-5c,PL-5C,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2,2,80,True,10,,False,0,0,False,,False,,1337.6,8.64,False,True,J10C,3481228992
+plaaf_pl-8,PL-8,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1.5,1.5,90,True,7,0.3,True,0,0,False,,False,,1600,10.8,False,True,PLAAF Aircraft Pack,3812111085
+plaaf_pl-8b,PL-8B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1.5,1.5,90,True,12,,False,0,0,False,,False,,2128,10.8,False,True,J10C,3481228992
+plan_cj_10a,CJ-10A,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,60,60,,False,0,,False,0,0,False,,False,80,520,1080,False,False,Red Storm Arsenal,3413868677
+plan_hq-10,HHQ-10,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2,2,75,True,5,,False,0,0,True,,False,,1600,5.4,False,True,PLAN Pack,3775128499
+plan_hq-10a,HQ-10A,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2,2,75,True,8,,False,0,0,True,,False,,1600,5.4,False,True,PLAN Pack,3775128499
+plan_hq10,HQ-10,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2,2,75,True,5,,False,0,0,True,,False,,1600,5.4,False,False,Red Storm Arsenal,3413868677
+plan_pl9,PL-9,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,0.5,0.5,80,True,5,0.7,True,0,0,False,,False,,1720,10.5,False,False,Red Storm Arsenal,3413868677
+plan_pl_8b,PL-8B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1.5,1.5,90,True,7.5,0.3,True,0,0,False,,False,,1600,10.8,False,False,Red Storm Arsenal,3413868677
+plan_yj-83a,YJ-83A,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,5,50,True,10.81,0.75,True,0,0,False,,False,8,640,85,False,True,PLAN Pack,3775128499
+plan_yj-83kh,YJ-83KH,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,5,50,True,10.81,0.75,True,0,0,False,,False,65,640,135,False,True,PLAAF Aircraft Pack,3812111085
+plan_yj61,YJ-61,Missile,ASuW,,"Installation,Mobile,ShoreTargetsOnly",False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,10,,False,10,0.25,True,0,0,False,,False,82,622,108,False,False,Red Storm Arsenal,3413868677
+plan_yj83a,YJ-83A,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,5,50,True,10.81,0.75,True,0,0,False,,False,8,640,85,False,False,Red Storm Arsenal,3413868677
+plan_yj83kh,YJ-83KH,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,5,50,True,10.81,0.75,True,0,0,False,,False,65,640,135,False,False,Red Storm Arsenal,3413868677
+PN_fr_mica_ir,VL Mica (IR) Ship to Air Ver,Missile,AAW,ASuW,ShoreTargetsOnly,True,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,2,2,130,True,12,0.95,True,0,0,True,,False,,2700,11,False,True,Euromod-HD Hyundai Export Ships Mod,3812454152
+raaf_agm-154c,AGM-154C,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,45,,False,8,0.7,True,0,0,True,,False,,1000,70,False,True,Euromod - Modern Royal Australian Navy Mod,3820759806
+raaf_agm-154c-1,AGM-154C-1,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,Datalink,False,90,45,45,,False,10,0.75,True,0,0,True,,False,,1000,70,False,True,Euromod - Modern Royal Australian Navy Mod,3820759806
+raaf_agm-158a,AGM-158A,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,10,10,,False,15,0.6,True,0,0,True,,False,,595,200,False,True,Euromod - Modern Royal Australian Navy Mod,3820759806
+raf_aim-132,AIM-132,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,140,True,15,0.95,True,0,0,False,,False,,1600,13.5,False,True,Eurofighter Typhoon,3587877691
+rfn_9m100,SA-N-28D,Missile,AAW,ASuW,ShoreTargetsOnly,True,True,IRHoming,IRHoming,IRHoming,Datalink,False,120,5,5,180,True,12,0.85,True,0,0,False,,False,,2150,9.32,False,True,Russian Navy 21,3597650470
+rfn_9m100e,SA-N-28D,Missile,AAW,ASuW,ShoreTargetsOnly,True,True,IRHoming,IRHoming,IRHoming,Datalink,False,120,5,5,120,True,12,0.85,True,0,0,False,,False,,2150,9.32,False,True,Russian Navy 21,3597650470
+rfn_9m336,9M336,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,70,70,,False,3.5,0.7,True,0,0,False,,False,,970,3.46,False,True,Russian Navy 21,3597650470
+rfn_9m337,9M337,Missile,AAW,ASuW,Mobile,True,True,IRHoming,IRHoming,IRHoming,Datalink,False,90,5,5,120,True,12,0.95,True,0,0,False,,False,,2000,5.4,False,True,Russian Navy 21,3597650470
+rn_firestreak,Firestreak,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,45,4,4,20,True,4,-0.35,True,0,0,False,,False,,2000,4.1,False,True,Royal Navy Expansion Mod,3491248180
+rn_red_top,Red Top,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,60,5,5,60,True,8,-0.5,True,0,0,False,,False,,2130,8,False,True,Royal Navy Expansion Mod,3491248180
+roc_ah64_aim92,AIM-92,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,6.5,0.5,True,0,0,False,,False,,1600,6.48,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_f16v_agm65g,AGM-65G Maverick,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.35,True,0,0,True,,False,,500,17,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_f16v_aim9m,AIM-9M Sidewinder,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,5,0.25,True,0,0,False,,False,,1450,10,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_f16v_aim9x,AIM-9X Sidewinder,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2.5,2.5,180,True,8,0.95,True,0,0,False,,False,,1600,12.5,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_gw2_seachaparral,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,4,4,90,True,3.23974,-0.1,True,0,0,False,,False,,1450,3.23974,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_kd_seachaparral_temp,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,6.5,0.25,True,0,0,False,,False,,1450,6,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_mim72_chaparral,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,4,4,90,True,3.23974,-0.1,True,0,0,False,,False,,1450,3.23974,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_mim72_chaparral_late,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,6.5,0.25,True,0,0,False,,False,,1450,6,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_mirage_mica-ir,MICA-IR,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,2,2,130,True,10,0.7,True,0,0,True,,False,,1600,34,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_p3c_agm65g,,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.35,True,0,0,True,,False,,500,17,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_ps_seachaparral,MIM-72,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,4,4,90,True,3.23974,-0.1,True,0,0,False,,False,,1450,3.23974,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_rim-72c,RIM-72C,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,20,20,90,True,10,0.15,True,0,0,False,,False,,1000,3.2,False,True,Modern Republic of China (Taiwan) Navy,3584490776
+roc_s70c_agm-119_air,,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,10,,False,10,0.35,True,0,0,False,,False,30,563,19,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_tc1,Sky Sword I,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,5,0.25,True,0,0,False,,False,,1450,10,False,True,Republic of China Armed Forces (Under repair),3836580322
+roc_tc1_land,TC-1 Sky Sword I (Ground),Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,5,5,90,True,2.7,-0.1,True,0,0,False,,False,,1650,5.4,False,True,Republic of China Armed Forces (Under repair),3836580322
+rok_L-sam,L-SAM,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,Datalink,False,120,30,30,90,True,50,1,True,0,0,True,,False,,4500,135,False,True,Euromod-South Korea Navy,3789208859
+ru_kh-38mt,KH-38MT,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.05,0.05,50,True,10.81,,False,0,0,True,,False,,1500,21.62,False,True,SU-25 Frogfoot,3451166840
+scalp-eg,SCALP EG,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,12,12,60,True,15,0.7,True,0,0,True,,False,,520,250,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+se_kepd_350_LQS,TAURUS KEPD 350,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,120,5,5,50,True,10,0.95,True,0,0,True,,False,,650,270,False,True,JAS-39 Gripen,3520352434
+Shahed_136_black,Shahed-136,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,60,90,True,0,0.05,True,0,0,True,,False,,100,800,False,True,Shahed 136,3497601759
+spa_agm-65f,AGM-65F,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,2.5,2.5,80,True,9,0.45,True,0,0,True,,False,,600,17,False,True,Spanish Navy Mod (Modern),3731208477
+spa_aim-9juli,AIM-9JULI,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1400,9.7,False,True,Spanish Navy Mod (Cold War),3630495619
+spa_iris-t,IRIS-T,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,5,5,180,True,6,0.6,True,0,0,False,,False,,1980,13.5,False,True,Spanish Navy Mod (Modern),3731208477
+spa_jsm-sl,JSM-SL,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,10,120,True,16,0.85,True,0,0,True,,False,12,713,162,False,True,Spanish Navy Mod (Modern),3731208477
+spa_kepd-350,KEPD-350,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,120,5,5,50,True,10,0.65,True,0,0,True,,False,,650,270,False,True,Spanish Navy Mod (Modern),3731208477
+su_aa-10b,R-27T,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,270,4,4,110,True,8,0.3,True,0,0,False,,False,,1500,40,False,True,Sukhoi Su-27,3434072450
+su_aa-10d,R-27ET,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,270,4,4,110,True,8,0.3,True,0,0,False,,False,,2150,55,False,True,Sukhoi Su-27,3434072450
+su_aa-11,R-73,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,6,0.3,True,0,0,False,,False,,1700,16.2,False,True,Sukhoi Su-27,3434072450
+su_aa-11_LQS,R-73,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,150,True,7.02,0.35,True,0,0,False,,False,,2915,10.8,False,True,SU-57,3503594612
+swe_rb24,RB24,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,40,4,4,50,True,2,-0.2,True,0,0,False,,False,,1130,5.5,False,True,Euromod - Main Pack,3629144864
+swe_rb24j,RB24J,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,200,4,4,80,True,4,0.1,True,0,0,False,,False,,1430,8,False,True,Euromod - Main Pack,3629144864
+swe_rb24l,RB24L,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+swe_rbs15_mk4,RBS15 Mk4,Missile,ASuW,,"Installation,ShoreTargetsOnly",False,True,IRHoming,None,IRHoming,RadioCommand,False,90,120,10,,False,20,0.85,True,0,0,False,,False,12,600,162,False,True,Euromod - Main Pack,3629144864
+tuaf_som-j,SOM-J,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,15,15,25,True,12,0.6,True,0,0,True,,False,,540,150,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+uae_black_shaheen,Black Shaheen,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,120,5,5,50,True,10,0.95,True,0,0,True,,False,,550,156,False,True,French Air Force,3758943352
+uav_aim-92,AIM-92,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,4,0.1,True,0,0,False,,False,,1200,3.78,False,True,French Air Force,3758943352
+uav_aim-9x,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2.5,2.5,220,True,8,0.95,True,0,0,False,,False,,1600,9.8,False,True,French Air Force,3758943352
+us_gbu-31v3,GBU-31(V)3/B,Bomb,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.1,0.1,,False,50,,False,0,0,True,,False,,540,15,False,True,F-16C Fighting Falcon (by ZeroTwo),3758320372
+usa_aim-92,AIM-92,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,2.16,0.1,True,0,0,False,,False,,1302.4,3.78,False,True,US Naval Aviation,3737267013
+usa_aim-92_misaka,AIM-92,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,6.5,0.5,True,0,0,False,,False,,1600,3.78,False,True,AH-64  Apache,3425450153
+usa_aim-9x_air,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,150,True,12,0.95,True,0,0,False,,False,,1600,7.5,False,True,F-22,3418252667
+usa_aim-9x_blk2_air,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,150,True,12,0.95,True,0,0,True,,False,,1600,12,False,True,F-22,3418252667
+usa_aim-9x_ground,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,150,True,12,0.95,True,0,0,False,,False,,1600,7.5,False,False,Ground upgrade: SPAA,3508275114
+usa_fim-92k,FIM-92K,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,3,3,90,True,6.5,0.6,True,0,0,False,,False,,1600,3.78,False,False,Ground upgrade: SPAA,3508275114
+usa_mim-72a,MIM-72A,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,90,4,4,90,True,3,-0.1,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usa_mim-72c,MIM-72C,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usa_mim-72e,MIM-72E,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usa_mim-72g,MIM-72G,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,6.5,0.25,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usa_mim-72h,MIM-72H,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usa_mim-72j,MIM-72J,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,12.5,0.15,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usa_prsm,PrSM,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,0.5,0.5,10,True,0.0001,,False,0,0,True,,False,160000,1984,270,False,False,Red Storm Arsenal,3413868677
+usaf_agm-65d,AGM-65D,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.25,True,0,0,True,,False,,500,17,False,True,Euromod - Main Pack,3629144864
+usaf_agm-65d2,AGM-65D-2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.25,True,0,0,True,,False,,500,17,False,True,Euromod - Main Pack,3629144864
+usaf_agm-65g,AGM-65G,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.35,True,0,0,True,,False,,500,17,False,True,Euromod - Main Pack,3629144864
+usaf_agm-65g2,AGM-65G-2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.35,True,0,0,True,,False,,500,17,False,True,Euromod - Main Pack,3629144864
+usaf_aim-4d,AIM-4D,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,4,4,94,True,3,-0.1,True,0,0,False,,False,,1630,3,False,False,Custom Loadout Editor,3606134711
+usaf_aim-9e,AIM-9E,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,90,4,4,50,True,3,-0.15,True,0,0,False,,False,,1130,6.5,True,True,Vanilla,original
+usaf_aim-9j,AIM-9J,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,120,4,4,80,True,4,0,True,0,0,False,,False,,1130,6.5,True,True,Vanilla,original
+usaf_aim-9p,AIM-9P,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,200,4,4,80,True,4,0.1,True,0,0,False,,False,,1430,8,True,True,Vanilla,original
+usaf_aim-9p-3,AIM-9P-3,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,200,4,4,80,True,4,0.1,True,0,0,False,,False,,1430,8,False,True,Euromod - Main Pack,3629144864
+usaf_aim-9p-4,AIM-9P-4,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1430,8,False,True,Euromod - Main Pack,3629144864
+usaf_aim-9p-5,AIM-9P-5,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.25,True,0,0,False,,False,,1430,8,False,True,Euromod - Main Pack,3629144864
+usaf_gbu-15,GBU-15(V)2,Bomb,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,90,90,,False,20,0.4,True,0,0,True,,False,,540,15,True,True,Vanilla,original
+usn_adm-160b,ADM-160B,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,10,10,,False,15,0.1,True,0,0,False,,False,15000,1095,1000,False,True,US Naval Aviation,3737267013
+usn_agm-119_air,AGM-119,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,10,,False,10,0.35,True,0,0,False,,False,30,563,19,False,True,US Naval Aviation,3737267013
+usn_agm-154c,AGM-154C,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,45,,False,8,0.7,True,0,0,True,,False,,1000,70,False,True,US Naval Aviation,3737267013
+usn_agm-154c-1,AGM-154C-1,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,Datalink,False,90,45,45,,False,10,0.75,True,0,0,True,,False,,1000,70,False,True,US Naval Aviation,3737267013
+usn_agm-158b-2,AGM-158B-2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,Datalink,False,90,10,10,,False,3,0.6,True,0,0,False,,False,,595,538,False,True,US Naval Aviation,3737267013
+usn_agm-158c-3,AGM-158C-3,Missile,ASuW,,,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,25,25,,False,15,0.6,True,0,0,True,,False,15,595,521,False,True,US Naval Aviation,3737267013
+usn_agm-65d,AGM-65D,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,20,,False,0,0,True,,False,,500,40,False,True,A-10,3414146266
+usn_agm-65f,AGM-65F,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.35,True,0,0,True,,False,,500,17,False,True,Euromod - Main Pack,3629144864
+usn_agm_65f,AGM-65F,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1.5,1.5,90,True,12,0.35,True,0,0,True,,False,,500,17,False,False,Red Storm Arsenal,3413868677
+usn_aim-9b,AIM-9B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,40,4,4,50,True,2,-0.2,True,0,0,False,,False,,1130,5.5,True,True,Vanilla,original
+usn_aim-9d,AIM-9D,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,90,4,4,90,True,3,-0.1,True,0,0,False,,False,,1450,10,True,True,Vanilla,original
+usn_aim-9g,AIM-9G,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,120,4,4,90,True,3,-0.05,True,0,0,False,,False,,1450,10,True,True,Vanilla,original
+usn_aim-9h,AIM-9H,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,200,4,4,90,True,4,0.05,True,0,0,False,,False,,1450,10,True,True,Vanilla,original
+usn_aim-9l,AIM-9L,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1450,10,True,True,Vanilla,original
+usn_aim-9m,AIM-9M,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,5,0.25,True,0,0,False,,False,,1450,10,True,True,Vanilla,original
+usn_aim-9s,AIM-9S,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,5,0.1,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usn_aim-9x,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2.5,2.5,220,True,8,0.95,True,0,0,False,,False,,1600,12.5,False,True,F-16D Barak,3505388387
+usn_aim-9x_LQS,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,150,True,12,0.95,True,0,0,False,,False,,1600,12,False,True,JAS-39 Gripen,3520352434
+usn_aim-9xb2+,AIM-9X-3,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,Datalink,False,120,180,180,,False,15,0.97,True,0,0,True,,False,,1475,34,False,False,F-35C Lightning II Alt. Loadouts,3607989779
+usn_aim_9m,AIM-9M,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,5,0.25,True,0,0,False,,False,,1300,10,False,False,Red Storm Arsenal,3413868677
+usn_aim_9x,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,150,True,12,0.95,True,0,0,True,,False,,1600,12,False,False,Red Storm Arsenal,3413868677
+usn_aim_9x_ground,AIM-9X,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,0.1,0.1,270,True,20,0.47,True,0,0,False,,False,,1105,7.5,False,False,Red Storm Arsenal,3413868677
+usn_cps,CPS,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.5,0.5,10,True,0.0001,,False,0,0,True,,False,99000,4000,1889.8,False,False,Red Storm Arsenal,3413868677
+usn_gbu-31_qcsk,GBU-31(V)1/B,Missile,ASuW,,None,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,45,,False,10,0.4,True,0,0,True,,False,,540,13,False,False,F-35C Lightning II Alt. Loadouts,3607989779
+usn_gbu-31v4,GBU-31(V)4,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,1,1,,False,1,,False,0,0,True,,False,,1000,17,False,True,US Naval Aviation,3737267013
+usn_gbu-32v2,GBU-32(V)2,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.1,0.1,,False,100,,False,0,0,True,,False,,1000,17,False,True,US Naval Aviation,3737267013
+usn_gbu-38_qcsk,GBU-38(V)1/B,Missile,ASuW,,None,False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,45,,False,10,0.4,True,0,0,True,,False,,540,13,False,False,F-35C Lightning II Alt. Loadouts,3607989779
+usn_jsm,JSM,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,None,False,90,90,90,,False,25,0.95,True,0,0,True,,False,10,665,150,False,True,F-35C Lightning II Alt. Loadouts,3607989779
+usn_jsm_land,JSM LAND,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,Datalink,False,90,25,25,,False,3,0.95,True,0,0,True,,False,,665,120,False,True,US Naval Aviation,3737267013
+usn_rgm-109e5,RGM-109E5,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,90,90,,False,6,0.75,True,0,0,True,,False,,550,950,False,True,Euromod - Main Pack,3629144864
+usn_rgm-109e5b,RGM-109E5b,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,90,90,,False,6,0.75,True,0,0,True,,False,,550,950,False,True,Euromod - Main Pack,3629144864
+usn_rgm_109e,RGM-109M,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,120,10,,False,20,0.6,True,0,0,True,,False,20,500,950,False,False,Red Storm Arsenal,3413868677
+usn_rgm_109e5,RGM-109E-5,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,90,90,,False,30,,False,0,0,True,,False,,500,950,False,False,Red Storm Arsenal,3413868677
+usn_rgm_109e_tactical,RGM-109E,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,0.5,0.5,10,True,0.0001,,False,0,0,True,,False,,500,950,False,False,Red Storm Arsenal,3413868677
+usn_rgm_184a,RGM-184A,Missile,ASuW,,All,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,120,10,,False,20,0.65,True,0,0,True,,False,12,620,165.6,False,False,Red Storm Arsenal,3413868677
+usn_rim-116,RIM-116,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,5,0.55,True,0,0,False,,False,,1337,4.9,False,True,Gerald R. Ford-class CVN,3461044389
+usn_rim-116a,RIM-116A,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,15,15,90,True,1.5,0.45,True,0,0,True,,False,,1350,5,False,True,Euromod - Main Pack,3629144864
+usn_rim-161b,RIM-161B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,30,30,90,True,10,1,True,0,0,True,,False,,5832,486,False,True,Euromod - Main Pack,3629144864
+usn_rim-161c,RIM-161C,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,30,30,90,True,10,1,True,0,0,True,,False,,5832,486,False,True,Euromod - Main Pack,3629144864
+usn_rim-161d,RIM-161D,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,RadioCommand,False,120,30,30,90,True,10,1,True,0,0,True,,False,,8747,1500,False,True,Euromod - Main Pack,3629144864
+usn_rim-72c,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,4.5,0.1,True,0,0,False,,False,,1450,10,False,True,Euromod - Main Pack,3629144864
+usn_rim_116a,RIM-116A,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,15,15,90,True,1.5,0.45,True,0,0,True,,False,,1350,5,False,False,Red Storm Arsenal,3413868677
+usn_rim_116b,RIM-116B,Missile,AAW,ASuW,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,15,15,90,True,5.2,0.25,True,0,0,True,,False,,1350,5,False,False,Red Storm Arsenal,3413868677
+usn_rim_116c,RIM-116C,Missile,AAW,ASuW,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,15,15,90,True,10,0.4,True,0,0,True,,False,,1650,7.5,False,False,Red Storm Arsenal,3413868677
+usn_rum-139a,RUM-139A,Missile,ASW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,0,,False,0,0,False,,False,,750,13,False,True,Euromod - Main Pack,3629144864
+usn_rum-139c,RUM-139C,Missile,ASW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,0,,False,0,0,False,,False,,750,16,False,True,Euromod - Main Pack,3629144864
+usn_rum_139a,RUM-139A,Missile,ASW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,0,,False,0,0,False,,False,,750,13,False,False,Red Storm Arsenal,3413868677
+usn_rum_139c,RUM-139C,Missile,ASW,,,False,True,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,0,,False,0,0,False,,False,,750,16,False,False,Red Storm Arsenal,3413868677
+usn_ugm_109c3,UGM-109C,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.5,0.5,10,True,0.0001,,False,0,0,True,,False,,400,875,False,False,Red Storm Arsenal,3413868677
+usn_ugm_109e_tactical,UGM-109E,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,None,False,90,0.5,0.5,10,True,0.0001,,False,0,0,True,,False,,500,950,False,False,Red Storm Arsenal,3413868677
+wp_9k38,9K38,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,1,1,90,True,2.16,0.2,True,0,0,False,,False,,1600,3.78,False,False,Ground upgrade: SPAA,3508275114
+wp_aa-10b,AA-10B,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,270,4,4,110,True,8,0.3,True,0,0,False,,False,,1500,40,True,True,Vanilla,original
+wp_aa-10b_mi,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2,2,45,True,9.72,,False,0,0,True,,False,,2432,21.6,False,True,J10C,3481228992
+wp_aa-10d,AA-10D,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,270,4,4,110,True,8,0.3,True,0,0,False,,False,,2150,55,True,True,Vanilla,original
+wp_aa-10d_mi,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2,2,45,True,10.81,,False,0,0,True,,False,,2432,37.83,False,True,J10C,3481228992
+wp_aa-11,AA-11,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,6,0.3,True,0,0,False,,False,,1700,16.2,True,True,Vanilla,original
+wp_aa-11_mi,,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,5,5,85,True,7.02,0.2,True,0,0,False,,False,,1600,10.8,False,True,SU-25 Frogfoot,3451166840
+wp_aa-2-2,R-13M1,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,200,4,4,80,True,4,0,True,0,0,False,,False,,1295,8.6,True,True,Vanilla,original
+wp_aa-2a,R-3S,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,40,4,4,56,True,2,-0.15,True,0,0,False,,False,,965,6.5,True,True,Vanilla,original
+wp_aa-2d,R-13M,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,True,120,4,4,80,True,3,-0.1,True,0,0,False,,False,,1150,8.6,True,True,Vanilla,original
+wp_aa-3f,R-98MT,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,230,4,4,80,True,3,0.05,True,0,0,False,,False,,1125,20,True,True,Vanilla,original
+wp_aa-6b,R-40T,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,270,4,4,110,True,3,0.05,True,0,0,False,,False,,1350,25,True,True,Vanilla,original
+wp_aa-6d,R-40TD,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,270,4,4,110,True,7,0.15,True,0,0,False,,False,,1700,35,True,True,Vanilla,original
+wp_aa-7d,R-24T,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,270,4,4,110,True,7,0.15,True,0,0,False,,False,,1500,25,True,True,Vanilla,original
+wp_aa-8,R-60MK,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,210,4,4,34,True,3.5,0.05,True,0,0,False,,False,,1250,6.5,True,True,Vanilla,original
+wp_aa_10b,R-27T,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,10,10,110,True,15,0.4,True,0,0,False,,False,,1600,22.5,False,False,Red Storm Arsenal,3413868677
+wp_aa_10d,R-27ET,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,10,10,110,True,20,0.4,True,0,0,False,,False,,1600,50,False,False,Red Storm Arsenal,3413868677
+wp_aa_11m,R-73A,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,200,4,4,90,True,6,0.3,True,0,0,False,,False,,1700,16.2,False,False,Red Storm Arsenal,3413868677
+wp_aa_8c,R-60MK,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,210,4,4,34,True,2.5,0.05,True,0,0,False,,False,,1250,5.4,False,False,Red Storm Arsenal,3413868677
+wp_sa-13,9M37M,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,2.5,2.5,90,True,12,0.3,True,0,0,False,,False,,1069,2.7,True,True,Vanilla,original
+wp_sa-n-10,9M39,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,5,0.35,True,0,0,False,,False,,1555,2.8,True,True,Vanilla,original
+wp_sa-n-28d,SA-N-28D,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,120,15,15,90,True,10,0.7,True,0,0,True,,False,,1652,8.1,False,True,Georgia Campaign,3627612033
+wp_sa-n-5,9M32M,Missile,AAW,,,True,False,IRHoming,IRHoming,IRHoming,None,False,90,60,60,,False,3,0.05,True,0,0,False,,False,,970,2.25,True,True,Vanilla,original
+wp_ss-n-14b,URK-5,Missile,ASuW,ASW,,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,60,60,,False,18,0.2,True,0,0,False,,False,50,564.8,27,True,True,Vanilla,original
+wp_ss-n-2c,P-15MT,Missile,ASuW,,"Installation,ShoreTargetsOnly",False,True,IRHoming,IRHoming,IRHoming,None,False,90,45,20,,False,10,0.15,True,0,0,False,,False,82,622,50,True,True,Vanilla,original
+wp_ss_n_14b,SS-N-14B,Missile,ASuW,ASW,,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,60,60,,False,18,0.25,True,0,0,False,,False,50,564.8,27,False,False,Red Storm Arsenal,3413868677
+wp_ss_n_14c,SS-N-14C,Missile,ASuW,ASW,,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,60,60,,False,18,0.25,True,0,0,False,,False,50,564.8,130,False,False,Red Storm Arsenal,3413868677
+wp_ss_n_30a,SS-N-30A,Missile,ASuW,,Installation,False,True,IRHoming,IRHoming,IRHoming,RadioCommand,False,90,120,5,,False,20,0.49,True,0,0,False,,False,32,460,410,False,False,Red Storm Arsenal,3413868677

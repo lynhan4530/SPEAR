@@ -1,0 +1,60 @@
+SensorName,MaxRangeNm,NightCapable,TargetChannels,WeaponChannels,InVanillaBaseGame,InActiveLoadOrder,SourceCount,SourceModName,SourceWorkshopId
+101KS-L,12,True,2,1000,False,True,1,SU-57,3503594612
+AN/AAQ-14(L),15,True,2,1000,False,True,1,F-15E StrikeEagle,3553116604
+AN/AAQ-14_LSR,20,True,1,1000,False,False,1,Red Storm Arsenal,3413868677
+AN/AAQ-28,20,True,2,1000,False,True,6,A-10C,3459682829
+AN/AAQ-30 Laser Designator,10,True,1,1000,False,True,1,US Naval Aviation,3737267013
+AN/AAQ-33(L),60,True,1,1000,False,True,3,F-15EX,3636386513
+AN/AAQ-40 EOTS Laser,20,True,1,24,False,True,1,US Naval Aviation,3737267013
+AN/AAQ-40+ AEOTS Laser,45,True,1,24,False,True,1,US Naval Aviation,3737267013
+AN/AAQ_28_LSR,15,True,1,1000,False,False,1,Red Storm Arsenal,3413868677
+AN/AAS-38_LTD/R,10,True,1,1000,False,False,1,Custom Loadout Editor,3606134711
+AN/AAS-38A,15,True,2,1000,False,True,1,US Naval Aviation,3737267013
+AN/AAS-38A_LSR,15,True,1,1000,False,False,1,Red Storm Arsenal,3413868677
+AN/AAS-44_Laser,20,True,1,4,False,True,1,Spanish Navy Mod (Modern),3731208477
+AN/AAS-52,15,True,2,1000,False,True,1,French Air Force,3758943352
+AN/ASQ-170_Laser,10,True,1,1000,False,True,2,AH-64  Apache,3425450153
+AN/ASQ-228,40,True,1,1000,False,False,1,Red Storm Arsenal,3413868677
+AN/ASQ-228 ATFLIR Laser,10,True,2,1000,False,True,1,US Naval Aviation,3737267013
+AN/AVQ-23,10,True,1,1000,True,True,1,Vanilla,original
+AN/AVQ-26,10,True,1,1000,True,True,1,Vanilla,original
+AN/AWS-1,15,True,1,1000,False,False,1,Red Storm Arsenal,3413868677
+AN/TVQ-2,25,True,1,1000,True,True,1,Vanilla,original
+AN_AAQ_40_Laser,20,True,4,1000,False,False,1,Red Storm Arsenal,3413868677
+ATLIS,12,True,2,1000,False,True,1,Etendard Family Jets,3555361900
+au_STRIX_Laser,5,True,1,1000,False,True,2,French Helicopter Package,3567228449
+Damoncles_Laser,16,True,1,1000,False,True,1,French Air Force,3758943352
+EOTS,1000,True,1,1000,False,True,2,Red Storm Arsenal,3413868677
+eu_AAQ-22D_LTD,50,True,1,1000,False,True,1,Euromod - Main Pack,3629144864
+eu_AN/AAQ-28,15,True,2,1000,False,True,1,Euromod - Main Pack,3629144864
+eu_AN/AAS-38A,15,True,2,1000,False,True,1,Euromod - Main Pack,3629144864
+eu_AN/ASQ-170_laser,10,True,1,1000,False,True,1,Euromod - Main Pack,3629144864
+eu_CLDP_laser,13,True,2,1000,False,True,1,Euromod - Main Pack,3629144864
+eu_generic_laser,10,True,1,1000,False,True,1,Euromod - Main Pack,3629144864
+eu_MIRLS,12.5,True,1,1000,False,True,1,Euromod - Main Pack,3629144864
+F-117_Laser,15,True,1,1000,False,False,1,F-117,3448845252
+K/JDC-01A,15,True,2,1000,False,False,1,Red Storm Arsenal,3413868677
+K/JDC01A,15,True,2,1000,False,True,1,JH7A,3526982088
+Kaira-23L,8,True,1,1000,True,True,1,Vanilla,original
+KPS-53L,12,True,2,1000,False,True,1,Mil Mi-24 Hind,3513571010
+M65L_NTS,10,True,1,1000,False,True,1,US Naval Aviation,3737267013
+MH-60_laser,10,True,1,1000,False,True,1,US Naval Aviation,3737267013
+MIRLS,12.5,True,1,1000,False,True,1,US Naval Aviation,3737267013
+OPB-15T-N,12,True,8,1000,False,True,1,TU-160,3509329205
+Osiris_Laser,10,True,1,1000,False,True,1,French Helicopter Package,3567228449
+PNS-24M-2,8,True,1,1000,True,True,1,Vanilla,original
+ROC_AH1W_NTS_Laser,10,True,1,1,False,True,1,Republic of China Armed Forces (Under repair),3836580322
+ROC_AH64_ASQ170_Laser,10,True,1,1000,False,True,1,Republic of China Armed Forces (Under repair),3836580322
+ROC_F16V_AAQ20_L,10,True,1,1000,False,True,1,Republic of China Armed Forces (Under repair),3836580322
+ROC_F16V_AAQ33_L,60,True,2,1000,False,True,1,Republic of China Armed Forces (Under repair),3836580322
+Shehab_Laser,21,True,1,1000,False,True,1,French Air Force,3758943352
+SOLT-25_Laser,12,True,1,1000,False,True,1,SU-25 Frogfoot,3451166840
+SPK-39 Pod,9.3,True,2,1000,False,True,1,JAS-39 Gripen,3520352434
+SU-25_Laser,8,True,1,1000,False,True,1,SU-25 Frogfoot,3451166840
+Talios_Laser,25,True,1,1000,False,True,1,French Air Force,3758943352
+Targeting-System,20,True,6,1000,False,True,1,B-2 Spirit,3480965706
+TV/CT_Laser,10,True,1,1000,False,True,1,French Air Force,3758943352
+Volna,2.2,True,1,1,True,True,1,Vanilla,original
+YINGS-III_Designator,15,True,1,1000,False,True,1,PLAN Type 001 Aircraft Carrier Liaoning,3774859959
+YINGS-IIIA_Designator,15,True,1,1000,False,True,1,PLAAF Aircraft Pack,3812111085
+Z-20_laser,11,True,1,1000,False,True,1,PLAN Pack,3775128499

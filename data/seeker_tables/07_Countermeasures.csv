@@ -1,0 +1,28 @@
+FileName,DisplayName,Type,TargetType,IsAirDecoy,MatchLauncherRCS,SpoofChance,DefensiveEffectTimeSec,ReactionRangeNm,LifeTimeSec,RcsRaw,IrSignatureRaw,InVanillaBaseGame,InActiveLoadOrder,SourceCount,SourceModName,SourceWorkshopId
+071_726_4_chaff,,Chaff,AAW,False,False,0.6,90,5,120,VeryLarge,VeryLarge,False,True,1,PLAN Type 071 LPD,3774572038
+all_air_chaff_heavy,Chaff,Chaff,AAW,False,False,0.6,30,2.7,120,Large,Large,True,True,1,Vanilla,original
+all_air_chaff_standard,Chaff,Chaff,AAW,False,False,0.4,10,2.7,120,Large,Large,True,True,1,Vanilla,original
+all_ship_chaff,Chaff,Chaff,AAW,False,False,0.4,50,2.7,120,VeryLarge,VeryLarge,True,True,1,Vanilla,original
+all_ship_chaff_early,Chaff,Chaff,AAW,False,False,0.3,50,2.7,120,VeryLarge,VeryLarge,True,True,1,Vanilla,original
+all_ship_chaff_late,Chaff,Chaff,AAW,False,False,0.5,50,2.7,120,VeryLarge,VeryLarge,True,True,1,Vanilla,original
+chaff_dircm,,Chaff,AAW,False,False,20,20,2,120,0,VeryLarge,False,True,2,AH-64  Apache,3425450153
+cv16_726_chaff,Type 726-4 Chaff,Chaff,AAW,False,False,0.5,50,2.7,120,VeryLarge,VeryLarge,False,True,1,PLAN Type 001 Aircraft Carrier Liaoning,3774859959
+cv17_726_chaff,Type 726-4 Chaff,Chaff,AAW,False,False,0.5,50,2.7,120,VeryLarge,VeryLarge,False,True,1,PLAN Type 001A Aircraft Carrier Shandong,3840865933
+fr_aircraft_chaff,,Chaff,AAW,False,False,0.7,25,2.7,120,Large,Large,False,True,1,French Air Force,3758943352
+fr_dagaie_chaff,,Chaff,AAW,False,False,0.55,60,3.25,120,Large,Large,False,False,1,super frelon realism and New Marine Nationale Daphné class variants (F17),3388634083
+fr_ngds_sealem_chaff,NGDS Chaff,Chaff,AAW,False,False,0.7,70,3.3,120,VeryLarge,Large,False,True,1,Charles De Gaulle & Modern French Navy,3567256221
+fr_sylena_chaff,SYLENA Chaff,Chaff,AAW,False,False,0.66,60,3.25,120,VeryLarge,Large,False,True,1,Charles De Gaulle & Modern French Navy,3567256221
+fr_syllex_chaff,,Chaff,AAW,False,False,0.4,60,3.25,120,Large,Large,False,False,1,super frelon realism and New Marine Nationale Daphné class variants (F17),3388634083
+ger_3DDS,3DDS,Chaff,AAW,False,False,0.3,90,5,120,VeryLarge,VeryLarge,False,True,1,Euromod - Main Pack,3629144864
+ger_MASS_omnitrap,MASS Omni-Trap,Chaff,AAW,False,False,0.65,90,10,120,VeryLarge,VeryLarge,False,True,1,Euromod - Main Pack,3629144864
+it_sclarh,,Chaff,AAW,False,False,0.6,60,3,120,VeryLarge,VeryLarge,False,True,1,Euromod - Main Pack,3629144864
+plan_726_4_chaff,Chaff,Chaff,AAW,False,False,0.6,90,5,120,VeryLarge,VeryLarge,False,False,1,Red Storm Arsenal,3413868677
+plan_726_chaff,Chaff,Chaff,AAW,False,False,0.6,90,3.5,120,VeryLarge,VeryLarge,False,True,1,PLAN Pack,3775128499
+rfn_pk10_chaff,Chaff,Chaff,AAW,False,False,0.6,60,7,120,VeryLarge,VeryLarge,False,True,1,Russian Navy 21,3597650470
+usn_mk182_chaff,MK-182 Chaff,Chaff,AAW,False,False,0.6,40,4,120,VeryLarge,VeryLarge,False,True,2,Euromod - Modern Dutch Navy,3444379330
+usn_mk214_chaff,MK-214 Chaff,Chaff,AAW,False,False,0.6,60,3,120,VeryLarge,VeryLarge,False,True,1,Euromod - Main Pack,3629144864
+usn_mk216_chaff,MK-216 Chaff,Chaff,AAW,False,False,0.65,120,13,120,VeryLarge,VeryLarge,False,True,1,Euromod - Main Pack,3629144864
+usn_mk234_nulka,Nulka,Chaff,AAW,False,False,0.3,60,5,120,VeryLarge,VeryLarge,False,True,1,Euromod - Main Pack,3629144864
+usn_mk234_nulka_adap,Nulka ADAP,Chaff,AAW,False,False,0.3,90,5,120,VeryLarge,VeryLarge,False,True,1,Euromod - Main Pack,3629144864
+usn_rr144_chaff,RR-144 Chaff,Chaff,AAW,False,False,0.5,50,2.7,120,VeryLarge,VeryLarge,True,True,1,Vanilla,original
+wp_aircraft_chaff,Chaff,Chaff,AAW,False,False,0.5,10,2.7,120,Large,Large,True,True,1,Vanilla,original
