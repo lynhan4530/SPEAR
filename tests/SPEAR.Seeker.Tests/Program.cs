@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using SPEAR.Core;
 
-Console.WriteLine("=== SPEAR.Seeker Phase 1 Offline Calibration & Zero-GC Suite ===");
+Console.WriteLine("=== SPEAR.Seeker Offline Calibration, Catalog & Zero-GC Suite ===");
 
 CheckLookupImmunity();
 CheckSurfaceShipNonNotching();
@@ -13,9 +13,63 @@ CheckSeaSkimmerMultipathAndWaveShadowing();
 CheckLowAltitudeInterceptAdjustment();
 CheckDegenerateSafety();
 CheckCsvClassificationCoverage();
+CheckDisplayCatalog();
+CheckPhase2AntennaAndGimbalProvenance();
+CheckPhase2AesaScanLossCurve();
+CheckPhase2BlindInsCoastAndDrift();
+CheckPhase2BolAndSwarmSalvo();
 CheckSteadyStateZeroGc();
+CheckPhase2SteadyStateZeroGc();
 
-Console.WriteLine("ALL SPEAR.SEEKER PHASE 1 CALIBRATION ASSERTIONS PASSED.");
+Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
+
+static void CheckDisplayCatalog()
+{
+    const string resource = "SPEAR.Seeker.Data.02_RF_Seekers.csv";
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException("Missing " + resource);
+    using var reader = new StreamReader(stream);
+    string text = reader.ReadToEnd();
+    var classifier = new RfSeekerClassifier();
+    using var snapshot = new StringReader(text);
+    Expect(classifier.LoadSeekerCsv(snapshot) == 564 && classifier.EntryCount == 564,
+        "Catalog must include 564 distinct IDs.");
+    using var rows = new StringReader(text);
+    string header = rows.ReadLine()!;
+    int aesa = 0, digital = 0;
+    string? line;
+    while ((line = rows.ReadLine()) != null)
+    {
+        if (string.IsNullOrWhiteSpace(line)) continue;
+        string id = line.Substring(0, line.IndexOf(','));
+        Expect(classifier.TryGetMetadata(id, out var row), "Missing catalog ID " + id);
+        string badge = RfSeekerProfile.ToShortBadge(row.Generation!.Value, row.Antenna!.Value);
+        if (badge == "AESA") aesa++;
+        if (badge == "Adv Digital") digital++;
+    }
+    Expect(aesa == 23 && digital == 83, $"Unexpected badge counts {aesa}/{digital}.");
+    string first = text.Split('\n')[1].TrimEnd('\r');
+    string key = first.Substring(0, first.IndexOf(','));
+    var change = new SeekerExternalIniSource("test", "test.ini", $"[RfSeeker:{key}]\nHasGpsAidedIns=false");
+    var summary = SeekerExternalProfileParser.ParseAndApply(classifier, new[] { change }, false);
+    Expect(summary.BlockedOverrideCount == 1, "Catalog override bypassed the default policy.");
+    summary = SeekerExternalProfileParser.ParseAndApply(classifier, new[] { change }, true);
+    Expect(summary.RfSeekerCount == 1 && classifier.TryGetMetadata(key, out var merged) &&
+        merged.HasGpsAidedIns == false && merged.Generation.HasValue, "Partial override lost catalog metadata.");
+    try
+    {
+        using var duplicate = new StringReader(header + "\n" + first + "\n" + first);
+        classifier.LoadSeekerCsv(duplicate);
+        throw new InvalidOperationException("Duplicate ID accepted.");
+    }
+    catch (InvalidDataException)
+    {
+        Expect(classifier.EntryCount == 564, "Invalid import replaced the prior snapshot.");
+    }
+    classifier.Clear();
+    Expect(classifier.EntryCount == 0 && !classifier.TryGetMetadata(key, out _), "Clear retained metadata.");
+    Console.WriteLine($"[PASS] Display catalog: 564 entries, {aesa} AESA and {digital} Adv Digital labels");
+}
 
 static void CheckLookupImmunity()
 {
@@ -304,6 +358,265 @@ static void CheckSteadyStateZeroGc()
                 in profile, in env, seekerPos, (i & 1) == 0 ? illumPos : (Vec3?)null,
                 targetPos, targetPos.Y, 12f, 0f, tgtVel, mslVel, false, true, i, i + 1);
             acc += r.CombinedRangeMultiplier + r.EffectiveHitRetention;
+        }
+        return acc;
+    }
+}
+
+static void CheckPhase2AntennaAndGimbalProvenance()
+{
+    const string resource = "SPEAR.Seeker.Data.02_RF_Seekers.csv";
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException("Missing " + resource);
+    using var reader = new StreamReader(stream);
+    var classifier = new RfSeekerClassifier();
+    Expect(classifier.LoadSeekerCsv(reader) == 564, "Failed to load 564-row RF catalog.");
+
+    // Mechanical modern-DSP seekers must NOT be falsely labeled AESA
+    string[] advDigitalMechanical = { "usn_aim-120d", "mbda_meteor", "usn_rim-174", "su_r-37m", "fr_mm-40_block3c" };
+    for (int i = 0; i < advDigitalMechanical.Length; i++)
+    {
+        var p = classifier.Classify(advDigitalMechanical[i], RfBand.X, 0f, 0.7f, true);
+        Expect(p.Generation == RfSeekerGeneration.AesaDigital && p.Antenna == AntennaKind.Mechanical,
+            $"{advDigitalMechanical[i]} must be AesaDigital + Mechanical (got {p.Generation}/{p.Antenna}).");
+        Expect(RfSeekerProfile.ToShortBadge(in p) == "Adv Digital",
+            $"{advDigitalMechanical[i]} badge must be Adv Digital.");
+    }
+
+    // Verified true AESA seekers must be ElectronicallySteered + AESA badge + ±60° flat-plate cited gimbal
+    string[] trueAesa = { "plaaf_pl-15", "plaaf_pl-16_LQS", "jp_aam-4b", "su_r-77m", "fr_mica-ng" };
+    for (int i = 0; i < trueAesa.Length; i++)
+    {
+        var p = classifier.Classify(trueAesa[i], RfBand.X, 0f, 0.7f, true);
+        Expect(p.Antenna == AntennaKind.ElectronicallySteered && RfSeekerProfile.ToShortBadge(in p) == "AESA",
+            $"{trueAesa[i]} must be ElectronicallySteered + AESA badge.");
+        Expect(MathF.Abs(p.EffectiveGimbalHalfDeg - 60f) < 1e-4f && p.GimbalProvenance == SeekerDataProvenance.Cited,
+            $"{trueAesa[i]} default AESA gimbal must be ±60° Cited (got {p.EffectiveGimbalHalfDeg}/{p.GimbalProvenance}).");
+    }
+
+    // Cited ±55° mechanical gimbal (AIM-7M, AIM-54A, AIM-120C)
+    var aim7m = classifier.Classify("usn_aim-7m", RfBand.X, 0f, 0.35f, false,
+        hasExplicitGimbalFov: false, iniGimbalFovDeg: 90f, iniWideFovDeg: 15f,
+        hasExplicitInsDrift: false, iniInsDriftDegPerMin: 0f, isPureRadioCommand: false);
+    Expect(MathF.Abs(aim7m.EffectiveGimbalHalfDeg - 55f) < 1e-4f && aim7m.GimbalProvenance == SeekerDataProvenance.Cited,
+        $"AIM-7M cited gimbal mismatch: {aim7m.EffectiveGimbalHalfDeg} [{aim7m.GimbalProvenance}].");
+
+    // Exocet cited ±16°, clamped up to INI SeekerFOV/2 = ±20° and labelled Ini when SeekerFOV dominates
+    var exocetNarrow = classifier.Classify("fr_mm-40_block2", RfBand.X, 0f, 0.3f, false,
+        hasExplicitGimbalFov: false, iniGimbalFovDeg: 90f, iniWideFovDeg: 16f,
+        hasExplicitInsDrift: false, iniInsDriftDegPerMin: 0f, isPureRadioCommand: false);
+    Expect(MathF.Abs(exocetNarrow.EffectiveGimbalHalfDeg - 16f) < 1e-4f && exocetNarrow.GimbalProvenance == SeekerDataProvenance.Cited,
+        $"Exocet ±16° cited mismatch: {exocetNarrow.EffectiveGimbalHalfDeg} [{exocetNarrow.GimbalProvenance}].");
+
+    var exocetWide = classifier.Classify("fr_mm-40_block2", RfBand.X, 0f, 0.3f, false,
+        hasExplicitGimbalFov: false, iniGimbalFovDeg: 90f, iniWideFovDeg: 40f,
+        hasExplicitInsDrift: false, iniInsDriftDegPerMin: 0f, isPureRadioCommand: false);
+    Expect(MathF.Abs(exocetWide.EffectiveGimbalHalfDeg - 20f) < 1e-4f && exocetWide.GimbalProvenance == SeekerDataProvenance.Ini,
+        $"Exocet wide SeekerFOV clamp mismatch: {exocetWide.EffectiveGimbalHalfDeg} [{exocetWide.GimbalProvenance}].");
+
+    // Precedence: Explicit INI SeekerGimbalFOV beats Cited, External beats INI
+    var iniOverride = classifier.Classify("usn_aim-7m", RfBand.X, 0f, 0.35f, false,
+        hasExplicitGimbalFov: true, iniGimbalFovDeg: 70f, iniWideFovDeg: 15f,
+        hasExplicitInsDrift: true, iniInsDriftDegPerMin: 0.025f, isPureRadioCommand: false);
+    Expect(MathF.Abs(iniOverride.EffectiveGimbalHalfDeg - 35f) < 1e-4f && iniOverride.GimbalProvenance == SeekerDataProvenance.Ini,
+        "Explicit INI SeekerGimbalFOV must beat Cited.");
+    Expect(MathF.Abs(iniOverride.MidCourseInsDriftDegPerMin - 0.025f) < 1e-5f && iniOverride.ImuProvenance == SeekerDataProvenance.Ini,
+        "Explicit INI InsDrift must beat Fallback.");
+
+    var extSrc = new SeekerExternalIniSource("mod", "mod.ini", "[RfSeeker:usn_aim-7m]\nGimbalHalfAngleDeg=48\nInsDriftDegPerMin=0.01\n");
+    SeekerExternalProfileParser.ParseAndApply(classifier, new[] { extSrc }, allowOverrides: true);
+    var extOverride = classifier.Classify("usn_aim-7m", RfBand.X, 0f, 0.35f, false,
+        hasExplicitGimbalFov: true, iniGimbalFovDeg: 70f, iniWideFovDeg: 15f,
+        hasExplicitInsDrift: true, iniInsDriftDegPerMin: 0.025f, isPureRadioCommand: false);
+    Expect(MathF.Abs(extOverride.EffectiveGimbalHalfDeg - 48f) < 1e-4f && extOverride.GimbalProvenance == SeekerDataProvenance.External,
+        "External profile must beat explicit INI.");
+    Expect(MathF.Abs(extOverride.MidCourseInsDriftDegPerMin - 0.01f) < 1e-5f && extOverride.ImuProvenance == SeekerDataProvenance.External,
+        "External InsDrift must beat explicit INI.");
+
+    // Pure RadioCommand SAM gets 0.0 deg/min IMU drift; GPS-aided gets 0.0; Cold War gets 0.050; Modern gets 0.017
+    var cmdSam = classifier.Classify("wp_sa-n-1", RfBand.X, 0f, 0.1f, false,
+        false, 90f, 0f, false, 0f, isPureRadioCommand: true);
+    Expect(cmdSam.MidCourseInsDriftDegPerMin == 0f && cmdSam.ImuProvenance == SeekerDataProvenance.Cited,
+        "Pure RadioCommand SAM must have 0.0 deg/min IMU drift.");
+
+    var gpsMsl = classifier.Classify("usn_aim-120d", RfBand.X, 0f, 0.7f, true);
+    Expect(gpsMsl.HasGpsAidedIns && gpsMsl.MidCourseInsDriftDegPerMin == 0f,
+        "GPS-aided AIM-120D must have 0.0 deg/min IMU drift.");
+
+    var coldWar = classifier.Classify("usn_aim-54a", RfBand.X, 0f, 0.2f, false);
+    var modern = classifier.Classify("usn_aim-120c", RfBand.X, 0f, 0.45f, true);
+    Expect(MathF.Abs(coldWar.MidCourseInsDriftDegPerMin - 0.050f) < 1e-5f
+        && MathF.Abs(modern.MidCourseInsDriftDegPerMin - 0.017f) < 1e-5f,
+        $"Published IMU drift tiers mismatch: ColdWar={coldWar.MidCourseInsDriftDegPerMin}, Modern={modern.MidCourseInsDriftDegPerMin}.");
+
+    var lrasm = classifier.Classify("usn_agm-158c_lrasm", RfBand.X, 0f, 0.7f, true);
+    var harpoon = classifier.Classify("usn_rgm-84d", RfBand.X, 0f, 0.4f, false);
+    Expect(lrasm.HasCollaborativeSwarm && !harpoon.HasCollaborativeSwarm,
+        "Only LRASM should have HasCollaborativeSwarm=true.");
+
+    Console.WriteLine("[PASS] Phase2.AntennaAndGimbalProvenance: External > INI > Cited > Fallback, badges & IMU tiers verified");
+}
+
+static void CheckPhase2AesaScanLossCurve()
+{
+    float r0 = SeekerKinematicsMath.ComputeAesaScanLossRangeMult(0f);
+    float r30 = SeekerKinematicsMath.ComputeAesaScanLossRangeMult(30f);
+    float r45 = SeekerKinematicsMath.ComputeAesaScanLossRangeMult(45f);
+    float r60 = SeekerKinematicsMath.ComputeAesaScanLossRangeMult(60f);
+    float rNan = SeekerKinematicsMath.ComputeAesaScanLossRangeMult(float.NaN);
+
+    Expect(MathF.Abs(r0 - 1.0f) < 1e-5f, $"0 deg scan loss must be 1.0 (got {r0}).");
+    Expect(MathF.Abs(r30 - 0.914f) < 0.002f, $"30 deg scan loss mismatch (got {r30}).");
+    Expect(MathF.Abs(r45 - 0.805f) < 0.002f, $"45 deg scan loss mismatch (got {r45}).");
+    Expect(MathF.Abs(r60 - 0.648f) < 0.002f, $"60 deg scan loss mismatch (got {r60}).");
+    Expect(rNan == 1.0f, "NaN off-boresight angle must safely return 1.0.");
+    Console.WriteLine($"[PASS] Phase2.AesaScanLossCurve: 0°={r0:F3}, 30°={r30:F3}, 45°={r45:F3}, 60°={r60:F3}");
+}
+
+static void CheckPhase2BlindInsCoastAndDrift()
+{
+    var launchPos = new Vec3(0f, 0f, 0f);
+    var coast = new InsCoastState();
+
+    // 1. Mid-course blind 3D dead-reckoning: live snapshot at alt=5000m descending at 0 m/s, then datalink lost.
+    // Even if target dives to 50m in real world, EvaluateBlindMidCourse must hold 5000m (zero live-altitude peek!).
+    var snapPos = new Vec3(500f, 5000f * SpearUnits.UnityPerMeter, 0f);
+    var snapVel = new Vec3(0f, 0f, 5f);
+    coast.UpdateMidCourseLiveTrack(in snapPos, in snapVel, now: 10.0);
+    coast.EvaluateBlindMidCourse(
+        now: 70.0, in launchPos,
+        fallbackPosU: new Vec3(500f, 50f * SpearUnits.UnityPerMeter, 300f),
+        fallbackVelU: new Vec3(0f, -10f, 0f),
+        driftOriginTime: 10.0, insDriftValue: 1.0f, imuDriftDegPerMin: 0.050f, minSafeAltU: 0.05f,
+        out Vec3 blindPos, out Vec3 blindVel);
+    Expect(MathF.Abs(blindPos.Y - snapPos.Y) < 1e-4f,
+        $"Blind mid-course leaked live altitude! Expected {snapPos.Y:F3}, got {blindPos.Y:F3}.");
+    Expect(MathF.Abs(blindPos.Z - (snapPos.Z + snapVel.Z * 60f)) < 5f && MathF.Abs(blindPos.X - snapPos.X) > 0.1f,
+        "Published tactical IMU drift must rotate blind horizontal mid-course point.");
+    Expect(MathF.Abs(blindVel.Z - snapVel.Z) < 1e-5f, "Blind mid-course must preserve frozen velocity.");
+
+    // 2. Terminal blind coast -> [DL CUE] refresh -> drop to blind coast -> 5.0s expiration
+    coast.Reset();
+    var tPos = new Vec3(1000f, 10f, 0f);
+    var tVel = new Vec3(0f, 0f, 10f);
+    var mPos = new Vec3(500f, 10f, 0f);
+    var mVel = new Vec3(20f, 0f, 0f);
+    Expect(!coast.BeginOrUpdateLock(in tPos, in tVel), "First lock must not flag reacquire.");
+
+    bool c1 = coast.StepTerminalCoast(100.0, in mPos, in mVel, in launchPos, 1f, 0.017f,
+        hasDatalinkCue: false, default, default, 5.0f, true, out bool entered1);
+    Expect(c1 && entered1 && coast.IsCoasting && !coast.DatalinkCued, "Should enter blind terminal coast.");
+
+    // [DL CUE] updates position & resets coast timer
+    var dlPos = new Vec3(1000f, 12f, 25f);
+    var dlVel = new Vec3(0f, 1f, 10f);
+    bool c2 = coast.StepTerminalCoast(102.0, in mPos, in mVel, in launchPos, 1f, 0.017f,
+        hasDatalinkCue: true, in dlPos, in dlVel, 5.0f, true, out _);
+    Expect(c2 && coast.DatalinkCued && MathF.Abs(coast.PredictedPosU.Y - 12f) < 1e-4f,
+        "[DL CUE] must refresh coast prediction.");
+
+    // Relocation shifts both frozen & predicted coordinates
+    var delta = new Vec3(-200f, 0f, 50f);
+    coast.ApplyRelocation(in delta);
+    Expect(MathF.Abs(coast.PredictedPosU.X - 800f) < 1e-4f && MathF.Abs(coast.PredictedPosU.Z - 75f) < 1e-4f,
+        "ApplyRelocation must shift coast coordinates.");
+
+    // Reacquire from coasting returns true
+    Expect(coast.BeginOrUpdateLock(in tPos, in tVel), "Locking while coasting must signal reacquire.");
+
+    // Coast expires cleanly past 5.0 s
+    coast.StepTerminalCoast(200.0, in mPos, in mVel, in launchPos, 1f, 0.050f, false, default, default, 5.0f, true, out _);
+    bool expired = !coast.StepTerminalCoast(205.5, in mPos, in mVel, in launchPos, 1f, 0.050f, false, default, default, 5.0f, true, out _);
+    Expect(expired && !coast.IsCoasting, "Terminal coast must expire past 5.0 s.");
+
+    // Basket-pass expiration when missile flies past predicted basket within 0.5 nmi
+    coast.BeginOrUpdateLock(new Vec3(100f, 10f, 0f), new Vec3(0f, 0f, 0f));
+    bool passed = !coast.StepTerminalCoast(300.0, new Vec3(105f, 10f, 0f), new Vec3(20f, 0f, 0f),
+        in launchPos, 0f, 0f, false, default, default, 5.0f, true, out _);
+    Expect(passed && !coast.IsCoasting, "Terminal coast must expire after flying past basket.");
+
+    Console.WriteLine("[PASS] Phase2.BlindInsCoastAndDrift: zero altitude peek, IMU drift, [DL CUE], relocation, 5s & basket-pass expiry verified");
+}
+
+static void CheckPhase2BolAndSwarmSalvo()
+{
+    // 3 ships of nearly equal signal spread across port (-8°), center (0°), starboard (+8°) and near/far ranges
+    ReadOnlySpan<SalvoCandidate> ships = stackalloc SalvoCandidate[]
+    {
+        new SalvoCandidate(targetUid: 10, signalValue: 100.0, observedRcs: 800f, rangeU: 200f, signedBearingOffsetDeg: -8f, isSinking: false),
+        new SalvoCandidate(targetUid: 20, signalValue: 108.0, observedRcs: 1200f, rangeU: 240f, signedBearingOffsetDeg: 0f, isSinking: false),
+        new SalvoCandidate(targetUid: 30, signalValue: 100.0, observedRcs: 800f, rangeU: 280f, signedBearingOffsetDeg: 8f, isSinking: false),
+    };
+
+    int s0 = SalvoDistributionMath.SelectBolStaggerTarget(ships, salvoSlotIndex: 0); // Center -> strongest (idx 1)
+    int s1 = SalvoDistributionMath.SelectBolStaggerTarget(ships, salvoSlotIndex: 1); // Port -> idx 0
+    int s2 = SalvoDistributionMath.SelectBolStaggerTarget(ships, salvoSlotIndex: 2); // Starboard -> idx 2
+    int s3 = SalvoDistributionMath.SelectBolStaggerTarget(ships, salvoSlotIndex: 3); // Near -> idx 0
+    int s4 = SalvoDistributionMath.SelectBolStaggerTarget(ships, salvoSlotIndex: 4); // Far -> idx 2
+    Expect(s0 == 1 && s1 == 0 && s2 == 2 && s3 == 0 && s4 == 2,
+        $"BOL search-box stagger pattern mismatch: slots={s0},{s1},{s2},{s3},{s4}.");
+
+    // LRASM collaborative swarm: overflows saturated frigate (cap=3) and deprioritizes sinking hull (0.15x)
+    ReadOnlySpan<SalvoCandidate> mixed = stackalloc SalvoCandidate[]
+    {
+        new SalvoCandidate(targetUid: 101, signalValue: 200.0, observedRcs: 600f, rangeU: 200f, signedBearingOffsetDeg: -4f, isSinking: true),
+        new SalvoCandidate(targetUid: 102, signalValue: 100.0, observedRcs: 600f, rangeU: 220f, signedBearingOffsetDeg: 0f, isSinking: false),
+        new SalvoCandidate(targetUid: 103, signalValue: 95.0, observedRcs: 600f, rangeU: 240f, signedBearingOffsetDeg: 4f, isSinking: false),
+    };
+    ReadOnlySpan<int> sibs = stackalloc int[] { 0, 3, 0 };
+    int swarmPick = SalvoDistributionMath.SelectCollaborativeSwarmTarget(mixed, sibs, stickyTargetUid: 0);
+    Expect(swarmPick == 2, $"LRASM must skip sinking hull (0) and saturated ship (1) to pick intact unsaturated ship (2), got {swarmPick}.");
+
+    // Conventional BOL AShM has NO sinking-hull ATR discrimination — still locks strongest signal on slot 0
+    int convPick = SalvoDistributionMath.SelectBolStaggerTarget(mixed, salvoSlotIndex: 0);
+    Expect(convPick == 0, "Conventional BOL AShM must not fake ATR sinking-hull discrimination.");
+
+    Console.WriteLine("[PASS] Phase2.BolAndSwarmSalvo: BOL 5-slot stagger, LRASM RCS soft-caps & sinking-wreck ATR verified");
+}
+
+static void CheckPhase2SteadyStateZeroGc()
+{
+    var launchPos = new Vec3(0f, 0f, 0f);
+    var mPos = new Vec3(400f, 5f, 0f);
+    var mVel = new Vec3(20f, 0f, 0f);
+    var tPos = new Vec3(900f, 5f, 0f);
+    var tVel = new Vec3(0f, 0f, 8f);
+
+    const int iterations = 100_000;
+    RunPhase2Bench();
+
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    double sink = RunPhase2Bench();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+    Expect(sink > 0.0, "Phase 2 zero-GC benchmark sink unexpectedly zero.");
+    Expect(allocated == 0, $"Phase 2 math allocated {allocated} bytes across {iterations:N0} iterations.");
+    Console.WriteLine($"[PASS] Phase2.ZeroGc: {iterations:N0} combined AESA/INS/Salvo evaluations allocated {allocated} bytes");
+
+    double RunPhase2Bench()
+    {
+        Span<SalvoCandidate> ships = stackalloc SalvoCandidate[]
+        {
+            new SalvoCandidate(1, 100.0, 800f, 200f, -6f, false),
+            new SalvoCandidate(2, 110.0, 1200f, 230f, 0f, false),
+            new SalvoCandidate(3, 95.0, 700f, 260f, 6f, true),
+        };
+        Span<int> sibs = stackalloc int[] { 0, 2, 0 };
+        var coast = new InsCoastState();
+        coast.BeginOrUpdateLock(in tPos, in tVel);
+        coast.UpdateMidCourseLiveTrack(in tPos, in tVel, 10.0);
+
+        double acc = 0.0;
+        for (int i = 0; i < iterations; i++)
+        {
+            acc += SeekerKinematicsMath.ComputeAesaScanLossRangeMult(i % 65);
+            coast.StepTerminalCoast(10.0 + (i % 4) * 0.5, in mPos, in mVel, in launchPos, 1f, 0.017f,
+                hasDatalinkCue: (i & 3) == 0, in tPos, in tVel, 5.0f, true, out _);
+            coast.EvaluateBlindMidCourse(20.0 + (i % 10), in launchPos, in tPos, in tVel, 10.0, 1f, 0.050f, 0.05f,
+                out Vec3 bp, out _);
+            acc += bp.X * 1e-4;
+            acc += SalvoDistributionMath.SelectBolStaggerTarget(ships, i);
+            acc += SalvoDistributionMath.SelectCollaborativeSwarmTarget(ships, sibs, 0);
         }
         return acc;
     }

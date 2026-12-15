@@ -4,6 +4,8 @@ using System.IO;
 
 namespace SPEAR.Core
 {
+    public enum SeekerDataProvenance { Fallback = 0, Cited = 1, Ini = 2, External = 3 }
+
     public enum RfSeekerGeneration
     {
         Unknown = 0,
@@ -43,6 +45,17 @@ namespace SPEAR.Core
         public readonly float MultipathMaxGrazingDegXBand;
         public readonly float MultipathResistance;
 
+        // Phase 2 hardware kinematics, IMU bias grade, swarm capability & provenance
+        public readonly float EffectiveGimbalHalfDeg;
+        public readonly float MidCourseInsDriftDegPerMin;
+        public readonly bool HasExplicitGimbalFov;
+        public readonly bool HasExplicitInsDrift;
+        public readonly bool HasGpsAidedIns;
+        public readonly bool HasCollaborativeSwarm;
+        public readonly SeekerDataProvenance AntennaProvenance;
+        public readonly SeekerDataProvenance GimbalProvenance;
+        public readonly SeekerDataProvenance ImuProvenance;
+
         public RfSeekerProfile(
             RfSeekerGeneration generation,
             AntennaKind antenna,
@@ -57,6 +70,45 @@ namespace SPEAR.Core
             float notchFloorLand,
             float multipathMaxGrazingDegXBand,
             float multipathResistance)
+            : this(
+                generation, antenna, band, wavelengthMeters, hasDoppler, notchHalfWidthKt,
+                lookdownSeaSS0, lookdownSeaSS6, lookdownLand, notchFloorSea, notchFloorLand,
+                multipathMaxGrazingDegXBand, multipathResistance,
+                effectiveGimbalHalfDeg: antenna == AntennaKind.ElectronicallySteered ? 60f : 45f,
+                midCourseInsDriftDegPerMin: (generation == RfSeekerGeneration.ModernMonopulsePd || generation == RfSeekerGeneration.AesaDigital) ? 0.017f : 0.050f,
+                hasExplicitGimbalFov: false,
+                hasExplicitInsDrift: false,
+                hasGpsAidedIns: false,
+                hasCollaborativeSwarm: false,
+                antennaProvenance: SeekerDataProvenance.Fallback,
+                gimbalProvenance: antenna == AntennaKind.ElectronicallySteered ? SeekerDataProvenance.Cited : SeekerDataProvenance.Fallback,
+                imuProvenance: SeekerDataProvenance.Fallback)
+        {
+        }
+
+        public RfSeekerProfile(
+            RfSeekerGeneration generation,
+            AntennaKind antenna,
+            RfBand band,
+            float wavelengthMeters,
+            bool hasDoppler,
+            float notchHalfWidthKt,
+            float lookdownSeaSS0,
+            float lookdownSeaSS6,
+            float lookdownLand,
+            float notchFloorSea,
+            float notchFloorLand,
+            float multipathMaxGrazingDegXBand,
+            float multipathResistance,
+            float effectiveGimbalHalfDeg,
+            float midCourseInsDriftDegPerMin,
+            bool hasExplicitGimbalFov,
+            bool hasExplicitInsDrift,
+            bool hasGpsAidedIns,
+            bool hasCollaborativeSwarm,
+            SeekerDataProvenance antennaProvenance,
+            SeekerDataProvenance gimbalProvenance,
+            SeekerDataProvenance imuProvenance)
         {
             Generation = generation;
             Antenna = antenna;
@@ -71,6 +123,15 @@ namespace SPEAR.Core
             NotchFloorLand = notchFloorLand;
             MultipathMaxGrazingDegXBand = multipathMaxGrazingDegXBand;
             MultipathResistance = multipathResistance;
+            EffectiveGimbalHalfDeg = effectiveGimbalHalfDeg;
+            MidCourseInsDriftDegPerMin = midCourseInsDriftDegPerMin;
+            HasExplicitGimbalFov = hasExplicitGimbalFov;
+            HasExplicitInsDrift = hasExplicitInsDrift;
+            HasGpsAidedIns = hasGpsAidedIns;
+            HasCollaborativeSwarm = hasCollaborativeSwarm;
+            AntennaProvenance = antennaProvenance;
+            GimbalProvenance = gimbalProvenance;
+            ImuProvenance = imuProvenance;
         }
 
         public RfSeekerProfile WithWavelengthOverride(float wavelengthMeters)
@@ -81,7 +142,31 @@ namespace SPEAR.Core
             return new RfSeekerProfile(
                 Generation, Antenna, Band, wavelengthMeters, HasDoppler, NotchHalfWidthKt,
                 LookdownSeaSS0, LookdownSeaSS6, LookdownLand, NotchFloorSea, NotchFloorLand,
-                MultipathMaxGrazingDegXBand, MultipathResistance);
+                MultipathMaxGrazingDegXBand, MultipathResistance,
+                EffectiveGimbalHalfDeg, MidCourseInsDriftDegPerMin,
+                HasExplicitGimbalFov, HasExplicitInsDrift, HasGpsAidedIns, HasCollaborativeSwarm,
+                AntennaProvenance, GimbalProvenance, ImuProvenance);
+        }
+
+        public RfSeekerProfile WithPhase2Kinematics(
+            AntennaKind antenna,
+            float effectiveGimbalHalfDeg,
+            float midCourseInsDriftDegPerMin,
+            bool hasExplicitGimbalFov,
+            bool hasExplicitInsDrift,
+            bool hasGpsAidedIns,
+            bool hasCollaborativeSwarm,
+            SeekerDataProvenance antennaProvenance,
+            SeekerDataProvenance gimbalProvenance,
+            SeekerDataProvenance imuProvenance)
+        {
+            return new RfSeekerProfile(
+                Generation, antenna, Band, WavelengthMeters, HasDoppler, NotchHalfWidthKt,
+                LookdownSeaSS0, LookdownSeaSS6, LookdownLand, NotchFloorSea, NotchFloorLand,
+                MultipathMaxGrazingDegXBand, MultipathResistance,
+                effectiveGimbalHalfDeg, midCourseInsDriftDegPerMin,
+                hasExplicitGimbalFov, hasExplicitInsDrift, hasGpsAidedIns, hasCollaborativeSwarm,
+                antennaProvenance, gimbalProvenance, imuProvenance);
         }
 
         public static RfSeekerProfile FromGeneration(
@@ -165,6 +250,13 @@ namespace SPEAR.Core
             }
         }
 
+        public static string ToShortBadge(in RfSeekerProfile profile) =>
+            ToShortBadge(profile.Generation, profile.Antenna);
+
+        public static string ToShortBadge(RfSeekerGeneration generation, AntennaKind antenna) =>
+            generation == RfSeekerGeneration.AesaDigital && antenna == AntennaKind.Mechanical
+                ? "Adv Digital" : ToShortBadge(generation);
+
         public static string ToShortBadge(RfSeekerGeneration generation)
         {
             switch (generation)
@@ -182,7 +274,7 @@ namespace SPEAR.Core
     /// Classifies RF missiles from the audited table plus automatic Vanilla/Workshop
     /// name-pattern and INI-cue heuristics. Pure C#, zero game dependencies.
     /// </summary>
-    public sealed class RfSeekerClassifier
+    public sealed partial class RfSeekerClassifier
     {
         private readonly struct TableEntry
         {
@@ -308,9 +400,14 @@ namespace SPEAR.Core
             "ld-10", "ld-8a", "akf-98", "kd-63b", "cm-400akg", "wz-8"
         };
 
-        public int EntryCount => _entries.Count;
+        public int EntryCount => _catalog.Count != 0 ? _catalog.Count : _entries.Count;
 
-        public void Clear() => _entries.Clear();
+        public void Clear()
+        {
+            _entries.Clear();
+            _catalog.Clear();
+            ResetExternalEntries();
+        }
 
         public int LoadCsv(TextReader reader)
         {
@@ -387,6 +484,51 @@ namespace SPEAR.Core
             }
         }
 
+        // Verified true AESA radar seeker patterns (open-source hardware basis; Phase 2 spec Section 3.1)
+        private static readonly string[] TrueAesaPatterns =
+        {
+            "aam-4b", "aam_4b", "aam4b",
+            "pl-15", "pl_15", "pl15",
+            "pl-16", "pl_16", "pl16",
+            "pl-17", "pl_17", "pl17",
+            "r-77m", "r_77m", "su_aa-12_m", "aa-12_pd",
+            "mica-ng", "mica_ng",
+            "aim-260", "aim_260", "aim260",
+            "pac3_mse", "mim-104f",
+            "type23_sam", "type23_asam",
+            "aesa"
+        };
+
+        private static readonly string[] GpsAidedPatterns =
+        {
+            "aim-120d", "aim_120d", "aim120d", "aim-120c-8", "aim120c8",
+            "84g", "84l", "84n", "agm-84h", "agm-84k", "agm_84h", "agm_84k",
+            "mm-40_block3", "mm-40_blk3", "fr_sm-40", "fr_sm40", "fr__sm40",
+            "rgm-109e", "bgm-109", "ugm-109e", "ugm_109e", "tomahawk",
+            "lrasm", "agm-158", "agm_158", "rgm_158", "jassm", "jsow", "agm-154", "agm_154",
+            "jdam", "gbu-31", "gbu-32", "gbu-38", "gbu-39", "gbu-53", "gbu-54",
+            "kalibr", "3m14", "3m-14", "yj-18", "yj_18", "rbs15_mk3", "rbs15_mk4", "rbs15f",
+            "scalp", "storm_shadow", "nsm", "rgm-184", "rgm_184", "jsm"
+        };
+
+        private static readonly string[] CollaborativeSwarmPatterns =
+        {
+            "lrasm", "158c"
+        };
+
+        private static readonly string[] Cited55DegPatterns =
+        {
+            "aim-7f", "aim-7m", "aim-7p", "aim_7f", "aim_7m", "aim_7p", "rim-7m", "rim-7p",
+            "aim-54", "aim_54",
+            "aim-120c", "aim-120d", "aim_120c", "aim_120d", "aim120c", "aim120d",
+            "r-77", "r_77", "aa-12", "aa_12", "r-37", "r_37", "aa-13", "aa_13"
+        };
+
+        private static readonly string[] Cited16DegExocetPatterns =
+        {
+            "mm-38", "mm-39", "am-39", "sm-39", "sm39", "mm-40", "sm-40", "sm40"
+        };
+
         public RfSeekerProfile Classify(
             string? id,
             RfBand iniBand,
@@ -394,17 +536,215 @@ namespace SPEAR.Core
             float iniAntiJammerBonus,
             bool hasDatalinkMcc)
         {
-            if (!string.IsNullOrEmpty(id) && _entries.TryGetValue(id!, out TableEntry entry))
-            {
-                RfBand resolvedBand = iniBand != RfBand.Unknown ? iniBand : entry.Band;
-                return RfSeekerProfile.FromGeneration(entry.Generation, resolvedBand, iniWavelengthMeters);
-            }
+            return Classify(
+                id,
+                iniBand,
+                iniWavelengthMeters,
+                iniAntiJammerBonus,
+                hasDatalinkMcc,
+                hasExplicitGimbalFov: false,
+                iniGimbalFovDeg: 90f,
+                iniWideFovDeg: 0f,
+                hasExplicitInsDrift: false,
+                iniInsDriftDegPerMin: 0f,
+                isPureRadioCommand: false);
+        }
 
-            RfSeekerGeneration gen = ClassifyByPattern(id);
+        public RfSeekerProfile Classify(
+            string? id,
+            RfBand iniBand,
+            float iniWavelengthMeters,
+            float iniAntiJammerBonus,
+            bool hasDatalinkMcc,
+            bool hasExplicitGimbalFov,
+            float iniGimbalFovDeg,
+            float iniWideFovDeg,
+            bool hasExplicitInsDrift,
+            float iniInsDriftDegPerMin,
+            bool isPureRadioCommand)
+        {
+            SeekerProfileMetadata ext = default;
+            SeekerProfileMetadata cat = default;
+            bool hasExt = !string.IsNullOrEmpty(id) && _external.TryGetValue(id!, out ext);
+            bool hasCat = !string.IsNullOrEmpty(id) && TryGetBuiltInMetadata(id!, out cat);
+
+            // 1. DSP / ECCM Generation (External > Catalog/Legacy > Pattern > INI heuristics)
+            RfSeekerGeneration gen = RfSeekerGeneration.Unknown;
+            if (hasExt && ext.Generation.HasValue)
+                gen = ext.Generation.Value;
+            else if (hasCat && cat.Generation.HasValue)
+                gen = cat.Generation.Value;
+            else if (!string.IsNullOrEmpty(id) && _entries.TryGetValue(id!, out TableEntry legacyEntry))
+                gen = legacyEntry.Generation;
+
+            if (gen == RfSeekerGeneration.Unknown)
+                gen = ClassifyByPattern(id);
             if (gen == RfSeekerGeneration.Unknown)
                 gen = ClassifyByIniHeuristics(iniAntiJammerBonus, hasDatalinkMcc);
 
-            return RfSeekerProfile.FromGeneration(gen, iniBand, iniWavelengthMeters);
+            // 2. RF Band (External > INI > Catalog/Legacy)
+            RfBand resolvedBand = iniBand;
+            if (hasExt && ext.Band.HasValue)
+                resolvedBand = ext.Band.Value;
+            else if (resolvedBand == RfBand.Unknown)
+            {
+                if (hasCat && cat.Band.HasValue)
+                    resolvedBand = cat.Band.Value;
+                else if (!string.IsNullOrEmpty(id) && _entries.TryGetValue(id!, out TableEntry legacyBandEntry))
+                    resolvedBand = legacyBandEntry.Band;
+            }
+
+            // 3. Physical AntennaKind (External > Catalog > Cited True-AESA patterns > Mechanical fallback)
+            AntennaKind antenna;
+            SeekerDataProvenance antennaProv;
+            if (hasExt && ext.Antenna.HasValue)
+            {
+                antenna = ext.Antenna.Value;
+                antennaProv = SeekerDataProvenance.External;
+            }
+            else if (hasCat && cat.Antenna.HasValue)
+            {
+                antenna = cat.Antenna.Value;
+                antennaProv = cat.AntennaProvenance;
+            }
+            else if (!string.IsNullOrEmpty(id) && ContainsAny(id!, TrueAesaPatterns))
+            {
+                antenna = AntennaKind.ElectronicallySteered;
+                antennaProv = SeekerDataProvenance.Cited;
+            }
+            else
+            {
+                antenna = AntennaKind.Mechanical;
+                antennaProv = SeekerDataProvenance.Fallback;
+            }
+
+            // 4. GPS-aided INS and verified collaborative swarm capability
+            bool hasGpsAidedIns = (hasExt && ext.HasGpsAidedIns.HasValue)
+                ? ext.HasGpsAidedIns.Value
+                : ((hasCat && cat.HasGpsAidedIns.HasValue)
+                    ? cat.HasGpsAidedIns.Value
+                    : (!string.IsNullOrEmpty(id) && ContainsAny(id!, GpsAidedPatterns)));
+
+            bool hasCollaborativeSwarm = (hasExt && ext.HasCollaborativeSwarm.HasValue)
+                ? ext.HasCollaborativeSwarm.Value
+                : ((hasCat && cat.HasCollaborativeSwarm.HasValue)
+                    ? cat.HasCollaborativeSwarm.Value
+                    : (!string.IsNullOrEmpty(id) && ContainsAny(id!, CollaborativeSwarmPatterns)));
+
+            // 5. Effective Gimbal Half-Angle (External > INI > Cited > Fallback), never narrower than SeekerFOV / 2
+            float gimbalHalfDeg;
+            SeekerDataProvenance gimbalProv;
+            if (hasExt && ext.GimbalHalfAngleDeg.HasValue)
+            {
+                gimbalHalfDeg = ext.GimbalHalfAngleDeg.Value;
+                gimbalProv = SeekerDataProvenance.External;
+            }
+            else if (hasExplicitGimbalFov && iniGimbalFovDeg > 0f && !float.IsNaN(iniGimbalFovDeg) && !float.IsInfinity(iniGimbalFovDeg))
+            {
+                gimbalHalfDeg = iniGimbalFovDeg * 0.5f;
+                gimbalProv = SeekerDataProvenance.Ini;
+            }
+            else if (TryResolveCitedGimbalHalfDeg(id, antenna, out float citedHalfDeg))
+            {
+                gimbalHalfDeg = citedHalfDeg;
+                gimbalProv = SeekerDataProvenance.Cited;
+            }
+            else if (hasCat && cat.GimbalHalfAngleDeg.HasValue && cat.GimbalProvenance == SeekerDataProvenance.Cited)
+            {
+                gimbalHalfDeg = cat.GimbalHalfAngleDeg.Value;
+                gimbalProv = SeekerDataProvenance.Cited;
+            }
+            else
+            {
+                gimbalHalfDeg = 45f;
+                gimbalProv = SeekerDataProvenance.Fallback;
+            }
+
+            float minBeamHalf = (iniWideFovDeg > 0f && !float.IsNaN(iniWideFovDeg) && !float.IsInfinity(iniWideFovDeg))
+                ? iniWideFovDeg * 0.5f
+                : 0f;
+            if (minBeamHalf > gimbalHalfDeg)
+            {
+                gimbalHalfDeg = minBeamHalf;
+                if (gimbalProv != SeekerDataProvenance.External)
+                    gimbalProv = SeekerDataProvenance.Ini;
+            }
+            if (gimbalHalfDeg < 5f) gimbalHalfDeg = 5f;
+            else if (gimbalHalfDeg > 85f) gimbalHalfDeg = 85f;
+
+            // 6. Published tactical IMU drift (External > Pure RadioCommand > INI > GPS-aided > Era fallback)
+            float imuDriftDegPerMin;
+            SeekerDataProvenance imuProv;
+            if (hasExt && ext.InsDriftDegPerMin.HasValue)
+            {
+                imuDriftDegPerMin = ext.InsDriftDegPerMin.Value;
+                imuProv = SeekerDataProvenance.External;
+            }
+            else if (isPureRadioCommand)
+            {
+                imuDriftDegPerMin = 0f;
+                imuProv = SeekerDataProvenance.Cited;
+            }
+            else if (hasExplicitInsDrift && !float.IsNaN(iniInsDriftDegPerMin) && !float.IsInfinity(iniInsDriftDegPerMin))
+            {
+                imuDriftDegPerMin = iniInsDriftDegPerMin >= 0f ? iniInsDriftDegPerMin : 0f;
+                imuProv = SeekerDataProvenance.Ini;
+            }
+            else if (hasGpsAidedIns)
+            {
+                imuDriftDegPerMin = 0f;
+                imuProv = SeekerDataProvenance.Cited;
+            }
+            else if (gen == RfSeekerGeneration.ModernMonopulsePd || gen == RfSeekerGeneration.AesaDigital)
+            {
+                imuDriftDegPerMin = 0.017f;
+                imuProv = SeekerDataProvenance.Fallback;
+            }
+            else
+            {
+                imuDriftDegPerMin = 0.050f;
+                imuProv = SeekerDataProvenance.Fallback;
+            }
+
+            if (imuDriftDegPerMin < 0f) imuDriftDegPerMin = 0f;
+            else if (imuDriftDegPerMin > 1f) imuDriftDegPerMin = 1f;
+
+            RfSeekerProfile baseProfile = RfSeekerProfile.FromGeneration(gen, resolvedBand, iniWavelengthMeters);
+            return baseProfile.WithPhase2Kinematics(
+                antenna,
+                gimbalHalfDeg,
+                imuDriftDegPerMin,
+                hasExplicitGimbalFov,
+                hasExplicitInsDrift,
+                hasGpsAidedIns,
+                hasCollaborativeSwarm,
+                antennaProv,
+                gimbalProv,
+                imuProv);
+        }
+
+        private static bool TryResolveCitedGimbalHalfDeg(string? id, AntennaKind antenna, out float halfDeg)
+        {
+            if (antenna == AntennaKind.ElectronicallySteered)
+            {
+                halfDeg = 60f;
+                return true;
+            }
+            if (!string.IsNullOrEmpty(id))
+            {
+                if (ContainsAny(id!, Cited55DegPatterns))
+                {
+                    halfDeg = 55f;
+                    return true;
+                }
+                if (ContainsAny(id!, Cited16DegExocetPatterns))
+                {
+                    halfDeg = 16f;
+                    return true;
+                }
+            }
+            halfDeg = 0f;
+            return false;
         }
 
         private static RfSeekerGeneration ClassifyByPattern(string? id)

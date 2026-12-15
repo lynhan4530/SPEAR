@@ -10,6 +10,89 @@ CheckEnvironmentSnapshot();
 CheckEnvironmentAllocations();
 CheckRfSeekerClassifierAndCatalog();
 CheckRfSeekerCatalogAllocations();
+CheckExternalProfiles();
+
+static void CheckExternalProfiles()
+{
+    var classifier = new RfSeekerClassifier();
+    using var legacy = new System.IO.StringReader("id,tier\nexisting,ConicalScan\n");
+    classifier.LoadCsv(legacy);
+    var sources = new[]
+    {
+        new SeekerExternalIniSource("one", "base.ini", """
+            [OpticalSeeker:future]
+            ignored
+            [RfSeeker:existing]
+            Band = C
+            [RfSeeker:custom]
+            Generation = AesaDigital
+            Antenna = Mechanical
+            Band = X-Band
+            GimbalHalfAngleDeg = 999 ; clipped
+            InsDriftDegPerMin = -1
+            HasGpsAidedIns = True
+            HasCollaborativeSwarm = False
+            FutureKey = ignored
+            [IrSeeker:custom]
+            Band = invalid
+            """),
+        new SeekerExternalIniSource("ONE", "extra.ini", "[rfseeker:CUSTOM]\nband=Ku # precedence"),
+        new SeekerExternalIniSource("two", "future.ini", "[RfSeeker:future]\nFutureOnly=1")
+    };
+    var summary = SeekerExternalProfileParser.ParseAndApply(classifier, sources, false, 5);
+    Expect(summary.Enabled && !summary.AllowOverrides && summary.ScannedModCount == 5 &&
+        summary.LoadedFileCount == 3 && summary.LoadedModCount == 2 && summary.RfSeekerCount == 2 &&
+        summary.BlockedOverrideCount == 1 && summary.ClampedCount == 2 && summary.Warnings.Count == 3,
+        "Unexpected external file, section, or warning counts.");
+    Expect(!classifier.TryGetMetadata("future", out _) && classifier.TryGetMetadata("Custom", out var row) &&
+        row.Generation == RfSeekerGeneration.AesaDigital && row.Antenna == AntennaKind.Mechanical &&
+        row.Band == RfBand.Ku && row.GimbalHalfAngleDeg == 85 && row.InsDriftDegPerMin == 0 &&
+        row.HasGpsAidedIns == true && row.HasCollaborativeSwarm == false &&
+        row.AntennaProvenance == SeekerDataProvenance.External &&
+        row.GimbalProvenance == SeekerDataProvenance.External && row.ImuProvenance == SeekerDataProvenance.External,
+        "Case-insensitive merge, bounds, explicit zero/false, or source tags failed.");
+    Expect(classifier.TryGetMetadata("existing", out var original) && original.Band != RfBand.C,
+        "Built-in override protection failed.");
+    summary = SeekerExternalProfileParser.ParseAndApply(classifier, sources, true);
+    Expect(summary.BlockedOverrideCount == 0 && classifier.TryGetMetadata("existing", out var changed) &&
+        changed.Band == RfBand.C && changed.Generation == original.Generation,
+        "Allowed override was ignored or lost an omitted legacy field.");
+
+    var invalid = new SeekerExternalIniSource("two", "invalid.ini", """
+        [RfSeeker:broken]
+        InsDriftDegPerMin = NaN
+        GimbalHalfAngleDeg = Infinity
+        Generation = 2
+        Antenna = Unknown
+        HasGpsAidedIns = possibly
+        [RfSeeker:bounds]
+        GimbalHalfAngleDeg = 2
+        InsDriftDegPerMin = 1.5
+        """);
+    summary = SeekerExternalProfileParser.ParseAndApply(classifier, new[] { invalid }, false);
+    Expect(summary.Warnings.Count == 7 && summary.ClampedCount == 2 && summary.RfSeekerCount == 1 &&
+        !classifier.TryGetMetadata("broken", out _) && !classifier.TryGetMetadata("custom", out _) &&
+        classifier.TryGetMetadata("bounds", out var bounds) && bounds.GimbalHalfAngleDeg == 10 &&
+        bounds.InsDriftDegPerMin == 1 && !bounds.HasGpsAidedIns.HasValue,
+        "Reload retained stale data, accepted invalid fields, or changed an omitted flag.");
+
+    int CountHits()
+    {
+        int count = 0;
+        for (int i = 0; i < 100_000; i++)
+            if (classifier.TryGetMetadata("BOUNDS", out var hit) && hit.GimbalHalfAngleDeg == 10) count++;
+        return count;
+    }
+    CountHits();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int hits = CountHits();
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(hits == 100_000 && bytes == 0, $"Profile lookups allocated {bytes} bytes.");
+    classifier.ResetExternalEntries();
+    Expect(!classifier.TryGetMetadata("bounds", out _) && classifier.TryGetMetadata("existing", out _),
+        "Reset must remove only external entries.");
+    Console.WriteLine($"PASS: external profile parsing, reload, bounds and 100k lookups ({bytes} bytes)");
+}
 
 static void CheckCatalogIdentity()
 {

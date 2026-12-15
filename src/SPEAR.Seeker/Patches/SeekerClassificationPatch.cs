@@ -2,6 +2,7 @@
 using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
+using SPEAR.Seeker.Data;
 using SPEAR.Seeker.State;
 
 namespace SPEAR.Seeker.Patches
@@ -10,13 +11,18 @@ namespace SPEAR.Seeker.Patches
     internal static class SeekerClassificationPatch
     {
         [HarmonyPostfix]
-        private static void Postfix(AmmunitionParameters __instance)
+        private static void Postfix(AmmunitionParameters __instance, IniHandler ini)
         {
             if (!SeekerPlugin.IsActive || __instance == null)
                 return;
 
             if (!SeekerStateManager.IsPhase1RfAmmo(__instance))
                 return;
+
+            SeekerExternalProfileLoader.EnsureLoaded();
+            if (ini != null)
+                SeekerStateManager.RecordIniFlags(__instance._ammunitionFileName,
+                    ini.doesKeyExist("Guidance", "SeekerGimbalFOV"), ini.doesKeyExist("Guidance", "InsDrift"));
 
             bool hadExisting = SeekerStateManager.Catalog.TryGetRfSeekerProfile(__instance, out _);
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(__instance);

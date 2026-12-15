@@ -1,6 +1,7 @@
 #nullable disable
 using System.Collections.Generic;
 using SPEAR.Core;
+using SPEAR.Seeker.Data;
 using SPEAR.Seeker.State;
 using UnityEngine;
 
@@ -11,7 +12,7 @@ namespace SPEAR.Seeker.UI
         private const int WindowId = 8946;
         internal static bool IsOpen;
 
-        private Rect _windowRect = new Rect(60f, 90f, 760f, 430f);
+        private Rect _windowRect = new Rect(40f, 80f, 1080f, 520f);
         private Vector2 _scrollPos;
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
 
@@ -50,6 +51,21 @@ namespace SPEAR.Seeker.UI
                 $"Wave Shadow: {SeekerStateManager.WaveShadowEvents} | " +
                 $"LowAlt Replaced: {SeekerStateManager.StaticLowAltReplacements}");
 
+            GUILayout.Label(
+                $"Phase 2 — Gimbal Lim: {SeekerStateManager.GimbalLimitEvents} | " +
+                $"AESA Scan Loss: {SeekerStateManager.AesaScanLossEvents} | " +
+                $"INS Coast: {SeekerStateManager.InsCoastEvents} | " +
+                $"DL Cue: {SeekerStateManager.DatalinkCueEvents} | " +
+                $"Reacq: {SeekerStateManager.ReacquireSuccessEvents} | " +
+                $"BOL/Swarm Gate: {SeekerStateManager.BolGateEvents}");
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(SeekerExternalProfileLoader.Status);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("Reload Profiles", GUILayout.Width(120f)))
+                SeekerExternalProfileLoader.Reload();
+            GUILayout.EndHorizontal();
+
             GUILayout.BeginHorizontal();
             DrawToggle(SeekerConfig.EnableLookdownAndDopplerEntry, "Look-Down/Doppler");
             DrawToggle(SeekerConfig.EnableSeaSkimmerMultipathEntry, "Multipath");
@@ -58,23 +74,31 @@ namespace SPEAR.Seeker.UI
             DrawToggle(SeekerConfig.EnableNativeSeekerUiBadgesEntry, "Native Badges");
             GUILayout.EndHorizontal();
 
+            GUILayout.BeginHorizontal();
+            DrawToggle(SeekerConfig.EnableGimbalAndAntennaPhysicsEntry, "Gimbal/AESA Scan Loss");
+            DrawToggle(SeekerConfig.EnableBlindInsCoastAndDriftEntry, "Blind 3D INS Coast/Drift");
+            DrawToggle(SeekerConfig.EnablePreLaunchBolSalvoSpreadEntry, "BOL Stagger / LRASM Swarm");
+            GUILayout.EndHorizontal();
+
             GUILayout.Space(4f);
             SeekerStateManager.CopyActiveRecords(_activeBuffer);
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Missile", GUILayout.Width(130f));
-            GUILayout.Label("Mode/Tier", GUILayout.Width(95f));
-            GUILayout.Label("Target", GUILayout.Width(105f));
-            GUILayout.Label("Rng/Alt", GUILayout.Width(95f));
-            GUILayout.Label("LD/Notch", GUILayout.Width(105f));
-            GUILayout.Label("MP/Glint", GUILayout.Width(105f));
-            GUILayout.Label("Retain", GUILayout.Width(75f));
+            GUILayout.Label("Missile", GUILayout.Width(125f));
+            GUILayout.Label("Mode/Tier", GUILayout.Width(120f));
+            GUILayout.Label("Gimbal/IMU", GUILayout.Width(120f));
+            GUILayout.Label("Kin/State", GUILayout.Width(125f));
+            GUILayout.Label("Target", GUILayout.Width(100f));
+            GUILayout.Label("Rng/Alt", GUILayout.Width(90f));
+            GUILayout.Label("LD/Notch", GUILayout.Width(100f));
+            GUILayout.Label("MP/Glint", GUILayout.Width(100f));
+            GUILayout.Label("Retain", GUILayout.Width(65f));
             GUILayout.EndHorizontal();
 
             _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(250f));
             if (_activeBuffer.Count == 0)
             {
-                GUILayout.Label("No active RF missiles currently tracked against airborne targets.");
+                GUILayout.Label("No active RF missiles currently tracked.");
             }
             else
             {
@@ -91,14 +115,33 @@ namespace SPEAR.Seeker.UI
                             ? $"x{eval.Multipath.SignalFadeMultiplier:F2} {eval.Multipath.ElevationGlintMeters:F1}m"
                             : "Clear");
 
+                    string kinText;
+                    if (rec.IsGimbalLimited)
+                        kinText = $"GIMBAL {rec.LastOffBoresightDeg:F0}°";
+                    else if (rec.Coast.IsCoasting && rec.Coast.DatalinkCued)
+                        kinText = "DL CUE";
+                    else if (rec.Coast.IsCoasting)
+                        kinText = $"COAST {rec.Coast.LastCoastElapsedSec:F1}s";
+                    else if (rec.Profile.Antenna == AntennaKind.ElectronicallySteered && rec.LastAesaScanLossMult < 0.99f)
+                        kinText = $"AESA x{rec.LastAesaScanLossMult:F2}";
+                    else if (rec.BolGateApplied)
+                        kinText = rec.Profile.HasCollaborativeSwarm ? "SWARM" : $"BOL #{rec.SalvoSlotIndex % 5}";
+                    else
+                        kinText = $"OffBore {rec.LastOffBoresightDeg:F0}°";
+
+                    string gimbalImuText =
+                        $"±{rec.Profile.EffectiveGimbalHalfDeg:F0}°{SeekerStateManager.SourceLabel(rec.Profile.GimbalProvenance)}/{SeekerStateManager.SourceLabel(rec.Profile.ImuProvenance)}";
+
                     GUILayout.BeginHorizontal();
-                    GUILayout.Label(rec.AmmoName, GUILayout.Width(130f));
-                    GUILayout.Label($"{rec.GuidanceLabel}/{RfSeekerProfile.ToShortBadge(rec.Profile.Generation)}", GUILayout.Width(95f));
-                    GUILayout.Label(rec.TargetName, GUILayout.Width(105f));
-                    GUILayout.Label($"{rec.SlantRangeNm:F1}nm/{rec.TargetAltMeters:F0}m", GUILayout.Width(95f));
-                    GUILayout.Label(ldText, GUILayout.Width(105f));
-                    GUILayout.Label(mpText, GUILayout.Width(105f));
-                    GUILayout.Label($"{eval.EffectiveHitRetention * 100f:F0}%", GUILayout.Width(75f));
+                    GUILayout.Label(rec.AmmoName, GUILayout.Width(125f));
+                    GUILayout.Label($"{rec.GuidanceLabel}/{RfSeekerProfile.ToShortBadge(in rec.Profile)}", GUILayout.Width(120f));
+                    GUILayout.Label(gimbalImuText, GUILayout.Width(120f));
+                    GUILayout.Label(kinText, GUILayout.Width(125f));
+                    GUILayout.Label(rec.TargetName, GUILayout.Width(100f));
+                    GUILayout.Label($"{rec.SlantRangeNm:F1}nm/{rec.TargetAltMeters:F0}m", GUILayout.Width(90f));
+                    GUILayout.Label(ldText, GUILayout.Width(100f));
+                    GUILayout.Label(mpText, GUILayout.Width(100f));
+                    GUILayout.Label($"{(eval.EffectiveHitRetention > 0f ? eval.EffectiveHitRetention : 1f) * 100f:F0}%", GUILayout.Width(65f));
                     GUILayout.EndHorizontal();
                 }
             }

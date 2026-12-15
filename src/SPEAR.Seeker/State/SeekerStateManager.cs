@@ -26,6 +26,19 @@ namespace SPEAR.Seeker.State
         internal bool PrevIsMultipath;
         internal bool PrevIsWaveShadowed;
 
+        // Phase 2 kinematics, blind 3D INS coast, [DL CUE], and BOL/swarm telemetry
+        internal InsCoastState Coast;
+        internal double LastHojTime;
+        internal double LastReacquireTime;
+        internal float LastOffBoresightDeg;
+        internal float LastAesaScanLossMult;
+        internal bool IsGimbalLimited;
+        internal bool BolGateApplied;
+        internal int SalvoSlotIndex;
+        internal int SwarmTargetUid;
+        internal bool PrevIsGimbalLimited;
+        internal bool PrevAesaScanLoss;
+
         internal void Reset(int missileUid, string ammoName, string guidanceLabel, in RfSeekerProfile profile)
         {
             MissileUid = missileUid;
@@ -43,6 +56,17 @@ namespace SPEAR.Seeker.State
             PrevIsNotched = false;
             PrevIsMultipath = false;
             PrevIsWaveShadowed = false;
+            Coast.Reset();
+            LastHojTime = -1000.0;
+            LastReacquireTime = -1000.0;
+            LastOffBoresightDeg = 0f;
+            LastAesaScanLossMult = 1f;
+            IsGimbalLimited = false;
+            BolGateApplied = false;
+            SalvoSlotIndex = 0;
+            SwarmTargetUid = 0;
+            PrevIsGimbalLimited = false;
+            PrevAesaScanLoss = false;
         }
     }
 
@@ -50,6 +74,56 @@ namespace SPEAR.Seeker.State
     {
         internal static readonly SensorCatalog Catalog = new SensorCatalog();
         internal static readonly RfSeekerClassifier Classifier = new RfSeekerClassifier();
+
+        private readonly struct IniSeekerFlags
+        {
+            internal readonly bool HasExplicitGimbalFov, HasExplicitInsDrift;
+
+            internal IniSeekerFlags(bool gimbal, bool drift)
+            {
+                HasExplicitGimbalFov = gimbal;
+                HasExplicitInsDrift = drift;
+            }
+        }
+
+        // The game's definition clones retain the file name but have a new object identity.
+        private static readonly Dictionary<string, IniSeekerFlags> _iniFlagsByAmmoName =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        internal static void RecordIniFlags(string id, bool gimbal, bool drift)
+        {
+            if (!string.IsNullOrEmpty(id)) _iniFlagsByAmmoName[id] = new IniSeekerFlags(gimbal, drift);
+        }
+
+        internal static void ClearIniFlags() => _iniFlagsByAmmoName.Clear();
+
+        internal static string DisplayBadge(string id, in RfSeekerProfile profile)
+        {
+            if (!Classifier.TryGetMetadata(id, out var row)) return RfSeekerProfile.ToShortBadge(in profile);
+            return RfSeekerProfile.ToShortBadge(row.Generation ?? profile.Generation, row.Antenna ?? profile.Antenna);
+        }
+
+        internal static void GetDisplaySources(string id, out string gimbal, out string imu)
+        {
+            Classifier.TryGetMetadata(id, out var row);
+            if (!string.IsNullOrEmpty(id) && _iniFlagsByAmmoName.TryGetValue(id, out var flags))
+            {
+                if (flags.HasExplicitGimbalFov && row.GimbalProvenance != SeekerDataProvenance.External)
+                    row.GimbalProvenance = SeekerDataProvenance.Ini;
+                if (flags.HasExplicitInsDrift && row.ImuProvenance != SeekerDataProvenance.External)
+                    row.ImuProvenance = SeekerDataProvenance.Ini;
+            }
+            gimbal = SourceLabel(row.GimbalProvenance);
+            imu = SourceLabel(row.ImuProvenance);
+        }
+
+        internal static string SourceLabel(SeekerDataProvenance source) => source switch
+        {
+            SeekerDataProvenance.External => "[Ext]",
+            SeekerDataProvenance.Ini => "[INI]",
+            SeekerDataProvenance.Cited => "[Cited]",
+            _ => "[Fallback]"
+        };
 
         private static readonly Dictionary<int, SeekerTelemetryRecord> _records =
             new Dictionary<int, SeekerTelemetryRecord>(64);
@@ -72,6 +146,22 @@ namespace SPEAR.Seeker.State
         [ThreadStatic]
         internal static EnvironmentSnapshot ActiveSeekerEnv;
 
+        // Thread-static contexts for Phase 2 real-position antenna / gimbal FOV scope
+        [ThreadStatic]
+        internal static bool ActiveAntennaScopeActive;
+
+        [ThreadStatic]
+        internal static Missile ActiveAntennaMissile;
+
+        [ThreadStatic]
+        internal static Vector3 ActiveLookDirWorld;
+
+        [ThreadStatic]
+        internal static float ActiveEffectiveGimbalHalfDeg;
+
+        [ThreadStatic]
+        internal static bool ActiveIsPoppingUp;
+
         // Thread-static contexts for Utils.GetInterceptionChance outer -> inner overload
         [ThreadStatic]
         internal static Missile InterceptMissile;
@@ -86,6 +176,12 @@ namespace SPEAR.Seeker.State
         internal static int MultipathEvents;
         internal static int WaveShadowEvents;
         internal static int StaticLowAltReplacements;
+        internal static int GimbalLimitEvents;
+        internal static int AesaScanLossEvents;
+        internal static int InsCoastEvents;
+        internal static int DatalinkCueEvents;
+        internal static int ReacquireSuccessEvents;
+        internal static int BolGateEvents;
 
         internal static int ActiveTrackedCount => _records.Count;
         internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
@@ -98,16 +194,24 @@ namespace SPEAR.Seeker.State
                     _pool.Push(kv.Value);
             }
             _records.Clear();
+            SalvoCoordinator.ClearAll();
             _cachedEnvTime = double.NegativeInfinity;
             LookdownEvents = 0;
             DopplerNotchEvents = 0;
             MultipathEvents = 0;
             WaveShadowEvents = 0;
             StaticLowAltReplacements = 0;
+            GimbalLimitEvents = 0;
+            AesaScanLossEvents = 0;
+            InsCoastEvents = 0;
+            DatalinkCueEvents = 0;
+            ReacquireSuccessEvents = 0;
+            BolGateEvents = 0;
         }
 
         internal static void RemoveMissile(int missileUid)
         {
+            SalvoCoordinator.RemoveMissile(missileUid);
             if (_records.TryGetValue(missileUid, out SeekerTelemetryRecord rec))
             {
                 _records.Remove(missileUid);
@@ -119,6 +223,29 @@ namespace SPEAR.Seeker.State
         internal static bool TryGetRecord(int missileUid, out SeekerTelemetryRecord rec)
         {
             return _records.TryGetValue(missileUid, out rec);
+        }
+
+        internal static SeekerTelemetryRecord GetOrCreateRecord(Missile missile, in RfSeekerProfile profile)
+        {
+            if (missile == null)
+                return null;
+
+            int uid = missile.UniqueID;
+            if (!_records.TryGetValue(uid, out SeekerTelemetryRecord rec))
+            {
+                rec = _pool.Count > 0 ? _pool.Pop() : new SeekerTelemetryRecord();
+                string ammoName = missile._ap != null ? missile._ap._ammunitionFileName : missile.DisplayNameShort;
+                string gLabel = ResolveGuidanceLabel(missile._ap);
+                rec.Reset(uid, ammoName, gLabel, in profile);
+                rec.SalvoSlotIndex = SalvoCoordinator.GetSlotIndex(uid);
+                _records[uid] = rec;
+            }
+            else
+            {
+                rec.Profile = profile;
+            }
+
+            return rec;
         }
 
         internal static void CopyActiveRecords(List<SeekerTelemetryRecord> dest)
@@ -243,12 +370,31 @@ namespace SPEAR.Seeker.State
 
             RfBand band = ConvertFrequency(ap._frequency);
             bool hasDatalink = ap._midCourseCorrection != null && ap._midCourseCorrection.IsDatalink;
+            bool isPureRadioCommand = ap._guidanceType == AmmunitionParameters.GuidanceType.None
+                && ap._midCourseCorrection != null
+                && ap._midCourseCorrection.IsRadioCommand;
+
+            bool hasExplicitGimbal = false;
+            bool hasExplicitInsDrift = false;
+            string ammoName = ap._ammunitionFileName;
+            if (!string.IsNullOrEmpty(ammoName) && _iniFlagsByAmmoName.TryGetValue(ammoName, out IniSeekerFlags flags))
+            {
+                hasExplicitGimbal = flags.HasExplicitGimbalFov;
+                hasExplicitInsDrift = flags.HasExplicitInsDrift;
+            }
+
             RfSeekerProfile profile = Classifier.Classify(
-                ap._ammunitionFileName,
+                ammoName,
                 band,
                 ap._waveLength,
                 ap._antiJammerBonus,
-                hasDatalink);
+                hasDatalink,
+                hasExplicitGimbal,
+                ap._seekerGimbalFOV,
+                ap._seekerFOV,
+                hasExplicitInsDrift,
+                ap._insDrift,
+                isPureRadioCommand);
 
             Catalog.SetRfSeekerProfile(ap, profile);
             TotalClassifiedCount++;
@@ -302,6 +448,7 @@ namespace SPEAR.Seeker.State
         }
 
         internal static Vec3 ToVec3(Vector3 v) => new Vec3(v.x, v.y, v.z);
+        internal static Vector3 ToVector3(in Vec3 v) => new Vector3(v.X, v.Y, v.Z);
 
         private static string ResolveGuidanceLabel(AmmunitionParameters ap)
         {

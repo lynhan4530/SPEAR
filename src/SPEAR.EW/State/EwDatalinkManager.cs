@@ -180,7 +180,7 @@ namespace DynamicEwMod.State
             tier = DatalinkJamTier.Tier3_LegacyNarrowband;
             jamLoad = 0f;
             shouldDrop = false;
-            if (missile?._seeker is ActiveRadarSeeker ars && ars.isActive()) return false;
+            if (missile?._seeker is ActiveRadarSeeker ars && ars.isActive() && ars._strongestSensorEcho != null) return false;
 
             AmmunitionParameters ap = missile?._ap;
             if (ap == null || ap._midCourseCorrection == null || !ap._midCourseCorrection.AllowsLauncherGuidance)

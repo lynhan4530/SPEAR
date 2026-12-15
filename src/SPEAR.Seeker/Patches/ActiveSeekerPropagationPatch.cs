@@ -84,12 +84,57 @@ namespace SPEAR.Seeker.Patches
             if (missile == null || !SeekerPlugin.IsActive || !__result || sensorEcho == null || potentialContact == null)
                 return;
 
+            RfSeekerProfile profile = SeekerStateManager.ActiveSeekerProfile;
+            EnvironmentSnapshot env = SeekerStateManager.ActiveSeekerEnv;
+
+            // Phase 2: Flat-plate AESA off-boresight aperture projection cos^0.625(theta)
+            // applies to ALL targets (airborne and surface). Mechanical dishes tilt their full aperture.
+            if (SeekerConfig.EnableGimbalAndAntennaPhysics)
+            {
+                Vector3 fwd = missile.transform.forward;
+                Vector3 toTarget = potentialContact.transform.position - sourcePosition;
+                if (missile._poppingUp || missile._hasPoppedUp)
+                {
+                    fwd.y = 0f;
+                    toTarget.y = 0f;
+                }
+
+                float offBoresightDeg = toTarget.sqrMagnitude > 1e-6f ? Vector3.Angle(fwd, toTarget) : 0f;
+                float scanMult = profile.Antenna == AntennaKind.ElectronicallySteered
+                    ? SeekerKinematicsMath.ComputeAesaScanLossRangeMult(offBoresightDeg)
+                    : 1f;
+
+                bool isTrackedContact = potentialContact == missile.CurrentIntendedTargetObject
+                    || missile.CurrentIntendedTargetObject == null;
+                if (isTrackedContact)
+                {
+                    SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(missile, in profile);
+                    if (rec != null)
+                    {
+                        rec.LastOffBoresightDeg = offBoresightDeg;
+                        rec.LastAesaScanLossMult = scanMult;
+                        bool scanLossActive = profile.Antenna == AntennaKind.ElectronicallySteered && scanMult < 0.95f;
+                        if (scanLossActive && !rec.PrevAesaScanLoss)
+                            SeekerStateManager.AesaScanLossEvents++;
+                        rec.PrevAesaScanLoss = scanLossActive;
+                    }
+                }
+
+                if (scanMult < 0.9999f)
+                {
+                    sensorEcho._maxDetectionRange *= scanMult;
+                    sensorEcho._minBurnThroughRange *= scanMult;
+                    if (sensorEcho._distanceToSensorInM * SpearUnits.UnityPerMeter > sensorEcho._minBurnThroughRange)
+                    {
+                        __result = false;
+                        return;
+                    }
+                }
+            }
+
             // Surface vessels, submarines, land units, and chaff are never Doppler-notched or sea-skimmer multipathed.
             if (!potentialContact.isAirTarget())
                 return;
-
-            RfSeekerProfile profile = SeekerStateManager.ActiveSeekerProfile;
-            EnvironmentSnapshot env = SeekerStateManager.ActiveSeekerEnv;
 
             float terrainAltU = Utils.TerrainAltForHorizon(missile, potentialContact);
             bool isOverLand = potentialContact.TerrainHeightInUnity > 0f;

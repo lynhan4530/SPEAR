@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SPEAR.Core\SPEAR.Core.csproj" />
     <EmbeddedResource Include="..\..\data\ew_tables\missile_eccm_profiles.csv" LogicalName="SPEAR.Seeker.Tests.missile_eccm_profiles.csv" />
+    <EmbeddedResource Include="../../data/seeker_tables/02_RF_Seekers.csv" LogicalName="SPEAR.Seeker.Data.02_RF_Seekers.csv" />
   </ItemGroup>
 
 </Project>

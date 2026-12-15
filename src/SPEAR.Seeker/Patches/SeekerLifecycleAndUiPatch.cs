@@ -66,7 +66,7 @@ namespace SPEAR.Seeker.Patches
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
             if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
             {
-                string badge = RfSeekerProfile.ToShortBadge(profile.Generation);
+                string badge = SeekerStateManager.DisplayBadge(missile._ap._ammunitionFileName, in profile);
                 SetSeekerInfoText(__instance, __instance.SeekerInfoText + "  ·  " + badge);
             }
 
@@ -76,18 +76,31 @@ namespace SPEAR.Seeker.Patches
             if (!SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord rec))
                 return;
 
-            if (GameTime.missionElapsedTime - rec.LastEvalTime > 2.5)
+            double now = GameTime.missionElapsedTime;
+            if (now - rec.LastEvalTime > 2.5 && !rec.Coast.IsCoasting)
                 return;
 
             string tag = null;
-            if (rec.ActiveLockBlocked)
+            if (rec.IsGimbalLimited)
+                tag = " [GIMBAL LIMIT]";
+            else if (rec.Coast.IsCoasting && rec.Coast.DatalinkCued)
+                tag = " [DL CUE]";
+            else if (rec.Coast.IsCoasting)
+                tag = $" [COASTING {rec.Coast.LastCoastElapsedSec:0.0}s]";
+            else if (rec.ActiveLockBlocked)
                 tag = " [WAVE SHADOW]";
             else if (rec.LastEval.Lookdown.IsNotched)
                 tag = " [NOTCH]";
+            else if (now - rec.LastReacquireTime < 2.0)
+                tag = " [REACQ]";
+            else if (rec.Profile.Antenna == AntennaKind.ElectronicallySteered && rec.LastAesaScanLossMult < 0.92f)
+                tag = " [SCAN LOSS]";
             else if (rec.LastEval.Multipath.IsMultipathDegraded)
                 tag = " [MULTIPATH]";
             else if (rec.LastEval.Lookdown.InLookdown && rec.LastEval.Lookdown.RangeMultiplier < 0.92f)
                 tag = " [LOOK-DOWN]";
+            else if (rec.BolGateApplied)
+                tag = " [BOL GATE]";
 
             if (tag != null)
                 SetStateText(__instance, __instance.StateText + tag);

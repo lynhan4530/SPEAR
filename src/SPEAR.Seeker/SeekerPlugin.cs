@@ -6,6 +6,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using SPEAR.Game;
+using SPEAR.Seeker.Data;
 using SPEAR.Seeker.State;
 using SPEAR.Seeker.UI;
 using UnityEngine;
@@ -30,6 +31,7 @@ namespace SPEAR.Seeker
             Log = logger;
             SeekerConfig.Bind(config);
             LoadEmbeddedMissileProfiles(logger);
+            SeekerExternalProfileLoader.Reset();
 
             _harmony = PillarHooks.Install("Seeker", OwnerId, typeof(SeekerPlugin), logger, PatchErrors);
             if (_harmony == null)
@@ -47,6 +49,8 @@ namespace SPEAR.Seeker
         {
             IsActive = false;
             SeekerStateManager.ClearAll();
+            SeekerExternalProfileLoader.Reset();
+            SeekerStateManager.ClearIniFlags();
             SeekerStateManager.Catalog.Clear();
             SeekerStateManager.Classifier.Clear();
 
@@ -65,24 +69,43 @@ namespace SPEAR.Seeker
 
         private static void LoadEmbeddedMissileProfiles(ManualLogSource logger)
         {
-            SeekerStateManager.Classifier.Clear();
+            var classifier = SeekerStateManager.Classifier;
+            classifier.Clear();
+            var assembly = typeof(SeekerPlugin).Assembly;
+            // Keep the existing simulation table. It doubles as the display fallback.
             try
             {
-                using Stream stream = typeof(SeekerPlugin).Assembly
-                    .GetManifestResourceStream("DynamicEwMod.Data.missile_eccm_profiles.csv");
+                using Stream stream = assembly.GetManifestResourceStream("DynamicEwMod.Data.missile_eccm_profiles.csv");
                 if (stream == null)
-                {
                     logger?.LogWarning("[Seeker] Embedded missile_eccm_profiles.csv not found; using pattern and INI heuristics.");
-                    return;
+                else
+                {
+                    using var reader = new StreamReader(stream);
+                    classifier.LoadCsv(reader);
                 }
-
-                using var reader = new StreamReader(stream);
-                int count = SeekerStateManager.Classifier.LoadCsv(reader);
-                logger?.LogInfo($"[Seeker] Loaded {count} RF missile seeker profiles from embedded table.");
             }
             catch (Exception ex)
             {
                 logger?.LogWarning($"[Seeker] Failed to load embedded missile table: {ex.Message}");
+            }
+            try
+            {
+                using Stream stream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.02_RF_Seekers.csv");
+                if (stream != null)
+                {
+                    using var reader = new StreamReader(stream);
+                    int count = classifier.LoadSeekerCsv(reader);
+                    if (count > 0)
+                    {
+                        logger?.LogInfo($"[Seeker] Loaded {count} RF catalog entries.");
+                        return;
+                    }
+                }
+                logger?.LogWarning("[Seeker] RF catalog missing or empty. Using legacy labels.");
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning($"[Seeker] Using legacy labels after RF catalog error: {ex.Message}");
             }
         }
     }

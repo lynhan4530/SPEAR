@@ -7,6 +7,225 @@ using UnityEngine;
 
 namespace SPEAR.Seeker.Patches
 {
+    [HarmonyPatch(typeof(SemiActiveRadarSeeker), "searchForTarget")]
+    internal static class SarhSearchKinematicsPatch
+    {
+        private static readonly AccessTools.FieldRef<SemiActiveRadarSeeker, ObjectBase> RefTargetObject =
+            AccessTools.FieldRefAccess<SemiActiveRadarSeeker, ObjectBase>("_targetObject");
+
+        private static readonly AccessTools.FieldRef<SemiActiveRadarSeeker, SensorSystemRadar> RefGuidingRadar =
+            AccessTools.FieldRefAccess<SemiActiveRadarSeeker, SensorSystemRadar>("_guidingRadar");
+
+        private struct SarhState
+        {
+            public bool Active;
+            public Missile Missile;
+            public RfSeekerProfile Profile;
+            public SeekerTelemetryRecord Record;
+            public bool SwappedGimbal;
+            public float OrigGimbalFov;
+            public bool PrevScopeActive;
+            public Missile PrevScopeMissile;
+            public Vector3 PrevLookDir;
+            public float PrevGimbalHalf;
+            public bool PrevPoppingUp;
+        }
+
+        [HarmonyPrefix]
+        private static void Prefix(SemiActiveRadarSeeker __instance, out SarhState __state)
+        {
+            __state = default;
+            __state.PrevScopeActive = SeekerStateManager.ActiveAntennaScopeActive;
+            __state.PrevScopeMissile = SeekerStateManager.ActiveAntennaMissile;
+            __state.PrevLookDir = SeekerStateManager.ActiveLookDirWorld;
+            __state.PrevGimbalHalf = SeekerStateManager.ActiveEffectiveGimbalHalfDeg;
+            __state.PrevPoppingUp = SeekerStateManager.ActiveIsPoppingUp;
+
+            if (!SeekerPlugin.IsActive || __instance == null || SeekerKinematicsHelpers.RefSeekerAmmo == null)
+                return;
+
+            WeaponBase wb = SeekerKinematicsHelpers.RefSeekerAmmo(__instance);
+            if (wb is not Missile missile || !SeekerStateManager.IsPhase1RfMissile(missile))
+                return;
+
+            RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
+            SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(missile, in profile);
+            if (rec == null)
+                return;
+
+            __state.Active = true;
+            __state.Missile = missile;
+            __state.Profile = profile;
+            __state.Record = rec;
+
+            float effectiveGimbalHalf = SeekerConfig.EnableGimbalAndAntennaPhysics
+                ? profile.EffectiveGimbalHalfDeg
+                : Mathf.Max(missile._ap._seekerGimbalFOV, missile._ap._seekerFOV) * 0.5f;
+
+            if (SeekerConfig.EnableGimbalAndAntennaPhysics)
+            {
+                __state.OrigGimbalFov = missile._ap._seekerGimbalFOV;
+                missile._ap._seekerGimbalFOV = effectiveGimbalHalf * 2f;
+                __state.SwappedGimbal = true;
+            }
+
+            if (SeekerConfig.EnableBlindInsCoastAndDrift && SeekerKinematicsHelpers.RefTargetLastSeenTime != null)
+                SeekerKinematicsHelpers.RefTargetLastSeenTime(__instance) = -1000.0;
+
+            if (SeekerConfig.EnableGimbalAndAntennaPhysics || SeekerConfig.EnableBlindInsCoastAndDrift)
+            {
+                bool isPop = missile._poppingUp || missile._hasPoppedUp;
+                Vector3 missilePos = missile.getUnityPosition();
+                Vector3 desiredLook;
+
+                if (__instance._strongestSensorEcho?._objectBase != null && !__instance._strongestSensorEcho._objectBase.IsDestroyed)
+                {
+                    desiredLook = __instance._strongestSensorEcho._objectBase.transform.position - missilePos;
+                }
+                else if (SeekerConfig.EnableBlindInsCoastAndDrift && rec.Coast.IsCoasting)
+                {
+                    desiredLook = SeekerStateManager.ToVector3(in rec.Coast.PredictedPosU) - missilePos;
+                }
+                else
+                {
+                    ObjectBase cmdTarget = RefTargetObject != null ? RefTargetObject(__instance) : missile.CurrentIntendedTargetObject;
+                    if (cmdTarget != null && !cmdTarget.IsDestroyed && !missile.ConnectionLost.Value)
+                        desiredLook = cmdTarget.transform.position - missilePos;
+                    else
+                        desiredLook = missile.transform.forward;
+                }
+
+                SeekerStateManager.ActiveAntennaScopeActive = true;
+                SeekerStateManager.ActiveAntennaMissile = missile;
+                SeekerStateManager.ActiveLookDirWorld = SeekerKinematicsHelpers.ResolveClampedLookDirection(
+                    missile, desiredLook, effectiveGimbalHalf, isPop);
+                SeekerStateManager.ActiveEffectiveGimbalHalfDeg = effectiveGimbalHalf;
+                SeekerStateManager.ActiveIsPoppingUp = isPop;
+            }
+        }
+
+        [HarmonyPostfix]
+        private static void Postfix(SemiActiveRadarSeeker __instance, SarhState __state)
+        {
+            SeekerStateManager.ActiveAntennaScopeActive = __state.PrevScopeActive;
+            if (!__state.Active || __instance == null)
+                return;
+
+            Missile missile = __state.Missile;
+            RfSeekerProfile profile = __state.Profile;
+            SeekerTelemetryRecord rec = __state.Record;
+            double now = GameTime.missionElapsedTime;
+            rec.LastEvalTime = now;
+
+            bool hojActive = (now - rec.LastHojTime) < 0.05;
+            bool ewJammed = missile._deviationMagnitudeWithJam > 0.0001f;
+            if (hojActive || ewJammed)
+            {
+                rec.Coast.CancelCoast(clearPriorLock: false);
+                rec.IsGimbalLimited = false;
+                rec.PrevIsGimbalLimited = false;
+                return;
+            }
+
+            ObjectBase inspectTarget = __instance._strongestSensorEcho?._objectBase
+                ?? (RefTargetObject != null ? RefTargetObject(__instance) : missile.CurrentIntendedTargetObject);
+            if (inspectTarget != null && !inspectTarget.IsDestroyed)
+            {
+                bool isPop = missile._poppingUp || missile._hasPoppedUp;
+                float offBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(missile, inspectTarget.transform.position, isPop);
+                rec.LastOffBoresightDeg = offBore;
+                rec.TargetName = inspectTarget.DisplayNameShort ?? string.Empty;
+                rec.SlantRangeNm = (inspectTarget.transform.position - missile.transform.position).magnitude * SpearUnits.NmiPerUnity;
+                rec.TargetAltMeters = inspectTarget.AltitudeOverClutter * SpearUnits.MetersPerUnity;
+
+                float gimbalEdge = profile.EffectiveGimbalHalfDeg + missile._ap._seekerFOV * 0.5f;
+                bool gimbalLim = SeekerConfig.EnableGimbalAndAntennaPhysics
+                    && __instance._strongestSensorEcho == null
+                    && offBore >= gimbalEdge;
+                if (gimbalLim && !rec.PrevIsGimbalLimited)
+                    SeekerStateManager.GimbalLimitEvents++;
+                rec.IsGimbalLimited = gimbalLim;
+                rec.PrevIsGimbalLimited = gimbalLim;
+            }
+            else
+            {
+                rec.IsGimbalLimited = false;
+                rec.PrevIsGimbalLimited = false;
+            }
+
+            SensorEcho strongest = __instance._strongestSensorEcho;
+            if (strongest != null && strongest._objectBase != null && !strongest._objectBase.IsDestroyed)
+            {
+                ObjectBase locked = strongest._objectBase;
+                bool reacquired = rec.Coast.BeginOrUpdateLock(
+                    SeekerStateManager.ToVec3(locked.transform.position),
+                    SeekerStateManager.ToVec3(locked.UnityVelocityVector));
+                if (reacquired)
+                {
+                    rec.LastReacquireTime = now;
+                    SeekerStateManager.ReacquireSuccessEvents++;
+                }
+
+                // Fix vanilla SemiActiveRadarSeeker bug: Missile.cs:1259 requires _firstLockedOnTarget != null to clear _targetLost.
+                if (__instance._firstLockedOnTarget == null)
+                    __instance._firstLockedOnTarget = locked;
+            }
+            else if (SeekerConfig.EnableBlindInsCoastAndDrift && rec.Coast.HasPriorLock)
+            {
+                // SARH coasting requires an active, operable ship/aircraft illuminator; abort immediately if illuminator turns OFF.
+                SensorSystemRadar illum = RefGuidingRadar != null ? RefGuidingRadar(__instance) : missile._guidingRadarSystem;
+                if (illum == null)
+                    illum = missile._guidingRadarSystem;
+
+                bool illumAlive = illum != null
+                    && illum.IsOn.Value
+                    && !illum.Inoperable.Value
+                    && !missile.ConnectionLostForever.Value;
+
+                if (!illumAlive)
+                {
+                    rec.Coast.CancelCoast(clearPriorLock: true);
+                    return;
+                }
+
+                float driftVal = SeekerKinematicsHelpers.RefInsDriftValue != null
+                    ? SeekerKinematicsHelpers.RefInsDriftValue(missile)
+                    : 0f;
+                float imuRate = profile.HasExplicitInsDrift ? missile._ap._insDrift : profile.MidCourseInsDriftDegPerMin;
+
+                bool stillCoasting = rec.Coast.StepTerminalCoast(
+                    now,
+                    SeekerStateManager.ToVec3(missile.transform.position),
+                    SeekerStateManager.ToVec3(missile.UnityVelocityVector),
+                    SeekerStateManager.ToVec3(missile._launchPosition.ToUnity()),
+                    driftVal,
+                    imuRate,
+                    hasDatalinkCue: false,
+                    dlCuePosU: default,
+                    dlCueVelU: default,
+                    SeekerKinematicsMath.DefaultAntennaCoastTimeSec,
+                    missile._isTargetAirborne,
+                    out bool justEnteredCoast);
+
+                if (stillCoasting && justEnteredCoast)
+                    SeekerStateManager.InsCoastEvents++;
+            }
+        }
+
+        [HarmonyFinalizer]
+        private static void Finalizer(SarhState __state)
+        {
+            if (__state.SwappedGimbal && __state.Missile != null && __state.Missile._ap != null)
+                __state.Missile._ap._seekerGimbalFOV = __state.OrigGimbalFov;
+
+            SeekerStateManager.ActiveAntennaScopeActive = __state.PrevScopeActive;
+            SeekerStateManager.ActiveAntennaMissile = __state.PrevScopeMissile;
+            SeekerStateManager.ActiveLookDirWorld = __state.PrevLookDir;
+            SeekerStateManager.ActiveEffectiveGimbalHalfDeg = __state.PrevGimbalHalf;
+            SeekerStateManager.ActiveIsPoppingUp = __state.PrevPoppingUp;
+        }
+    }
+
     [HarmonyPatch(typeof(SemiActiveRadarSeeker), "TryToLockOnTarget")]
     internal static class SarhTryLockPropagationPatch
     {
