@@ -71,6 +71,7 @@ namespace DynamicEwMod.UI
 
             EwShotCallerManager.Tick((float)GameTime.missionElapsedTime);
             EwCounterArmManager.Tick(GameTime.missionElapsedTime);
+            EwDatalinkRelayManager.Tick(GameTime.missionElapsedTime);
             EwC2AttackManager.Tick(GameTime.missionElapsedTime);
             EwAutoCrewManager.Tick(GameTime.missionElapsedTime);
 
@@ -87,6 +88,9 @@ namespace DynamicEwMod.UI
             if (selected == null || selected.IsDestroyed)
                 selected = GetSelectedPlayerUnit(mgvm);
 
+            var relaySelection = GetSelectedPlayerUnit(mgvm);
+            int relayId = relaySelection?.UniqueID ?? -1;
+            if (_relaySelection != relayId) { _forceDirty = true; _relaySelection = relayId; }
             int selId = selected != null ? selected.UniqueID : -1;
             if (selId != _lastSelectedId)
             {
@@ -100,7 +104,7 @@ namespace DynamicEwMod.UI
             {
                 _lastRebuildTime = now;
                 _forceDirty = false;
-                _renderable.Rebuild(selected, GameTime.missionElapsedTime);
+                _renderable.Rebuild(selected, GameTime.missionElapsedTime, relaySelection);
             }
         }
 
@@ -143,6 +147,8 @@ namespace DynamicEwMod.UI
             EwBottomBarButton.Reset();
         }
 
+        private int _relaySelection = -1;
+
         private static ObjectBase GetSelectedPlayerUnit(MainGameViewModel mgvm)
         {
             var sel = mgvm?.SelectedObject?.Value;
@@ -156,6 +162,28 @@ namespace DynamicEwMod.UI
     internal sealed class EwMapRenderable : MapRenderable
     {
         private const int MaxUnits = 16;
+        private const int MaxRelayOverlayLines = 8;
+        private readonly List<ObjectBase> _groupScratch = new(64);
+        private readonly RelayHop[] _relayHops = new RelayHop[MaxRelayOverlayLines];
+        private readonly List<GeoPosition>[] _relayPoints = new List<GeoPosition>[MaxRelayOverlayLines];
+        private readonly ObjectBase[] _lineEnds = new ObjectBase[MaxRelayOverlayLines];
+        private readonly ObjectBase[] _lineHubs = new ObjectBase[MaxRelayOverlayLines];
+        private readonly RelayReason[] _relayReasons = new RelayReason[MaxRelayOverlayLines];
+        private readonly List<GeoPosition> _hubDiamond = new(5);
+        private int _relayLineCount;
+        private static readonly MapStroke StrokeOth = new MapStroke
+        {
+            R = 79/255f, G = 209/255f, B = 197/255f, A = .57f,
+            NightR = 79/255f, NightG = 209/255f, NightB = 197/255f, NightA = .57f,
+            Thickness = 1.5f, DashLength = 7f, GapLength = 5f
+        };
+        private static readonly MapStroke StrokeBypass = new MapStroke
+        {
+            R = 56/255f, G = 189/255f, B = 248/255f, A = .82f,
+            NightR = 56/255f, NightG = 189/255f, NightB = 248/255f, NightA = .82f,
+            Thickness = 2f, DashLength = 7f, GapLength = 4f
+        };
+
         private const int MaxTriangulationLines = 24;
         private const int MaxFollowTethers = 16;
         private const int CircleSegments = 72;
@@ -342,6 +370,7 @@ namespace DynamicEwMod.UI
             for (int i = 0; i < MaxUnits; i++)
                 _slots[i] = new UnitVisualSlot();
 
+            for (int i = 0; i < MaxRelayOverlayLines; i++) _relayPoints[i] = new List<GeoPosition>(2);
             _strobePoints = new List<GeoPosition>[MaxTriangulationLines];
             for (int i = 0; i < MaxTriangulationLines; i++)
                 _strobePoints[i] = new List<GeoPosition>(2);
@@ -352,6 +381,61 @@ namespace DynamicEwMod.UI
             {
                 _followTetherPoints[i] = new List<GeoPosition>(2);
                 _followAnchorRings[i] = new List<GeoPosition>(16);
+            }
+        }
+
+        private bool HasSpoke(ObjectBase end, ObjectBase hub)
+        {
+            for (int i = 0; i < _relayLineCount; i++)
+                if (_lineEnds[i] == end && _lineHubs[i] == hub) return true;
+            return false;
+        }
+
+        private void AddSpoke(ObjectBase end, in RelayHop hop)
+        {
+            if (end == hop.Hub || end == null || end.IsDestroyed || _relayLineCount == MaxRelayOverlayLines) return;
+            for (int i = 0; i < _relayLineCount; i++)
+                if (_lineEnds[i] == end && _lineHubs[i] == hop.Hub)
+                {
+                    if (hop.Reason == RelayReason.AntiJam) _relayReasons[i] = hop.Reason;
+                    return;
+                }
+            int index = _relayLineCount++;
+            _lineEnds[index] = end;
+            _lineHubs[index] = hop.Hub;
+            _relayReasons[index] = hop.Reason;
+            var line = _relayPoints[index];
+            line.Clear();
+            line.Add(end.Position.Value);
+            line.Add(hop.Hub.Position.Value);
+        }
+
+        private void RebuildRelayLines(ObjectBase selected)
+        {
+            // The actual selection is independent of the focused EW tab and group/fleet scope.
+            int count = EwDatalinkRelayManager.CopyRelayHopsForSelectedUnit(selected, _relayHops, EwConfig.MapRelayOverlayMode);
+            if (count == 0) return;
+            bool hub = selected == _relayHops[0].Hub;
+            for (int i = 0; i < count; i++)
+            {
+                ref var h = ref _relayHops[i];
+                // Keep endpoint routes complete when several different hubs share the pool.
+                int before = _relayLineCount;
+                AddSpoke(h.A, in h);
+                if (!hub && _relayLineCount == MaxRelayOverlayLines && h.B != h.Hub && !HasSpoke(h.B, h.Hub))
+                {
+                    _relayLineCount = before;
+                    continue;
+                }
+                AddSpoke(h.B, in h);
+            }
+            if (_relayLineCount == 0) return;
+            var center = _relayHops[0].Hub.transform.position;
+            for (int i = 0; i < 5; i++)
+            {
+                float angle = (i % 4) * Mathf.PI * .5f;
+                var offset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (.6f * NmiToUnity);
+                _hubDiamond.Add(Utils.worldPositionFromUnityToLongLat(center + offset, Globals._currentCenterTile));
             }
         }
 
@@ -388,10 +472,12 @@ namespace DynamicEwMod.UI
             }
         }
 
-        internal void Rebuild(ObjectBase selected, double now)
+        internal void Rebuild(ObjectBase selected, double now, ObjectBase relaySelection)
         {
             for (int i = 0; i < MaxUnits; i++)
                 _slots[i].Active = false;
+            _relayLineCount = 0;
+            _hubDiamond.Clear();
             _activeStrobeLineCount = 0;
             _activeFollowTetherCount = 0;
             _showAimPreviewRing = false;
@@ -404,6 +490,7 @@ namespace DynamicEwMod.UI
                 return;
             }
 
+            RebuildRelayLines(relaySelection);
             _candidateUnits.Clear();
             EwMapScope scope = EwConfig.MapOverlayScope;
             if (scope == EwMapScope.Ship)
@@ -418,7 +505,8 @@ namespace DynamicEwMod.UI
                     _candidateUnits.Add(selected);
                     if (selected is Vessel && selected.Formation != null)
                     {
-                        var groupShips = new List<ObjectBase>(16);
+                        var groupShips = _groupScratch;
+                        groupShips.Clear();
                         EwUnitStateManager.GetFormationShips(selected, groupShips, out _);
                         for (int i = 0; i < groupShips.Count && _candidateUnits.Count < MaxUnits; i++)
                         {
@@ -429,7 +517,8 @@ namespace DynamicEwMod.UI
                     }
                     else if ((selected is Aircraft || selected is Helicopter) && selected.Formation != null)
                     {
-                        var groupAir = new List<ObjectBase>(16);
+                        var groupAir = _groupScratch;
+                        groupAir.Clear();
                         EwUnitStateManager.GetAirFormationMembers(selected, groupAir, out _);
                         for (int i = 0; i < groupAir.Count && _candidateUnits.Count < MaxUnits; i++)
                         {
@@ -923,6 +1012,14 @@ namespace DynamicEwMod.UI
                         .Stroke(in esmStroke).Vertices(s.EsmRing);
                 }
             }
+
+            for (int i = 0; i < _relayLineCount; i++)
+            {
+                ref readonly MapStroke stroke = ref (_relayReasons[i] == RelayReason.AntiJam ? ref StrokeBypass : ref StrokeOth);
+                ctx.Polyline(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false).Stroke(in stroke).Vertices(_relayPoints[i]);
+            }
+            if (_hubDiamond.Count == 5)
+                ctx.Polyline(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false).Stroke(in StrokeBypass).Vertices(_hubDiamond);
 
             for (int i = 0; i < _activeStrobeLineCount; i++)
             {

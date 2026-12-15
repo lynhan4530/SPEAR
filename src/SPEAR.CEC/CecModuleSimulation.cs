@@ -114,6 +114,7 @@ namespace SPEAR.CEC
 
         internal static void Reset()
         {
+            CecCapability.ResetRelays();
             System.Array.Clear(Samples, 0, Samples.Length);
             System.Array.Clear(Tracks, 0, Tracks.Length);
             _lastTime = 0;
@@ -194,6 +195,7 @@ namespace SPEAR.CEC
             if (found)
             {
                 ref Sample prev = ref Samples[targetIdx];
+                if (prev.State.Factor != state.Factor) CecCapability.InvalidateRelayChoices();
                 if (prev.State.Offline != state.Offline)
                 {
                     InvalidateTracks(id);

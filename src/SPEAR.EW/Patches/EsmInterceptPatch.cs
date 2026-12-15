@@ -16,6 +16,8 @@ namespace DynamicEwMod.Patches
     [HarmonyPatch(typeof(ESM), nameof(ESM.createPassiveESMContacts))]
     internal static class EsmInterceptPatch
     {
+        internal const string UnknownRelaySignal = "DynamicEwUnknownRelay";
+        internal const string ClassifiedRelaySignal = "DynamicEwClassifiedRelay";
         internal const string UnknownSignal = "DynamicEwUnknownJammer";
         internal const string ClassifiedSignal = "DynamicEwClassifiedJammer";
 
@@ -25,6 +27,7 @@ namespace DynamicEwMod.Patches
         {
             var code = new List<CodeInstruction>(instructions);
             var incoming = typeof(ObjectBase).GetField(nameof(ObjectBase._ECMSystemsTryingToJamMe));
+            var subscribers = typeof(ESM).GetField("_subscribersImpl", BindingFlags.Instance | BindingFlags.NonPublic);
             var raw = typeof(ESM).GetField("_rawESMReadings", BindingFlags.Instance | BindingFlags.NonPublic);
             var detections = typeof(SensorSystem).GetField(nameof(SensorSystemESM._detectedObjects));
             var emitterData = typeof(SensorSystem).GetField(nameof(SensorSystem._dataEntity));
@@ -32,7 +35,7 @@ namespace DynamicEwMod.Patches
             var publish = typeof(Subject<Entity>).GetMethod(nameof(Subject<Entity>.OnNext));
             var observe = typeof(EwPassiveIntercepts).GetMethod(nameof(EwPassiveIntercepts.ObserveScan),
                 BindingFlags.Static | BindingFlags.NonPublic);
-            if (incoming == null || raw == null || detections == null || emitterData == null ||
+            if (subscribers?.FieldType != typeof(Subject<Entity>) || incoming == null || raw == null || detections == null || emitterData == null ||
                 identify == null || publish == null || observe == null)
                 throw new InvalidOperationException("Passive ESM scan members changed.");
 
@@ -58,6 +61,8 @@ namespace DynamicEwMod.Patches
                         new CodeInstruction(OpCodes.Ldarg_1),
                         new CodeInstruction(OpCodes.Ldarg_0),
                         new CodeInstruction(OpCodes.Ldfld, raw),
+                        new CodeInstruction(OpCodes.Ldarg_0),
+                        new CodeInstruction(OpCodes.Ldfld, subscribers),
                         new CodeInstruction(OpCodes.Call, observe)
                     });
                 }
@@ -160,6 +165,16 @@ namespace DynamicEwMod.Patches
     {
         private static bool Prefix(IncomingSignalData data, ref string __result)
         {
+            if (data._contactType.Equals((FixedString64Bytes)EsmInterceptPatch.UnknownRelaySignal))
+            {
+                __result = "Unknown datalink";
+                return false;
+            }
+            if (data._contactType.Equals((FixedString64Bytes)EsmInterceptPatch.ClassifiedRelaySignal))
+            {
+                __result = "Datalink relay";
+                return false;
+            }
             if (data._contactType.Equals((FixedString64Bytes)EsmInterceptPatch.UnknownSignal))
             {
                 __result = "Unknown jammer";

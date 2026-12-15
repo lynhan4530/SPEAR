@@ -57,7 +57,7 @@ namespace DynamicEwMod.State
             if (unit == null || !unit.IsPlayerObject) return;
             Advance(now);
             var journal = _units.GetValue(unit, static _ => new ElintJournalStore());
-            c.EmitterKey = _ids.GetValue(c.Emitter, static _ => new EmitterId()).Key;
+            if (!c.Relay) c.EmitterKey = _ids.GetValue(c.Emitter, static _ => new EmitterId()).Key;
             var previous = journal.Find(c.EmitterKey);
             // Resolve the source once the whole unit's scan is reconciled, passive receivers first.
             var observation = new ElintObservation

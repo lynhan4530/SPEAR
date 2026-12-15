@@ -11,23 +11,6 @@ using UnityEngine;
 
 namespace DynamicEwMod.State
 {
-    internal readonly struct C2VictimSnapshot
-    {
-        internal readonly float C2Load, OrientMult;
-        internal readonly C2DisruptionLevel Level;
-        internal bool NoRemoteOrient => Level >= C2DisruptionLevel.Heavy;
-        internal bool NoDatalinkSource => Level >= C2DisruptionLevel.Heavy;
-        internal bool NoDeconflict => Level >= C2DisruptionLevel.Heavy;
-        internal bool LocalPlotOnly => Level == C2DisruptionLevel.Severe;
-
-        internal C2VictimSnapshot(float load)
-        {
-            C2Load = load;
-            Level = C2AttackMath.ClassifyDisruption(load);
-            OrientMult = C2AttackMath.ComputeOrientDelayMultiplier(load);
-        }
-    }
-
     internal readonly struct C2OverlayVictimEntry
     {
         internal readonly int VictimId;
@@ -73,6 +56,13 @@ namespace DynamicEwMod.State
         private static readonly Dictionary<int, double> _aiModeNextEvalTime = new(64);
         private static readonly Dictionary<int, double> _lastOffboardLogTime = new(64);
         private static readonly List<int> _expired = new(256);
+        private static readonly List<(ObjectBase Unit, int Index, int Start, int End)> Severe = new(256);
+        private static readonly List<int> SevereContributors = new(512);
+        private static readonly Func<ObjectBase, bool> RawIsolated = IsRawIsolated;
+
+        private static bool IsRawIsolated(ObjectBase unit) =>
+            _victimSnapshots.TryGetValue(unit.UniqueID, out var state) && state.LocalLevel == C2DisruptionLevel.Severe;
+
         private static readonly List<int> _contributors = new(64);
         private static readonly List<ObjectBase> _offboardScratch = new(32);
         private static readonly List<SensorSystemECM> _jammers = new(64);
@@ -130,6 +120,8 @@ namespace DynamicEwMod.State
             if (now - _last < .5) return;
             _last = now;
             _jammers.Clear();
+            Severe.Clear();
+            SevereContributors.Clear();
             _victimSnapshots.Clear();
             _overlayVictims.Clear();
             _jammerDisruptedCounts.Clear();
@@ -161,6 +153,24 @@ namespace DynamicEwMod.State
                         unit._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine)) continue;
                     EvaluateVictim(unit);
                 }
+            // LocalLevel remains raw throughout this pass, so relief cannot cascade.
+            for (int i = 0; i < Severe.Count; i++)
+            {
+                var entry = Severe[i];
+                if (!EwDatalinkRelayManager.TryFindC2IsolationReliefRelay(entry.Unit, RawIsolated, out var relay)) continue;
+                var e = _overlayVictims[entry.Index];
+                var relieved = new C2VictimSnapshot(e.C2Load, relay.DisplayNameShort ?? "?");
+                _victimSnapshots[e.VictimId] = relieved;
+                _overlayVictims[entry.Index] = new C2OverlayVictimEntry(e.VictimId, e.VictimName, relieved.C2Load,
+                    relieved.Level, e.DominantJammerName, e.DominantFaceName, e.RangeNm, e.JammerMode);
+                TotalIsolatedUnits--;
+                for (int j = entry.Start; j < entry.End; j++)
+                {
+                    int id = SevereContributors[j];
+                    var count = _jammerDisruptedCounts[id];
+                    _jammerDisruptedCounts[id] = (count.Total, count.Isolated - 1);
+                }
+            }
             FlushAlerts(now);
             EmitVerboseTelemetry(now);
             _expired.Clear();
@@ -312,6 +322,12 @@ namespace DynamicEwMod.State
                 bestDistUnity / EscortAndSurgeMath.UnityPerNmi,
                 bestMode));
             int isolated = snap.LocalPlotOnly ? 1 : 0;
+            if (snap.LocalPlotOnly)
+            {
+                int start = SevereContributors.Count;
+                for (int i = 0; i < _contributors.Count; i++) SevereContributors.Add(_contributors[i]);
+                Severe.Add((victim, _overlayVictims.Count - 1, start, SevereContributors.Count));
+            }
             TotalIsolatedUnits += isolated;
             for (int i = 0; i < _contributors.Count; i++)
             {
@@ -369,7 +385,7 @@ namespace DynamicEwMod.State
         internal static bool ShouldThrottleAiAirLaunch(ObjectBase host, bool strike = false)
         {
             if (!TryGetVictimState(host, out var snap) || host.IsPlayerObject) return false;
-            float delay = C2AttackMath.ComputeAiLaunchThrottleSec(snap.Level);
+            float delay = C2AttackMath.ComputeAiLaunchThrottleSec(snap.LocalLevel);
             if (delay <= 0f) return false;
             int id = host.UniqueID;
             double now = GameTime.missionElapsedTime;
@@ -494,6 +510,8 @@ namespace DynamicEwMod.State
             _last = double.NegativeInfinity;
             _lastVerboseLogTime = double.NegativeInfinity;
             _lastLoggedJammerCount = _lastLoggedVictimCount = _lastLoggedIsolatedCount = -1;
+            Severe.Clear();
+            SevereContributors.Clear();
             _victimSnapshots.Clear();
             _overlayVictims.Clear();
             _lastLoggedVictims.Clear();

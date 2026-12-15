@@ -1,6 +1,7 @@
 #nullable disable
 using BepInEx.Configuration;
 using DynamicEwMod.Data;
+using DynamicEwMod.Physics;
 
 namespace DynamicEwMod.Config
 {
@@ -54,6 +55,11 @@ namespace DynamicEwMod.Config
         private static ConfigEntry<bool> _enableSmartMultiPodFocusing;
         private static ConfigEntry<bool> _enableJammerSurge;
         private static ConfigEntry<bool> _mapShowEscortBubbles;
+        private static ConfigEntry<bool> _antiJam, _relaySignature;
+        private static ConfigEntry<MapRelayOverlayMode> _relayMode;
+        internal static bool EnableAntiJamRelay => _antiJam?.Value ?? true;
+        internal static bool EnableRelayEsmSignature => _relaySignature?.Value ?? true;
+        internal static MapRelayOverlayMode MapRelayOverlayMode => _relayMode?.Value ?? Physics.MapRelayOverlayMode.SelectedOnly;
         private static ConfigEntry<bool> _enableDatalinkJamming;
         private static ConfigEntry<bool> _enableStrobeTriangulation;
         private static ConfigEntry<bool> _mapShowTriangulationStrobes;
@@ -425,6 +431,9 @@ namespace DynamicEwMod.Config
             _enableEscortCoverBubbles = settings.Bind("EscortEW", "EnableEscortCoverBubbles", true, "Activate EcmRecord.CoverRange escort screening bubbles for actively jamming Offensive/Universal escorts.");
             _enableSmartMultiPodFocusing = settings.Bind("EscortEW", "EnableSmartMultiPodFocusing", true, "Allow multi-pod EW aircraft/ships to stack simultaneous band capacity and steer spare pods onto secondary threat bearings.");
             _enableJammerSurge = settings.Bind("EscortEW", "EnableJammerSurge", true, "Enable 45-second Jammer Surge overdrive (+85% power) with automatic thermal cooldown.");
+            _antiJam = settings.Bind("CommsRelay", "EnableAntiJamRelay", true, "Allow a single relay for disrupted links and network isolation.");
+            _relaySignature = settings.Bind("CommsRelay", "EnableRelayEsmSignature", true, "Active relays can be heard by digital passive receivers.");
+            _relayMode = settings.Bind("CommsRelay", "MapRelayOverlayMode", Physics.MapRelayOverlayMode.SelectedOnly, "Show selected unit relay paths, anti-jam paths only, or none.");
             _enableDatalinkJamming = settings.Bind("NetworkEW", "EnableDatalinkJamming", true, "Enable CecMod Tier 1-3 datalink and RadioCommand uplink jamming.");
             _interceptRetention = settings.Bind("ESM", "InterceptRetentionSeconds", 120,
                 "Mission seconds to keep silent jammer intercepts and paused progress (1-3600).");

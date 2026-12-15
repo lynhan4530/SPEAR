@@ -79,6 +79,7 @@ namespace DynamicEwMod
             EwCapabilityBridge.Load = null;
             EwCapabilityBridge.Mode = null;
             EwCapabilityBridge.SetMode = null;
+            CecEwBridge.Shutdown();
             State.EwAutoCrewManager.ClearAll(releaseOrders: true);
             State.EwC2AttackManager.ClearAll();
             State.EwUnitStateManager.ClearEaModes();

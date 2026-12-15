@@ -87,7 +87,12 @@ namespace DynamicEwMod.State
                         next.Progress = Snapshot.Progress;
                     }
                 }
-                if (!next.Classified || string.IsNullOrEmpty(next.EmitterLabel))
+                if (next.State == "RELAY")
+                {
+                    next.PlatformLabel = null;
+                    next.EmitterLabel = next.Classified ? "Datalink relay" : "Unknown datalink";
+                }
+                else if (!next.Classified || string.IsNullOrEmpty(next.EmitterLabel))
                     next.EmitterLabel = next.IsRadar ? "Unknown radar" : "Unknown jammer";
                 if (next.Classified && !Snapshot.Classified) Add(now, JournalEvent.Classified, next.State);
                 if (!first && Snapshot.State != next.State) Add(now, JournalEvent.StateChanged, next.State);
