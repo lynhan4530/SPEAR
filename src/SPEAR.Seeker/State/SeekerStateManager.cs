@@ -16,6 +16,7 @@ namespace SPEAR.Seeker.State
         internal RfSeekerProfile Profile;
         internal RfSeekerEvalResult LastEval;
         internal double LastEvalTime;
+        internal double LastTouchTime;
         internal float SlantRangeNm;
         internal float TargetAltMeters;
         internal bool IsBistatic;
@@ -34,6 +35,7 @@ namespace SPEAR.Seeker.State
         internal float LastAesaScanLossMult;
         internal bool IsGimbalLimited;
         internal bool BolGateApplied;
+        internal int BolStickyTargetUid;
         internal int SalvoSlotIndex;
         internal int SwarmTargetUid;
         internal bool PrevIsGimbalLimited;
@@ -48,6 +50,7 @@ namespace SPEAR.Seeker.State
             Profile = profile;
             LastEval = default;
             LastEvalTime = -1000.0;
+            LastTouchTime = -1000.0;
             SlantRangeNm = 0f;
             TargetAltMeters = 0f;
             IsBistatic = false;
@@ -63,6 +66,7 @@ namespace SPEAR.Seeker.State
             LastAesaScanLossMult = 1f;
             IsGimbalLimited = false;
             BolGateApplied = false;
+            BolStickyTargetUid = 0;
             SalvoSlotIndex = 0;
             SwarmTargetUid = 0;
             PrevIsGimbalLimited = false;
@@ -130,8 +134,6 @@ namespace SPEAR.Seeker.State
 
         private static readonly Stack<SeekerTelemetryRecord> _pool =
             new Stack<SeekerTelemetryRecord>(64);
-
-        private static readonly List<int> _pruneScratch = new List<int>(32);
 
         private static double _cachedEnvTime = double.NegativeInfinity;
         private static EnvironmentSnapshot _cachedEnv;
@@ -238,11 +240,13 @@ namespace SPEAR.Seeker.State
                 string gLabel = ResolveGuidanceLabel(missile._ap);
                 rec.Reset(uid, ammoName, gLabel, in profile);
                 rec.SalvoSlotIndex = SalvoCoordinator.GetSlotIndex(uid);
+                rec.LastTouchTime = GameTime.missionElapsedTime;
                 _records[uid] = rec;
             }
             else
             {
                 rec.Profile = profile;
+                rec.LastTouchTime = GameTime.missionElapsedTime;
             }
 
             return rec;
@@ -252,23 +256,16 @@ namespace SPEAR.Seeker.State
         {
             dest.Clear();
             double now = GameTime.missionElapsedTime;
-            _pruneScratch.Clear();
 
+            // Read-only snapshot for diagnostics UI: never mutate or prune live mid-course / surface
+            // records here (missile destruction & mission reload already handle lifecycle removal).
             foreach (var kv in _records)
             {
                 SeekerTelemetryRecord rec = kv.Value;
-                if (now - rec.LastEvalTime > 8.0)
-                {
-                    _pruneScratch.Add(kv.Key);
-                }
-                else
-                {
+                double latest = rec.LastEvalTime > rec.LastTouchTime ? rec.LastEvalTime : rec.LastTouchTime;
+                if (now - latest <= 15.0 || rec.Coast.IsCoasting)
                     dest.Add(rec);
-                }
             }
-
-            for (int i = 0; i < _pruneScratch.Count; i++)
-                RemoveMissile(_pruneScratch[i]);
         }
 
         internal static EnvironmentSnapshot CaptureEnvironmentSnapshot()
@@ -317,10 +314,11 @@ namespace SPEAR.Seeker.State
             if (ap == null)
                 return false;
 
-            // Strict isolation: never touch IR, ARM/dual-mode ARM, TV, Laser, Sonar, or Wake.
-            if (ap._secondaryPassiveRadarGuidanceType == AmmunitionParameters.SecondaryPassiveRadarGuidanceType.Full)
-                return false;
-
+            // Strict isolation: only ARH, SARH, and pure RadioCommand RF missiles.
+            // AntiRadiationHoming (RadiationSeeker), IR, TV, Laser, Sonar, and Wake are excluded.
+            // Note: ActiveRadarHoming missiles with SecondaryPassiveRadarGuidanceType=Full
+            // (e.g. PL-15, AIM-260, AIM-120D-3, LRASM, SM-6, SS-N-12/19/22, TASM) are genuine active
+            // RF seekers whose passive fallback is handled safely by SeekerPassiveHojScopePatch.
             AmmunitionParameters.GuidanceType g = ap._guidanceType;
             if (g == AmmunitionParameters.GuidanceType.ActiveRadarHoming ||
                 g == AmmunitionParameters.GuidanceType.SemiActiveRadarHoming)
@@ -391,7 +389,7 @@ namespace SPEAR.Seeker.State
                 hasDatalink,
                 hasExplicitGimbal,
                 ap._seekerGimbalFOV,
-                ap._seekerFOV,
+                ap._wideSeekerFOV > 0f ? ap._wideSeekerFOV : ap._seekerFOV,
                 hasExplicitInsDrift,
                 ap._insDrift,
                 isPureRadioCommand);
@@ -412,19 +410,13 @@ namespace SPEAR.Seeker.State
             if (missile == null)
                 return;
 
-            int uid = missile.UniqueID;
-            if (!_records.TryGetValue(uid, out SeekerTelemetryRecord rec))
-            {
-                rec = _pool.Count > 0 ? _pool.Pop() : new SeekerTelemetryRecord();
-                string ammoName = missile._ap != null ? missile._ap._ammunitionFileName : missile.DisplayNameShort;
-                string gLabel = ResolveGuidanceLabel(missile._ap);
-                rec.Reset(uid, ammoName, gLabel, in profile);
-                _records[uid] = rec;
-            }
+            SeekerTelemetryRecord rec = GetOrCreateRecord(missile, in profile);
+            if (rec == null)
+                return;
 
-            rec.Profile = profile;
             rec.LastEval = eval;
             rec.LastEvalTime = GameTime.missionElapsedTime;
+            rec.LastTouchTime = rec.LastEvalTime;
             rec.IsBistatic = isBistatic;
             rec.ActiveLockBlocked = lockBlocked;
 

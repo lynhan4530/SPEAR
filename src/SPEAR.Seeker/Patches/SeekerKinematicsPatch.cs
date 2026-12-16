@@ -29,6 +29,41 @@ namespace SPEAR.Seeker.Patches
         internal static readonly AccessTools.FieldRef<Missile, float> RefInsDriftValue =
             AccessTools.FieldRefAccess<Missile, float>("_insDriftValue");
 
+        private static readonly Action<SeekerBase> CallOffsetStrongestEcho = CreateOffsetDelegate();
+
+        private static Action<SeekerBase> CreateOffsetDelegate()
+        {
+            MethodInfo mi = AccessTools.Method(typeof(SeekerBase), "OffsetStrongestEchoPosition");
+            if (mi == null)
+                return null;
+            return (Action<SeekerBase>)Delegate.CreateDelegate(typeof(Action<SeekerBase>), mi);
+        }
+
+        internal static void OffsetStrongestEcho(SeekerBase seeker)
+        {
+            if (seeker != null && CallOffsetStrongestEcho != null)
+                CallOffsetStrongestEcho(seeker);
+        }
+
+        internal static bool IsEwTerminalJammedOrSoftKilled(Missile missile)
+        {
+            if (missile == null)
+                return false;
+
+            if (missile._deviationMagnitudeWithJam > 0.0001f)
+                return true;
+
+            if (DynamicEwMod.EwPlugin.IsLoaded
+                && DynamicEwMod.State.EwTerminalState.TryGetRecord(missile.UniqueID, out DynamicEwMod.State.TerminalMissileRecord ewRec)
+                && (ewRec.Stage == DynamicEwMod.Physics.TerminalSoftKillStage.SoftKilledWideMiss
+                    || ewRec.Stage == DynamicEwMod.Physics.TerminalSoftKillStage.LockBreakCoast))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         internal static float ComputeOffBoresightDeg(Missile missile, Vector3 targetPosWorld, bool isPoppingUp)
         {
             Vector3 fwd = missile.transform.forward;
@@ -95,8 +130,8 @@ namespace SPEAR.Seeker.Patches
         }
     }
 
-    [HarmonyPatch(typeof(WeaponBase), nameof(WeaponBase.init), new[] { typeof(ObjectBase), typeof(Vector3), typeof(AmmunitionParameters) })]
-    internal static class WeaponBaseInitSalvoPatch
+    [HarmonyPatch(typeof(WeaponBase), nameof(WeaponBase.CommonLaunchSettings), new[] { typeof(ObjectBase), typeof(Vector3), typeof(WeaponSystem), typeof(bool) })]
+    internal static class WeaponBaseLaunchSalvoPatch
     {
         [HarmonyPostfix]
         private static void Postfix(WeaponBase __instance)
@@ -119,6 +154,13 @@ namespace SPEAR.Seeker.Patches
             SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(missile, in profile);
             if (rec != null)
                 rec.SalvoSlotIndex = slot;
+
+            if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+            {
+                string mode = missile._initialSetTargetObject == null ? "BOL" : "RBL";
+                SeekerPlugin.Log.LogInfo(
+                    $"[Seeker][P2] Launch {ap._ammunitionFileName}#{missile.UniqueID} ({mode}, slot={slot}, swarm={profile.HasCollaborativeSwarm}, gimbal=±{profile.EffectiveGimbalHalfDeg:F0}° {profile.GimbalProvenance}, imu={profile.MidCourseInsDriftDegPerMin:F3}°/min {profile.ImuProvenance})");
+            }
         }
     }
 
@@ -178,7 +220,7 @@ namespace SPEAR.Seeker.Patches
                 __state.SwappedGimbal = true;
             }
 
-            if (SeekerConfig.EnableBlindInsCoastAndDrift)
+            if (SeekerConfig.EnableBlindInsCoastAndDrift && !SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(missile))
             {
                 // Suppress vanilla's flat 2.0 s stale-echo carry-over so blind 3D INS coast activates immediately on loss.
                 if (SeekerKinematicsHelpers.RefTargetLastSeenTime != null)
@@ -228,14 +270,14 @@ namespace SPEAR.Seeker.Patches
             RfSeekerProfile profile = __state.Profile;
             SeekerTelemetryRecord rec = __state.Record;
             double now = GameTime.missionElapsedTime;
-            rec.LastEvalTime = now;
+            rec.LastTouchTime = now;
 
-            // 1. Respect EW terminal jamming and passive Home-On-Jam without overwriting their target solution.
+            // 1. Respect EW terminal jamming, EW soft-kill wide-miss / lock-break, and passive HOJ without overwriting.
             bool hojActive = (now - rec.LastHojTime) < 0.05;
-            bool ewJammed = missile._deviationMagnitudeWithJam > 0.0001f;
+            bool ewJammed = SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(missile);
             if (hojActive || ewJammed)
             {
-                rec.Coast.CancelCoast(clearPriorLock: false);
+                rec.Coast.CancelCoast(clearPriorLock: ewJammed);
                 rec.IsGimbalLimited = false;
                 rec.PrevIsGimbalLimited = false;
                 return;
@@ -249,7 +291,7 @@ namespace SPEAR.Seeker.Patches
                 && !missile._wasInMissileGroup
                 && missile._ap._maxGroupSize <= 1
                 && __instance._sensorEchoesInRange != null
-                && __instance._sensorEchoesInRange.Count >= 2)
+                && __instance._sensorEchoesInRange.Count >= (profile.HasCollaborativeSwarm ? 1 : 2))
             {
                 ApplyBolOrSwarmSelection(__instance, missile, in profile, rec);
             }
@@ -270,7 +312,11 @@ namespace SPEAR.Seeker.Patches
                     && __instance._strongestSensorEcho == null
                     && offBore >= gimbalEdge;
                 if (gimbalLim && !rec.PrevIsGimbalLimited)
+                {
                     SeekerStateManager.GimbalLimitEvents++;
+                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] ARH GIMBAL LIMIT {rec.AmmoName}#{missile.UniqueID} offBore={offBore:F1}° >= {gimbalEdge:F1}° (±{profile.EffectiveGimbalHalfDeg:F0}° {profile.GimbalProvenance})");
+                }
                 rec.IsGimbalLimited = gimbalLim;
                 rec.PrevIsGimbalLimited = gimbalLim;
             }
@@ -292,6 +338,8 @@ namespace SPEAR.Seeker.Patches
                 {
                     rec.LastReacquireTime = now;
                     SeekerStateManager.ReacquireSuccessEvents++;
+                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] ARH REACQ {rec.AmmoName}#{missile.UniqueID} -> {locked.DisplayNameShort}");
                 }
                 if (__instance._firstLockedOnTarget == null)
                     __instance._firstLockedOnTarget = locked;
@@ -299,6 +347,12 @@ namespace SPEAR.Seeker.Patches
             else if (SeekerConfig.EnableBlindInsCoastAndDrift && rec.Coast.HasPriorLock)
             {
                 ObjectBase intended = missile.CurrentIntendedTargetObject;
+                if (intended != null && intended.IsDestroyed)
+                {
+                    rec.Coast.CancelCoast(clearPriorLock: true);
+                    return;
+                }
+
                 bool hasDlCue = SeekerKinematicsHelpers.HasLiveDatalinkTrack(missile, intended);
                 Vec3 dlPos = hasDlCue ? SeekerStateManager.ToVec3(intended.transform.position) : default;
                 Vec3 dlVel = hasDlCue ? SeekerStateManager.ToVec3(intended.UnityVelocityVector) : default;
@@ -306,8 +360,9 @@ namespace SPEAR.Seeker.Patches
                 float driftVal = SeekerKinematicsHelpers.RefInsDriftValue != null
                     ? SeekerKinematicsHelpers.RefInsDriftValue(missile)
                     : 0f;
-                float imuRate = profile.HasExplicitInsDrift ? missile._ap._insDrift : profile.MidCourseInsDriftDegPerMin;
+                float imuRate = profile.MidCourseInsDriftDegPerMin;
 
+                bool wasCoasting = rec.Coast.IsCoasting;
                 bool wasDlCued = rec.Coast.DatalinkCued;
                 bool stillCoasting = rec.Coast.StepTerminalCoast(
                     now,
@@ -326,9 +381,21 @@ namespace SPEAR.Seeker.Patches
                 if (stillCoasting)
                 {
                     if (justEnteredCoast)
+                    {
                         SeekerStateManager.InsCoastEvents++;
+                        if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                            SeekerPlugin.Log.LogInfo($"[Seeker][P2] ARH COAST START {rec.AmmoName}#{missile.UniqueID} dlCue={hasDlCue} imu={imuRate:F3}°/min");
+                    }
                     if (hasDlCue && (justEnteredCoast || !wasDlCued))
+                    {
                         SeekerStateManager.DatalinkCueEvents++;
+                        if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                            SeekerPlugin.Log.LogInfo($"[Seeker][P2] ARH [DL CUE] {rec.AmmoName}#{missile.UniqueID} -> {intended?.DisplayNameShort}");
+                    }
+                }
+                else if (wasCoasting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                {
+                    SeekerPlugin.Log.LogInfo($"[Seeker][P2] ARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
                 }
             }
         }
@@ -391,10 +458,15 @@ namespace SPEAR.Seeker.Patches
                 float signedBearingDeg = Mathf.Atan2(rightDot, Mathf.Max(fwdDot, 1e-4f)) * Mathf.Rad2Deg;
                 bool isSinking = obj.Compartments != null && obj.Compartments._isSinking;
 
+                // Vanilla ActiveRadarSeeker.searchForTarget divides echo._rcs by rangeNm^2 before storing into _sensorEchoesInRange.
+                // Recover true observed radar RCS (m^2) from the radar return without peeking hidden ship displacement.
+                float rangeNm = echo._distanceToSensorInM / 1000f * 0.5399568f;
+                float rawObservedRcs = rangeNm > 1e-4f ? echo._rcs * rangeNm * rangeNm : echo._rcs;
+
                 candidates[count] = new SalvoCandidate(
                     obj.UniqueID,
                     echo._signalValue,
-                    echo._rcs,
+                    rawObservedRcs,
                     echo._distanceToSensorInUnity,
                     signedBearingDeg,
                     isSinking);
@@ -402,10 +474,22 @@ namespace SPEAR.Seeker.Patches
                 count++;
             }
 
-            if (count < 2)
+            if (count == 0)
                 return;
 
-            int pick;
+            if (count == 1)
+            {
+                // Register single-target swarm claim so sibling LRASMs with wider cones know this ship is claimed.
+                if (profile.HasCollaborativeSwarm)
+                {
+                    int soloUid = candidates[0].TargetUid;
+                    rec.SwarmTargetUid = soloUid;
+                    SalvoCoordinator.SetSwarmTarget(missile.UniqueID, soloUid);
+                }
+                return;
+            }
+
+            int pick = -1;
             if (profile.HasCollaborativeSwarm)
             {
                 Span<int> siblingCounts = stackalloc int[32];
@@ -429,9 +513,27 @@ namespace SPEAR.Seeker.Patches
             }
             else
             {
-                pick = SalvoDistributionMath.SelectBolStaggerTarget(
-                    candidates.Slice(0, count),
-                    rec.SalvoSlotIndex);
+                // Conventional BOL AShMs stay sticky on their acquired ship once locked (no mid-terminal flipping).
+                if (rec.BolStickyTargetUid != 0)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (candidates[i].TargetUid == rec.BolStickyTargetUid)
+                        {
+                            pick = i;
+                            break;
+                        }
+                    }
+                }
+
+                if (pick < 0)
+                {
+                    pick = SalvoDistributionMath.SelectBolStaggerTarget(
+                        candidates.Slice(0, count),
+                        rec.SalvoSlotIndex);
+                    if (pick >= 0)
+                        rec.BolStickyTargetUid = candidates[pick].TargetUid;
+                }
             }
 
             if (pick < 0)
@@ -440,17 +542,23 @@ namespace SPEAR.Seeker.Patches
             SensorEcho chosen = echoes[echoIndices[pick]];
             if (chosen != null && chosen._objectBase != null)
             {
+                ObjectBase prevLocked = seeker._strongestSensorEcho?._objectBase;
                 if (seeker._strongestSensorEcho != chosen)
                 {
                     seeker._strongestSensorEcho = chosen;
                     seeker._lockedOnTarget = chosen._objectBase;
-                    if (seeker._firstLockedOnTarget == null)
-                        seeker._firstLockedOnTarget = chosen._objectBase;
+                    // Update _firstLockedOnTarget unconditionally so vanilla CheckMemorizedTarget remembers the chosen ship.
+                    seeker._firstLockedOnTarget = chosen._objectBase;
+                    if (prevLocked != chosen._objectBase)
+                        SeekerKinematicsHelpers.OffsetStrongestEcho(seeker);
 
                     if (!rec.BolGateApplied)
                     {
                         rec.BolGateApplied = true;
                         SeekerStateManager.BolGateEvents++;
+                        if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                            SeekerPlugin.Log.LogInfo(
+                                $"[Seeker][P2] {(profile.HasCollaborativeSwarm ? "SWARM" : "BOL GATE")} {rec.AmmoName}#{missile.UniqueID} slot={rec.SalvoSlotIndex} -> {chosen._objectBase.DisplayNameShort} (from {count} ships; vanilla strongest was {prevLocked?.DisplayNameShort ?? "none"})");
                     }
                 }
             }
@@ -602,14 +710,17 @@ namespace SPEAR.Seeker.Patches
         [HarmonyPriority(Priority.High)]
         private static void Postfix(Missile __instance)
         {
-            if (!SeekerPlugin.IsActive || !SeekerConfig.EnableBlindInsCoastAndDrift || __instance == null || __instance._ap == null)
+            if (!SeekerPlugin.IsActive || !SeekerConfig.EnableBlindInsCoastAndDrift || __instance == null || __instance._ap == null || __instance.IsDestroyed)
+                return;
+
+            if (__instance._flightStage == WeaponBase.FlightStage.Debris)
                 return;
 
             if (!SeekerStateManager.IsPhase1RfMissile(__instance))
                 return;
 
-            // Never override EW terminal jamming deviation or passive HOJ.
-            if (__instance._deviationMagnitudeWithJam > 0.0001f)
+            // Never override EW terminal jamming, EW soft-kill wide-miss/lock-break, or passive HOJ.
+            if (SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(__instance))
                 return;
 
             AmmunitionParameters ap = __instance._ap;
@@ -619,11 +730,12 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             double now = GameTime.missionElapsedTime;
+            rec.LastTouchTime = now;
             if ((now - rec.LastHojTime) < 0.05)
                 return;
 
-            // Case 1: Mid-course dead-reckoning (seeker not yet active) — eliminate vanilla's live VisibleAltitude peek
-            // and apply published tactical IMU gyro drift.
+            // Case 1: Mid-course dead-reckoning (before TerminalApproach, while seeker is not yet active) —
+            // eliminate vanilla's live VisibleAltitude peek and apply published tactical IMU gyro drift.
             bool seekerActive = __instance._seeker != null && __instance._seeker.isActive();
             if (__instance._flightStage != WeaponBase.FlightStage.TerminalApproach && !seekerActive)
             {
@@ -637,12 +749,53 @@ namespace SPEAR.Seeker.Patches
                 if (tgt is LandUnit lu && !lu._isMobile)
                     return;
 
+                // During initial rail/drop separation, snapshot live target kinematics without triggering premature blind INS.
+                if (__instance._flightStage == WeaponBase.FlightStage.Launch
+                    || __instance._flightStage == WeaponBase.FlightStage.DropFromAircraft)
+                {
+                    if (tgt != null && !tgt.IsDestroyed && !__instance.ConnectionLost.Value)
+                    {
+                        rec.Coast.UpdateMidCourseLiveTrack(
+                            SeekerStateManager.ToVec3(__instance._currentKnownTargetPosition),
+                            SeekerStateManager.ToVec3(__instance._lastKnownTargetVelocity),
+                            now);
+                    }
+                    return;
+                }
+
+                // BOL aimpoint (no target object exists to peek altitude from): preserve vanilla's
+                // forward aimpoint extension while applying published/external IMU drift cleanly from unrotated InitialTargetGeoPosition.
+                if (tgt == null)
+                {
+                    bool applyCustomDrift = profile.ImuProvenance == SeekerDataProvenance.External
+                        || (!profile.HasExplicitInsDrift && profile.MidCourseInsDriftDegPerMin > 0f);
+                    if (applyCustomDrift)
+                    {
+                        float driftVal = SeekerKinematicsHelpers.RefInsDriftValue != null
+                            ? SeekerKinematicsHelpers.RefInsDriftValue(__instance)
+                            : 0f;
+                        double elapsed = now - __instance._launchTime;
+                        float driftDeg = SeekerKinematicsMath.ComputeDriftAngleDeg(driftVal, profile.MidCourseInsDriftDegPerMin, elapsed);
+                        Vec3 baseU = SeekerStateManager.ToVec3(__instance.InitialTargetGeoPosition.ToUnity());
+                        if (MathF.Abs(driftDeg) > 1e-4f)
+                        {
+                            Vec3 launchU = SeekerStateManager.ToVec3(__instance._launchPosition.ToUnity());
+                            Vec3 drifted = SeekerKinematicsMath.RotateHorizontalAroundOrigin(in launchU, in baseU, driftDeg);
+                            __instance._currentKnownTargetPosition = SeekerStateManager.ToVector3(in drifted);
+                        }
+                        else
+                        {
+                            __instance._currentKnownTargetPosition = SeekerStateManager.ToVector3(in baseU);
+                        }
+                    }
+                    return;
+                }
+
                 bool hasLiveLauncherGuidance = ap._midCourseCorrection != null
                     && ap._midCourseCorrection.AllowsLauncherGuidance
                     && !__instance.ConnectionLost.Value
-                    && tgt != null
-                    && !tgt.IsDestroyed
-                    && (now - __instance._lostGuidanceTime) < 0.0001;
+                    && !__instance.ConnectionLostForever.Value
+                    && !tgt.IsDestroyed;
 
                 if (hasLiveLauncherGuidance)
                 {
@@ -660,9 +813,10 @@ namespace SPEAR.Seeker.Patches
                     float driftVal = SeekerKinematicsHelpers.RefInsDriftValue != null
                         ? SeekerKinematicsHelpers.RefInsDriftValue(__instance)
                         : 0f;
-                    float imuRate = profile.HasExplicitInsDrift ? ap._insDrift : profile.MidCourseInsDriftDegPerMin;
+                    float imuRate = profile.MidCourseInsDriftDegPerMin;
                     float minSafeAltU = __instance._isTargetAirborne ? 0.05f : 0f;
 
+                    bool wasFrozen = rec.Coast.MidCourseFrozen;
                     rec.Coast.EvaluateBlindMidCourse(
                         now,
                         SeekerStateManager.ToVec3(__instance._launchPosition.ToUnity()),
@@ -677,14 +831,15 @@ namespace SPEAR.Seeker.Patches
 
                     __instance._currentKnownTargetPosition = SeekerStateManager.ToVector3(in blindPos);
                     __instance._lastKnownTargetVelocity = SeekerStateManager.ToVector3(in blindVel);
+                    if (!wasFrozen && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] MIDCOURSE BLIND INS {rec.AmmoName}#{__instance.UniqueID} frozenAlt={blindPos.Y * SpearUnits.MetersPerUnity:F0}m imu={imuRate:F3}°/min");
                 }
                 return;
             }
 
-            // Case 2: Terminal blind 3D INS coast / [DL CUE] while active seeker has no live radar echo.
-            if (__instance._flightStage == WeaponBase.FlightStage.TerminalApproach
-                && rec.Coast.IsCoasting
-                && (__instance._seeker == null || __instance._seeker._strongestSensorEcho == null))
+            // Case 2: Active-seeker blind 3D INS coast / [DL CUE] whenever seeker is active with no live radar echo
+            // (covers both TerminalApproach and early pitbull MaintainHeight/Loft stages).
+            if (rec.Coast.IsCoasting && __instance._seeker._strongestSensorEcho == null)
             {
                 __instance._currentKnownTargetPosition = SeekerStateManager.ToVector3(in rec.Coast.PredictedPosU);
                 __instance._lastKnownTargetVelocity = SeekerStateManager.ToVector3(in rec.Coast.FrozenVelU);

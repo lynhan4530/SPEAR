@@ -38,8 +38,15 @@ namespace SPEAR.Core
     public static class SalvoDistributionMath
     {
         /// <summary>
-        /// Pre-launch fire-control search-box stagger for Bearing-Only (BOL) conventional AShM salvos.
-        /// Slot pattern (mod 5): 0=Center, 1=Port (+35%), 2=Starboard (+35%), 3=Near (+35%), 4=Far (+35%).
+        /// Pre-launch fire-control search-box gating for Bearing-Only (BOL) conventional AShM salvos
+        /// (modeling AN/SWG-1 / MEPS pre-programmed azimuth and range acquisition gates with zero
+        /// mid-flight sibling communication).
+        /// Slot pattern (mod 5):
+        ///   0 = Center / full-cone strongest
+        ///   1 = Port azimuth gate (strongest return port of formation center; falls back to full cone if empty)
+        ///   2 = Starboard azimuth gate (strongest return starboard of formation center; falls back to full cone if empty)
+        ///   3 = Near range gate (strongest return closer than formation mean range; falls back to full cone if empty)
+        ///   4 = Far range gate (strongest return beyond formation mean range; falls back to full cone if empty)
         /// Returns index into <paramref name="candidates"/>, or -1 if empty.
         /// </summary>
         public static int SelectBolStaggerTarget(ReadOnlySpan<SalvoCandidate> candidates, int salvoSlotIndex)
@@ -60,44 +67,51 @@ namespace SPEAR.Core
             float avgBearing = sumBearing / count;
             float avgRange = sumRange / count;
 
-            int bestIdx = 0;
-            double bestScore = double.NegativeInfinity;
+            int bestInGateIdx = -1;
+            double bestInGateScore = double.NegativeInfinity;
+            int bestOverallIdx = 0;
+            double bestOverallScore = double.NegativeInfinity;
+
             for (int i = 0; i < count; i++)
             {
                 ref readonly SalvoCandidate c = ref candidates[i];
                 double score = c.SignalValue > 0.0 ? c.SignalValue : 1e-12;
 
+                if (score > bestOverallScore)
+                {
+                    bestOverallScore = score;
+                    bestOverallIdx = i;
+                }
+
+                bool inGate = false;
                 switch (pattern)
                 {
-                    case 1: // Port-biased search gate
-                        if (c.SignedBearingOffsetDeg < avgBearing - 0.5f)
-                            score *= 1.35;
+                    case 1: // Port azimuth acquisition gate
+                        inGate = c.SignedBearingOffsetDeg < avgBearing - 0.25f;
                         break;
-                    case 2: // Starboard-biased search gate
-                        if (c.SignedBearingOffsetDeg > avgBearing + 0.5f)
-                            score *= 1.35;
+                    case 2: // Starboard azimuth acquisition gate
+                        inGate = c.SignedBearingOffsetDeg > avgBearing + 0.25f;
                         break;
-                    case 3: // Near-range search gate
-                        if (c.RangeU < avgRange * 0.98f)
-                            score *= 1.35;
+                    case 3: // Near range acquisition gate
+                        inGate = c.RangeU < avgRange * 0.995f;
                         break;
-                    case 4: // Far-range search gate
-                        if (c.RangeU > avgRange * 1.02f)
-                            score *= 1.35;
+                    case 4: // Far range acquisition gate
+                        inGate = c.RangeU > avgRange * 1.005f;
                         break;
                     case 0:
                     default:
+                        inGate = true;
                         break;
                 }
 
-                if (score > bestScore)
+                if (inGate && score > bestInGateScore)
                 {
-                    bestScore = score;
-                    bestIdx = i;
+                    bestInGateScore = score;
+                    bestInGateIdx = i;
                 }
             }
 
-            return bestIdx;
+            return bestInGateIdx >= 0 ? bestInGateIdx : bestOverallIdx;
         }
 
         /// <summary>

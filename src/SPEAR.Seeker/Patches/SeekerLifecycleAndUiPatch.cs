@@ -77,30 +77,32 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             double now = GameTime.missionElapsedTime;
-            if (now - rec.LastEvalTime > 2.5 && !rec.Coast.IsCoasting)
+            bool airEvalFresh = (now - rec.LastEvalTime) <= 2.5;
+            bool touchFresh = (now - rec.LastTouchTime) <= 2.5;
+            if (!airEvalFresh && !touchFresh && !rec.Coast.IsCoasting && !rec.BolGateApplied && (now - rec.LastReacquireTime) >= 2.0)
                 return;
 
             string tag = null;
-            if (rec.IsGimbalLimited)
+            if (rec.IsGimbalLimited && touchFresh)
                 tag = " [GIMBAL LIMIT]";
             else if (rec.Coast.IsCoasting && rec.Coast.DatalinkCued)
                 tag = " [DL CUE]";
             else if (rec.Coast.IsCoasting)
                 tag = $" [COASTING {rec.Coast.LastCoastElapsedSec:0.0}s]";
-            else if (rec.ActiveLockBlocked)
+            else if (airEvalFresh && rec.ActiveLockBlocked)
                 tag = " [WAVE SHADOW]";
-            else if (rec.LastEval.Lookdown.IsNotched)
+            else if (airEvalFresh && rec.LastEval.Lookdown.IsNotched)
                 tag = " [NOTCH]";
             else if (now - rec.LastReacquireTime < 2.0)
                 tag = " [REACQ]";
-            else if (rec.Profile.Antenna == AntennaKind.ElectronicallySteered && rec.LastAesaScanLossMult < 0.92f)
+            else if (touchFresh && rec.Profile.Antenna == AntennaKind.ElectronicallySteered && rec.LastAesaScanLossMult < 0.92f)
                 tag = " [SCAN LOSS]";
-            else if (rec.LastEval.Multipath.IsMultipathDegraded)
+            else if (airEvalFresh && rec.LastEval.Multipath.IsMultipathDegraded)
                 tag = " [MULTIPATH]";
-            else if (rec.LastEval.Lookdown.InLookdown && rec.LastEval.Lookdown.RangeMultiplier < 0.92f)
+            else if (airEvalFresh && rec.LastEval.Lookdown.InLookdown && rec.LastEval.Lookdown.RangeMultiplier < 0.92f)
                 tag = " [LOOK-DOWN]";
             else if (rec.BolGateApplied)
-                tag = " [BOL GATE]";
+                tag = rec.Profile.HasCollaborativeSwarm ? " [SWARM]" : " [BOL GATE]";
 
             if (tag != null)
                 SetStateText(__instance, __instance.StateText + tag);

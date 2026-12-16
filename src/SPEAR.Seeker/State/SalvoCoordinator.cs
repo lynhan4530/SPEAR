@@ -58,8 +58,15 @@ namespace SPEAR.Seeker.State
             Taskforce tf = missile._taskforce;
             string ammo = missile._ap._ammunitionFileName ?? string.Empty;
             double now = GameTime.missionElapsedTime;
-            Vector3 fwd = missile.transform.forward;
-            float headingDeg = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+            // Use launch-to-aimpoint horizontal bearing so vertical VLS & angled canister launches group accurately.
+            Vector3 toAim = missile.AimPointGeoPosition.ToUnity() - missile.transform.position;
+            toAim.y = 0f;
+            if (toAim.sqrMagnitude < 1e-4f)
+            {
+                toAim = missile.transform.forward;
+                toAim.y = 0f;
+            }
+            float headingDeg = Mathf.Atan2(toAim.x, toAim.z) * Mathf.Rad2Deg;
 
             // Count existing active launches in the same pre-launch fire-control salvo window.
             int slot = 0;

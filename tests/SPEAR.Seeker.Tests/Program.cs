@@ -433,6 +433,29 @@ static void CheckPhase2AntennaAndGimbalProvenance()
     Expect(MathF.Abs(extOverride.MidCourseInsDriftDegPerMin - 0.01f) < 1e-5f && extOverride.ImuProvenance == SeekerDataProvenance.External,
         "External InsDrift must beat explicit INI.");
 
+    // Regression: partial external override on a built-in catalog weapon must stamp ONLY overridden fields as External
+    // and must NEVER shadow untouched INI keys or stamp untouched catalog fields as External.
+    classifier.ResetExternalEntries();
+    var partialExt = new SeekerExternalIniSource("mod", "partial.ini", "[RfSeeker:usn_aim-7m]\nGimbalHalfAngleDeg=52\n");
+    SeekerExternalProfileParser.ParseAndApply(classifier, new[] { partialExt }, allowOverrides: true);
+    var partialProfile = classifier.Classify("usn_aim-7m", RfBand.Ku, 0f, 0.35f, false,
+        hasExplicitGimbalFov: true, iniGimbalFovDeg: 70f, iniWideFovDeg: 15f,
+        hasExplicitInsDrift: true, iniInsDriftDegPerMin: 0.025f, isPureRadioCommand: false);
+    Expect(MathF.Abs(partialProfile.EffectiveGimbalHalfDeg - 52f) < 1e-4f && partialProfile.GimbalProvenance == SeekerDataProvenance.External,
+        "Partial external override must apply GimbalHalfAngleDeg=52 [External].");
+    Expect(partialProfile.Antenna == AntennaKind.Mechanical && partialProfile.AntennaProvenance != SeekerDataProvenance.External,
+        $"Partial external override falsely stamped untouched Antenna as {partialProfile.AntennaProvenance}.");
+    Expect(MathF.Abs(partialProfile.MidCourseInsDriftDegPerMin - 0.025f) < 1e-5f && partialProfile.ImuProvenance == SeekerDataProvenance.Ini,
+        $"Partial external override shadowed untouched INI InsDrift (got {partialProfile.MidCourseInsDriftDegPerMin} [{partialProfile.ImuProvenance}]).");
+    Expect(partialProfile.Band == RfBand.Ku,
+        $"Partial external override shadowed untouched INI RF Band (expected Ku, got {partialProfile.Band}).");
+    Expect(classifier.TryGetMetadata("usn_aim-7m", out var partialMeta)
+        && partialMeta.GimbalProvenance == SeekerDataProvenance.External
+        && partialMeta.AntennaProvenance != SeekerDataProvenance.External
+        && partialMeta.ImuProvenance != SeekerDataProvenance.External,
+        "TryGetMetadata must merge built-in catalog with partial external override without stamping untouched provenances as External.");
+    classifier.ResetExternalEntries();
+
     // Pure RadioCommand SAM gets 0.0 deg/min IMU drift; GPS-aided gets 0.0; Cold War gets 0.050; Modern gets 0.017
     var cmdSam = classifier.Classify("wp_sa-n-1", RfBand.X, 0f, 0.1f, false,
         false, 90f, 0f, false, 0f, isPureRadioCommand: true);
@@ -555,6 +578,22 @@ static void CheckPhase2BolAndSwarmSalvo()
     int s4 = SalvoDistributionMath.SelectBolStaggerTarget(ships, salvoSlotIndex: 4); // Far -> idx 2
     Expect(s0 == 1 && s1 == 0 && s2 == 2 && s3 == 0 && s4 == 2,
         $"BOL search-box stagger pattern mismatch: slots={s0},{s1},{s2},{s3},{s4}.");
+
+    // Unequal-RCS cruiser + escorts (Slava 6x signal center/near vs Udaloy port/far & Krivak starboard/far):
+    // True hardware bearing/range sector gates must still lock port/starboard/far escorts despite 6x RCS ratio!
+    ReadOnlySpan<SalvoCandidate> sag = stackalloc SalvoCandidate[]
+    {
+        new SalvoCandidate(targetUid: 41, signalValue: 600.0, observedRcs: 5000f, rangeU: 200f, signedBearingOffsetDeg: 0f, isSinking: false),   // Slava (center/near)
+        new SalvoCandidate(targetUid: 101, signalValue: 180.0, observedRcs: 2000f, rangeU: 245f, signedBearingOffsetDeg: -10f, isSinking: false), // Udaloy (port/far)
+        new SalvoCandidate(targetUid: 159, signalValue: 95.0, observedRcs: 1000f, rangeU: 240f, signedBearingOffsetDeg: +10f, isSinking: false),  // Krivak (stbd/far)
+    };
+    int g0 = SalvoDistributionMath.SelectBolStaggerTarget(sag, salvoSlotIndex: 0); // Center -> Slava (0)
+    int g1 = SalvoDistributionMath.SelectBolStaggerTarget(sag, salvoSlotIndex: 1); // Port gate -> Udaloy (1)
+    int g2 = SalvoDistributionMath.SelectBolStaggerTarget(sag, salvoSlotIndex: 2); // Starboard gate -> Krivak (2)
+    int g3 = SalvoDistributionMath.SelectBolStaggerTarget(sag, salvoSlotIndex: 3); // Near gate -> Slava (0)
+    int g4 = SalvoDistributionMath.SelectBolStaggerTarget(sag, salvoSlotIndex: 4); // Far gate -> Udaloy (1, strongest far)
+    Expect(g0 == 0 && g1 == 1 && g2 == 2 && g3 == 0 && g4 == 1,
+        $"BOL unequal-RCS SAG hardware gating mismatch: slots={g0},{g1},{g2},{g3},{g4}.");
 
     // LRASM collaborative swarm: overflows saturated frigate (cap=3) and deprioritizes sinking hull (0.15x)
     ReadOnlySpan<SalvoCandidate> mixed = stackalloc SalvoCandidate[]

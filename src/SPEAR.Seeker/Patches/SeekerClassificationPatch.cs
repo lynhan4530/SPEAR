@@ -29,7 +29,7 @@ namespace SPEAR.Seeker.Patches
             if (!hadExisting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
             {
                 SeekerPlugin.Log.LogInfo(
-                    $"[Seeker] Classified {__instance._ammunitionFileName}: {profile.Generation} ({profile.Antenna}, {profile.Band}, lambda={profile.WavelengthMeters:F3}m)");
+                    $"[Seeker] Classified {__instance._ammunitionFileName}: {profile.Generation} ({RfSeekerProfile.ToShortBadge(in profile)}, {profile.Antenna}[{profile.AntennaProvenance}], {profile.Band}, gimbal=±{profile.EffectiveGimbalHalfDeg:F0}°[{profile.GimbalProvenance}], imu={profile.MidCourseInsDriftDegPerMin:F3}°/min[{profile.ImuProvenance}], gps={profile.HasGpsAidedIns}, swarm={profile.HasCollaborativeSwarm})");
             }
         }
     }

@@ -822,11 +822,12 @@ namespace DynamicEwMod.Patches
                         return true;
                     }
 
-                    if (target != null && !target.IsDestroyed)
+                    ObjectBase passTarget = target ?? missile.CurrentIntendedTargetObject;
+                    if (passTarget != null && !passTarget.IsDestroyed)
                     {
-                        EnsureLateralMissDirection(missile, target, rec);
+                        EnsureLateralMissDirection(missile, passTarget, rec);
 
-                        Vector3 toTarget = target.transform.position - missile.transform.position;
+                        Vector3 toTarget = passTarget.transform.position - missile.transform.position;
                         Vector3 fwd = missile.transform.forward;
                         if (!missile._isTargetAirborne)
                         {

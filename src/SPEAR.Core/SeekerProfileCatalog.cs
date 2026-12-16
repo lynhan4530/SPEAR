@@ -52,7 +52,20 @@ namespace SPEAR.Core
         {
             metadata = default;
             if (string.IsNullOrEmpty(id)) return false;
-            return _external.TryGetValue(id!, out metadata) || TryGetBuiltInMetadata(id!, out metadata);
+            bool hasBuiltIn = TryGetBuiltInMetadata(id!, out var builtIn);
+            bool hasExternal = _external.TryGetValue(id!, out var ext);
+            if (!hasBuiltIn && !hasExternal) return false;
+            if (hasBuiltIn)
+            {
+                metadata = builtIn;
+                if (hasExternal)
+                    metadata.Overlay(in ext);
+            }
+            else
+            {
+                metadata = ext;
+            }
+            return true;
         }
 
         private bool TryGetBuiltInMetadata(string id, out SeekerProfileMetadata metadata)
@@ -69,8 +82,8 @@ namespace SPEAR.Core
         public bool SetExternalEntries(string id, in SeekerProfileMetadata fields, bool allowOverrides)
         {
             if (string.IsNullOrWhiteSpace(id) || !fields.HasValues) return false;
-            if (TryGetBuiltInMetadata(id, out var row) && !allowOverrides) return false;
-            if (_external.TryGetValue(id, out var previous)) row = previous;
+            if (TryGetBuiltInMetadata(id, out _) && !allowOverrides) return false;
+            _external.TryGetValue(id, out var row);
             row.Overlay(in fields);
             _external[id] = row;
             return true;

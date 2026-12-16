@@ -115,13 +115,14 @@ namespace SPEAR.Seeker.Patches
             RfSeekerProfile profile = __state.Profile;
             SeekerTelemetryRecord rec = __state.Record;
             double now = GameTime.missionElapsedTime;
+            rec.LastTouchTime = now;
             rec.LastEvalTime = now;
 
             bool hojActive = (now - rec.LastHojTime) < 0.05;
-            bool ewJammed = missile._deviationMagnitudeWithJam > 0.0001f;
+            bool ewJammed = SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(missile);
             if (hojActive || ewJammed)
             {
-                rec.Coast.CancelCoast(clearPriorLock: false);
+                rec.Coast.CancelCoast(clearPriorLock: ewJammed);
                 rec.IsGimbalLimited = false;
                 rec.PrevIsGimbalLimited = false;
                 return;
@@ -143,7 +144,11 @@ namespace SPEAR.Seeker.Patches
                     && __instance._strongestSensorEcho == null
                     && offBore >= gimbalEdge;
                 if (gimbalLim && !rec.PrevIsGimbalLimited)
+                {
                     SeekerStateManager.GimbalLimitEvents++;
+                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH GIMBAL LIMIT {rec.AmmoName}#{missile.UniqueID} offBore={offBore:F1}° >= {gimbalEdge:F1}° (±{profile.EffectiveGimbalHalfDeg:F0}° {profile.GimbalProvenance})");
+                }
                 rec.IsGimbalLimited = gimbalLim;
                 rec.PrevIsGimbalLimited = gimbalLim;
             }
@@ -164,6 +169,8 @@ namespace SPEAR.Seeker.Patches
                 {
                     rec.LastReacquireTime = now;
                     SeekerStateManager.ReacquireSuccessEvents++;
+                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH REACQ {rec.AmmoName}#{missile.UniqueID} -> {locked.DisplayNameShort}");
                 }
 
                 // Fix vanilla SemiActiveRadarSeeker bug: Missile.cs:1259 requires _firstLockedOnTarget != null to clear _targetLost.
@@ -172,6 +179,13 @@ namespace SPEAR.Seeker.Patches
             }
             else if (SeekerConfig.EnableBlindInsCoastAndDrift && rec.Coast.HasPriorLock)
             {
+                ObjectBase intended = missile.CurrentIntendedTargetObject;
+                if (intended != null && intended.IsDestroyed)
+                {
+                    rec.Coast.CancelCoast(clearPriorLock: true);
+                    return;
+                }
+
                 // SARH coasting requires an active, operable ship/aircraft illuminator; abort immediately if illuminator turns OFF.
                 SensorSystemRadar illum = RefGuidingRadar != null ? RefGuidingRadar(__instance) : missile._guidingRadarSystem;
                 if (illum == null)
@@ -184,6 +198,8 @@ namespace SPEAR.Seeker.Patches
 
                 if (!illumAlive)
                 {
+                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH ILLUM DROP ABORT {rec.AmmoName}#{missile.UniqueID} (illumOn={illum != null && illum.IsOn.Value}, inop={illum != null && illum.Inoperable.Value}, lostForever={missile.ConnectionLostForever.Value})");
                     rec.Coast.CancelCoast(clearPriorLock: true);
                     return;
                 }
@@ -191,8 +207,9 @@ namespace SPEAR.Seeker.Patches
                 float driftVal = SeekerKinematicsHelpers.RefInsDriftValue != null
                     ? SeekerKinematicsHelpers.RefInsDriftValue(missile)
                     : 0f;
-                float imuRate = profile.HasExplicitInsDrift ? missile._ap._insDrift : profile.MidCourseInsDriftDegPerMin;
+                float imuRate = profile.MidCourseInsDriftDegPerMin;
 
+                bool wasCoasting = rec.Coast.IsCoasting;
                 bool stillCoasting = rec.Coast.StepTerminalCoast(
                     now,
                     SeekerStateManager.ToVec3(missile.transform.position),
@@ -208,7 +225,15 @@ namespace SPEAR.Seeker.Patches
                     out bool justEnteredCoast);
 
                 if (stillCoasting && justEnteredCoast)
+                {
                     SeekerStateManager.InsCoastEvents++;
+                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH COAST START {rec.AmmoName}#{missile.UniqueID} imu={imuRate:F3}°/min");
+                }
+                else if (!stillCoasting && wasCoasting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                {
+                    SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
+                }
             }
         }
 

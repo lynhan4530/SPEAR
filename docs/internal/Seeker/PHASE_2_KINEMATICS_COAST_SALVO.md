@@ -1,6 +1,6 @@
 # SPEAR.Seeker Phase 2 — Verified RF Antenna Physics, Zero-Cheat Blind INS Coast & Real-Doctrine Salvo Programming
 
-> **Status:** Implemented & Offline-Verified (2026-12-16) — Ready for Live QA (`SPEAR-Seeker-02-Phase2.ini`)  
+> **Status:** Implemented, Offline-Verified & Live-QA Verified (2026-12-16; Release DLL SHA-256 `A2309D4CC31492F1A826C1418B2F979F7B8C27C418BF93FDE19AC911CD2C528B`) — See [PHASE_2_MANUAL_TEST.md](PHASE_2_MANUAL_TEST.md)  
 > **Pillar:** `SPEAR.Seeker` (Stage 2 Pillar #6) + Shared `SPEAR.Core` Foundation + 1-line `SPEAR.EW` cross-pillar seam  
 > **Discovery Basis:** [SEEKER_DISCOVERY_AND_ANALYSIS.md](SEEKER_DISCOVERY_AND_ANALYSIS.md) · **Builds On:** [PHASE_1_CLUTTER_DOPPLER_MULTIPATH.md](PHASE_1_CLUTTER_DOPPLER_MULTIPATH.md) (`521ab3f`)  
 > **Realism Standard:** **Zero made-up data.** Every physical formula, hardware classification, gimbal override, and IMU drift rate is grounded in verified open-source aerospace/radar engineering literature or *Sea Power*'s own native parameters. Speculative actuator `deg/s` slew rates, arbitrary endgame probability taxes, and fictional inter-missile datalinks are explicitly excluded.  
@@ -35,7 +35,7 @@ Auditing `ActiveRadarSeeker.cs`, `SemiActiveRadarSeeker.cs`, `SeekerBase.cs`, `M
 4. **Secondary Feature — Authentic Pre-Launch BOL Search-Box Stagger (Zero Fake Inter-Missile Comms):**
    - Strictly skip `_inMissileGroup` / `_wasInMissileGroup` wolfpacks (`MissileGroup.CashIn()` untouched).
    - Keep **clicked-track (`RBL`, `_initialSetTargetObject != null`)** conventional AShM shots (`Harpoon`, `Exocet`, `YJ-83`, `Kh-35`, `RBS-15`, `Otomat`) **100% independent** — zero mid-flight sibling comms.
-   - On **Bearing-Only (`BOL`, `_initialSetTargetObject == null`)** conventional AShM salvos, model authentic **pre-launch fire-control search-box staggering** (assigned once at `WeaponBase.init` by launch order `0, 1, 2...` — staggered azimuth/range-gate sector bias inside each missile's own physical cone, with zero mid-flight awareness of sibling targets).
+   - On **Bearing-Only (`BOL`, `_initialSetTargetObject == null`)** conventional AShM salvos, model authentic **pre-launch fire-control search-box staggering** (assigned once at `WeaponBase.CommonLaunchSettings` by launch order `0, 1, 2...` — `slot % 5` Center / Port / Starboard / Near / Far azimuth & range acquisition gates inside each missile's own physical cone, falling back to full cone only if the sector is empty, with zero mid-flight awareness of sibling targets).
    - Reserve true mid-flight collaborative target deconfliction (and ATR sinking-wreck deprioritization) strictly for verified Weapon Data Link swarm missiles (**`AGM-158C LRASM`** when configured as RF in Workshop packs).
 
 ### Explicit Non-Goals & Anti-Goals

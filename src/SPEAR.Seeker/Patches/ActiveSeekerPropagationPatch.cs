@@ -115,7 +115,11 @@ namespace SPEAR.Seeker.Patches
                         rec.LastAesaScanLossMult = scanMult;
                         bool scanLossActive = profile.Antenna == AntennaKind.ElectronicallySteered && scanMult < 0.95f;
                         if (scanLossActive && !rec.PrevAesaScanLoss)
+                        {
                             SeekerStateManager.AesaScanLossEvents++;
+                            if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                                SeekerPlugin.Log.LogInfo($"[Seeker][P2] AESA SCAN LOSS {rec.AmmoName}#{missile.UniqueID} offBore={offBoresightDeg:F1}° mult={scanMult:F3}");
+                        }
                         rec.PrevAesaScanLoss = scanLossActive;
                     }
                 }
