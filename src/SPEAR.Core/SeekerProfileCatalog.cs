@@ -11,12 +11,12 @@ namespace SPEAR.Core
         public RfSeekerGeneration? Generation;
         public AntennaKind? Antenna;
         public RfBand? Band;
-        public float? GimbalHalfAngleDeg, InsDriftDegPerMin;
+        public float? GimbalHalfAngleDeg, InsDriftDegPerMin, ChaffRejectionScale;
         public bool? HasGpsAidedIns, HasCollaborativeSwarm;
         public SeekerDataProvenance AntennaProvenance, GimbalProvenance, ImuProvenance;
 
         internal bool HasValues => Generation.HasValue || Antenna.HasValue || Band.HasValue ||
-            GimbalHalfAngleDeg.HasValue || InsDriftDegPerMin.HasValue ||
+            GimbalHalfAngleDeg.HasValue || InsDriftDegPerMin.HasValue || ChaffRejectionScale.HasValue ||
             HasGpsAidedIns.HasValue || HasCollaborativeSwarm.HasValue;
 
         internal void Overlay(in SeekerProfileMetadata other)
@@ -25,6 +25,7 @@ namespace SPEAR.Core
             Band = other.Band ?? Band;
             HasGpsAidedIns = other.HasGpsAidedIns ?? HasGpsAidedIns;
             HasCollaborativeSwarm = other.HasCollaborativeSwarm ?? HasCollaborativeSwarm;
+            ChaffRejectionScale = other.ChaffRejectionScale ?? ChaffRejectionScale;
             if (other.Antenna.HasValue)
             {
                 Antenna = other.Antenna;

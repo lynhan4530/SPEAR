@@ -32,7 +32,7 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             WeaponBase wb = RefSeekerAmmo(__instance);
-            if (wb is not Missile missile || !SeekerStateManager.IsPhase1RfMissile(missile))
+            if (wb is not Missile missile || !SeekerStateManager.IsRfSeekerMissile(missile))
                 return;
 
             SeekerStateManager.ActiveSeekerMissile = missile;
@@ -87,9 +87,8 @@ namespace SPEAR.Seeker.Patches
             RfSeekerProfile profile = SeekerStateManager.ActiveSeekerProfile;
             EnvironmentSnapshot env = SeekerStateManager.ActiveSeekerEnv;
 
-            // Phase 2: Flat-plate AESA off-boresight aperture projection cos^0.625(theta)
+            // Flat-plate AESA off-boresight aperture projection cos^0.625(theta)
             // applies to ALL targets (airborne and surface). Mechanical dishes tilt their full aperture.
-            if (SeekerConfig.EnableGimbalAndAntennaPhysics)
             {
                 Vector3 fwd = missile.transform.forward;
                 Vector3 toTarget = potentialContact.transform.position - sourcePosition;
@@ -118,7 +117,7 @@ namespace SPEAR.Seeker.Patches
                         {
                             SeekerStateManager.AesaScanLossEvents++;
                             if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                                SeekerPlugin.Log.LogInfo($"[Seeker][P2] AESA SCAN LOSS {rec.AmmoName}#{missile.UniqueID} offBore={offBoresightDeg:F1}° mult={scanMult:F3}");
+                                SeekerPlugin.Log.LogInfo($"[Seeker] AESA SCAN LOSS {rec.AmmoName}#{missile.UniqueID} offBore={offBoresightDeg:F1}° mult={scanMult:F3}");
                         }
                         rec.PrevAesaScanLoss = scanLossActive;
                     }
@@ -158,10 +157,7 @@ namespace SPEAR.Seeker.Patches
                 isOverLand,
                 isTargetAirborne: true,
                 missile.UniqueID,
-                potentialContact.UniqueID,
-                SeekerConfig.EnableLookdownAndDoppler,
-                SeekerConfig.EnableSeaSkimmerMultipath,
-                SeekerConfig.EnableWaveShadowing);
+                potentialContact.UniqueID);
 
             bool shouldRecord = potentialContact == missile.CurrentIntendedTargetObject
                 || missile.CurrentIntendedTargetObject == null;

@@ -8,7 +8,7 @@
 |---|---|---|
 | **Phase 1** | RF Propagation Foundation (`ARH` / `SARH` / `RadioCommand`: look-down clutter, monostatic & bistatic Doppler notch, sea-skimmer multipath & wave shadowing, static low-alt dice replacement) | **DONE** (`521ab3f`) |
 | **Phase 2** | Verified RF Antenna Physics (`Mechanical` vs. true `AESA` + $\cos\theta$ scan loss, cited gimbal limits), Zero-Cheat Blind 3D INS Coast / Published IMU Drift / `[DL CUE]`, and Authentic Pre-Launch BOL Salvo Search-Box Stagger | **DONE** (Live-QA Verified 2026-12-16) |
-| **Phase 3** | Zero-Dice Physical Expanding Chaff Clouds (RF `ARH` / `SARH` / `RadioCommand` unified with `SPEAR.EW`) | Planned |
+| **Phase 3** | Zero-Dice Physical Expanding Chaff Clouds & Active RF Repeaters (`ARH` / `SARH` / `RadioCommand`, unified with `SPEAR.EW` & `SPEAR.RCS`) | **DONE** (Live-QA Verified 2026-12-16) |
 | **Phase 4** | Non-RF Optical Seekers (`TV / EO Contrast` + `Laser` atmospheric extinction) | Planned |
 | **Phase 5** | Zero-Dice Physical `IR / IIR` Seekers (Air + ASuW/Land) & Clean `SPEAR.IR` Split (move IR-missile seeker hooks out of `SPEAR.IR`; keep `SPEAR.IR` strictly for target thermal physics + platform IRST/FLIR) | Planned |
 
@@ -20,6 +20,9 @@
 - [Phase 1 Manual In-Game Verification Sheet](PHASE_1_MANUAL_TEST.md) — base-game test mission (`SPEAR-Seeker-01-Phase1.ini`), 7-case checklist (`SK-01`–`SK-07`), and 2026-12-15 live QA record.
 - [Phase 2 Design Spec — Verified RF Antenna Physics, Zero-Cheat Blind INS Coast & Real-Doctrine Salvo Programming](PHASE_2_KINEMATICS_COAST_SALVO.md) — truthful `Mechanical` vs. `AESA` classification + $\cos\theta$ scan loss, cited hardware gimbal limits, fixing vanilla's live-altitude/live-position dead-reckoning cheats, published tactical IMU drift, `[DL CUE]`, and zero-fiction pre-launch BOL stagger.
 - [Phase 2 Manual In-Game Verification Sheet](PHASE_2_MANUAL_TEST.md) — base-game test mission (`SPEAR-Seeker-02-Phase2.ini`), 6-case gameplay checklist (`SK2-01`–`SK2-06`), and `seeker_profiles.ini` external profile bridge checks.
+- [Phase 3 Design Spec — Zero-Dice Physical Expanding Chaff Clouds & Active RF Decoys](PHASE_3_PHYSICAL_CHAFF.md) — physical bloom/wind/sink/Nulka kinematics, calibrated peak RCS + `SPEAR.RCS` synergy, bistatic SARH/Command competition, direct `SPEAR.EW` RGPO/Noise/HOJ unification, and continuous centroid pull → INS reacquire.
+- [Phase 3 Manual & Automated QA Test Table](PHASE_3_MANUAL_TEST.md) — base-game test mission (`SPEAR-Seeker-03-Chaff.ini`), 8-case checklist (`SK3-01`–`SK3-08`), and live QA verification record.
+- [Player Guide — Physical Expanding Chaff & Active RF Decoys](../../guides/seeker/physical-chaff.md) — human-readable player manual.
 - [Shared Radar and Seeker foundation](../Shared/RADAR_AND_SEEKER.md)
 
 **Compatibility policy:** Do not add cross-mod compatibility with *ExtendedGuidance*.

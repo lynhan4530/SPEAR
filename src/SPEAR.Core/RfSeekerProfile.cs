@@ -55,6 +55,7 @@ namespace SPEAR.Core
         public readonly SeekerDataProvenance AntennaProvenance;
         public readonly SeekerDataProvenance GimbalProvenance;
         public readonly SeekerDataProvenance ImuProvenance;
+        public readonly float ChaffRejectionScale;
 
         public RfSeekerProfile(
             RfSeekerGeneration generation,
@@ -108,7 +109,8 @@ namespace SPEAR.Core
             bool hasCollaborativeSwarm,
             SeekerDataProvenance antennaProvenance,
             SeekerDataProvenance gimbalProvenance,
-            SeekerDataProvenance imuProvenance)
+            SeekerDataProvenance imuProvenance,
+            float chaffRejectionScale = 1.0f)
         {
             Generation = generation;
             Antenna = antenna;
@@ -132,6 +134,7 @@ namespace SPEAR.Core
             AntennaProvenance = antennaProvenance;
             GimbalProvenance = gimbalProvenance;
             ImuProvenance = imuProvenance;
+            ChaffRejectionScale = chaffRejectionScale > 0.05f ? chaffRejectionScale : 1.0f;
         }
 
         public RfSeekerProfile WithWavelengthOverride(float wavelengthMeters)
@@ -145,10 +148,10 @@ namespace SPEAR.Core
                 MultipathMaxGrazingDegXBand, MultipathResistance,
                 EffectiveGimbalHalfDeg, MidCourseInsDriftDegPerMin,
                 HasExplicitGimbalFov, HasExplicitInsDrift, HasGpsAidedIns, HasCollaborativeSwarm,
-                AntennaProvenance, GimbalProvenance, ImuProvenance);
+                AntennaProvenance, GimbalProvenance, ImuProvenance, ChaffRejectionScale);
         }
 
-        public RfSeekerProfile WithPhase2Kinematics(
+        public RfSeekerProfile WithKinematics(
             AntennaKind antenna,
             float effectiveGimbalHalfDeg,
             float midCourseInsDriftDegPerMin,
@@ -158,7 +161,8 @@ namespace SPEAR.Core
             bool hasCollaborativeSwarm,
             SeekerDataProvenance antennaProvenance,
             SeekerDataProvenance gimbalProvenance,
-            SeekerDataProvenance imuProvenance)
+            SeekerDataProvenance imuProvenance,
+            float chaffRejectionScale = 1.0f)
         {
             return new RfSeekerProfile(
                 Generation, antenna, Band, WavelengthMeters, HasDoppler, NotchHalfWidthKt,
@@ -166,7 +170,7 @@ namespace SPEAR.Core
                 MultipathMaxGrazingDegXBand, MultipathResistance,
                 effectiveGimbalHalfDeg, midCourseInsDriftDegPerMin,
                 hasExplicitGimbalFov, hasExplicitInsDrift, hasGpsAidedIns, hasCollaborativeSwarm,
-                antennaProvenance, gimbalProvenance, imuProvenance);
+                antennaProvenance, gimbalProvenance, imuProvenance, chaffRejectionScale);
         }
 
         public static RfSeekerProfile FromGeneration(
@@ -709,8 +713,12 @@ namespace SPEAR.Core
             if (imuDriftDegPerMin < 0f) imuDriftDegPerMin = 0f;
             else if (imuDriftDegPerMin > 1f) imuDriftDegPerMin = 1f;
 
+            float chaffRejectionScale = hasExt && ext.ChaffRejectionScale.HasValue
+                ? ext.ChaffRejectionScale.Value
+                : 1.0f;
+
             RfSeekerProfile baseProfile = RfSeekerProfile.FromGeneration(gen, resolvedBand, iniWavelengthMeters);
-            return baseProfile.WithPhase2Kinematics(
+            return baseProfile.WithKinematics(
                 antenna,
                 gimbalHalfDeg,
                 imuDriftDegPerMin,
@@ -720,7 +728,8 @@ namespace SPEAR.Core
                 hasCollaborativeSwarm,
                 antennaProv,
                 gimbalProv,
-                imuProv);
+                imuProv,
+                chaffRejectionScale);
         }
 
         private static bool TryResolveCitedGimbalHalfDeg(string? id, AntennaKind antenna, out float halfDeg)

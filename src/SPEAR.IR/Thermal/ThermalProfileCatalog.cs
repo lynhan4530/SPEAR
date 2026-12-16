@@ -54,7 +54,7 @@ namespace DynamicIrMod.Thermal
             if (obj._type == ObjectBase.ObjectType.Aircraft || obj is Missile)
                 return true;
 
-            if (!DynamicIrConfig.EnablePhase2VesselsAndHelos)
+            if (!DynamicIrConfig.EnableVesselsAndHelos)
                 return false;
 
             if (obj is Helicopter)
@@ -234,7 +234,7 @@ namespace DynamicIrMod.Thermal
                 return BuildVesselProfile(obj);
 
             return new TargetThermalProfile(
-                IrStealthTier.NonPhase1Vanilla,
+                IrStealthTier.VanillaFallback,
                 1f, 1f, 1f, 1f, 1f,
                 false, 1f, 1f, false, 1f, false, 1f, false);
         }

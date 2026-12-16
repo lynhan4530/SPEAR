@@ -1,6 +1,6 @@
 # SPEAR Pillars Overview
 
-SPEAR integrates four realism systems into one package. Each pillar can be toggled or inspected from **F10 → SPEAR** (**Ctrl+Shift+F8**).
+SPEAR integrates its realism systems into one unified package. Active subsystems can be inspected from **F10 → SPEAR** (**Ctrl+Shift+F8**).
 
 | Pillar | Summary | Full Feature List |
 | --- | --- | --- |
@@ -8,6 +8,7 @@ SPEAR integrates four realism systems into one package. Each pillar can be toggl
 | **DynamicIR** | Dual-band MWIR/LWIR thermal signatures, seekers, and DIRCM | [DynamicIR Guide](ir.md) |
 | **CEC** | 4-tier datalink sharing, realistic horizons, 1-hop relay, and battle-damage degradation | [CEC Guide](cec.md) |
 | **DynamicEW** | Directional jamming, anti-jam comms relay, counter-ARM, Auto-EW Crew, passive ESM, and live ELINT | [DynamicEW Guide](ew.md) |
+| **Seeker** | RF look-down clutter, Doppler notch, multipath, blind 3D INS coast, and physical chaff & active RF decoys | [Seeker Guide](seeker.md) |
 
 ---
 

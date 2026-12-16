@@ -10,6 +10,7 @@ Documentation is split into **Player & GitHub Guides** (quick to read) and **Int
 - [DynamicIR](guides/ir.md) — Dual-band thermal signatures, seekers, and IR diagnostics
 - [CEC](guides/cec.md) — Network datalink sharing, realistic horizons, and battle-damage degradation
 - [DynamicEW](guides/ew.md) — Electronic warfare, anti-jam comms relay, counter-ARM, Auto-EW Crew, ESM, and live ELINT
+- [Seeker](guides/seeker.md) — RF propagation, antenna kinematics, blind 3D INS coast, and physical chaff / active RF decoys
 
 ## Internal & Agent Reference
 

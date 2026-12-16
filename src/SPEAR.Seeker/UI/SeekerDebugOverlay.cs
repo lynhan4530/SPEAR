@@ -40,8 +40,8 @@ namespace SPEAR.Seeker.UI
             EnvironmentSnapshot env = SeekerStateManager.LastEnvironment;
             GUILayout.Label(
                 $"Status: {(SeekerPlugin.IsActive ? "Active" : "Inactive")} | " +
-                $"SeaState {env.SeaState} (Hs={env.SignificantWaveHeightMeters:F2}m, sigma={env.WaveRmsHeightMeters:F2}m, Tp={env.WavePeriodSeconds:F1}s) | " +
-                $"Clouds: {env.Clouds} | Classified RF: {SeekerStateManager.TotalClassifiedCount}");
+                $"SeaState {env.SeaState} (Hs={env.SignificantWaveHeightMeters:F2}m, Tp={env.WavePeriodSeconds:F1}s) | " +
+                $"Wind: {env.WindSpeedKnots:F0}kt | Clouds: {env.Clouds} | Classified RF: {SeekerStateManager.TotalClassifiedCount}");
 
             GUILayout.Label(
                 $"Active RF: {SeekerStateManager.ActiveTrackedCount} | " +
@@ -52,12 +52,20 @@ namespace SPEAR.Seeker.UI
                 $"LowAlt Replaced: {SeekerStateManager.StaticLowAltReplacements}");
 
             GUILayout.Label(
-                $"Phase 2 — Gimbal Lim: {SeekerStateManager.GimbalLimitEvents} | " +
+                $"Kinematics & Salvo — Gimbal Lim: {SeekerStateManager.GimbalLimitEvents} | " +
                 $"AESA Scan Loss: {SeekerStateManager.AesaScanLossEvents} | " +
                 $"INS Coast: {SeekerStateManager.InsCoastEvents} | " +
                 $"DL Cue: {SeekerStateManager.DatalinkCueEvents} | " +
                 $"Reacq: {SeekerStateManager.ReacquireSuccessEvents} | " +
                 $"BOL/Swarm Gate: {SeekerStateManager.BolGateEvents}");
+
+            GUILayout.Label(
+                $"Physical Chaff — Active Clouds: {ChaffCloudManager.ActiveCloudCount} | " +
+                $"Chaff Cap: {SeekerStateManager.ChaffCaptureEvents} | " +
+                $"RF Decoy Cap: {SeekerStateManager.ActiveRepeaterCaptureEvents} | " +
+                $"EW+Chaff: {SeekerStateManager.EwAssistedChaffEvents} | " +
+                $"Centroid Pull: {SeekerStateManager.CentroidPullEvents} | " +
+                $"ACB Norm: {SeekerStateManager.NormalizedAntiChaffCount}");
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(SeekerExternalProfileLoader.Status);
@@ -67,17 +75,8 @@ namespace SPEAR.Seeker.UI
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            DrawToggle(SeekerConfig.EnableLookdownAndDopplerEntry, "Look-Down/Doppler");
-            DrawToggle(SeekerConfig.EnableSeaSkimmerMultipathEntry, "Multipath");
-            DrawToggle(SeekerConfig.EnableWaveShadowingEntry, "Wave Shadow");
-            DrawToggle(SeekerConfig.ReplaceStaticLowAltPenaltyEntry, "Replace Static LowAlt");
             DrawToggle(SeekerConfig.EnableNativeSeekerUiBadgesEntry, "Native Badges");
-            GUILayout.EndHorizontal();
-
-            GUILayout.BeginHorizontal();
-            DrawToggle(SeekerConfig.EnableGimbalAndAntennaPhysicsEntry, "Gimbal/AESA Scan Loss");
-            DrawToggle(SeekerConfig.EnableBlindInsCoastAndDriftEntry, "Blind 3D INS Coast/Drift");
-            DrawToggle(SeekerConfig.EnablePreLaunchBolSalvoSpreadEntry, "BOL Stagger / LRASM Swarm");
+            DrawToggle(SeekerConfig.VerboseLoggingEntry, "Verbose Logging");
             GUILayout.EndHorizontal();
 
             GUILayout.Space(4f);
@@ -116,7 +115,13 @@ namespace SPEAR.Seeker.UI
                             : "Clear");
 
                     string kinText;
-                    if (rec.IsGimbalLimited)
+                    if (rec.LockedCountermeasureActive)
+                        kinText = rec.LockedCountermeasureEwAssisted
+                            ? "JAM+CHAFF"
+                            : (rec.LockedCountermeasureIsRepeater ? "DECOY" : "CHAFF");
+                    else if (rec.CentroidActive)
+                        kinText = "CENTROID";
+                    else if (rec.IsGimbalLimited)
                         kinText = $"GIMBAL {rec.LastOffBoresightDeg:F0}°";
                     else if (rec.Coast.IsCoasting && rec.Coast.DatalinkCued)
                         kinText = "DL CUE";

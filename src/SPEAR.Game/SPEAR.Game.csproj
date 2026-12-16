@@ -17,6 +17,7 @@
     <Compile Include="../SPEAR.Seeker/**/*.cs" Link="Seeker/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/ew_tables/*.csv" LogicalName="DynamicEwMod.Data.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/seeker_tables/02_RF_Seekers.csv" LogicalName="SPEAR.Seeker.Data.02_RF_Seekers.csv" />
+    <EmbeddedResource Include="../../data/seeker_tables/07_Countermeasures.csv" LogicalName="SPEAR.Seeker.Data.07_Countermeasures.csv" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
     <Reference Include="Seapower-Scripts" HintPath="$(ManagedDir)\Seapower-Scripts.dll" Private="false" />

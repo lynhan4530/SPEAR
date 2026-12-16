@@ -53,6 +53,7 @@ namespace SPEAR.Seeker
             SeekerStateManager.ClearIniFlags();
             SeekerStateManager.Catalog.Clear();
             SeekerStateManager.Classifier.Clear();
+            SeekerStateManager.Countermeasures.Clear();
 
             if (_harmony != null)
             {
@@ -87,6 +88,21 @@ namespace SPEAR.Seeker
             catch (Exception ex)
             {
                 logger?.LogWarning($"[Seeker] Failed to load embedded missile table: {ex.Message}");
+            }
+            try
+            {
+                using Stream stream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.07_Countermeasures.csv");
+                if (stream != null)
+                {
+                    using var reader = new StreamReader(stream);
+                    int cmCount = SeekerStateManager.Countermeasures.LoadCsv(reader);
+                    if (cmCount > 0)
+                        logger?.LogInfo($"[Seeker] Loaded {cmCount} countermeasure catalog entries.");
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning($"[Seeker] Failed to load countermeasure catalog: {ex.Message}");
             }
             try
             {

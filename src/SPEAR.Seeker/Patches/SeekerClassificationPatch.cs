@@ -16,7 +16,22 @@ namespace SPEAR.Seeker.Patches
             if (!SeekerPlugin.IsActive || __instance == null)
                 return;
 
-            if (!SeekerStateManager.IsPhase1RfAmmo(__instance))
+            // Record optional Workshop countermeasure metadata flags (e.g. IsAirDecoy, MatchLauncherRCS).
+            if (__instance._type == Ammunition.Type.Chaff || __instance._type == Ammunition.Type.Noisemaker)
+            {
+                if (ini != null)
+                {
+                    bool isAirDecoy = ini.readValue("AirDecoy", "IsAirDecoy", false)
+                        || ini.readValue("ECM", "IsAirDecoy", false);
+                    bool matchLauncherRcs = ini.readValue("AirDecoy", "MatchLauncherRCS", false)
+                        || ini.readValue("ECM", "MatchLauncherRCS", false);
+                    if (isAirDecoy || matchLauncherRcs)
+                        SeekerStateManager.RecordCountermeasureIniFlags(__instance._ammunitionFileName, isAirDecoy, matchLauncherRcs);
+                }
+                return;
+            }
+
+            if (!SeekerStateManager.IsRfSeekerAmmo(__instance))
                 return;
 
             SeekerExternalProfileLoader.EnsureLoaded();
@@ -26,6 +41,20 @@ namespace SPEAR.Seeker.Patches
 
             bool hadExisting = SeekerStateManager.Catalog.TryGetRfSeekerProfile(__instance, out _);
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(__instance);
+
+            // Normalize missing AntiCountermeasuresBonus (vanilla silently defaults missing keys to 1.0 = 100% immune).
+            if (ini != null && !ini.doesKeyExist("Guidance", "AntiCountermeasuresBonus") && __instance._antiChaffBonus > 0.999f)
+            {
+                float baseline = ChaffPhysicsMath.GetGateForProfile(in profile).DefaultAntiChaffBaseline;
+                __instance._antiChaffBonus = baseline;
+                SeekerStateManager.NormalizedAntiChaffCount++;
+                if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                {
+                    SeekerPlugin.Log.LogInfo(
+                        $"[Seeker] Normalized missing AntiCountermeasuresBonus on '{__instance._ammunitionFileName}' ({profile.Generation}): 1.00 -> {baseline:0.00}");
+                }
+            }
+
             if (!hadExisting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
             {
                 SeekerPlugin.Log.LogInfo(

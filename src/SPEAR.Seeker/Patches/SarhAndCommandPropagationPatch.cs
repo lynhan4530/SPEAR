@@ -45,7 +45,7 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             WeaponBase wb = SeekerKinematicsHelpers.RefSeekerAmmo(__instance);
-            if (wb is not Missile missile || !SeekerStateManager.IsPhase1RfMissile(missile))
+            if (wb is not Missile missile || !SeekerStateManager.IsRfSeekerMissile(missile))
                 return;
 
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
@@ -58,21 +58,15 @@ namespace SPEAR.Seeker.Patches
             __state.Profile = profile;
             __state.Record = rec;
 
-            float effectiveGimbalHalf = SeekerConfig.EnableGimbalAndAntennaPhysics
-                ? profile.EffectiveGimbalHalfDeg
-                : Mathf.Max(missile._ap._seekerGimbalFOV, missile._ap._seekerFOV) * 0.5f;
+            float effectiveGimbalHalf = profile.EffectiveGimbalHalfDeg;
 
-            if (SeekerConfig.EnableGimbalAndAntennaPhysics)
-            {
-                __state.OrigGimbalFov = missile._ap._seekerGimbalFOV;
-                missile._ap._seekerGimbalFOV = effectiveGimbalHalf * 2f;
-                __state.SwappedGimbal = true;
-            }
+            __state.OrigGimbalFov = missile._ap._seekerGimbalFOV;
+            missile._ap._seekerGimbalFOV = effectiveGimbalHalf * 2f;
+            __state.SwappedGimbal = true;
 
-            if (SeekerConfig.EnableBlindInsCoastAndDrift && SeekerKinematicsHelpers.RefTargetLastSeenTime != null)
+            if (SeekerKinematicsHelpers.RefTargetLastSeenTime != null)
                 SeekerKinematicsHelpers.RefTargetLastSeenTime(__instance) = -1000.0;
 
-            if (SeekerConfig.EnableGimbalAndAntennaPhysics || SeekerConfig.EnableBlindInsCoastAndDrift)
             {
                 bool isPop = missile._poppingUp || missile._hasPoppedUp;
                 Vector3 missilePos = missile.getUnityPosition();
@@ -82,7 +76,7 @@ namespace SPEAR.Seeker.Patches
                 {
                     desiredLook = __instance._strongestSensorEcho._objectBase.transform.position - missilePos;
                 }
-                else if (SeekerConfig.EnableBlindInsCoastAndDrift && rec.Coast.IsCoasting)
+                else if (rec.Coast.IsCoasting)
                 {
                     desiredLook = SeekerStateManager.ToVector3(in rec.Coast.PredictedPosU) - missilePos;
                 }
@@ -140,14 +134,13 @@ namespace SPEAR.Seeker.Patches
                 rec.TargetAltMeters = inspectTarget.AltitudeOverClutter * SpearUnits.MetersPerUnity;
 
                 float gimbalEdge = profile.EffectiveGimbalHalfDeg + missile._ap._seekerFOV * 0.5f;
-                bool gimbalLim = SeekerConfig.EnableGimbalAndAntennaPhysics
-                    && __instance._strongestSensorEcho == null
+                bool gimbalLim = __instance._strongestSensorEcho == null
                     && offBore >= gimbalEdge;
                 if (gimbalLim && !rec.PrevIsGimbalLimited)
                 {
                     SeekerStateManager.GimbalLimitEvents++;
                     if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH GIMBAL LIMIT {rec.AmmoName}#{missile.UniqueID} offBore={offBore:F1}° >= {gimbalEdge:F1}° (±{profile.EffectiveGimbalHalfDeg:F0}° {profile.GimbalProvenance})");
+                        SeekerPlugin.Log.LogInfo($"[Seeker] SARH GIMBAL LIMIT {rec.AmmoName}#{missile.UniqueID} offBore={offBore:F1}° >= {gimbalEdge:F1}° (±{profile.EffectiveGimbalHalfDeg:F0}° {profile.GimbalProvenance})");
                 }
                 rec.IsGimbalLimited = gimbalLim;
                 rec.PrevIsGimbalLimited = gimbalLim;
@@ -162,6 +155,9 @@ namespace SPEAR.Seeker.Patches
             if (strongest != null && strongest._objectBase != null && !strongest._objectBase.IsDestroyed)
             {
                 ObjectBase locked = strongest._objectBase;
+                if (locked is ChaffCloud)
+                    return;
+
                 bool reacquired = rec.Coast.BeginOrUpdateLock(
                     SeekerStateManager.ToVec3(locked.transform.position),
                     SeekerStateManager.ToVec3(locked.UnityVelocityVector));
@@ -170,14 +166,14 @@ namespace SPEAR.Seeker.Patches
                     rec.LastReacquireTime = now;
                     SeekerStateManager.ReacquireSuccessEvents++;
                     if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH REACQ {rec.AmmoName}#{missile.UniqueID} -> {locked.DisplayNameShort}");
+                        SeekerPlugin.Log.LogInfo($"[Seeker] SARH REACQ {rec.AmmoName}#{missile.UniqueID} -> {locked.DisplayNameShort}");
                 }
 
                 // Fix vanilla SemiActiveRadarSeeker bug: Missile.cs:1259 requires _firstLockedOnTarget != null to clear _targetLost.
                 if (__instance._firstLockedOnTarget == null)
                     __instance._firstLockedOnTarget = locked;
             }
-            else if (SeekerConfig.EnableBlindInsCoastAndDrift && rec.Coast.HasPriorLock)
+            else if (rec.Coast.HasPriorLock)
             {
                 ObjectBase intended = missile.CurrentIntendedTargetObject;
                 if (intended != null && intended.IsDestroyed)
@@ -199,7 +195,7 @@ namespace SPEAR.Seeker.Patches
                 if (!illumAlive)
                 {
                     if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH ILLUM DROP ABORT {rec.AmmoName}#{missile.UniqueID} (illumOn={illum != null && illum.IsOn.Value}, inop={illum != null && illum.Inoperable.Value}, lostForever={missile.ConnectionLostForever.Value})");
+                        SeekerPlugin.Log.LogInfo($"[Seeker] SARH ILLUM DROP ABORT {rec.AmmoName}#{missile.UniqueID} (illumOn={illum != null && illum.IsOn.Value}, inop={illum != null && illum.Inoperable.Value}, lostForever={missile.ConnectionLostForever.Value})");
                     rec.Coast.CancelCoast(clearPriorLock: true);
                     return;
                 }
@@ -228,11 +224,11 @@ namespace SPEAR.Seeker.Patches
                 {
                     SeekerStateManager.InsCoastEvents++;
                     if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                        SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH COAST START {rec.AmmoName}#{missile.UniqueID} imu={imuRate:F3}°/min");
+                        SeekerPlugin.Log.LogInfo($"[Seeker] SARH COAST START {rec.AmmoName}#{missile.UniqueID} imu={imuRate:F3}°/min");
                 }
                 else if (!stillCoasting && wasCoasting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
                 {
-                    SeekerPlugin.Log.LogInfo($"[Seeker][P2] SARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
+                    SeekerPlugin.Log.LogInfo($"[Seeker] SARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
                 }
             }
         }
@@ -270,7 +266,7 @@ namespace SPEAR.Seeker.Patches
                 return true;
 
             WeaponBase wb = RefSeekerAmmo(__instance);
-            if (wb is not Missile missile || !SeekerStateManager.IsPhase1RfMissile(missile))
+            if (wb is not Missile missile || !SeekerStateManager.IsRfSeekerMissile(missile))
                 return true;
 
             ObjectBase target = RefTargetObject(__instance);
@@ -311,15 +307,11 @@ namespace SPEAR.Seeker.Patches
                 isOverLand,
                 isTargetAirborne: true,
                 missile.UniqueID,
-                target.UniqueID,
-                SeekerConfig.EnableLookdownAndDoppler,
-                SeekerConfig.EnableSeaSkimmerMultipath,
-                SeekerConfig.EnableWaveShadowing);
+                target.UniqueID);
 
             float distU = (target.transform.position - missile.transform.position).magnitude;
             float seekerMaxU = missile._ap._seekerPassiveRange > 0f ? missile._ap._seekerPassiveRange : 550f;
-            bool deepNotch = SeekerConfig.EnableLookdownAndDoppler
-                && eval.Lookdown.IsNotched
+            bool deepNotch = eval.Lookdown.IsNotched
                 && eval.Lookdown.NotchDepth01 >= 0.70f;
             bool beyondDegradedRange = distU > seekerMaxU * eval.CombinedRangeMultiplier;
             bool blocked = eval.IsLockBlocked || deepNotch || beyondDegradedRange;
@@ -382,10 +374,7 @@ namespace SPEAR.Seeker.Patches
                 isOverLand,
                 isTargetAirborne: true,
                 __instance.UniqueID,
-                target.UniqueID,
-                SeekerConfig.EnableLookdownAndDoppler,
-                SeekerConfig.EnableSeaSkimmerMultipath,
-                SeekerConfig.EnableWaveShadowing);
+                target.UniqueID);
 
             if (isCmd)
             {
@@ -398,8 +387,7 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             float distU = (target.transform.position - radarPos).magnitude;
-            bool deepNotch = SeekerConfig.EnableLookdownAndDoppler
-                && eval.Lookdown.IsNotched
+            bool deepNotch = eval.Lookdown.IsNotched
                 && eval.Lookdown.NotchDepth01 >= 0.75f
                 && distU > fcrMaxU * 0.25f;
 

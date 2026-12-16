@@ -25,11 +25,11 @@ namespace SPEAR.Seeker.Patches
             __state.PrevMissile = SeekerStateManager.InterceptMissile;
             __state.PrevTarget = SeekerStateManager.InterceptTarget;
 
-            if (!SeekerPlugin.IsActive || !SeekerConfig.ReplaceStaticLowAltPenalty)
+            if (!SeekerPlugin.IsActive)
                 return;
 
             if (weapon is Missile missile && hitObject != null && hitObject.isAirTarget() &&
-                SeekerStateManager.IsPhase1RfMissile(missile))
+                SeekerStateManager.IsRfSeekerMissile(missile))
             {
                 SeekerStateManager.InterceptMissile = missile;
                 SeekerStateManager.InterceptTarget = hitObject;
@@ -76,7 +76,7 @@ namespace SPEAR.Seeker.Patches
         {
             __state = target.AltitudeOverClutter;
 
-            if (!SeekerPlugin.IsActive || !SeekerConfig.ReplaceStaticLowAltPenalty ||
+            if (!SeekerPlugin.IsActive ||
                 SeekerStateManager.InterceptMissile == null || ap == null)
                 return;
 
@@ -104,7 +104,7 @@ namespace SPEAR.Seeker.Patches
 
             Missile missile = SeekerStateManager.InterceptMissile;
             ObjectBase hitObject = SeekerStateManager.InterceptTarget;
-            if (!SeekerPlugin.IsActive || !SeekerConfig.ReplaceStaticLowAltPenalty ||
+            if (!SeekerPlugin.IsActive ||
                 missile == null || hitObject == null || missile._ap == null)
                 return;
 
@@ -165,10 +165,7 @@ namespace SPEAR.Seeker.Patches
                 isOverLand,
                 isTargetAirborne: true,
                 missile.UniqueID,
-                hitObject.UniqueID,
-                SeekerConfig.EnableLookdownAndDoppler,
-                SeekerConfig.EnableSeaSkimmerMultipath,
-                SeekerConfig.EnableWaveShadowing);
+                hitObject.UniqueID);
 
             SeekerStateManager.RecordEval(
                 missile, hitObject, in profile, in eval, isBistatic: illumPos.HasValue, lockBlocked: eval.IsLockBlocked);

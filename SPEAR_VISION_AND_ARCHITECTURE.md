@@ -1,9 +1,9 @@
 # SPEAR — Sea Power: Enhanced All-Domain Realism
 
-> **Project Status:** Stage 1 integration verified locally<br>
-> **Architecture:** ACE3-Style Modular All-In-One Realism Suite (Shared Core + 8 Toggleable Pillars)  
+> **Project Status:** Stage 1 verified; Stage 2 `SPEAR.Seeker` RF propagation & kinematics verified locally<br>
+> **Architecture:** Unified All-In-One Realism Engine (`SPEAR.Core` + 8 Integrated Domain Subsystems in one `SPEAR.Game.dll`)  
 > **Target Game:** *Sea Power: Naval Combat in the Missile Age* (Unity 2022.3 Mono, `.NET Standard 2.1`, BepInEx 5.4.21, Harmony 2.2, Keel)  
-> **Design Philosophy:** Zero `.ini` overrides · Real-world physics & doctrine first · Zero-GC hot loops · Per-pillar ON/OFF toggles
+> **Design Philosophy:** Zero `.ini` overrides · Real-world physics & doctrine first · Zero-GC hot loops · Single unified realism pipeline
 
 ---
 
@@ -18,10 +18,10 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 2. **Broken Workshop Compatibility:** Manual override lists fail silently whenever a new Workshop unit drops (for example, unlisted modern AESA missiles like the PL-16 falling back to slow Cold War mechanical dishes and endlessly "reacquiring" against non-ECM fighters).
 3. **Forced All-or-Nothing Bundling:** Players cannot disable heavy or unwanted systems (like forced OODA menu overrides or CIWS rewrites) without losing radar and seeker realism.
 
-**SPEAR** solves this using an **ACE3-style modular architecture**:
+**SPEAR** solves this using a **unified all-in-one engine architecture**:
 - **One Shared Core** computes environment, geometry, and unit/sensor classification once per tick.
 - **One Unified Pipeline** runs RCS → Radar Environment → EW Jamming → Seeker Guidance in a single clean, zero-allocation pass.
-- **8 Independent, Toggleable Pillars** let players switch any domain ON or OFF with zero CPU overhead when disabled.
+- **8 Integrated Domain Subsystems** compiled into one `SPEAR.Game.dll`, communicating directly in C# with zero reflection bridges, zero duplicated math, and zero redundant fallback paths for disabled subsystems.
 
 ---
 
@@ -114,3 +114,5 @@ The [first ESM pass](docs/internal/EW/README.md#first-esm-pass) was accepted on 
 The integrated package has passed initial local QA. Track current acceptance and publication separately in the [changelog](CHANGELOG.md) and [integration notes](docs/internal/Shared/AIO_INTEGRATION.md).
 
 **ExtendedGuidance policy:** Existing Stage 1 *ExtendedGuidance* bridges already present in `SPEAR.RCS`, `SPEAR.IR`, `SPEAR.CEC`, and `SPEAR.EW` are kept as-is. Starting from all new implementations going forward, SPEAR no longer adds or supports cross-mod compatibility with *ExtendedGuidance*.
+
+**Unified Monolithic Engine Decision (2026-12-16):** SPEAR is developed as **one indivisible realism engine** inside `SPEAR.Game.dll`. Subsystems (`RCS`, `IR`, `CEC`, `EW`, `Seeker`, `Radar`, `Guns`, `CIC`) share `SPEAR.Core` and call each other directly in C# without maintaining artificial cross-pillar bridges, per-milestone config toggles, or disabled-pillar fallback paths. Legacy Stage 1 top-level pillar switches and standalone-yield checks in `SpearPlugin.cs` remain temporarily until a dedicated cleanup pass. Roadmap labels (*Phase*, *Stage*, *Epic*, *Bucket*) stay strictly in docs, commits, and comments — never in code identifiers, config keys, logs, or UI strings.

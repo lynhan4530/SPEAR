@@ -13,7 +13,7 @@ namespace DynamicIrMod
         private static ConfigEntry<bool> _enableSeekerSynergy;
         private static ConfigEntry<bool> _enableUncagedIrSeeker;
         private static ConfigEntry<bool> _enableDynamicFlares;
-        private static ConfigEntry<bool> _enablePhase2VesselsAndHelos;
+        private static ConfigEntry<bool> _enableVesselsAndHelos;
         private static ConfigEntry<bool> _enableEnvironmentalEffects;
         private static ConfigEntry<bool> _enableSunSpoofing;
         private static ConfigEntry<bool> _enableNumericIrSignatureFix;
@@ -24,7 +24,7 @@ namespace DynamicIrMod
         private static bool _fallbackSeekerSynergy = true;
         private static bool _fallbackUncagedIrSeeker = true;
         private static bool _fallbackDynamicFlares = true;
-        private static bool _fallbackPhase2VesselsAndHelos = true;
+        private static bool _fallbackVesselsAndHelos = true;
         private static bool _fallbackEnvironmentalEffects = true;
         private static bool _fallbackSunSpoofing = true;
         private static bool _fallbackNumericFix = true;
@@ -80,13 +80,13 @@ namespace DynamicIrMod
             }
         }
 
-        public static bool EnablePhase2VesselsAndHelos
+        public static bool EnableVesselsAndHelos
         {
-            get => _enablePhase2VesselsAndHelos != null ? _enablePhase2VesselsAndHelos.Value : _fallbackPhase2VesselsAndHelos;
+            get => _enableVesselsAndHelos != null ? _enableVesselsAndHelos.Value : _fallbackVesselsAndHelos;
             set
             {
-                _fallbackPhase2VesselsAndHelos = value;
-                if (_enablePhase2VesselsAndHelos != null) _enablePhase2VesselsAndHelos.Value = value;
+                _fallbackVesselsAndHelos = value;
+                if (_enableVesselsAndHelos != null) _enableVesselsAndHelos.Value = value;
             }
         }
 
@@ -143,11 +143,11 @@ namespace DynamicIrMod
                 true,
                 "Master toggle for Sea Power Dynamic IR thermal physics.");
 
-            _enablePhase2VesselsAndHelos = settings.Bind(
+            _enableVesselsAndHelos = settings.Bind(
                 "General",
-                "EnablePhase2VesselsAndHelos",
+                "EnableVesselsAndHelos",
                 true,
-                "Enable Phase 2 thermal physics for surface vessels, surfaced submarines, shipboard fires, and helicopters.");
+                "Enable thermal physics for surface vessels, surfaced submarines, shipboard fires, and helicopters.");
 
             _enableEnvironmentalEffects = settings.Bind(
                 "Environment",

@@ -18,6 +18,7 @@ namespace SPEAR.Seeker.Data
         {
             _loadedDirectories = null;
             SeekerStateManager.Classifier.ResetExternalEntries();
+            SeekerStateManager.Countermeasures.ResetExternalEntries();
             SeekerStateManager.Catalog.Clear();
             Summary = new SeekerExternalLoadSummary
             {
@@ -77,7 +78,7 @@ namespace SPEAR.Seeker.Data
             }
 
             Summary = SeekerExternalProfileParser.ParseAndApply(SeekerStateManager.Classifier, sources,
-                SeekerConfig.AllowExternalOverrides, scanned);
+                SeekerConfig.AllowExternalOverrides, scanned, SeekerStateManager.Countermeasures);
             Summary.Messages.AddRange(warnings);
             Status = Summary.ToString();
             SeekerPlugin.Log?.LogInfo("[Seeker] " + Status);

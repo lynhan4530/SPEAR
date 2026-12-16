@@ -27,7 +27,7 @@ namespace SPEAR.Seeker.State
         internal bool PrevIsMultipath;
         internal bool PrevIsWaveShadowed;
 
-        // Phase 2 kinematics, blind 3D INS coast, [DL CUE], and BOL/swarm telemetry
+        // Kinematics, blind 3D INS coast, [DL CUE], BOL/swarm, and physical chaff telemetry
         internal InsCoastState Coast;
         internal double LastHojTime;
         internal double LastReacquireTime;
@@ -40,6 +40,15 @@ namespace SPEAR.Seeker.State
         internal int SwarmTargetUid;
         internal bool PrevIsGimbalLimited;
         internal bool PrevAesaScanLoss;
+
+        internal bool LockedCountermeasureActive;
+        internal bool LockedCountermeasureIsRepeater;
+        internal bool LockedCountermeasureEwAssisted;
+        internal int LockedCountermeasureUid;
+        internal bool CentroidActive;
+        internal Vector3 CentroidOffsetWorld;
+        internal ObjectBase OriginalTargetBeforeChaff;
+        internal double LastChaffEvalTime;
 
         internal void Reset(int missileUid, string ammoName, string guidanceLabel, in RfSeekerProfile profile)
         {
@@ -71,6 +80,14 @@ namespace SPEAR.Seeker.State
             SwarmTargetUid = 0;
             PrevIsGimbalLimited = false;
             PrevAesaScanLoss = false;
+            LockedCountermeasureActive = false;
+            LockedCountermeasureIsRepeater = false;
+            LockedCountermeasureEwAssisted = false;
+            LockedCountermeasureUid = 0;
+            CentroidActive = false;
+            CentroidOffsetWorld = Vector3.zero;
+            OriginalTargetBeforeChaff = null;
+            LastChaffEvalTime = -1000.0;
         }
     }
 
@@ -78,6 +95,39 @@ namespace SPEAR.Seeker.State
     {
         internal static readonly SensorCatalog Catalog = new SensorCatalog();
         internal static readonly RfSeekerClassifier Classifier = new RfSeekerClassifier();
+        internal static readonly RfCountermeasureCatalog Countermeasures = new RfCountermeasureCatalog();
+
+        private readonly struct CountermeasureIniFlags
+        {
+            internal readonly bool IsAirDecoy, MatchLauncherRcs;
+
+            internal CountermeasureIniFlags(bool isAirDecoy, bool matchLauncherRcs)
+            {
+                IsAirDecoy = isAirDecoy;
+                MatchLauncherRcs = matchLauncherRcs;
+            }
+        }
+
+        private static readonly Dictionary<string, CountermeasureIniFlags> _cmIniFlagsByAmmoName =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        internal static void RecordCountermeasureIniFlags(string id, bool isAirDecoy, bool matchLauncherRcs)
+        {
+            if (!string.IsNullOrEmpty(id))
+                _cmIniFlagsByAmmoName[id] = new CountermeasureIniFlags(isAirDecoy, matchLauncherRcs);
+        }
+
+        internal static void GetCountermeasureIniFlags(string id, out bool isAirDecoy, out bool matchLauncherRcs)
+        {
+            if (!string.IsNullOrEmpty(id) && _cmIniFlagsByAmmoName.TryGetValue(id, out var flags))
+            {
+                isAirDecoy = flags.IsAirDecoy;
+                matchLauncherRcs = flags.MatchLauncherRcs;
+                return;
+            }
+            isAirDecoy = false;
+            matchLauncherRcs = false;
+        }
 
         private readonly struct IniSeekerFlags
         {
@@ -99,7 +149,11 @@ namespace SPEAR.Seeker.State
             if (!string.IsNullOrEmpty(id)) _iniFlagsByAmmoName[id] = new IniSeekerFlags(gimbal, drift);
         }
 
-        internal static void ClearIniFlags() => _iniFlagsByAmmoName.Clear();
+        internal static void ClearIniFlags()
+        {
+            _iniFlagsByAmmoName.Clear();
+            _cmIniFlagsByAmmoName.Clear();
+        }
 
         internal static string DisplayBadge(string id, in RfSeekerProfile profile)
         {
@@ -184,6 +238,11 @@ namespace SPEAR.Seeker.State
         internal static int DatalinkCueEvents;
         internal static int ReacquireSuccessEvents;
         internal static int BolGateEvents;
+        internal static int NormalizedAntiChaffCount;
+        internal static int ChaffCaptureEvents;
+        internal static int ActiveRepeaterCaptureEvents;
+        internal static int EwAssistedChaffEvents;
+        internal static int CentroidPullEvents;
 
         internal static int ActiveTrackedCount => _records.Count;
         internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
@@ -197,6 +256,7 @@ namespace SPEAR.Seeker.State
             }
             _records.Clear();
             SalvoCoordinator.ClearAll();
+            ChaffCloudManager.ClearAll();
             _cachedEnvTime = double.NegativeInfinity;
             LookdownEvents = 0;
             DopplerNotchEvents = 0;
@@ -209,6 +269,10 @@ namespace SPEAR.Seeker.State
             DatalinkCueEvents = 0;
             ReacquireSuccessEvents = 0;
             BolGateEvents = 0;
+            ChaffCaptureEvents = 0;
+            ActiveRepeaterCaptureEvents = 0;
+            EwAssistedChaffEvents = 0;
+            CentroidPullEvents = 0;
         }
 
         internal static void RemoveMissile(int missileUid)
@@ -297,6 +361,18 @@ namespace SPEAR.Seeker.State
             if (Singleton<DynamicSky>.InstanceExists())
                 sunlight = Singleton<DynamicSky>.Instance.getSunlightIntensity();
 
+            float windKnots = 0f;
+            float windDirX = 1f;
+            float windDirZ = 0f;
+            if (Singleton<CloudsManager>.InstanceExists())
+            {
+                CloudsManager cm = Singleton<CloudsManager>.Instance;
+                windKnots = cm.GetWindSpeedInKnots();
+                Vector3 wd = cm.GetWindDirectionVector();
+                windDirX = wd.x;
+                windDirZ = wd.z;
+            }
+
             _cachedEnv = EnvironmentSnapshot.FromSeaState(
                 seaState,
                 now,
@@ -304,12 +380,15 @@ namespace SPEAR.Seeker.State
                 isSnowing,
                 isFog,
                 clouds,
-                sunlightIntensity: sunlight);
+                sunlightIntensity: sunlight,
+                windSpeedKnots: windKnots,
+                windDirX: windDirX,
+                windDirZ: windDirZ);
             _cachedEnvTime = now;
             return _cachedEnv;
         }
 
-        internal static bool IsPhase1RfAmmo(AmmunitionParameters ap)
+        internal static bool IsRfSeekerAmmo(AmmunitionParameters ap)
         {
             if (ap == null)
                 return false;
@@ -329,7 +408,7 @@ namespace SPEAR.Seeker.State
                    ap._midCourseCorrection.IsRadioCommand;
         }
 
-        internal static bool IsPhase1RfMissile(Missile missile)
+        internal static bool IsRfSeekerMissile(Missile missile)
         {
             if (missile == null || missile._ap == null)
                 return false;
@@ -338,7 +417,7 @@ namespace SPEAR.Seeker.State
             if (seeker is IRSeeker || seeker is RadiationSeeker || seeker is TVSeeker || seeker is LaserSeeker)
                 return false;
 
-            return IsPhase1RfAmmo(missile._ap);
+            return IsRfSeekerAmmo(missile._ap);
         }
 
         internal static RfBand ConvertFrequency(Globals.Frequency freq)

@@ -19,6 +19,8 @@ namespace SPEAR.Core
         public const float NmiPerUnity = 0.036285132f;
         public const float MetersPerNmi = 1852.0f;
         public const float KnotsPerMps = 1.9438445f;
+        public const float MpsPerKnot = 0.51444444f;
+        public const float UnityPerSecPerKnot = 0.0076554087f;
         public const float EarthRadiusRadarUnity = 126408.77f;
         public const float EarthRadiusVisualUnity = 94806.586f;
         public const float EarthRadiusRadarMeters = EarthRadiusRadarUnity * MetersPerUnity;
@@ -61,10 +63,14 @@ namespace SPEAR.Core
         public readonly float CloudTopMeters;
         public readonly float SunlightIntensity;
         public readonly double MissionTimeSeconds;
+        public readonly float WindSpeedKnots;
+        public readonly float WindDirX;
+        public readonly float WindDirZ;
 
         private EnvironmentSnapshot(int seaState, double missionTimeSeconds, bool isRaining,
             bool isSnowing, bool isFog, CloudCoverKind clouds, float cloudBaseMeters,
-            float cloudTopMeters, float sunlightIntensity)
+            float cloudTopMeters, float sunlightIntensity,
+            float windSpeedKnots, float windDirX, float windDirZ)
         {
             SeaState = SeaStateTable.ClampSeaState(seaState);
             SignificantWaveHeightMeters = SeaStateTable.GetSignificantWaveHeightMeters(SeaState);
@@ -78,14 +84,37 @@ namespace SPEAR.Core
             CloudTopMeters = cloudTopMeters;
             SunlightIntensity = sunlightIntensity;
             MissionTimeSeconds = missionTimeSeconds;
+            WindSpeedKnots = float.IsNaN(windSpeedKnots) || float.IsInfinity(windSpeedKnots)
+                ? 0f
+                : Math.Clamp(windSpeedKnots, 0f, 120f);
+            float dirLenSq = windDirX * windDirX + windDirZ * windDirZ;
+            if (dirLenSq > 1e-6f && !float.IsNaN(dirLenSq) && !float.IsInfinity(dirLenSq))
+            {
+                float inv = 1f / MathF.Sqrt(dirLenSq);
+                WindDirX = windDirX * inv;
+                WindDirZ = windDirZ * inv;
+            }
+            else
+            {
+                WindDirX = 1f;
+                WindDirZ = 0f;
+            }
+        }
+
+        public Vec3 GetWindVelocityUnityPerSec()
+        {
+            float speedU = WindSpeedKnots * SpearUnits.UnityPerSecPerKnot;
+            return new Vec3(WindDirX * speedU, 0f, WindDirZ * speedU);
         }
 
         public static EnvironmentSnapshot FromSeaState(int seaState, double missionTimeSeconds = 0.0,
             bool isRaining = false, bool isSnowing = false, bool isFog = false,
             CloudCoverKind clouds = CloudCoverKind.Clear, float cloudBaseMeters = 1067f,
-            float cloudTopMeters = 1158f, float sunlightIntensity = 1f) =>
+            float cloudTopMeters = 1158f, float sunlightIntensity = 1f,
+            float windSpeedKnots = 0f, float windDirX = 1f, float windDirZ = 0f) =>
             new EnvironmentSnapshot(seaState, missionTimeSeconds, isRaining, isSnowing, isFog,
-                clouds, cloudBaseMeters, cloudTopMeters, sunlightIntensity);
+                clouds, cloudBaseMeters, cloudTopMeters, sunlightIntensity,
+                windSpeedKnots, windDirX, windDirZ);
 
         public static CloudCoverKind ParseCloudsCoverage(string? raw)
         {

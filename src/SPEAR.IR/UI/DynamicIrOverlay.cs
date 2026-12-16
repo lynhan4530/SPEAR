@@ -308,8 +308,8 @@ namespace DynamicIrMod.UI
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
                 DynamicIrConfig.EnableUncagedIrSeeker = StyledToggle(DynamicIrConfig.EnableUncagedIrSeeker, "Uncaged IR EMCON");
-                DynamicIrConfig.EnablePhase2VesselsAndHelos = StyledToggle(DynamicIrConfig.EnablePhase2VesselsAndHelos, "Ships/Fires & Helos (P2)");
-                DynamicIrConfig.EnableEnvironmentalEffects = StyledToggle(DynamicIrConfig.EnableEnvironmentalEffects, "Env Clutter & Sun (P4)");
+                DynamicIrConfig.EnableVesselsAndHelos = StyledToggle(DynamicIrConfig.EnableVesselsAndHelos, "Ships/Fires & Helos");
+                DynamicIrConfig.EnableEnvironmentalEffects = StyledToggle(DynamicIrConfig.EnableEnvironmentalEffects, "Env Clutter & Sun");
                 DynamicIrConfig.EnableSunSpoofing = StyledToggle(DynamicIrConfig.EnableSunSpoofing, "Chase the Sun");
                 GUILayout.EndHorizontal();
 
@@ -459,7 +459,7 @@ namespace DynamicIrMod.UI
             }
             else
             {
-                GUILayout.Label("<color=#A8B2C1>Platform using Vanilla 1.0x (submerged or Phase 2 disabled)</color>", _richLabel);
+                GUILayout.Label("<color=#A8B2C1>Platform using Vanilla 1.0x (submerged or vessel/helo thermal disabled)</color>", _richLabel);
             }
 
             if (selected._obp != null && selected._obp._visualSensors != null)

@@ -14,12 +14,16 @@ CheckLowAltitudeInterceptAdjustment();
 CheckDegenerateSafety();
 CheckCsvClassificationCoverage();
 CheckDisplayCatalog();
-CheckPhase2AntennaAndGimbalProvenance();
-CheckPhase2AesaScanLossCurve();
-CheckPhase2BlindInsCoastAndDrift();
-CheckPhase2BolAndSwarmSalvo();
+CheckAntennaAndGimbalProvenance();
+CheckAesaScanLossCurve();
+CheckBlindInsCoastAndDrift();
+CheckBolAndSwarmSalvo();
+CheckCountermeasureCatalogAndExternalOverrides();
+CheckPhysicalChaffKinematicsAndBloom();
+CheckChaffCellCompetitionAndEwSynergy();
 CheckSteadyStateZeroGc();
-CheckPhase2SteadyStateZeroGc();
+CheckKinematicsSteadyStateZeroGc();
+CheckChaffSteadyStateZeroGc();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -363,7 +367,7 @@ static void CheckSteadyStateZeroGc()
     }
 }
 
-static void CheckPhase2AntennaAndGimbalProvenance()
+static void CheckAntennaAndGimbalProvenance()
 {
     const string resource = "SPEAR.Seeker.Data.02_RF_Seekers.csv";
     using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
@@ -477,10 +481,10 @@ static void CheckPhase2AntennaAndGimbalProvenance()
     Expect(lrasm.HasCollaborativeSwarm && !harpoon.HasCollaborativeSwarm,
         "Only LRASM should have HasCollaborativeSwarm=true.");
 
-    Console.WriteLine("[PASS] Phase2.AntennaAndGimbalProvenance: External > INI > Cited > Fallback, badges & IMU tiers verified");
+    Console.WriteLine("[PASS] Seeker.AntennaAndGimbalProvenance: External > INI > Cited > Fallback, badges & IMU tiers verified");
 }
 
-static void CheckPhase2AesaScanLossCurve()
+static void CheckAesaScanLossCurve()
 {
     float r0 = SeekerKinematicsMath.ComputeAesaScanLossRangeMult(0f);
     float r30 = SeekerKinematicsMath.ComputeAesaScanLossRangeMult(30f);
@@ -493,10 +497,10 @@ static void CheckPhase2AesaScanLossCurve()
     Expect(MathF.Abs(r45 - 0.805f) < 0.002f, $"45 deg scan loss mismatch (got {r45}).");
     Expect(MathF.Abs(r60 - 0.648f) < 0.002f, $"60 deg scan loss mismatch (got {r60}).");
     Expect(rNan == 1.0f, "NaN off-boresight angle must safely return 1.0.");
-    Console.WriteLine($"[PASS] Phase2.AesaScanLossCurve: 0°={r0:F3}, 30°={r30:F3}, 45°={r45:F3}, 60°={r60:F3}");
+    Console.WriteLine($"[PASS] Seeker.AesaScanLossCurve: 0°={r0:F3}, 30°={r30:F3}, 45°={r45:F3}, 60°={r60:F3}");
 }
 
-static void CheckPhase2BlindInsCoastAndDrift()
+static void CheckBlindInsCoastAndDrift()
 {
     var launchPos = new Vec3(0f, 0f, 0f);
     var coast = new InsCoastState();
@@ -558,10 +562,10 @@ static void CheckPhase2BlindInsCoastAndDrift()
         in launchPos, 0f, 0f, false, default, default, 5.0f, true, out _);
     Expect(passed && !coast.IsCoasting, "Terminal coast must expire after flying past basket.");
 
-    Console.WriteLine("[PASS] Phase2.BlindInsCoastAndDrift: zero altitude peek, IMU drift, [DL CUE], relocation, 5s & basket-pass expiry verified");
+    Console.WriteLine("[PASS] Seeker.BlindInsCoastAndDrift: zero altitude peek, IMU drift, [DL CUE], relocation, 5s & basket-pass expiry verified");
 }
 
-static void CheckPhase2BolAndSwarmSalvo()
+static void CheckBolAndSwarmSalvo()
 {
     // 3 ships of nearly equal signal spread across port (-8°), center (0°), starboard (+8°) and near/far ranges
     ReadOnlySpan<SalvoCandidate> ships = stackalloc SalvoCandidate[]
@@ -610,10 +614,10 @@ static void CheckPhase2BolAndSwarmSalvo()
     int convPick = SalvoDistributionMath.SelectBolStaggerTarget(mixed, salvoSlotIndex: 0);
     Expect(convPick == 0, "Conventional BOL AShM must not fake ATR sinking-hull discrimination.");
 
-    Console.WriteLine("[PASS] Phase2.BolAndSwarmSalvo: BOL 5-slot stagger, LRASM RCS soft-caps & sinking-wreck ATR verified");
+    Console.WriteLine("[PASS] Seeker.BolAndSwarmSalvo: BOL 5-slot stagger, LRASM RCS soft-caps & sinking-wreck ATR verified");
 }
 
-static void CheckPhase2SteadyStateZeroGc()
+static void CheckKinematicsSteadyStateZeroGc()
 {
     var launchPos = new Vec3(0f, 0f, 0f);
     var mPos = new Vec3(400f, 5f, 0f);
@@ -622,17 +626,17 @@ static void CheckPhase2SteadyStateZeroGc()
     var tVel = new Vec3(0f, 0f, 8f);
 
     const int iterations = 100_000;
-    RunPhase2Bench();
+    RunKinematicsBench();
 
     long before = GC.GetAllocatedBytesForCurrentThread();
-    double sink = RunPhase2Bench();
+    double sink = RunKinematicsBench();
     long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
-    Expect(sink > 0.0, "Phase 2 zero-GC benchmark sink unexpectedly zero.");
-    Expect(allocated == 0, $"Phase 2 math allocated {allocated} bytes across {iterations:N0} iterations.");
-    Console.WriteLine($"[PASS] Phase2.ZeroGc: {iterations:N0} combined AESA/INS/Salvo evaluations allocated {allocated} bytes");
+    Expect(sink > 0.0, "Kinematics zero-GC benchmark sink unexpectedly zero.");
+    Expect(allocated == 0, $"Kinematics math allocated {allocated} bytes across {iterations:N0} iterations.");
+    Console.WriteLine($"[PASS] Seeker.KinematicsZeroGc: {iterations:N0} combined AESA/INS/Salvo evaluations allocated {allocated} bytes");
 
-    double RunPhase2Bench()
+    double RunKinematicsBench()
     {
         Span<SalvoCandidate> ships = stackalloc SalvoCandidate[]
         {
@@ -656,6 +660,293 @@ static void CheckPhase2SteadyStateZeroGc()
             acc += bp.X * 1e-4;
             acc += SalvoDistributionMath.SelectBolStaggerTarget(ships, i);
             acc += SalvoDistributionMath.SelectCollaborativeSwarmTarget(ships, sibs, 0);
+        }
+        return acc;
+    }
+}
+
+static void CheckCountermeasureCatalogAndExternalOverrides()
+{
+    const string resource = "SPEAR.Seeker.Data.07_Countermeasures.csv";
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException("Missing " + resource);
+    using var reader = new StreamReader(stream);
+
+    var catalog = new RfCountermeasureCatalog();
+    int loaded = catalog.LoadCsv(reader);
+    Expect(loaded == 27 && catalog.BuiltInCount == 27, $"Expected 27 countermeasure rows, got {loaded}.");
+
+    // Non-RF mislabeled round must return 0 RF RCS.
+    var dircm = catalog.Resolve("chaff_dircm", isAirborneLauncher: true, false, false, 20f, 0f);
+    Expect(dircm.Kind == RfCountermeasureKind.NonRf && !dircm.HasRfReturn && dircm.PeakRcsSqm == 0f,
+        "chaff_dircm must resolve to NonRf with 0 RF RCS.");
+
+    // Active RF repeaters (Nulka, Nulka ADAP, Sealem) must classify as ActiveRfRepeater even when IsAirDecoy=False.
+    var nulka = catalog.Resolve("usn_mk234_nulka", isAirborneLauncher: false, false, false, 60f, 100000f);
+    var nulkaAdap = catalog.Resolve("usn_mk234_nulka_adap", isAirborneLauncher: false, false, false, 90f, 100000f);
+    var sealem = catalog.Resolve("fr_ngds_sealem_chaff", isAirborneLauncher: false, false, false, 70f, 100000f);
+    Expect(nulka.IsActiveRepeater && nulkaAdap.IsActiveRepeater && sealem.IsActiveRepeater,
+        "Nulka, Nulka ADAP, and Sealem must classify as ActiveRfRepeater.");
+    Expect(nulkaAdap.RepeaterRcsMult > nulka.RepeaterRcsMult,
+        "Nulka ADAP should have higher repeater RCS multiplier than base Nulka.");
+
+    // Calibrated passive air and ship chaff hierarchy.
+    var airStd = catalog.Resolve("all_air_chaff_standard", true, false, false, 10f, 10000f);
+    var airHvy = catalog.Resolve("all_air_chaff_heavy", true, false, false, 30f, 10000f);
+    var shipEarly = catalog.Resolve("all_ship_chaff_early", false, false, false, 50f, 100000f);
+    var shipStd = catalog.Resolve("all_ship_chaff", false, false, false, 50f, 100000f);
+    var shipRr144 = catalog.Resolve("usn_rr144_chaff", false, false, false, 50f, 100000f);
+    var ship726 = catalog.Resolve("plan_726_chaff", false, false, false, 90f, 100000f);
+    var shipMass = catalog.Resolve("ger_MASS_omnitrap", false, false, false, 90f, 100000f);
+    Expect(airStd.Kind == RfCountermeasureKind.PassiveAirChaff && airStd.PeakRcsSqm < airHvy.PeakRcsSqm && airHvy.PeakRcsSqm < 100f,
+        $"Expected calibrated air chaff (15..60 m^2), got std={airStd.PeakRcsSqm}, hvy={airHvy.PeakRcsSqm}.");
+    Expect(shipEarly.PeakRcsSqm < shipStd.PeakRcsSqm && shipStd.PeakRcsSqm < shipRr144.PeakRcsSqm &&
+           shipRr144.PeakRcsSqm < ship726.PeakRcsSqm && ship726.PeakRcsSqm < shipMass.PeakRcsSqm,
+        "Ship chaff peak RCS must increase monotonically across eras/systems.");
+
+    // External [Countermeasure:...] and missile ChaffRejectionScale parsing + built-in protection.
+    var classifier = new RfSeekerClassifier();
+    var sources = new[]
+    {
+        new SeekerExternalIniSource("TestMod", "seeker_profiles.ini", @"
+[RfSeeker:custom_test_missile]
+Generation = ModernMonopulsePd
+ChaffRejectionScale = 1.6
+
+[Countermeasure:usn_mk234_nulka]
+PeakRcsSqm = 25000
+
+[Countermeasure:custom_mod_decoy]
+Kind = ActiveRfRepeater
+PeakRcsSqm = 18000
+BloomSec = 1.0
+RepeaterRcsMult = 2.2
+")
+    };
+
+    var blocked = SeekerExternalProfileParser.ParseAndApply(classifier, sources, allowOverrides: false, scannedModCount: 1, countermeasures: catalog);
+    Expect(blocked.RfSeekerCount == 1 && blocked.CountermeasureCount == 1 && blocked.BlockedOverrideCount == 1,
+        $"Expected 1 RF, 1 CM, 1 blocked built-in override, got {blocked}.");
+    var customDecoy = catalog.Resolve("custom_mod_decoy", false, false, false, 60f, 1000f);
+    Expect(customDecoy.IsActiveRepeater && MathF.Abs(customDecoy.PeakRcsSqm - 18000f) < 0.1f && customDecoy.Provenance == SeekerDataProvenance.External,
+        "Custom external countermeasure override failed to resolve.");
+    var customMissile = classifier.Classify("custom_test_missile", RfBand.X, 0.03f, 0.4f, hasDatalinkMcc: false);
+    Expect(MathF.Abs(customMissile.ChaffRejectionScale - 1.6f) < 0.01f,
+        $"Expected ChaffRejectionScale=1.6, got {customMissile.ChaffRejectionScale}.");
+
+    var allowed = SeekerExternalProfileParser.ParseAndApply(classifier, sources, allowOverrides: true, scannedModCount: 1, countermeasures: catalog);
+    Expect(allowed.CountermeasureCount == 2 && allowed.BlockedOverrideCount == 0,
+        $"Expected built-in countermeasure override when AllowOverrides=true, got {allowed}.");
+    var overriddenNulka = catalog.Resolve("usn_mk234_nulka", false, false, false, 60f, 100000f);
+    Expect(MathF.Abs(overriddenNulka.PeakRcsSqm - 25000f) < 0.1f, "Expected overridden Nulka peak RCS = 25000.");
+
+    Console.WriteLine($"[PASS] Seeker.CountermeasureCatalog: {loaded} CSV entries, calibrated hierarchy & external overrides verified");
+}
+
+static void CheckPhysicalChaffKinematicsAndBloom()
+{
+    var env = EnvironmentSnapshot.FromSeaState(3, windSpeedKnots: 15f, windDirX: 0f, windDirZ: 1f);
+    Vec3 windVel = env.GetWindVelocityUnityPerSec();
+    Expect(windVel.Z > 0.10f && MathF.Abs(windVel.X) < 1e-5f, "Wind velocity vector mismatch.");
+
+    // 1. Aircraft chaff rapidly drags from 450 kt jet speed into 15 kt wind and sinks above sea surface.
+    var airProf = new RfCountermeasureProfile(RfCountermeasureKind.PassiveAirChaff, 25f, 0.8f, 6f, 8f, 1.8f, 1.5f, 0f, 0f, 0f, 0f);
+    var airState = new ChaffCloudPhysicsState();
+    float jetSpeedU = 450f * SpearUnits.UnityPerSecPerKnot;
+    airState.Initialize(0.0, new Vec3(0f, 30f, 0f), new Vec3(jetSpeedU, 0f, 0f), new Vec3(0f, 0f, 1f), 10f, 15f, 1, true, in airProf);
+    float rcsAt0 = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in airState, 0f);
+    float rcsAtBloom = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in airState, 1.0f);
+    float rcsLate = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in airState, 12.0f);
+    float rcsExpired = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in airState, 16.0f);
+    Expect(rcsAt0 < rcsAtBloom && MathF.Abs(rcsAtBloom - 25f) < 0.1f && rcsLate < rcsAtBloom * 0.5f && rcsExpired == 0f,
+        $"Air chaff bloom/decay curve invalid: t0={rcsAt0}, peak={rcsAtBloom}, late={rcsLate}, exp={rcsExpired}.");
+
+    for (int i = 0; i < 40; i++)
+        ChaffPhysicsMath.StepCloudKinematics(ref airState, 0.1f, in windVel, seaSurfaceY: 0f);
+    Expect(airState.VelocityU.X < jetSpeedU * 0.05f && MathF.Abs(airState.VelocityU.Z - windVel.Z) < 0.02f && airState.PositionU.Y < 30f,
+        $"Air chaff failed aerodynamic drag into wind + sink: vx={airState.VelocityU.X}, vz={airState.VelocityU.Z}, y={airState.PositionU.Y}.");
+
+    // 2. Active RF repeater (Nulka) launches off-beam and maintains ship-like forward velocity + lateral walk-off.
+    var nulkaProf = new RfCountermeasureProfile(RfCountermeasureKind.ActiveRfRepeater, 12000f, 1.5f, 45f, 10f, 0f, 0f, 110f, 1.85f, 45000f, 0.88f);
+    var nulkaState = new ChaffCloudPhysicsState();
+    float shipSpeedU = 25f * SpearUnits.UnityPerSecPerKnot;
+    nulkaState.Initialize(0.0, new Vec3(0f, 0.2f, 0f), new Vec3(shipSpeedU, 0f, 0f), new Vec3(0f, 0f, 1f), 10000f, 60f, 2, false, in nulkaProf);
+    float nulkaRcs = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in nulkaState, 5f);
+    Expect(MathF.Abs(nulkaRcs - 18500f) < 1f, $"Expected Nulka launcher-matched RCS 18,500 m^2, got {nulkaRcs}.");
+    for (int i = 0; i < 40; i++)
+        ChaffPhysicsMath.StepCloudKinematics(ref nulkaState, 0.1f, in windVel, seaSurfaceY: 0f);
+    Expect(nulkaState.VelocityU.X >= shipSpeedU * 0.85f && nulkaState.PositionU.Z > 1.5f,
+        $"Nulka must match ship forward velocity and walk off-beam: vx={nulkaState.VelocityU.X}, z={nulkaState.PositionU.Z}.");
+
+    Console.WriteLine("[PASS] Seeker.PhysicalChaffKinematics: bloom/decay, air drag+wind+sink, and Nulka ship-Doppler walk-off verified");
+}
+
+static void CheckChaffCellCompetitionAndEwSynergy()
+{
+    var conical = RfSeekerProfile.FromGeneration(RfSeekerGeneration.ConicalScan, RfBand.X);
+    var modern = RfSeekerProfile.FromGeneration(RfSeekerGeneration.ModernMonopulsePd, RfBand.X);
+    var aesa = RfSeekerProfile.FromGeneration(RfSeekerGeneration.AesaDigital, RfBand.X);
+
+    // 1. Fast closing fighter (450 kt) dropping 25 m^2 chaff:
+    //    At 200 m (~4.25 deg) ConicalScan (5 deg beam) sees strong CentroidPull;
+    //    at 300 m (~6.4 deg, outside 5 deg cell) ConicalScan is captured while Modern PD & AESA reject via Doppler!
+    var seekerPos = new Vec3(0f, 40f, 0f);
+    var seekerVel = new Vec3(1200f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+    var fighterPos = new Vec3(40f, 40f, 0f);
+    var fighterHotVel = new Vec3(-450f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+    var cloudNearPos = new Vec3(40f, 40f, 200f * SpearUnits.UnityPerMeter);
+    var cloudPos = new Vec3(40f, 40f, 300f * SpearUnits.UnityPerMeter);
+    var cloudWindVel = new Vec3(0f, 0f, 10f * SpearUnits.UnityPerSecPerKnot);
+
+    Span<ChaffCandidate> airNearCand = stackalloc ChaffCandidate[]
+    {
+        new ChaffCandidate(100, in cloudNearPos, in cloudWindVel, 25f, 0f, isActiveRepeater: false)
+    };
+    Span<ChaffCandidate> airCand = stackalloc ChaffCandidate[]
+    {
+        new ChaffCandidate(101, in cloudPos, in cloudWindVel, 25f, 0f, isActiveRepeater: false)
+    };
+
+    var conNear = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in seekerPos, null, in seekerVel, in fighterPos, in fighterHotVel, 8f, true, airNearCand, 0f, 0f, false);
+    var conHot = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in seekerPos, null, in seekerVel, in fighterPos, in fighterHotVel, 8f, true, airCand, 0f, 0f, false);
+    var modHot = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in seekerPos, null, in seekerVel, in fighterPos, in fighterHotVel, 8f, true, airCand, 0f, 0f, false);
+    var aesaHot = ChaffPhysicsMath.EvaluateCellCompetition(in aesa, in seekerPos, null, in seekerVel, in fighterPos, in fighterHotVel, 8f, true, airCand, 0f, 0f, false);
+    Expect(conNear.Outcome == ChaffCompetitionOutcome.CentroidPull && conNear.CentroidWeight01 >= 0.70f,
+        $"ConicalScan inside 5 deg cell should exhibit strong CentroidPull, got {conNear.Outcome} w={conNear.CentroidWeight01:F2}.");
+    Expect(conHot.Outcome == ChaffCompetitionOutcome.Countermeasure, "ConicalScan should be seduced by separated 25 m^2 chaff vs 8 m^2 fighter.");
+    Expect(modHot.Outcome == ChaffCompetitionOutcome.Target && aesaHot.Outcome == ChaffCompetitionOutcome.Target,
+        "Modern PD and AESA seekers must reject slow wind-drifting chaff against a fast head-on fighter.");
+
+    // 2. When the fighter notches (beam-on, zero radial closing delta vs chaff), passive chaff seduces Modern PD
+    //    while AESA Digital (HRR range-profile + glint rejection) still holds lock through pure passive chaff!
+    var early = RfSeekerProfile.FromGeneration(RfSeekerGeneration.EarlyMonopulsePd, RfBand.X);
+    var fighterNotchVel = new Vec3(0f, 0f, 450f * SpearUnits.UnityPerSecPerKnot);
+    var conNotch = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in seekerPos, null, in seekerVel, in fighterPos, in fighterNotchVel, 8.5f, true, airCand, 0f, 0f, false);
+    var earlyNotch = ChaffPhysicsMath.EvaluateCellCompetition(in early, in seekerPos, null, in seekerVel, in fighterPos, in fighterNotchVel, 8.5f, true, airCand, 0f, 0f, false);
+    var modNotch = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in seekerPos, null, in seekerVel, in fighterPos, in fighterNotchVel, 8.5f, true, airCand, 0f, 0f, false);
+    var aesaNotch = ChaffPhysicsMath.EvaluateCellCompetition(in aesa, in seekerPos, null, in seekerVel, in fighterPos, in fighterNotchVel, 8.5f, true, airCand, 0f, 0f, false);
+    Expect(conNotch.Outcome == ChaffCompetitionOutcome.Countermeasure &&
+           earlyNotch.Outcome == ChaffCompetitionOutcome.Countermeasure &&
+           modNotch.Outcome == ChaffCompetitionOutcome.Countermeasure,
+        "Notching fighter matching chaff radial velocity should let separated 25 m^2 chaff seduce ConicalScan, Early PD, and Modern PD.");
+    Expect(aesaNotch.Outcome == ChaffCompetitionOutcome.Target,
+        $"AESA Digital HRR/glint rejection should hold lock on an 8.5 m^2 notching fighter through pure passive 25 m^2 chaff, got {aesaNotch.Outcome}.");
+    Expect(conNotch.BestCloudEffectiveReturn > earlyNotch.BestCloudEffectiveReturn &&
+           earlyNotch.BestCloudEffectiveReturn > modNotch.BestCloudEffectiveReturn &&
+           modNotch.BestCloudEffectiveReturn > aesaNotch.BestCloudEffectiveReturn,
+        "4-tier era chaff return must decrease strictly monotonically: ConicalScan > Early PD > Modern PD > AESA.");
+
+    // 3. Ship SPEAR.RCS aspect synergy + 4-tier ship chaff ladder + CentroidPull -> Countermeasure after separation.
+    var ashmPos = new Vec3(0f, 0.3f, 0f);
+    var ashmVel = new Vec3(600f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+    var shipPos = new Vec3(50f, 0.2f, 0f);
+    var shipVel = new Vec3(0f, 0f, 20f * SpearUnits.UnityPerSecPerKnot);
+    var closeCloudPos = new Vec3(50f + 20f * SpearUnits.UnityPerMeter, 0.2f, 30f * SpearUnits.UnityPerMeter);
+    var sepCloudPos = new Vec3(50f + 25f * SpearUnits.UnityPerMeter, 0.2f, 340f * SpearUnits.UnityPerMeter);
+
+    Span<ChaffCandidate> shipClose = stackalloc ChaffCandidate[]
+    {
+        new ChaffCandidate(201, in closeCloudPos, in cloudWindVel, 3800f, 0f, false)
+    };
+    Span<ChaffCandidate> shipSep = stackalloc ChaffCandidate[]
+    {
+        new ChaffCandidate(202, in sepCloudPos, in cloudWindVel, 3800f, 0f, false)
+    };
+
+    // Bow-on destroyer/cruiser (2,000 m^2) firing 3,800 m^2 passive ship chaff (NO DECM):
+    // ConicalScan & Early PD are seduced; Modern PD & AESA reject pure passive chaff!
+    var shipCon = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    var shipEarly = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    var shipMod = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    var shipAesa = ChaffPhysicsMath.EvaluateCellCompetition(in aesa, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    Expect(shipCon.Outcome == ChaffCompetitionOutcome.Countermeasure && shipEarly.Outcome == ChaffCompetitionOutcome.Countermeasure,
+        "Bow-on 2,000 m^2 warship with 3,800 m^2 passive chaff must seduce ConicalScan and Early PD.");
+    Expect(shipMod.Outcome == ChaffCompetitionOutcome.Target && shipAesa.Outcome == ChaffCompetitionOutcome.Target,
+        "Modern PD and AESA must reject pure 3,800 m^2 passive trailing chaff against a 2,000 m^2 bow-on warship.");
+    Expect(shipCon.BestCloudEffectiveReturn > shipEarly.BestCloudEffectiveReturn &&
+           shipEarly.BestCloudEffectiveReturn > shipMod.BestCloudEffectiveReturn &&
+           shipMod.BestCloudEffectiveReturn > shipAesa.BestCloudEffectiveReturn,
+        "4-tier ship chaff return must decrease strictly monotonically: ConicalScan > Early PD > Modern PD > AESA.");
+
+    var broadsideRes = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 12000f, false, shipSep, 0f, 0f, false);
+    var bowOnCloseRes = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 900f, false, shipClose, 0f, 0f, false);
+    var bowOnSepRes = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 900f, false, shipSep, 0f, 0f, false);
+    Expect(broadsideRes.Outcome == ChaffCompetitionOutcome.Target,
+        "Broadside 12,000 m^2 ship should hold track over a single 3,800 m^2 passive chaff cloud on Modern PD.");
+    Expect(bowOnCloseRes.Outcome == ChaffCompetitionOutcome.CentroidPull && bowOnCloseRes.CentroidWeight01 >= 0.20f && bowOnCloseRes.CentroidWeight01 <= 0.85f,
+        $"Overlapping ship + chaff inside resolution cell must produce CentroidPull, got {bowOnCloseRes.Outcome} w={bowOnCloseRes.CentroidWeight01:F2}.");
+    Expect(bowOnSepRes.Outcome == ChaffCompetitionOutcome.Countermeasure,
+        "Bow-on 900 m^2 frigate separating from 3,800 m^2 seduction chaff must allow chaff capture.");
+
+    // 4. SPEAR.EW RGPO/VGPO dump-to-chaff lifts bow-on destroyer (2,000 m^2) + 3,800 m^2 chaff into EwAssisted capture on Modern PD,
+    //    while Honest HOJ ignores passive chaff unless an active RF repeater (Nulka) is deployed!
+    var ewAssisted = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, ewDeceptionPull: 0.75f, ewNoiseDegradation: 0.30f, inPassiveHoj: false);
+    Expect(ewAssisted.Outcome == ChaffCompetitionOutcome.Countermeasure && ewAssisted.EwAssisted,
+        "EW RGPO/VGPO deception pull should seduce Modern PD onto nearby ship chaff.");
+
+    var hojPassive = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 900f, false, shipSep, ewDeceptionPull: 0.50f, ewNoiseDegradation: 0.50f, inPassiveHoj: true);
+    Expect(hojPassive.Outcome == ChaffCompetitionOutcome.Target,
+        "Passive HOJ must ignore non-emitting passive chaff.");
+
+    Span<ChaffCandidate> nulkaCand = stackalloc ChaffCandidate[]
+    {
+        new ChaffCandidate(203, in sepCloudPos, in shipVel, 18500f, 0.88f, isActiveRepeater: true)
+    };
+    var hojNulka = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 12000f, false, nulkaCand, ewDeceptionPull: 0.25f, ewNoiseDegradation: 0f, inPassiveHoj: true);
+    var aesaNulka = ChaffPhysicsMath.EvaluateCellCompetition(in aesa, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, nulkaCand, ewDeceptionPull: 0f, ewNoiseDegradation: 0f, inPassiveHoj: false);
+    Expect(hojNulka.Outcome == ChaffCompetitionOutcome.Countermeasure && hojNulka.IsActiveRepeater,
+        "Emitting active RF repeater (Nulka) must still compete against passive HOJ and seduce Modern PD.");
+    Expect(aesaNulka.Outcome == ChaffCompetitionOutcome.Countermeasure && aesaNulka.IsActiveRepeater,
+        "Emitting active RF repeater (Nulka) must seduce AESA Digital even without DECM.");
+
+    // 5. Bistatic SARH check (off-axis illuminator).
+    Vec3 illumPos = new Vec3(0f, 1f, -80f);
+    var sarhBistatic = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in seekerPos, illumPos, in seekerVel, in fighterPos, in fighterHotVel, 8f, true, airCand, 0f, 0f, false);
+    Expect(sarhBistatic.Outcome == ChaffCompetitionOutcome.Target,
+        "Bistatic SARH Modern PD should reject slow chaff against fast closing target.");
+
+    Console.WriteLine("[PASS] Seeker.ChaffCellCompetition: Doppler hierarchy, notch, SPEAR.RCS aspect, centroid pull, EW RGPO, Honest HOJ & Nulka verified");
+}
+
+static void CheckChaffSteadyStateZeroGc()
+{
+    var profile = RfSeekerProfile.FromGeneration(RfSeekerGeneration.ModernMonopulsePd, RfBand.X);
+    var env = EnvironmentSnapshot.FromSeaState(4, windSpeedKnots: 18f, windDirX: 0.7f, windDirZ: 0.7f);
+    Vec3 windVel = env.GetWindVelocityUnityPerSec();
+    var shipProf = new RfCountermeasureProfile(RfCountermeasureKind.PassiveShipChaff, 15000f, 2.5f, 20f, 25f, 0f, 0.45f, 90f, 0f, 0f, 0f);
+
+    var sPos = new Vec3(0f, 0.5f, 0f);
+    var sVel = new Vec3(600f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+    var tPos = new Vec3(60f, 0.2f, 0f);
+    var tVel = new Vec3(0f, 0f, 18f * SpearUnits.UnityPerSecPerKnot);
+
+    const int iterations = 100_000;
+    RunChaffBench();
+
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    double sink = RunChaffBench();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+    Expect(sink > 0.0, "Chaff zero-GC benchmark sink unexpectedly zero.");
+    Expect(allocated == 0, $"Physical chaff math allocated {allocated} bytes across {iterations:N0} iterations.");
+    Console.WriteLine($"[PASS] Seeker.ChaffZeroGc: {iterations:N0} combined cloud-step & cell-competition evaluations allocated {allocated} bytes");
+
+    double RunChaffBench()
+    {
+        var state = new ChaffCloudPhysicsState();
+        state.Initialize(0.0, in tPos, in tVel, new Vec3(0f, 0f, 1f), 8000f, 60f, 1, false, in shipProf);
+        Span<ChaffCandidate> cands = stackalloc ChaffCandidate[2];
+        double acc = 0.0;
+
+        for (int i = 0; i < iterations; i++)
+        {
+            ChaffPhysicsMath.StepCloudKinematics(ref state, 0.02f, in windVel, 0f);
+            float rcs = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in state, (i % 45) + 0.5f);
+            cands[0] = new ChaffCandidate(1, in state.PositionU, in state.VelocityU, rcs, 0f, false);
+            cands[1] = new ChaffCandidate(2, new Vec3(60f, 0.2f, 3.5f), in tVel, 18000f, 0.88f, true);
+            var res = ChaffPhysicsMath.EvaluateCellCompetition(
+                in profile, in sPos, null, in sVel, in tPos, in tVel, 6000f, false, cands, 0.35f, 0.15f, false);
+            acc += res.BestCloudEffectiveReturn + res.TargetEffectiveReturn + res.CentroidWeight01;
         }
         return acc;
     }

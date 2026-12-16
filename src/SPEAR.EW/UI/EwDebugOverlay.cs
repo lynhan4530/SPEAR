@@ -83,7 +83,7 @@ namespace DynamicEwMod.UI
                 EwGuiStyles.LabelMuted);
 
             GUILayout.Label(
-                $"Phase 4: DL-Drops={EwDatalinkManager.TotalMissileUplinkDrops} | PeerJam={EwDatalinkManager.TotalPeerLinksJammed} | TriFixes={EwTriangulationManager.TotalTriangulatedFixesEmitted}",
+                $"Networked EW: DL-Drops={EwDatalinkManager.TotalMissileUplinkDrops} | PeerJam={EwDatalinkManager.TotalPeerLinksJammed} | TriFixes={EwTriangulationManager.TotalTriangulatedFixesEmitted}",
                 EwGuiStyles.LabelMuted);
 
             string egBridgeLabel;
@@ -149,29 +149,29 @@ namespace DynamicEwMod.UI
             EwConfig.EnableFiniteBandPower = GUILayout.Toggle(EwConfig.EnableFiniteBandPower, " Finite Jammer Band Power Dilution");
             EwConfig.EnableSearchRadarSelfScreening = GUILayout.Toggle(EwConfig.EnableSearchRadarSelfScreening, " Search Radar Self-Screening (R^2 Burn-Through)");
             EwConfig.EnableFriendlyCoBandEmi = GUILayout.Toggle(EwConfig.EnableFriendlyCoBandEmi, " Friendly Co-Band EMI (ON by default)");
-            EwConfig.EnableMissileBonusNormalization = GUILayout.Toggle(EwConfig.EnableMissileBonusNormalization, " Phase 2: Normalize Missing AntiJammerBonus (RF/Cmd)");
-            EwConfig.EnableTerminalMissileOverhaul = GUILayout.Toggle(EwConfig.EnableTerminalMissileOverhaul, " Phase 2: Continuous Burn-Through & Wide-Miss Soft-Kill");
-            EwConfig.EnableChaffJammerSynergy = GUILayout.Toggle(EwConfig.EnableChaffJammerSynergy, " Phase 2: Jammer + Chaff/Decoy Seduction Synergy");
-            EwConfig.EnableSloppyHoj = GUILayout.Toggle(EwConfig.EnableSloppyHoj, " Phase 2: RTS-Friendly Sloppy HOJ Fallback");
-            EwConfig.EnableStrictDefensiveEmcon = GUILayout.Toggle(EwConfig.EnableStrictDefensiveEmcon, " Phase 2: Strict EMCON & Defensive ECM Auto-Shutoff");
-            EwConfig.EnableEscortCoverBubbles = GUILayout.Toggle(EwConfig.EnableEscortCoverBubbles, " Phase 3: Escort Cover Bubbles (_coverRange)");
-            EwConfig.EnableSmartMultiPodFocusing = GUILayout.Toggle(EwConfig.EnableSmartMultiPodFocusing, " Phase 3: Smart Multi-Pod & Threat-Band Focusing");
-            EwConfig.EnableJammerSurge = GUILayout.Toggle(EwConfig.EnableJammerSurge, " Phase 3: Jammer Surge Thermal Cooldown");
-            EwConfig.EnableDatalinkJamming = GUILayout.Toggle(EwConfig.EnableDatalinkJamming, " Phase 4: Datalink & Command-Uplink Jamming");
-            EwConfig.EnableStrobeTriangulation = GUILayout.Toggle(EwConfig.EnableStrobeTriangulation, " Phase 4: Networked Strobe Triangulation");
-            EwConfig.MapShowTriangulationStrobes = GUILayout.Toggle(EwConfig.MapShowTriangulationStrobes, " Phase 4: Map Triangulation Strobe Lines");
-            EwConfig.EnableAirbornePowerManagement = GUILayout.Toggle(EwConfig.EnableAirbornePowerManagement, " Phase 5: Airborne RAT, Fuel Drag, Shared Bus & Alt Cooling");
-            EwConfig.Enable3DJammingVectors = GUILayout.Toggle(EwConfig.Enable3DJammingVectors, " Phase 5: 3D Elevation Cones, 2D-vs-3D Separation & Bank Mask");
-            EwConfig.EnableMultiBeamAndSalvoSaturation = GUILayout.Toggle(EwConfig.EnableMultiBeamAndSalvoSaturation, " Phase 5: MultiBeamAESA Splitting & DECM Salvo Saturation");
-            EwConfig.EnableWorkshopErpClamping = GUILayout.Toggle(EwConfig.EnableWorkshopErpClamping, " Phase 5: Soft Workshop Jammer ERP Outlier Clamping");
-            EwConfig.EnableRacetrackOrbit = GUILayout.Toggle(EwConfig.EnableRacetrackOrbit, " Phase 6: Configurable Last-Waypoint Racetrack Orbit");
-            EwConfig.EnableCooperativeShotCaller = GUILayout.Toggle(EwConfig.EnableCooperativeShotCaller, " Phase 6: Cooperative Shot Caller (Air & Ship Groups)");
-            EwConfig.EnableShipBacklobeEmiMitigation = GUILayout.Toggle(EwConfig.EnableShipBacklobeEmiMitigation, " Phase 6: Ship Backlobe EMI Band-Split Mitigation");
-            EwConfig.EnableOutOfPanelEmiWarnings = GUILayout.Toggle(EwConfig.EnableOutOfPanelEmiWarnings, " Phase 6: Out-of-Panel Tight Formation EMI Alerts");
-            EwConfig.EnableEnemyAiEwRacetrack = GUILayout.Toggle(EwConfig.EnableEnemyAiEwRacetrack, " Phase 6: Enemy AI Stand-Off EW Racetrack");
-            EwConfig.EnableCounterArmDoctrine = GUILayout.Toggle(EwConfig.EnableCounterArmDoctrine, " Epic 2: Land SAM/Radar Counter-ARM & Triage");
-            EwConfig.EnableThreeGenArmSeeker = GUILayout.Toggle(EwConfig.EnableThreeGenArmSeeker, " Epic 2: 3-Gen ARM Seekers (No-Mem / INS / MMW)");
-            EwConfig.EnableAiCounterArm = GUILayout.Toggle(EwConfig.EnableAiCounterArm, " Epic 2: AI Land SAM/Radar Counter-ARM & Blinking");
+            EwConfig.EnableMissileBonusNormalization = GUILayout.Toggle(EwConfig.EnableMissileBonusNormalization, " Terminal: Normalize Missing AntiJammerBonus (RF/Cmd)");
+            EwConfig.EnableTerminalMissileOverhaul = GUILayout.Toggle(EwConfig.EnableTerminalMissileOverhaul, " Terminal: Continuous Burn-Through & Wide-Miss Soft-Kill");
+            EwConfig.EnableChaffJammerSynergy = GUILayout.Toggle(EwConfig.EnableChaffJammerSynergy, " Terminal: Jammer + Chaff/Decoy Seduction Synergy");
+            EwConfig.EnableSloppyHoj = GUILayout.Toggle(EwConfig.EnableSloppyHoj, " Terminal: RTS-Friendly Sloppy HOJ Fallback");
+            EwConfig.EnableStrictDefensiveEmcon = GUILayout.Toggle(EwConfig.EnableStrictDefensiveEmcon, " Terminal: Strict EMCON & Defensive ECM Auto-Shutoff");
+            EwConfig.EnableEscortCoverBubbles = GUILayout.Toggle(EwConfig.EnableEscortCoverBubbles, " Escort: Escort Cover Bubbles (_coverRange)");
+            EwConfig.EnableSmartMultiPodFocusing = GUILayout.Toggle(EwConfig.EnableSmartMultiPodFocusing, " Escort: Smart Multi-Pod & Threat-Band Focusing");
+            EwConfig.EnableJammerSurge = GUILayout.Toggle(EwConfig.EnableJammerSurge, " Escort: Jammer Surge Thermal Cooldown");
+            EwConfig.EnableDatalinkJamming = GUILayout.Toggle(EwConfig.EnableDatalinkJamming, " Networked: Datalink & Command-Uplink Jamming");
+            EwConfig.EnableStrobeTriangulation = GUILayout.Toggle(EwConfig.EnableStrobeTriangulation, " Networked: Strobe Triangulation");
+            EwConfig.MapShowTriangulationStrobes = GUILayout.Toggle(EwConfig.MapShowTriangulationStrobes, " Networked: Map Triangulation Strobe Lines");
+            EwConfig.EnableAirbornePowerManagement = GUILayout.Toggle(EwConfig.EnableAirbornePowerManagement, " Airborne 3D: RAT, Fuel Drag, Shared Bus & Alt Cooling");
+            EwConfig.Enable3DJammingVectors = GUILayout.Toggle(EwConfig.Enable3DJammingVectors, " Airborne 3D: Elevation Cones, 2D-vs-3D Separation & Bank Mask");
+            EwConfig.EnableMultiBeamAndSalvoSaturation = GUILayout.Toggle(EwConfig.EnableMultiBeamAndSalvoSaturation, " Airborne 3D: MultiBeamAESA Splitting & DECM Salvo Saturation");
+            EwConfig.EnableWorkshopErpClamping = GUILayout.Toggle(EwConfig.EnableWorkshopErpClamping, " Airborne 3D: Soft Workshop Jammer ERP Outlier Clamping");
+            EwConfig.EnableRacetrackOrbit = GUILayout.Toggle(EwConfig.EnableRacetrackOrbit, " Tactical EW: Configurable Last-Waypoint Racetrack Orbit");
+            EwConfig.EnableCooperativeShotCaller = GUILayout.Toggle(EwConfig.EnableCooperativeShotCaller, " Tactical EW: Cooperative Shot Caller (Air & Ship Groups)");
+            EwConfig.EnableShipBacklobeEmiMitigation = GUILayout.Toggle(EwConfig.EnableShipBacklobeEmiMitigation, " Tactical EW: Ship Backlobe EMI Band-Split Mitigation");
+            EwConfig.EnableOutOfPanelEmiWarnings = GUILayout.Toggle(EwConfig.EnableOutOfPanelEmiWarnings, " Tactical EW: Out-of-Panel Tight Formation EMI Alerts");
+            EwConfig.EnableEnemyAiEwRacetrack = GUILayout.Toggle(EwConfig.EnableEnemyAiEwRacetrack, " Tactical EW: Enemy AI Stand-Off EW Racetrack");
+            EwConfig.EnableCounterArmDoctrine = GUILayout.Toggle(EwConfig.EnableCounterArmDoctrine, " Counter-ARM: Land SAM/Radar Counter-ARM & Triage");
+            EwConfig.EnableThreeGenArmSeeker = GUILayout.Toggle(EwConfig.EnableThreeGenArmSeeker, " Counter-ARM: 3-Gen ARM Seekers (No-Mem / INS / MMW)");
+            EwConfig.EnableAiCounterArm = GUILayout.Toggle(EwConfig.EnableAiCounterArm, " Counter-ARM: AI Land SAM/Radar Counter-ARM & Blinking");
             EwConfig.EnableBandNormalization = GUILayout.Toggle(EwConfig.EnableBandNormalization, " Workshop Unrecognized Band Normalization");
             EwConfig.ShowLegacyBottomBar = GUILayout.Toggle(EwConfig.ShowLegacyBottomBar, " Show Legacy Floating Bottom Bar (Optional)");
             EwConfig.EnableMapOverlay = GUILayout.Toggle(EwConfig.EnableMapOverlay, " Tactical Map EW Overlay (Alt+E)");
@@ -195,10 +195,10 @@ namespace DynamicEwMod.UI
             GUILayout.Space(6f);
             GUILayout.Label($"Unit Status Tab: {EwUnitStatusTabPatch.DiagnosticStatus}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"Active Registry Jammers: {EwJammerRegistry.ActiveJammers.Count} | Macro Radar: {EwUnitStateManager.MacroRadarMode} | Macro Jam: {EwUnitStateManager.MacroJammerMode}", EwGuiStyles.LabelText);
-            GUILayout.Label($"Phase 6 AimClick={EwRacetrackManager.IsAwaitingAimPointClick} | TightEmiAlert={EwShotCallerManager.HasActivePlayerTightFormationEmi}", EwGuiStyles.LabelMuted);
-            GUILayout.Label($"Epic 2 Counter-ARM: Shutoffs={EwCounterArmManager.TotalCounterArmShutoffs} | Blinks={EwCounterArmManager.TotalBlinkHandoffs} | TriageHolds={EwCounterArmManager.TotalTriageHolds} | Umbrella={EwCounterArmManager.TotalUmbrellaHolds} | Gen1Miss={EwCounterArmManager.TotalGen1LockLossMisses} | BlinkSeduce={EwCounterArmManager.TotalBlinkSeductions} | Gen3MMW={EwCounterArmManager.TotalGen3MmwAcquisitions}", EwGuiStyles.LabelMuted);
+            GUILayout.Label($"Racetrack AimClick={EwRacetrackManager.IsAwaitingAimPointClick} | TightEmiAlert={EwShotCallerManager.HasActivePlayerTightFormationEmi}", EwGuiStyles.LabelMuted);
+            GUILayout.Label($"Counter-ARM: Shutoffs={EwCounterArmManager.TotalCounterArmShutoffs} | Blinks={EwCounterArmManager.TotalBlinkHandoffs} | TriageHolds={EwCounterArmManager.TotalTriageHolds} | Umbrella={EwCounterArmManager.TotalUmbrellaHolds} | Gen1Miss={EwCounterArmManager.TotalGen1LockLossMisses} | BlinkSeduce={EwCounterArmManager.TotalBlinkSeductions} | Gen3MMW={EwCounterArmManager.TotalGen3MmwAcquisitions}", EwGuiStyles.LabelMuted);
 
-            GUILayout.Label($"Epic 2 Part B (Auto-EW Crew)  Active={EwAutoCrewManager.TotalActiveAutoCrewUnits}  Posture={EwAutoCrewManager.TotalPostureShifts}  Bands={EwAutoCrewManager.TotalBandShifts}  Pods={EwAutoCrewManager.TotalPodShifts}  Quiet={EwAutoCrewManager.TotalQuietJamToggles}  Surge={EwAutoCrewManager.TotalSurgeActivations}  Thermal cuts={EwAutoCrewManager.TotalSurgeThermalCutoffs}", EwGuiStyles.LabelMuted);
+            GUILayout.Label($"Auto-EW Crew  Active={EwAutoCrewManager.TotalActiveAutoCrewUnits}  Posture={EwAutoCrewManager.TotalPostureShifts}  Bands={EwAutoCrewManager.TotalBandShifts}  Pods={EwAutoCrewManager.TotalPodShifts}  Quiet={EwAutoCrewManager.TotalQuietJamToggles}  Surge={EwAutoCrewManager.TotalSurgeActivations}  Thermal cuts={EwAutoCrewManager.TotalSurgeThermalCutoffs}", EwGuiStyles.LabelMuted);
 
             // Selected unit diagnostics
             ObjectBase sel = GetSelectedUnit();
@@ -413,7 +413,7 @@ namespace DynamicEwMod.UI
             // Phase 3 Live Escort, Multi-Pod & Surge Telemetry
             GUILayout.Space(6f);
             EwMultiPodAndSurgeManager.CopyActiveStatesForOverlay(_podSurgeScratch, 10);
-            GUILayout.Label($"Live Phase 3 Escort & Surge ({_podSurgeScratch.Count} active):", EwGuiStyles.LabelHeader);
+            GUILayout.Label($"Live Escort & Surge ({_podSurgeScratch.Count} active):", EwGuiStyles.LabelHeader);
             if (_podSurgeScratch.Count == 0)
             {
                 GUILayout.Label("  (No active escort jammers or thermal load)", EwGuiStyles.LabelMuted);
@@ -462,7 +462,7 @@ namespace DynamicEwMod.UI
             GUILayout.Space(6f);
             EwDatalinkManager.CopyOverlayTelemetry(_uplinkScratch, _peerJamScratch, 8);
             EwTriangulationManager.CopyPlayerTelemetry(_triFixScratch, null, 8, 0);
-            GUILayout.Label($"Live Phase 4 Networked EW (Uplinks={_uplinkScratch.Count}, Peers={_peerJamScratch.Count}, Fixes={_triFixScratch.Count}):", EwGuiStyles.LabelHeader);
+            GUILayout.Label($"Live Networked EW (Uplinks={_uplinkScratch.Count}, Peers={_peerJamScratch.Count}, Fixes={_triFixScratch.Count}):", EwGuiStyles.LabelHeader);
             if (_uplinkScratch.Count == 0 && _peerJamScratch.Count == 0 && _triFixScratch.Count == 0)
             {
                 GUILayout.Label("  (No active datalink jamming or triangulated jammer fixes)", EwGuiStyles.LabelMuted);
@@ -496,7 +496,7 @@ namespace DynamicEwMod.UI
             GUILayout.Space(6f);
             EwRacetrackManager.CopyActiveRacetracksForOverlay(_racetrackScratch, 8);
             EwShotCallerManager.CopyActiveGroupsForOverlay(_shotCallerScratch, 8);
-            GUILayout.Label($"Live Phase 6 Racetrack ({_racetrackScratch.Count}) & Shot Caller ({_shotCallerScratch.Count}):", EwGuiStyles.LabelHeader);
+            GUILayout.Label($"Live Racetrack ({_racetrackScratch.Count}) & Shot Caller ({_shotCallerScratch.Count}):", EwGuiStyles.LabelHeader);
             if (_racetrackScratch.Count == 0 && _shotCallerScratch.Count == 0)
             {
                 GUILayout.Label("  (No active racetrack orbits or coordinated EW groups)", EwGuiStyles.LabelMuted);

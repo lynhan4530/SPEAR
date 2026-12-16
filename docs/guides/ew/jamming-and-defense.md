@@ -19,7 +19,7 @@ Real jamming is about pointing finite power in the right direction—and fightin
 
 ## Terminal Missile Defense & Escort Bubbles
 
-- **Realistic soft-kills:** Jammed missiles no longer plummet into the ocean at a hard 3 nmi line. Instead, DynamicEW models continuous burn-through, vector steering errors (wide misses), and powerful **jammer + chaff synergy** that seduces seekers away from your hull.
+- **Realistic soft-kills:** Jammed missiles no longer plummet into the ocean at a hard 3 nmi line. Instead, DynamicEW models continuous burn-through, vector steering errors (wide misses), and unified **[jammer + chaff seduction](../seeker/physical-chaff.md#6-unified-jammer--chaff-seduction--honest-home-on-jam-spearew)** that walks seeker gates into nearby physical chaff blooms and active decoys.
 - **Escort bubbles & Jammer Surge:** Escort aircraft (like EA-6B or EA-18G) project a protective cover bubble around nearby strike aircraft. When you need extra power during a critical push, trigger **Jammer Surge** for a temporary boost—just watch the thermal cooldown afterward.
 - **Datalink jamming & triangulation:** Jammers can disrupt enemy CEC peer links, while two or more friendly ships or AWACS receiving enemy jammer strobes automatically cross-triangulate a fuzzy track onto your tactical map.
 

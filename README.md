@@ -1,6 +1,6 @@
 # SPEAR — Sea Power: Enhanced All-Domain Realism
 
-**SPEAR** is an all-in-one realism mod for *Sea Power* that combines **DynamicRCS**, **DynamicIR**, **CEC**, and **DynamicEW** into a single package.
+**SPEAR** is an all-in-one realism mod for *Sea Power* that combines **DynamicRCS**, **DynamicIR**, **CEC**, **DynamicEW**, and **Seeker** into a single unified package.
 
 ## What's Included
 
@@ -10,6 +10,7 @@
 | **DynamicIR** | Dynamic infrared/thermal signatures, plume heating, and DIRCM effects | [DynamicIR Guide](docs/guides/ir.md) |
 | **CEC** | Realistic per-standard datalink horizons, 1-hop OTH relay, and battle-damage degradation | [CEC Guide](docs/guides/cec.md) |
 | **DynamicEW** | Directional jamming, anti-jam comms relay, counter-ARM, Auto-EW Crew, and live ELINT | [DynamicEW Guide](docs/guides/ew.md) |
+| **Seeker** | RF look-down clutter, Doppler notch, multipath, blind 3D INS coast, and zero-dice physical chaff & active RF decoys | [Seeker Guide](docs/guides/seeker.md) |
 
 ## Quick Install
 
@@ -26,6 +27,7 @@ See [Getting Started](docs/guides/getting-started.md) for settings migration and
 | Action | Shortcut / Menu |
 | --- | --- |
 | Open SPEAR Menu & Diagnostics | **F10 → SPEAR** or **Ctrl+Shift+F8** |
+| Seeker Diagnostics | **Ctrl+Shift+F7** |
 | RCS Diagnostics | **Ctrl+Shift+F9** |
 | IR Diagnostics | **Ctrl+Shift+F11** |
 | EW Diagnostics | **Ctrl+Shift+F12** |
@@ -46,8 +48,8 @@ Pass `-GameDir "<path>"` if *Sea Power* is not in the default Steam library path
 
 ## Roadmap
 
-- **Stage 1 (Current):** Integrated RCS, IR, CEC, and EW package.
-- **Stage 2:** Core-backed **Radar** and **Seeker** modules (prototype currently opt-in and off by default).
+- **Stage 1 (Done):** Integrated RCS, IR, CEC, and EW package.
+- **Stage 2 (In Progress):** Core-backed **Seeker** (RF propagation, kinematics/INS coast, and physical chaff implemented; Optical/Laser & IR/IIR next) and **Radar**.
 - **Stage 3:** Player EW warnings, **Guns**, and **CIC** (honoring OODA difficulty settings).
 
 ---

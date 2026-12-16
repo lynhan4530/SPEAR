@@ -9,7 +9,7 @@ namespace ThermalCalibrationTest
 
         private static void Main()
         {
-            Console.WriteLine("=== SP_DynamicIR Phase 1 Calibration Verification ===");
+            Console.WriteLine("=== SPEAR.IR Thermal Calibration Verification ===");
 
             var modernIrst = new IrSensorProfile(IrSensorBandClass.ModernDualBand, 0.55f, 0.45f, 1.00f, 85f * ThermalPhysicsMath.NMToUnity);
             var ols27 = new IrSensorProfile(IrSensorBandClass.EarlyMwir, 0.85f, 0.15f, 0.60f, 55f * ThermalPhysicsMath.NMToUnity);

@@ -20,14 +20,14 @@ namespace SPEAR.Core
     public sealed class SeekerExternalLoadSummary
     {
         public bool Enabled, AllowOverrides;
-        public int ScannedModCount, LoadedModCount, LoadedFileCount, RfSeekerCount;
+        public int ScannedModCount, LoadedModCount, LoadedFileCount, RfSeekerCount, CountermeasureCount;
         public int ClampedCount, BlockedOverrideCount;
         internal readonly List<string> Messages = new();
         public IReadOnlyList<string> Warnings => Messages;
 
         public override string ToString() => !Enabled ? "External profiles disabled" :
             $"External profiles | Mods {LoadedModCount}/{ScannedModCount} | Files {LoadedFileCount} | " +
-            $"RF {RfSeekerCount} | Clamped {ClampedCount} | Blocked {BlockedOverrideCount} | Warnings {Warnings.Count}";
+            $"RF {RfSeekerCount} | CM {CountermeasureCount} | Clamped {ClampedCount} | Blocked {BlockedOverrideCount} | Warnings {Warnings.Count}";
     }
 
     public static class SeekerExternalProfileParser
@@ -43,29 +43,31 @@ namespace SPEAR.Core
             !float.IsInfinity(value) && !float.IsNaN(value);
 
         public static SeekerExternalLoadSummary ParseAndApply(RfSeekerClassifier classifier,
-            IReadOnlyList<SeekerExternalIniSource> sources, bool allowOverrides, int scannedModCount = 0)
+            IReadOnlyList<SeekerExternalIniSource> sources, bool allowOverrides, int scannedModCount = 0,
+            RfCountermeasureCatalog? countermeasures = null)
         {
             var result = new SeekerExternalLoadSummary { Enabled = true, AllowOverrides = allowOverrides };
             var mods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             classifier.ResetExternalEntries();
+            countermeasures?.ResetExternalEntries();
             for (int i = 0; i < sources.Count; i++)
             {
                 var source = sources[i];
                 mods.Add(source.ModName);
                 result.LoadedFileCount++;
-                ParseFile(classifier, source, result);
+                ParseFile(classifier, countermeasures, source, result);
             }
             result.LoadedModCount = mods.Count;
             result.ScannedModCount = Math.Max(scannedModCount, mods.Count);
             return result;
         }
 
-        private static void ParseFile(RfSeekerClassifier classifier, SeekerExternalIniSource source,
-            SeekerExternalLoadSummary result)
+        private static void ParseFile(RfSeekerClassifier classifier, RfCountermeasureCatalog? countermeasures,
+            SeekerExternalIniSource source, SeekerExternalLoadSummary result)
         {
             using var reader = new StringReader(source.Content ?? "");
             var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            string? id = null, line;
+            string? id = null, sectionKind = null, line;
             int number = 0;
             while ((line = reader.ReadLine()) != null)
             {
@@ -75,18 +77,29 @@ namespace SPEAR.Core
                 if (line.Length == 0) continue;
                 if (line[0] == '[')
                 {
-                    if (id != null) Apply(classifier, source.FilePath, id, fields, result);
+                    if (id != null && sectionKind != null)
+                        ApplySection(classifier, countermeasures, source.FilePath, sectionKind, id, fields, result);
                     id = null;
+                    sectionKind = null;
                     fields.Clear();
                     int split = line.IndexOf(':');
-                    if (split < 1 || !line.Substring(1, split - 1).Trim().Equals("RfSeeker", StringComparison.OrdinalIgnoreCase))
+                    if (split < 1)
+                        continue;
+                    string kind = line.Substring(1, split - 1).Trim();
+                    bool isRf = kind.Equals("RfSeeker", StringComparison.OrdinalIgnoreCase);
+                    bool isCm = kind.Equals("Countermeasure", StringComparison.OrdinalIgnoreCase);
+                    if (!isRf && !isCm)
                         continue;
                     if (line.EndsWith("]", StringComparison.Ordinal))
                         id = line.Substring(split + 1, line.Length - split - 2).Trim();
                     if (string.IsNullOrEmpty(id))
                     {
-                        result.Messages.Add($"{source.FilePath} line {number} invalid RF section");
+                        result.Messages.Add($"{source.FilePath} line {number} invalid {kind} section");
                         id = null;
+                    }
+                    else
+                    {
+                        sectionKind = isRf ? "RfSeeker" : "Countermeasure";
                     }
                     continue;
                 }
@@ -95,7 +108,68 @@ namespace SPEAR.Core
                 if (equals <= 0) result.Messages.Add($"{source.FilePath} line {number} ignored");
                 else fields[line.Substring(0, equals).Trim()] = line.Substring(equals + 1).Trim();
             }
-            if (id != null) Apply(classifier, source.FilePath, id, fields, result);
+            if (id != null && sectionKind != null)
+                ApplySection(classifier, countermeasures, source.FilePath, sectionKind, id, fields, result);
+        }
+
+        private static void ApplySection(RfSeekerClassifier classifier, RfCountermeasureCatalog? countermeasures,
+            string path, string sectionKind, string id, Dictionary<string, string> fields, SeekerExternalLoadSummary result)
+        {
+            if (sectionKind == "Countermeasure")
+            {
+                if (countermeasures != null)
+                    ApplyCountermeasure(countermeasures, path, id, fields, result);
+                return;
+            }
+
+            Apply(classifier, path, id, fields, result);
+        }
+
+        private static void ApplyCountermeasure(RfCountermeasureCatalog countermeasures, string path, string id,
+            Dictionary<string, string> fields, SeekerExternalLoadSummary result)
+        {
+            void Warn(string message) => result.Messages.Add($"{path} [Countermeasure:{id}] {message}");
+
+            RfCountermeasureKind? Kind()
+            {
+                if (!fields.TryGetValue("Kind", out var token)) return null;
+                if (TryName(token, out RfCountermeasureKind value) && value != RfCountermeasureKind.Unknown) return value;
+                Warn("Invalid Kind");
+                return null;
+            }
+
+            float? Bounded(string key, float min, float max)
+            {
+                if (!fields.TryGetValue(key, out var token)) return null;
+                if (!TryNumber(token, out float value))
+                {
+                    Warn("Invalid " + key);
+                    return null;
+                }
+                if (value >= min && value <= max) return value;
+                result.ClampedCount++;
+                Warn(key + " clamped");
+                return Math.Clamp(value, min, max);
+            }
+
+            var ov = new CountermeasureExternalOverride
+            {
+                Kind = Kind(),
+                PeakRcsSqm = Bounded("PeakRcsSqm", 0f, 100000f),
+                BloomSec = Bounded("BloomSec", 0.05f, 30f),
+                SustainSec = Bounded("SustainSec", 0f, 300f),
+                DecaySec = Bounded("DecaySec", 0.5f, 300f),
+                LaunchOffsetMeters = Bounded("LaunchOffsetMeters", 0f, 500f),
+                RepeaterRcsMult = Bounded("RepeaterRcsMult", 0.25f, 5f),
+                RepeaterMaxRcsSqm = Bounded("RepeaterMaxRcsSqm", 100f, 150000f)
+            };
+            if (!ov.HasValues) return;
+            if (countermeasures.SetExternalOverride(id, in ov, result.AllowOverrides)) result.CountermeasureCount++;
+            else
+            {
+                result.BlockedOverrideCount++;
+                Warn("Built-in override blocked");
+            }
         }
 
         private static void Apply(RfSeekerClassifier classifier, string path, string id,
@@ -149,6 +223,7 @@ namespace SPEAR.Core
                 Band = Band(),
                 GimbalHalfAngleDeg = Bounded("GimbalHalfAngleDeg", 10f, 85f),
                 InsDriftDegPerMin = Bounded("InsDriftDegPerMin", 0f, 1f),
+                ChaffRejectionScale = Bounded("ChaffRejectionScale", 0.25f, 2.5f),
                 HasGpsAidedIns = Flag("HasGpsAidedIns"),
                 HasCollaborativeSwarm = Flag("HasCollaborativeSwarm")
             };

@@ -85,7 +85,7 @@ namespace EwCalibrationTest
 
         private static int Main()
         {
-            Console.WriteLine("=== SP_DynamicEW Phase 1 & Phase 2 Offline Calibration & Zero-GC Suite ===");
+            Console.WriteLine("=== SPEAR.EW Offline Calibration & Zero-GC Suite ===");
 
             EwTableDatabase.Initialize(Console.WriteLine, typeof(Program).Assembly);
 
@@ -102,26 +102,26 @@ namespace EwCalibrationTest
             Check9_ContinuousBurnThroughAndDeceptiveSoftKill();
             Check10_ChaffJammerSynergy();
             Check11_SloppyHojAndAutoShutoffEmcon();
-            Check12_Phase2ZeroGcHotPath();
+            Check12_TerminalEwZeroGcHotPath();
 
             Check13_EscortCoverDefaultsAndClamping();
             Check14_EscortBubbleInsideVsStraggler();
             Check15_SmartMultiPodThreatBandFocusing();
             Check16_JammerSurgeThermalLifecycle();
-            Check17_Phase3ZeroGcHotPath();
+            Check17_EscortAndSurgeZeroGcHotPath();
 
             Check18_DatalinkTierJammingResistance();
             Check19_CrossBearingTriangulationGdop();
             Check20_MultiPodEsmBandParity();
-            Check21_Phase4ZeroGcHotPath();
+            Check21_NetworkEwZeroGcHotPath();
             Check22_RealisticEraBacklobeEmi();
 
-            Check23_Phase5TableHygiene();
+            Check23_AirborneTableHygiene();
             Check24_RatAirspeedFuelAndAltitudeBus();
             Check25_True3DGeometryAndLookUnder();
             Check26_EraSurgeAndWorkshopErpClamping();
             Check27_MultiBeamAesaAndDecmSalvoSaturation();
-            Check28_Phase5ZeroGcHotPath();
+            Check28_Airborne3DZeroGcHotPath();
             Check29_ArmProfileAndRegressionGuards();
 
             Check30_RacetrackGeometryAndColdSideTurns();
@@ -129,7 +129,7 @@ namespace EwCalibrationTest
             Check32_DualPodBankMaskingFollowCarrierAndAiStandoff();
             Check33_ShotCallerDeconflictionAndBandSplit();
             Check34_ShipBacklobeEmiMitigation();
-            Check35_Phase6ZeroGcHotPath();
+            Check35_RacetrackAndShotCallerZeroGcHotPath();
             Check36_RacetrackPlacementAndRangeMath();
             Check37_RacetrackDriftCornerSyncAndApplyStart();
             Check38_PassiveIntercepts();
@@ -858,7 +858,7 @@ namespace EwCalibrationTest
                 $"before={beforeDelay}, after={afterDelay}, manual={manualKeepOn}, offensive={offensiveTask}");
         }
 
-        private static void Check12_Phase2ZeroGcHotPath()
+        private static void Check12_TerminalEwZeroGcHotPath()
         {
             // Warmup JIT
             for (int i = 0; i < 100; i++)
@@ -908,7 +908,7 @@ namespace EwCalibrationTest
             long after = GC.GetAllocatedBytesForCurrentThread();
             long alloc = after - before;
 
-            Assert(alloc == 0 && sink > 0, "Check12.Phase2ZeroGC", $"allocated={alloc} bytes over 10,000 iterations (table hit + fallback miss + outlier clamp + EG chaff + terminal math)");
+            Assert(alloc == 0 && sink > 0, "Check12.TerminalEwZeroGC", $"allocated={alloc} bytes over 10,000 iterations (table hit + fallback miss + outlier clamp + EG chaff + terminal math)");
         }
 
         private static void Check13_EscortCoverDefaultsAndClamping()
@@ -1070,7 +1070,7 @@ namespace EwCalibrationTest
                 "Check16.EarlyManualShutoff", $"heat={heat:0.00}, overheated={overheated}");
         }
 
-        private static void Check17_Phase3ZeroGcHotPath()
+        private static void Check17_EscortAndSurgeZeroGcHotPath()
         {
             var alq99 = EwTableDatabase.GetEcmProfile("AN/ALQ-99", false);
             var topDome = EwTableDatabase.GetRadarProfile("Top_Dome", 0f, true);
@@ -1110,7 +1110,7 @@ namespace EwCalibrationTest
             long after = GC.GetAllocatedBytesForCurrentThread();
             long alloc = after - before;
 
-            Assert(alloc == 0 && sink > 0, "Check17.Phase3ZeroGC", $"allocated={alloc} bytes over 10,000 iterations (escort bubble + multi-pod + thermal)");
+            Assert(alloc == 0 && sink > 0, "Check17.EscortSurgeZeroGC", $"allocated={alloc} bytes over 10,000 iterations (escort bubble + multi-pod + thermal)");
         }
 
         private static void Check18_DatalinkTierJammingResistance()
@@ -1204,7 +1204,7 @@ namespace EwCalibrationTest
                 "Check20.MultiPodEsmParity", $"Wide={wide:0.00}x, Focused={focused:0.00}x, Unfocused={unfocused:0.00}x");
         }
 
-        private static void Check21_Phase4ZeroGcHotPath()
+        private static void Check21_NetworkEwZeroGcHotPath()
         {
             var tier2 = DatalinkEwProfile.FromDatalinkStandard(EwDatalinkFlags.Link16, 2);
             var obs = new StrobeObservation[3];
@@ -1234,7 +1234,7 @@ namespace EwCalibrationTest
             long after = GC.GetAllocatedBytesForCurrentThread();
             long alloc = after - before;
 
-            Assert(alloc == 0 && sink > 0, "Check21.Phase4ZeroGC", $"allocated={alloc} bytes over 10,000 iterations (datalink + triangulation)");
+            Assert(alloc == 0 && sink > 0, "Check21.NetworkEwZeroGC", $"allocated={alloc} bytes over 10,000 iterations (datalink + triangulation)");
         }
 
         private static void Check22_RealisticEraBacklobeEmi()
@@ -1304,7 +1304,7 @@ namespace EwCalibrationTest
                 "Check22.WorkshopJs3Clean", $"NgjVsSps49V5=-{sps49NgjLossPct:0.1}%, Ea6bFocusedVsE2c=-{e2cFocusedLossPct:0.1}%");
         }
 
-        private static void Check23_Phase5TableHygiene()
+        private static void Check23_AirborneTableHygiene()
         {
             var sps49 = EwTableDatabase.GetRadarProfile("SPS-49", 0f, false);
             var sps40 = EwTableDatabase.GetRadarProfile("SPS-40", 0f, false);
@@ -1512,7 +1512,7 @@ namespace EwCalibrationTest
                 "Check27.DecmSalvoSaturation", $"Cap={capLegacy} vs {capDrfm}, 8-msl={satLegacy8:0.00}x vs {satDrfm8:0.00}x");
         }
 
-        private static void Check28_Phase5ZeroGcHotPath()
+        private static void Check28_Airborne3DZeroGcHotPath()
         {
             var spy6 = EwTableDatabase.GetRadarProfile("eu_SPY-6(V1)", 0f, false);
 
@@ -1541,7 +1541,7 @@ namespace EwCalibrationTest
             }
             long after = GC.GetAllocatedBytesForCurrentThread();
             long alloc = after - before;
-            Assert(alloc == 0 && sink > 0.0, "Check28.Phase5ZeroGc10k", $"allocated={alloc} bytes");
+            Assert(alloc == 0 && sink > 0.0, "Check28.Airborne3DZeroGc10k", $"allocated={alloc} bytes");
         }
 
         private static void Check29_ArmProfileAndRegressionGuards()
@@ -1699,7 +1699,7 @@ namespace EwCalibrationTest
                 $"Outer=({outerRole},{outerBand},{outerStatus}), Close=({escRole},{escBand},{escStatus}), TightWarn=({warnStatus},pen={penalty:0})");
         }
 
-        private static void Check35_Phase6ZeroGcHotPath()
+        private static void Check35_RacetrackAndShotCallerZeroGcHotPath()
         {
             for (int i = 0; i < 100; i++)
             {
@@ -1722,7 +1722,7 @@ namespace EwCalibrationTest
             }
             long after = GC.GetAllocatedBytesForCurrentThread();
             long alloc = after - before;
-            Assert(alloc == 0 && sink != 0.0, "Check35.Phase6ZeroGc10k", $"allocated={alloc} bytes");
+            Assert(alloc == 0 && sink != 0.0, "Check35.RacetrackShotCallerZeroGc10k", $"allocated={alloc} bytes");
         }
 
         private static void Check36_RacetrackPlacementAndRangeMath()

@@ -10,7 +10,7 @@ namespace DynamicIrMod.Thermal
         TurbopropOrPiston = 4,
         MissileStandard = 5,
         MissileStealthCruise = 6,
-        NonPhase1Vanilla = 7,
+        VanillaFallback = 7,
         HelicopterStandard = 8,
         HelicopterHirss = 9,
         VesselConventional = 10,

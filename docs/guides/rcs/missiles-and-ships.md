@@ -15,7 +15,7 @@ A missile's radar signature changes dramatically across its flight profile:
 - **Nose-on vs. beam aspect:** Approaching head-on, a missile presents only its tiny nosecone. Viewed from the side, its cylindrical body and stabilizing fins reflect much more radar energy.
 - **Boost & sustainer plumes:** While a solid-rocket, ramjet, or hypersonic motor is actively burning, its ionized exhaust plume acts like a radar reflector—multiplying side and rear RCS by roughly **2.8×–3.5× during boost** and **1.7×–2.2× during sustainer burn**. From straight ahead, the missile body shields most of the plume.
 - **Unpowered coast & stealth cruise:** Once the booster burns out, the plume signature disappears. Subsonic turbojet and stealth cruise missiles (such as Harpoon, Tomahawk, LRASM, or JSM) only show a brief boost plume if surface-launched with a solid booster, then cruise cleanly without a plume.
-- **Chaff clouds:** Chaff and decoys represent volumetric dipole clouds and intentionally do **not** shrink with aspect angle.
+- **Chaff clouds:** Chaff and decoys represent volumetric dipole clouds and intentionally do **not** shrink with aspect angle — and because SPEAR models physical chaff blooms against your unit's live aspect RCS, turning bow-on directly helps chaff outshine your hull (see [Physical Expanding Chaff & Active RF Decoys](../seeker/physical-chaff.md#3-direct-synergy-with-live-radar-signatures-spearrcs)).
 
 ## Surface Ships & Stealth Hulls
 

@@ -68,7 +68,7 @@ When the background task completes:
    - `codexExitCode == 0`
    - `outOfLaneFiles` is empty (revert or investigate any out-of-lane edits immediately)
    - `offlineTestsPassed == true`
-4. Audit `diff.patch` for Unity/Harmony lifecycle bugs, null-safety on Workshop content, zero-GC hot-loop discipline, and scope creep.
+4. Audit `diff.patch` for Unity/Harmony lifecycle bugs, null-safety on Workshop content, zero-GC hot-loop discipline, domain-only naming (no `Phase*`/`Stage*`/`Epic*`/`Bucket*`/`[P#]` in code identifiers, config keys, logs, or UI strings), and scope creep.
 5. For minor polish, fix directly in the worktree (or on integration); for substantive rework, write a focused follow-up brief and dispatch again with `-ReuseWorktree`.
 
 ### 5. Integrate & Clean Up
