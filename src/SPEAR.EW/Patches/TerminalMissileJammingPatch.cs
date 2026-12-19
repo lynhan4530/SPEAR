@@ -458,6 +458,8 @@ namespace DynamicEwMod.Patches
                                 float dur = Mathf.Min(TerminalEwMath.ComputeLockBreakDurationSeconds(in profile, arch), 1.5f);
                                 rec.LockBreakUntilTime = now + dur;
                                 rec.CoastFrozenPos = currentTarget.transform.position;
+                                rec.CoastFrozenGeoPos = new GeoPosition(currentTarget.transform.position);
+                                rec.HasCoastFrozenGeoPos = true;
                             }
 
                             if (rec.Stage == TerminalSoftKillStage.LockBreakCoast &&
@@ -797,6 +799,12 @@ namespace DynamicEwMod.Patches
 
                 if (rec.Stage == TerminalSoftKillStage.LockBreakCoast)
                 {
+                    if (rec.HasCoastFrozenGeoPos)
+                    {
+                        aimPos = rec.CoastFrozenGeoPos.ToUnity();
+                        aimVel = Vector3.zero;
+                        return true;
+                    }
                     if (rec.CoastFrozenPos.sqrMagnitude > 0.001f)
                     {
                         aimPos = rec.CoastFrozenPos;

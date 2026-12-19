@@ -655,7 +655,7 @@ namespace DynamicEwMod.UI
                     {
                         slot.ShowBurnThroughPie = true;
                         float wedgeHeading = isJammed
-                            ? jamBearingDeg
+                            ? Utils.UnityYawToTrueHeading(jamBearingDeg, pos)
                             : Utils.UnityYawToTrueHeading(unit.transform.eulerAngles.y, pos);
                         slot.BurnThroughPie = new PieGeometry
                         {
@@ -682,7 +682,7 @@ namespace DynamicEwMod.UI
                     {
                         CenterLat = pos._latitude,
                         CenterLon = pos._longitude,
-                        Heading = jamBearingDeg,
+                        Heading = Utils.UnityYawToTrueHeading(jamBearingDeg, pos),
                         AngularWidth = 30f,
                         RangeDegrees = (float)(baseRange * 1.05f * UnityToDegrees)
                     };

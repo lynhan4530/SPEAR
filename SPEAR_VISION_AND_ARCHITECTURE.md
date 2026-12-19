@@ -1,6 +1,6 @@
 # SPEAR — Sea Power: Enhanced All-Domain Realism
 
-> **Project Status:** Stage 1 verified; Stage 2 `SPEAR.Seeker` RF propagation & kinematics verified locally<br>
+> **Project Status:** Stage 1 verified; Stage 2 `SPEAR.Seeker` Phases 1–3 (RF propagation, kinematics/INS coast & physical chaff) player-signed off<br>
 > **Architecture:** Unified All-In-One Realism Engine (`SPEAR.Core` + 8 Integrated Domain Subsystems in one `SPEAR.Game.dll`)  
 > **Target Game:** *Sea Power: Naval Combat in the Missile Age* (Unity 2022.3 Mono, `.NET Standard 2.1`, BepInEx 5.4.21, Harmony 2.2, Keel)  
 > **Design Philosophy:** Zero `.ini` overrides · Real-world physics & doctrine first · Zero-GC hot loops · Single unified realism pipeline

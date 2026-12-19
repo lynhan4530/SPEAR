@@ -99,6 +99,10 @@ namespace CecMod.Tests
             Run("BomCommentsQuotesAliasesAndTypoTolerance", TestBomCommentsQuotesAliasesAndTypoTolerance);
             Run("P2027KeyNormalization", TestP2027KeyNormalization);
             Run("EnableExternalProfilesDisabled", TestEnableExternalProfilesDisabled);
+            Run("HyphenatedFilenameAndIniExtensionFallback", TestHyphenatedFilenameAndIniExtensionFallback);
+            Run("LegacyTemplateAndBuilderEnumAliases", TestLegacyTemplateAndBuilderEnumAliases);
+            Run("MidEraAndModernShipTierAudit", TestMidEraAndModernShipTierAudit);
+            Run("VanillaPlatformDatalinkAccuracy", TestVanillaPlatformDatalinkAccuracy);
             Run("LookupFastPathPerformance", TestLookupFastPathPerformance);
 
             Console.WriteLine();
@@ -804,6 +808,199 @@ Datalinks = Usg2Cec
             AssertEqual("Default Tier 3", CecExternalProfileLoader.GetPlatformProfileSource("disabled_test_ship").DisplayTag, "Falls back to Default Tier 3");
             Assert(CecExternalProfileLoader.TryGetPlatformProfile("usn_ddg_burke_f2a_079", out var burke), "Built-in still works when external disabled");
             AssertEqual(CecTier.Tier1, burke.CecTier, "Built-in Tier1 intact");
+        }
+
+        private static void TestHyphenatedFilenameAndIniExtensionFallback()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), "SpearCecHyphenTests_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string modDir = Path.Combine(tempRoot, "ModHyphen");
+                Directory.CreateDirectory(modDir);
+
+                File.WriteAllText(Path.Combine(modDir, "cec-profiles.ini"), @"
+[Missile:custom_mid_era_sam.ini]
+DisplayName = Custom Mid Era SAM
+CecTier = Tier2
+GuidanceFamily = SARH
+RequiredSarhFamily = UsNatoXBandCw
+AllowMidCourseHandoff = true
+
+[Platform:custom_mid_era_ffg.ini]
+DisplayName = Custom Mid Era FFG
+CecTier = Tier2
+Datalinks = Link16, Link11
+");
+
+                var summary = CecExternalProfileLoader.LoadFromDirectories(
+                    new[] { new ExternalModDirectory("ModHyphen", modDir) },
+                    allowExternalOverrides: false);
+
+                AssertEqual(1, summary.LoadedFileCount, "Hyphenated cec-profiles.ini loaded");
+                AssertEqual(1, summary.MissileCount, "Missile parsed from cec-profiles.ini");
+                AssertEqual(1, summary.PlatformCount, "Platform parsed from cec-profiles.ini");
+                Assert(summary.Warnings.Any(w => w.Contains("cec-profiles.ini")), "Expected filename rename warning");
+                Assert(summary.Warnings.Any(w => w.Contains("Stripped '.ini'")), "Expected .ini stripping warning");
+
+                Assert(CecExternalProfileLoader.TryGetMissileProfile("custom_mid_era_sam", out var m), "Missile lookup without .ini");
+                AssertEqual(CecTier.Tier2, m.CecTier, "Missile Tier2");
+                AssertEqual(GuidanceFamily.SARH, m.GuidanceFamily, "Missile SARH");
+                AssertEqual(SarhIllumFamily.UsNatoXBandCw, m.RequiredSarhFamily, "Missile RequiredSarhFamily");
+                AssertEqual(true, m.AllowMidCourseHandoff, "Missile Handoff");
+                AssertEqual("External: ModHyphen", CecExternalProfileLoader.GetMissileProfileSource("custom_mid_era_sam").DisplayTag, "Missile source");
+
+                Assert(CecExternalProfileLoader.TryGetPlatformProfile("custom_mid_era_ffg", out var p), "Platform lookup without .ini");
+                AssertEqual(CecTier.Tier2, p.CecTier, "Platform Tier2");
+            }
+            finally
+            {
+                if (Directory.Exists(tempRoot))
+                    Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+
+        private static void TestLegacyTemplateAndBuilderEnumAliases()
+        {
+            string ini = @"
+[Platform:alias_euro_ship]
+CecTier = Tier1
+Datalinks = PaamsC2, PlanJsidls, FortPoliment
+SarhIllumFamily = EuroIcwi
+
+[Radar:ALIAS_BUK_CW]
+CecTier = Tier2
+Datalinks = FortPoliment
+SarhIllumFamily = RuBukCw
+IsPureCwIlluminator = true
+
+[Missile:alias_arm_passive]
+CecTier = Tier1
+GuidanceFamily = Passive
+AllowLaunchOnRemote = true
+
+[Missile:alias_plan_tvm]
+CecTier = Tier2
+GuidanceFamily = TVM
+RequiredSarhFamily = PlanTvm
+
+[Missile:alias_plan_shtil]
+CecTier = Tier2
+GuidanceFamily = SARH
+RequiredSarhFamily = PlanShtilCw
+
+[Missile:alias_aspide]
+CecTier = Tier2
+GuidanceFamily = SARH
+RequiredSarhFamily = AspideCw
+
+[Missile:alias_skybow]
+CecTier = Tier2
+GuidanceFamily = SARH
+RequiredSarhFamily = TaiwanSkyBow
+";
+
+            var summary = CecExternalProfileLoader.LoadFromSourcesLowestPriorityFirst(
+                new[] { new ExternalIniSource("AliasMod", "cec_profiles.ini", ini) },
+                allowExternalOverrides: false);
+
+            AssertEqual(0, summary.Warnings.Count, $"Legacy template/builder aliases should parse with 0 warnings, got: {string.Join(" | ", summary.Warnings)}");
+
+            Assert(CecExternalProfileLoader.TryGetPlatformProfile("alias_euro_ship", out var plat), "alias_euro_ship loaded");
+            Assert((plat.Datalinks & DatalinkStandard.Link16) != 0, "PaamsC2 -> Link16");
+            Assert((plat.Datalinks & DatalinkStandard.Jsidls) != 0, "PlanJsidls -> Jsidls");
+            Assert((plat.Datalinks & DatalinkStandard.RuFortTvm) != 0, "FortPoliment -> RuFortTvm");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, plat.SarhIllumFamily, "EuroIcwi -> UsNatoXBandCw");
+
+            Assert(CecExternalProfileLoader.TryGetRadarProfile("ALIAS_BUK_CW", out var rad), "ALIAS_BUK_CW loaded");
+            AssertEqual(SarhIllumFamily.RuShtilCw, rad.SarhIllumFamily, "RuBukCw -> RuShtilCw");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("alias_arm_passive", out var arm), "alias_arm_passive loaded");
+            AssertEqual(GuidanceFamily.ARM, arm.GuidanceFamily, "Passive -> ARM");
+            AssertEqual(true, arm.AllowLaunchOnRemote, "ARM Tier1 LOR allowed");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("alias_plan_tvm", out var tvm), "alias_plan_tvm loaded");
+            AssertEqual(SarhIllumFamily.PlanHhq9, tvm.RequiredSarhFamily, "PlanTvm -> PlanHhq9");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("alias_plan_shtil", out var shtil), "alias_plan_shtil loaded");
+            AssertEqual(SarhIllumFamily.PlanHhq16, shtil.RequiredSarhFamily, "PlanShtilCw -> PlanHhq16");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("alias_aspide", out var aspide), "alias_aspide loaded");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, aspide.RequiredSarhFamily, "AspideCw -> UsNatoXBandCw");
+
+            Assert(CecExternalProfileLoader.TryGetMissileProfile("alias_skybow", out var skybow), "alias_skybow loaded");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, skybow.RequiredSarhFamily, "TaiwanSkyBow -> UsNatoXBandCw");
+        }
+
+        private static void TestMidEraAndModernShipTierAudit()
+        {
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["rnn_ffg_van_heemskerck"].CecTier, "Jacob van Heemskerck -> Tier3");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["rnn_ffg_karel"].CecTier, "Karel Doorman baseline -> Tier3");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["rnn_ffg_karel_mlu"].CecTier, "Karel Doorman MLU -> Tier2");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["ran_ddg_perth_91"].CecTier, "Perth 91 -> Tier3");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["usn_cv_forrestal_75_mfd"].CecTier, "Forrestal 75 -> Tier3");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["usn_cvn_nimitz_mfd"].CecTier, "Nimitz MFD -> Tier2");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["jmsdf_kongo_1991"].CecTier, "Kongo 1991 -> Tier2");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["jmsdf_chokai_1991"].CecTier, "Chokai 1991 -> Tier2");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["rn_ff_type23"].CecTier, "Type 23 LIFEX -> Tier2");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["ran_lhd_canberra"].CecTier, "Canberra LHD -> Tier2");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["ko_ddh-971"].CecTier, "Gwanggaeto -> Tier2");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["ko_pkg-711"].CecTier, "Yoon Youngha -> Tier3");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["ins_F-47"].CecTier, "Shivalik -> Tier3");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["usn_ffg_oliver_hazard_perry"].CecTier, "OHP 1980s -> Tier3");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["usn_ddg_adams_late"].CecTier, "Adams -> Tier3");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["usn_dd_spruance_vls"].CecTier, "Spruance VLS -> Tier3");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["usn_ffg_oliver_hazard_perry_mlu"].CecTier, "OHP MLU -> Tier2");
+            AssertEqual(CecTier.Tier1, CecDataTables.Platforms["ran_ddg_hobart"].CecTier, "Hobart AWD -> Tier1");
+            AssertEqual(CecTier.Tier2, CecDataTables.Platforms["rcn_ddg_iroquois_trump"].CecTier, "Iroquois TRUMP -> Tier2");
+            AssertEqual(CecTier.Tier3, CecDataTables.Platforms["rcn_ddh_iroquois_72"].CecTier, "Iroquois 72 -> Tier3");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, CecDataTables.Radars["ROC_TJ_STIR_FCR"].SarhIllumFamily, "ROC_TJ_STIR_FCR -> UsNatoXBandCw");
+        }
+
+        private static void TestVanillaPlatformDatalinkAccuracy()
+        {
+            // Unlisted fallback must never fabricate Link 11.
+            AssertEqual(CecTier.Tier0, PlatformProfile.DefaultTier3.CecTier, "DefaultTier3 unlisted fallback -> Tier0");
+            AssertEqual(DatalinkStandard.None, PlatformProfile.DefaultTier3.Datalinks, "DefaultTier3 unlisted fallback -> None");
+
+            // Cold War fighters, non-NTDS frigates, submarines, civilians, and Iranian boats must NOT have Link 11.
+            string[] noDatalinkUnits =
+            {
+                "usn_f-4j", "usn_f-14a", "usn_f-14b", "usn_fa-18a", "usaf_f-15c",
+                "usn_ff_knox", "usn_ff_knox_72", "usn_ff_knox_84", "usn_dd_gearing_fram2",
+                "usn_ssn_los_angeles", "wp_mig-23mld", "wp_mig-29a", "civ_707", "civ_ms_bulk",
+                "ir_ptg_combattante_II", "usa_ah-64d", "am_tornado_ids"
+            };
+            foreach (string id in noDatalinkUnits)
+            {
+                Assert(CecDataTables.Platforms.TryGetValue(id, out var prof), $"Vanilla/Cold War platform present: {id}");
+                AssertEqual(CecTier.Tier0, prof.CecTier, $"{id} -> Tier0");
+                AssertEqual(DatalinkStandard.None, prof.Datalinks, $"{id} -> None");
+            }
+
+            // Historically verified NATO Link 11 vanilla units.
+            string[] link11Units =
+            {
+                "usn_p-3c", "usn_s-3a", "rn_nimrod_mr1", "rn_nimrod_mr2",
+                "rn_cvs_invincible", "rn_ddg_sheffield", "rn_ff_broadsword",
+                "usn_dd_spruance", "usn_cg_ticonderoga"
+            };
+            foreach (string id in link11Units)
+            {
+                Assert(CecDataTables.Platforms.TryGetValue(id, out var prof), $"Link 11 unit present: {id}");
+                Assert((prof.Datalinks & DatalinkStandard.Link11) != 0, $"{id} has Link 11");
+            }
+
+            // Historically verified Soviet tactical / OTH relay units (must be RuNavalTactical, never Link 11).
+            string[] ruUnits =
+            {
+                "wp_tu-95rt", "wp_ka-25ts", "wp_bpk_kara", "wp_rkr_kresta1", "wp_rkr_kynda", "wp_ssgn_oscar1"
+            };
+            foreach (string id in ruUnits)
+            {
+                Assert(CecDataTables.Platforms.TryGetValue(id, out var prof), $"Soviet tactical unit present: {id}");
+                Assert((prof.Datalinks & DatalinkStandard.RuNavalTactical) != 0, $"{id} has RuNavalTactical");
+                Assert((prof.Datalinks & DatalinkStandard.Link11) == 0, $"{id} must not have NATO Link 11");
+            }
         }
 
         private static void TestLookupFastPathPerformance()

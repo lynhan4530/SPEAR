@@ -288,12 +288,18 @@ namespace SPEAR.CEC.Patches
                 // in its own weapon systems (e.g. an E-2D Hawkeye or consort ship guiding another unit's missile).
                 if (__result.Range <= 0f && __instance._obp?._sensorSystems != null)
                 {
+                    bool isAirTarget = targetObject.isAirTarget();
+                    bool hasLocalAirSight = !isAirTarget || CecCapability.HasLocalRadarSight(__instance, targetObject);
                     float bestDirectRange = 0f;
                     foreach (SensorSystem s in __instance._obp._sensorSystems)
                     {
                         if (!(s is SensorSystemRadar radar))
                             continue;
                         if (radar.IsDestroyed || radar.Inoperable.Value || !radar.IsOn.Value)
+                            continue;
+                        if (isAirTarget && CecCapability.IsNonAirSearchHelperSensor(radar))
+                            continue;
+                        if (isAirTarget && !hasLocalAirSight && CecCapability.IsSyntheticDatalinkSensor(radar))
                             continue;
                         if (!radar.CanGuideAmmo(ap))
                             continue;

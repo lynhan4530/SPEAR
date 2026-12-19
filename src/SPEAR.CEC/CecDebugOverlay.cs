@@ -587,6 +587,84 @@ namespace SPEAR.CEC
                     }
                 }
             }
+
+            DrawMissileSummary(platform);
+        }
+
+        private static void DrawMissileSummary(ObjectBase platform)
+        {
+            var weaponSystems = platform?._obp?._weaponSystems;
+            if (weaponSystems == null || weaponSystems.Count == 0) return;
+
+            int builtInMissiles = 0;
+            int externalMissiles = 0;
+            int defaultMissiles = 0;
+            StringBuilder notable = null;
+            HashSet<string> seenIds = null;
+
+            void InspectAmmo(AmmunitionParameters ap)
+            {
+                if (ap == null || ap._type != Ammunition.Type.Missile || string.IsNullOrEmpty(ap._ammunitionFileName))
+                    return;
+
+                if (seenIds == null)
+                    seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (!seenIds.Add(ap._ammunitionFileName))
+                    return;
+
+                ProfileSourceInfo src = CecCapability.GetMissileProfileSource(ap);
+                switch (src.Kind)
+                {
+                    case ProfileSourceKind.External:
+                        externalMissiles++;
+                        if (notable == null) notable = new StringBuilder();
+                        if (notable.Length > 0) notable.Append(", ");
+                        notable.Append(ap._ammunitionFileName);
+                        break;
+                    case ProfileSourceKind.BuiltIn:
+                        builtInMissiles++;
+                        break;
+                    default:
+                        defaultMissiles++;
+                        break;
+                }
+            }
+
+            for (int i = 0; i < weaponSystems.Count; i++)
+            {
+                var ws = weaponSystems[i];
+                if (ws == null) continue;
+                InspectAmmo(ws._ammoForEngage?._ap);
+                InspectAmmo(ws._ammunitionOnWeapon?._ap);
+
+                var magList = ws._vwp?._associatedMagazine?._ammunitionList;
+                if (magList != null)
+                {
+                    for (int j = 0; j < magList.Count; j++)
+                        InspectAmmo(magList[j]?._ap);
+                }
+
+                if (ws is WeaponSystemHardpoint hp && hp._weapons != null)
+                {
+                    for (int j = 0; j < hp._weapons.Count; j++)
+                        InspectAmmo(hp._weapons[j]?._ap);
+                }
+            }
+
+            if (builtInMissiles + externalMissiles + defaultMissiles > 0)
+            {
+                string summary = $"<b>Missile Profiles:</b> {builtInMissiles} Built-in";
+                if (externalMissiles > 0)
+                    summary += $"  |  <color=#4FC3F7>{externalMissiles} External</color>";
+                if (defaultMissiles > 0)
+                    summary += $"  |  <color=orange>{defaultMissiles} Fallback (Default Tier 3)</color>";
+                GUILayout.Label(summary);
+
+                if (notable != null && notable.Length > 0)
+                {
+                    GUILayout.Label($"<color=#4FC3F7><b>External Missiles:</b> {notable}</color>");
+                }
+            }
         }
 
         private static void DrawExternalProfilesStatus()

@@ -13,7 +13,7 @@ Realistic missile seeker physics across active radar (`ARH`), semi-active radar 
 | Control / Panel | What It Shows |
 | --- | --- |
 | **Native Missile Seeker Panel** | Click any in-flight RF missile to see its seeker tier (`Adv Digital`, `AESA`, etc.) and live tags: `[CHAFF]`, `[DECOY]`, `[JAM+CHAFF]`, `[CENTROID]`, `[GIMBAL LIMIT]`, `[DL CUE]`, `[COASTING]`, `[NOTCH]`, `[MULTIPATH]`, `[LOOK-DOWN]`, `[BOL GATE]`. |
-| **`Ctrl+Shift+F7`** | Opens **SPEAR Seeker Diagnostics** with live sea state, wind speed, active physical chaff clouds, seduction/coast/gimbal counters, and external profile reload. |
+| **`Ctrl+Shift+F7`** | Opens **SPEAR Seeker Diagnostics** with live sea state, wind speed, active physical chaff clouds, seduction/coast/gimbal counters, **`BALLISTIC`** abort state, live airborne radial velocity vs. notch gate (`Vr/gate`), and external profile reload. |
 | **Optional Modder Overrides** | Drop a `seeker_profiles.ini` (or `seeker/*.ini`) into a mod folder using the template to add custom RF seekers or countermeasures. |
 
 ---

@@ -796,10 +796,17 @@ namespace SPEAR.CEC.Patches
                 AmmunitionParameters ap = __instance._ammoForEngage?._ap;
                 if (ap == null && __instance is WeaponSystemHardpoint hp && hp._weapons != null && hp._weapons.Count > 0)
                     ap = hp._weapons[0]?._ap;
+                bool isAirTarget = __instance._targetObject.isAirTarget();
+                bool hasLocalAirSight = !isAirTarget
+                    || __instance._baseObject == null
+                    || CecCapability.HasLocalRadarSight(__instance._baseObject, __instance._targetObject);
+
                 __result = false;
                 foreach (SensorSystem associatedSensor in __instance._vwp._associatedSensors)
                 {
                     if (associatedSensor is SensorSystemRadar radar
+                        && !(isAirTarget && CecCapability.IsNonAirSearchHelperSensor(radar))
+                        && !(isAirTarget && !hasLocalAirSight && radar._baseObject == __instance._baseObject && CecCapability.IsSyntheticDatalinkSensor(radar))
                         && (ap == null || radar.CanGuideAmmo(ap))
                         && radar.HasFreeTargetChannels(__instance._targetObject)
                         && radar.HasFreeWeaponChannels()

@@ -78,7 +78,7 @@ namespace SPEAR.Seeker.Patches
                 }
                 else if (rec.Coast.IsCoasting)
                 {
-                    desiredLook = SeekerStateManager.ToVector3(in rec.Coast.PredictedPosU) - missilePos;
+                    desiredLook = rec.ResolveTerminalPredictedUnityPos() - missilePos;
                 }
                 else
                 {
@@ -111,29 +111,62 @@ namespace SPEAR.Seeker.Patches
             double now = GameTime.missionElapsedTime;
             rec.LastTouchTime = now;
             rec.LastEvalTime = now;
+            rec.IsSeekerActive = true;
+
+            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            if (rec.BallisticAbortActive)
+            {
+                __instance._lockedOnCountermeasure = null;
+                __instance._strongestSensorEcho = null;
+                __instance._lockedOnTarget = null;
+                __instance._firstLockedOnTarget = null;
+                rec.IsGimbalLimited = false;
+                return;
+            }
+
+            float hardGimbalEdge = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(
+                profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
+
+            if (__instance._strongestSensorEcho != null
+                && __instance._strongestSensorEcho._objectBase != null
+                && __instance._strongestSensorEcho._objectBase is not ChaffCloud)
+            {
+                float echoOffBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(
+                    missile, __instance._strongestSensorEcho._objectBase.transform.position, isPop);
+                if (echoOffBore >= hardGimbalEdge)
+                {
+                    __instance._strongestSensorEcho = null;
+                    __instance._lockedOnTarget = null;
+                }
+            }
+
+            ObjectBase inspectTarget = __instance._strongestSensorEcho?._objectBase
+                ?? (RefTargetObject != null ? RefTargetObject(__instance) : null)
+                ?? missile.CurrentIntendedTargetObject
+                ?? missile.CurrentTarget;
+            if (inspectTarget != null && !inspectTarget.IsDestroyed)
+            {
+                SeekerStateManager.UpdateTargetTelemetry(rec, missile, inspectTarget, isPop);
+                SeekerKinematicsHelpers.ObserveTargetForwardAspect(missile, rec, inspectTarget);
+            }
 
             bool hojActive = (now - rec.LastHojTime) < 0.05;
             bool ewJammed = SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(missile);
+            rec.IsEwJammed = ewJammed;
             if (hojActive || ewJammed)
             {
                 rec.Coast.CancelCoast(clearPriorLock: ewJammed);
+                rec.ClearTerminalGeoAnchors(clearPriorLock: ewJammed);
                 rec.IsGimbalLimited = false;
                 rec.PrevIsGimbalLimited = false;
                 return;
             }
 
-            ObjectBase inspectTarget = __instance._strongestSensorEcho?._objectBase
-                ?? (RefTargetObject != null ? RefTargetObject(__instance) : missile.CurrentIntendedTargetObject);
             if (inspectTarget != null && !inspectTarget.IsDestroyed)
             {
-                bool isPop = missile._poppingUp || missile._hasPoppedUp;
-                float offBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(missile, inspectTarget.transform.position, isPop);
-                rec.LastOffBoresightDeg = offBore;
-                rec.TargetName = inspectTarget.DisplayNameShort ?? string.Empty;
-                rec.SlantRangeNm = (inspectTarget.transform.position - missile.transform.position).magnitude * SpearUnits.NmiPerUnity;
-                rec.TargetAltMeters = inspectTarget.AltitudeOverClutter * SpearUnits.MetersPerUnity;
+                float offBore = rec.LastOffBoresightDeg;
 
-                float gimbalEdge = profile.EffectiveGimbalHalfDeg + missile._ap._seekerFOV * 0.5f;
+                float gimbalEdge = hardGimbalEdge;
                 bool gimbalLim = __instance._strongestSensorEcho == null
                     && offBore >= gimbalEdge;
                 if (gimbalLim && !rec.PrevIsGimbalLimited)
@@ -161,6 +194,7 @@ namespace SPEAR.Seeker.Patches
                 bool reacquired = rec.Coast.BeginOrUpdateLock(
                     SeekerStateManager.ToVec3(locked.transform.position),
                     SeekerStateManager.ToVec3(locked.UnityVelocityVector));
+                rec.SetTerminalLockGeoAnchor(locked.transform.position);
                 if (reacquired)
                 {
                     rec.LastReacquireTime = now;
@@ -173,12 +207,28 @@ namespace SPEAR.Seeker.Patches
                 if (__instance._firstLockedOnTarget == null)
                     __instance._firstLockedOnTarget = locked;
             }
-            else if (rec.Coast.HasPriorLock)
+            else
             {
-                ObjectBase intended = missile.CurrentIntendedTargetObject;
+                ObjectBase intended = rec.OriginalTargetBeforeChaff ?? missile.CurrentIntendedTargetObject;
+                // If an unlocked active SARH missile has already flown past its target's 90° beam
+                // (in any flight stage), latch ballistic abort immediately so vanilla steering cannot pull a 180° U-turn.
+                if (intended != null
+                    && !intended.IsDestroyed
+                    && !rec.LockedCountermeasureActive
+                    && (rec.HasEverBeenAheadOfTarget || rec.WasChaffCaptured || missile._flightStage == WeaponBase.FlightStage.TerminalApproach)
+                    && Vector3.Dot(intended.transform.position - missile.transform.position, missile.transform.forward) <= 0f)
+                {
+                    SeekerKinematicsHelpers.TriggerBallisticAbort(missile, rec, now, "SARH target behind 90° beam");
+                    return;
+                }
+
+                if (!rec.Coast.HasPriorLock)
+                    return;
+
                 if (intended != null && intended.IsDestroyed)
                 {
                     rec.Coast.CancelCoast(clearPriorLock: true);
+                    rec.ClearTerminalGeoAnchors(clearPriorLock: true);
                     return;
                 }
 
@@ -197,6 +247,7 @@ namespace SPEAR.Seeker.Patches
                     if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
                         SeekerPlugin.Log.LogInfo($"[Seeker] SARH ILLUM DROP ABORT {rec.AmmoName}#{missile.UniqueID} (illumOn={illum != null && illum.IsOn.Value}, inop={illum != null && illum.Inoperable.Value}, lostForever={missile.ConnectionLostForever.Value})");
                     rec.Coast.CancelCoast(clearPriorLock: true);
+                    rec.ClearTerminalGeoAnchors(clearPriorLock: true);
                     return;
                 }
 
@@ -206,6 +257,7 @@ namespace SPEAR.Seeker.Patches
                 float imuRate = profile.MidCourseInsDriftDegPerMin;
 
                 bool wasCoasting = rec.Coast.IsCoasting;
+                rec.SyncTerminalFrozenAnchorFromGeo();
                 bool stillCoasting = rec.Coast.StepTerminalCoast(
                     now,
                     SeekerStateManager.ToVec3(missile.transform.position),
@@ -220,15 +272,21 @@ namespace SPEAR.Seeker.Patches
                     missile._isTargetAirborne,
                     out bool justEnteredCoast);
 
-                if (stillCoasting && justEnteredCoast)
+                if (stillCoasting)
                 {
-                    SeekerStateManager.InsCoastEvents++;
-                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                        SeekerPlugin.Log.LogInfo($"[Seeker] SARH COAST START {rec.AmmoName}#{missile.UniqueID} imu={imuRate:F3}°/min");
+                    rec.SaveTerminalPredictedGeoAnchor();
+                    if (justEnteredCoast)
+                    {
+                        SeekerStateManager.InsCoastEvents++;
+                        if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                            SeekerPlugin.Log.LogInfo($"[Seeker] SARH COAST START {rec.AmmoName}#{missile.UniqueID} imu={imuRate:F3}°/min");
+                    }
                 }
-                else if (!stillCoasting && wasCoasting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                else
                 {
-                    SeekerPlugin.Log.LogInfo($"[Seeker] SARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
+                    rec.ClearTerminalGeoAnchors(clearPriorLock: !rec.Coast.HasPriorLock);
+                    if (wasCoasting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker] SARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
                 }
             }
         }
@@ -268,6 +326,12 @@ namespace SPEAR.Seeker.Patches
             WeaponBase wb = RefSeekerAmmo(__instance);
             if (wb is not Missile missile || !SeekerStateManager.IsRfSeekerMissile(missile))
                 return true;
+
+            if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord abortRec)
+                && abortRec.BallisticAbortActive)
+            {
+                return false;
+            }
 
             ObjectBase target = RefTargetObject(__instance);
             if (target == null || target.IsDestroyed || !target.isAirTarget())
@@ -376,7 +440,7 @@ namespace SPEAR.Seeker.Patches
                 __instance.UniqueID,
                 target.UniqueID);
 
-            if (isCmd)
+            if (isCmd || (isSarh && !__instance._seeker.isActive()))
             {
                 SeekerStateManager.RecordEval(
                     __instance, target, in profile, in eval, isBistatic: false, lockBlocked: eval.IsLockBlocked);
@@ -390,6 +454,29 @@ namespace SPEAR.Seeker.Patches
             bool deepNotch = eval.Lookdown.IsNotched
                 && eval.Lookdown.NotchDepth01 >= 0.75f
                 && distU > fcrMaxU * 0.25f;
+
+            if (isCmd)
+            {
+                SeekerTelemetryRecord cmdRec = SeekerStateManager.GetOrCreateRecord(__instance, in profile);
+                if (cmdRec != null)
+                {
+                    if (cmdRec.BallisticAbortActive)
+                    {
+                        __instance.ConnectionLost.Value = true;
+                        __instance.ConnectionLostForever.Value = true;
+                        return;
+                    }
+                    SeekerKinematicsHelpers.ObserveTargetForwardAspect(__instance, cmdRec, target);
+                    // Pure RadioCommand SAMs must not pull a 180° boomerang turn after passing target.
+                    if ((cmdRec.HasEverBeenAheadOfTarget || cmdRec.WasChaffCaptured || __instance._flightStage == WeaponBase.FlightStage.TerminalApproach)
+                        && __instance._seeker._lockedOnCountermeasure == null
+                        && Vector3.Dot(target.transform.position - __instance.transform.position, __instance.transform.forward) <= 0f)
+                    {
+                        SeekerKinematicsHelpers.TriggerBallisticAbort(__instance, cmdRec, GameTime.missionElapsedTime, "CMD target behind 90° beam");
+                        return;
+                    }
+                }
+            }
 
             if (eval.IsLockBlocked || deepNotch || distU > fcrMaxU * eval.CombinedRangeMultiplier)
             {

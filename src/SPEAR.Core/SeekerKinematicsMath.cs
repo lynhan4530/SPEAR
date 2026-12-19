@@ -10,8 +10,91 @@ namespace SPEAR.Core
     public static class SeekerKinematicsMath
     {
         public const float DefaultAntennaCoastTimeSec = 5.0f;
+        public const float MaxDatalinkCoastSec = 10.0f;
+        public const float OneWayDatalinkCadenceSec = 1.0f;
+        public const float TwoWayDatalinkCadenceSec = 0.5f;
+        public const float OneWayDatalinkSigmaDeg = 0.15f;
+        public const float TwoWayDatalinkSigmaDeg = 0.08f;
+        public const float OneWayDatalinkMinErrMeters = 45f;
+        public const float TwoWayDatalinkMinErrMeters = 25f;
         public const float BasketPassRangeUnity = 0.5f * SpearUnits.UnityPerNmi;
+        public const float ChaffCpaPassRadiusUnity = 1.0f * SpearUnits.UnityPerNmi;
         private const float DegToRad = (float)(Math.PI / 180.0);
+
+        /// <summary>
+        /// Physical hard off-boresight tracking limit: antenna gimbal stop plus narrow RF track
+        /// half-beamwidth margin (capped at 6 deg). Vanilla Sea Power stores wide 60-120 deg search
+        /// cones in SeekerFOV, which must never be added raw onto the mechanical gimbal stop.
+        /// </summary>
+        public static float ComputeHardGimbalEdgeDeg(float effectiveGimbalHalfDeg, float seekerFovDeg)
+        {
+            float gimbal = effectiveGimbalHalfDeg > 0f ? effectiveGimbalHalfDeg : 45f;
+            float beamHalf = Math.Clamp(seekerFovDeg * 0.5f, 2f, 6f);
+            float edge = gimbal + beamHalf;
+            return edge > 75f ? 75f : edge;
+        }
+
+        /// <summary>
+        /// Unified off-boresight limit for both chaff capture and chaff lock maintenance, preventing
+        /// drop-and-recapture oscillation and preventing seekers from orbiting stationary chaff abeam.
+        /// </summary>
+        public static float ComputeChaffGimbalEdgeDeg(float effectiveGimbalHalfDeg, float seekerFovDeg)
+        {
+            float edge = ComputeHardGimbalEdgeDeg(effectiveGimbalHalfDeg, seekerFovDeg);
+            return edge > 65f ? 65f : edge;
+        }
+
+        /// <summary>
+        /// Returns true once a missile has flown past or outside the physical cone of an intangible
+        /// chaff/decoy cloud (behind 90 deg beam, past hard gimbal stop, or past closest point of
+        /// approach within 1 nm with non-positive closing velocity).
+        /// </summary>
+        public static bool HasPassedCountermeasureCpa(
+            in Vec3 missilePosU,
+            in Vec3 missileVelU,
+            in Vec3 missileFwdUnit,
+            in Vec3 cloudPosU,
+            in Vec3 cloudVelU,
+            float chaffGimbalEdgeDeg,
+            bool horizontalOnly = false)
+        {
+            Vec3 toCloud = cloudPosU - missilePosU;
+            Vec3 fwd = missileFwdUnit;
+            Vec3 relVel = missileVelU - cloudVelU;
+            if (horizontalOnly)
+            {
+                toCloud = new Vec3(toCloud.X, 0f, toCloud.Z);
+                fwd = new Vec3(fwd.X, 0f, fwd.Z);
+                relVel = new Vec3(relVel.X, 0f, relVel.Z);
+            }
+
+            float distSq = toCloud.LengthSq;
+            if (distSq < 1e-6f)
+                return true;
+
+            float fwdLenSq = fwd.LengthSq;
+            if (fwdLenSq > 1e-6f)
+            {
+                float dotFwd = Vec3.Dot(toCloud, fwd);
+                if (dotFwd <= 0f)
+                    return true;
+
+                float cosOff = dotFwd / MathF.Sqrt(distSq * fwdLenSq);
+                float clampedEdge = Math.Clamp(chaffGimbalEdgeDeg, 10f, 75f);
+                if (cosOff <= MathF.Cos(clampedEdge * DegToRad))
+                    return true;
+            }
+
+            // Intangible chaff cloud has no proximity-fuze detonation: once the missile reaches CPA
+            // within 1 nm and begins opening range (closing velocity <= 0), it has flown through/past it.
+            if (distSq <= ChaffCpaPassRadiusUnity * ChaffCpaPassRadiusUnity && relVel.LengthSq > 1e-6f)
+            {
+                if (Vec3.Dot(toCloud, relVel) <= 0f)
+                    return true;
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// Flat-plate phased-array off-boresight detection range multiplier:
@@ -72,6 +155,10 @@ namespace SPEAR.Core
         public bool IsCoasting;
         public bool DatalinkCued;
         public double CoastStartTime;
+        public double BlindCoastStartTime;
+        public double LastDatalinkPulseTime;
+        public int DatalinkPulseCount;
+        public bool LastDatalinkPulseJustFired;
         public float LastCoastElapsedSec;
         public Vec3 FrozenPosU;
         public Vec3 FrozenVelU;
@@ -89,6 +176,10 @@ namespace SPEAR.Core
             IsCoasting = false;
             DatalinkCued = false;
             CoastStartTime = 0.0;
+            BlindCoastStartTime = 0.0;
+            LastDatalinkPulseTime = double.NegativeInfinity;
+            DatalinkPulseCount = 0;
+            LastDatalinkPulseJustFired = false;
             LastCoastElapsedSec = 0f;
             FrozenPosU = default;
             FrozenVelU = default;
@@ -119,6 +210,9 @@ namespace SPEAR.Core
             HasPriorLock = true;
             IsCoasting = false;
             DatalinkCued = false;
+            LastDatalinkPulseTime = double.NegativeInfinity;
+            DatalinkPulseCount = 0;
+            LastDatalinkPulseJustFired = false;
             LastCoastElapsedSec = 0f;
             FrozenPosU = targetPosU;
             FrozenVelU = targetVelU;
@@ -130,6 +224,9 @@ namespace SPEAR.Core
         {
             IsCoasting = false;
             DatalinkCued = false;
+            LastDatalinkPulseTime = double.NegativeInfinity;
+            DatalinkPulseCount = 0;
+            LastDatalinkPulseJustFired = false;
             LastCoastElapsedSec = 0f;
             if (clearPriorLock)
                 HasPriorLock = false;
@@ -151,9 +248,14 @@ namespace SPEAR.Core
             in Vec3 dlCueVelU,
             float maxCoastSec,
             bool isAirborneTarget,
-            out bool justEnteredCoast)
+            out bool justEnteredCoast,
+            PostPitbullDatalinkKind datalinkKind = PostPitbullDatalinkKind.OneWayLauncher,
+            float supportRadarRangeU = 0f,
+            float maxCueOffVelDeg = 70f,
+            int missileSeed = 0)
         {
             justEnteredCoast = false;
+            LastDatalinkPulseJustFired = false;
             if (!HasPriorLock || maxCoastSec <= 0f)
             {
                 CancelCoast(clearPriorLock: false);
@@ -164,34 +266,112 @@ namespace SPEAR.Core
             {
                 IsCoasting = true;
                 CoastStartTime = now;
+                BlindCoastStartTime = now;
+                LastDatalinkPulseTime = double.NegativeInfinity;
+                DatalinkPulseCount = 0;
                 LastCoastElapsedSec = 0f;
                 justEnteredCoast = true;
             }
 
-            if (hasDatalinkCue)
+            double totalElapsed = now - CoastStartTime;
+            if (totalElapsed < 0.0) totalElapsed = 0.0;
+            LastCoastElapsedSec = (float)totalElapsed;
+
+            if (hasDatalinkCue && datalinkKind != PostPitbullDatalinkKind.None)
             {
+                // Finite total continuous datalink-only coast ceiling (no infinite coast without seeker re-lock).
+                if (totalElapsed > SeekerKinematicsMath.MaxDatalinkCoastSec)
+                {
+                    CancelCoast(clearPriorLock: true);
+                    return false;
+                }
+
+                // Never allow [DL CUE] to turn a missile behind its 90° beam or outside forward re-cue envelope.
+                Vec3 toDl = dlCuePosU - missilePosU;
+                float velLenSq = missileVelU.LengthSq;
+                if (velLenSq > 1e-6f)
+                {
+                    float dot = Vec3.Dot(toDl, missileVelU);
+                    if (dot <= 0f)
+                    {
+                        CancelCoast(clearPriorLock: true);
+                        return false;
+                    }
+                    float toLenSq = toDl.LengthSq;
+                    if (toLenSq > 1e-6f)
+                    {
+                        float cosAng = dot / MathF.Sqrt(toLenSq * velLenSq);
+                        float clampedMaxDeg = Math.Clamp(maxCueOffVelDeg, 15f, 75f);
+                        if (cosAng < MathF.Cos(clampedMaxDeg * (float)(Math.PI / 180.0)))
+                        {
+                            CancelCoast(clearPriorLock: true);
+                            return false;
+                        }
+                    }
+                }
+
+                // Discrete uplink cadence (0.5 s for 2-way/networked, 1.0 s for 1-way launcher)
+                // plus realistic supporting-radar cross-range track uncertainty (prevents 60 Hz god-mode kills
+                // against cleanly notched targets when the missile's own active seeker never reacquires).
+                bool isTwoWay = datalinkKind == PostPitbullDatalinkKind.TwoWayNetwork;
+                float cadenceSec = isTwoWay
+                    ? SeekerKinematicsMath.TwoWayDatalinkCadenceSec
+                    : SeekerKinematicsMath.OneWayDatalinkCadenceSec;
+
+                if (double.IsNegativeInfinity(LastDatalinkPulseTime) || (now - LastDatalinkPulseTime) >= cadenceSec)
+                {
+                    LastDatalinkPulseTime = now;
+                    DatalinkPulseCount++;
+                    LastDatalinkPulseJustFired = true;
+
+                    float sigmaRad = (isTwoWay
+                        ? SeekerKinematicsMath.TwoWayDatalinkSigmaDeg
+                        : SeekerKinematicsMath.OneWayDatalinkSigmaDeg) * (float)(Math.PI / 180.0);
+                    float minErrU = (isTwoWay
+                        ? SeekerKinematicsMath.TwoWayDatalinkMinErrMeters
+                        : SeekerKinematicsMath.OneWayDatalinkMinErrMeters) * SpearUnits.UnityPerMeter;
+                    float rangeU = supportRadarRangeU > 0f
+                        ? supportRadarRangeU
+                        : MathF.Sqrt((dlCuePosU - launchPosU).LengthSq);
+                    float errMagU = Math.Max(minErrU, rangeU * sigmaRad);
+
+                    Vec3 errOffset = ComputeDeterministicTrackError(missileSeed, DatalinkPulseCount, errMagU, isAirborneTarget);
+                    FrozenPosU = dlCuePosU + errOffset;
+                    FrozenVelU = dlCueVelU;
+                }
+
                 DatalinkCued = true;
-                FrozenPosU = dlCuePosU;
-                FrozenVelU = dlCueVelU;
-                PredictedPosU = dlCuePosU;
-                CoastStartTime = now;
-                LastCoastElapsedSec = 0f;
+                double pulseDt = now - LastDatalinkPulseTime;
+                if (pulseDt < 0.0) pulseDt = 0.0;
+                Vec3 pred = FrozenPosU + FrozenVelU * (float)pulseDt;
+                float minDlAlt = isAirborneTarget ? 0.05f : 0.0f;
+                if (pred.Y < minDlAlt)
+                    pred = new Vec3(pred.X, minDlAlt, pred.Z);
+                PredictedPosU = pred;
                 return true;
             }
 
-            DatalinkCued = false;
-            double dt = now - CoastStartTime;
-            if (dt < 0.0) dt = 0.0;
-            LastCoastElapsedSec = (float)dt;
+            // Transitioning from [DL CUE] to pure blind INS (e.g., shooter turned cold or EW jammed uplink):
+            // freeze INS at the current predicted basket and start the blind coast window from now.
+            if (DatalinkCued)
+            {
+                DatalinkCued = false;
+                FrozenPosU = PredictedPosU;
+                BlindCoastStartTime = now;
+                LastDatalinkPulseJustFired = true; // signal caller to refresh geo anchor
+            }
 
-            if (dt > maxCoastSec)
+            double blindDt = now - BlindCoastStartTime;
+            if (blindDt < 0.0) blindDt = 0.0;
+
+            if (blindDt > maxCoastSec || totalElapsed > SeekerKinematicsMath.MaxDatalinkCoastSec)
             {
                 CancelCoast(clearPriorLock: true);
                 return false;
             }
 
-            Vec3 rawPred = FrozenPosU + FrozenVelU * (float)dt;
-            float driftDeg = SeekerKinematicsMath.ComputeDriftAngleDeg(insDriftValue, imuDriftDegPerMin, dt);
+            Vec3 rawPred = FrozenPosU + FrozenVelU * (float)blindDt;
+            float driftDeg = SeekerKinematicsMath.ComputeDriftAngleDeg(insDriftValue, imuDriftDegPerMin, blindDt);
             Vec3 drifted = SeekerKinematicsMath.RotateHorizontalAroundOrigin(in launchPosU, in rawPred, driftDeg);
 
             float minAlt = isAirborneTarget ? 0.05f : 0.0f;
@@ -200,17 +380,30 @@ namespace SPEAR.Core
 
             PredictedPosU = drifted;
 
-            // Expire if the missile has flown past the predicted coast basket at close range.
+            // Expire immediately once the predicted coast basket passes behind the missile's 90° beam plane
+            // (regardless of lateral miss distance after chaff/evasion — never pull a 180° boomerang turn).
             Vec3 toBasket = PredictedPosU - missilePosU;
-            float distSq = toBasket.LengthSq;
-            float passRangeSq = SeekerKinematicsMath.BasketPassRangeUnity * SeekerKinematicsMath.BasketPassRangeUnity;
-            if (distSq < passRangeSq && Vec3.Dot(toBasket, missileVelU) < 0f)
+            if (missileVelU.LengthSq > 1e-6f && Vec3.Dot(toBasket, missileVelU) <= 0f)
             {
                 CancelCoast(clearPriorLock: true);
                 return false;
             }
 
             return true;
+        }
+
+        private static Vec3 ComputeDeterministicTrackError(int seed, int pulseIndex, float sigmaU, bool isAirborne)
+        {
+            unchecked
+            {
+                uint h = (uint)(seed * 73856093) ^ (uint)(pulseIndex * 19349663) ^ 0x9E3779B9u;
+                h ^= h >> 16;
+                h *= 0x85EBCA6Bu;
+                h ^= h >> 13;
+                float angleRad = (h & 0xFFFFu) / 65535f * (float)(Math.PI * 2.0);
+                float vertFrac = isAirborne ? ((((h >> 16) & 0xFFu) / 255f) - 0.5f) * 0.5f : 0f;
+                return new Vec3(MathF.Cos(angleRad) * sigmaU, vertFrac * sigmaU, MathF.Sin(angleRad) * sigmaU);
+            }
         }
 
         /// <summary>

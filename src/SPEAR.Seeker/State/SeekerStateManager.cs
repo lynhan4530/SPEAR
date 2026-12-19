@@ -19,6 +19,8 @@ namespace SPEAR.Seeker.State
         internal double LastTouchTime;
         internal float SlantRangeNm;
         internal float TargetAltMeters;
+        internal bool TargetIsAirborne;
+        internal float LiveRadialVelocityKt;
         internal bool IsBistatic;
         internal bool ActiveLockBlocked;
 
@@ -29,10 +31,18 @@ namespace SPEAR.Seeker.State
 
         // Kinematics, blind 3D INS coast, [DL CUE], BOL/swarm, and physical chaff telemetry
         internal InsCoastState Coast;
+        internal GeoPosition MidCourseFrozenGeoPos;
+        internal bool HasMidCourseFrozenGeoPos;
+        internal GeoPosition TerminalCoastFrozenGeoPos;
+        internal bool HasTerminalCoastFrozenGeoPos;
+        internal GeoPosition TerminalCoastPredictedGeoPos;
+        internal bool HasTerminalCoastPredictedGeoPos;
         internal double LastHojTime;
         internal double LastReacquireTime;
         internal float LastOffBoresightDeg;
         internal float LastAesaScanLossMult;
+        internal bool IsSeekerActive;
+        internal bool IsEwJammed;
         internal bool IsGimbalLimited;
         internal bool BolGateApplied;
         internal int BolStickyTargetUid;
@@ -49,6 +59,33 @@ namespace SPEAR.Seeker.State
         internal Vector3 CentroidOffsetWorld;
         internal ObjectBase OriginalTargetBeforeChaff;
         internal double LastChaffEvalTime;
+        internal bool BallisticAbortActive;
+        internal bool HasEverBeenAheadOfTarget;
+        internal bool WasChaffCaptured;
+        private int _passedChaffUid0;
+        private int _passedChaffUid1;
+        private int _passedChaffUid2;
+        private int _passedChaffUid3;
+        private int _passedChaffCursor;
+
+        internal void MarkChaffPassed(int uid)
+        {
+            if (uid == 0 || IsChaffPassed(uid))
+                return;
+            switch (_passedChaffCursor & 3)
+            {
+                case 0: _passedChaffUid0 = uid; break;
+                case 1: _passedChaffUid1 = uid; break;
+                case 2: _passedChaffUid2 = uid; break;
+                default: _passedChaffUid3 = uid; break;
+            }
+            _passedChaffCursor++;
+        }
+
+        internal bool IsChaffPassed(int uid)
+        {
+            return uid != 0 && (uid == _passedChaffUid0 || uid == _passedChaffUid1 || uid == _passedChaffUid2 || uid == _passedChaffUid3);
+        }
 
         internal void Reset(int missileUid, string ammoName, string guidanceLabel, in RfSeekerProfile profile)
         {
@@ -62,6 +99,8 @@ namespace SPEAR.Seeker.State
             LastTouchTime = -1000.0;
             SlantRangeNm = 0f;
             TargetAltMeters = 0f;
+            TargetIsAirborne = false;
+            LiveRadialVelocityKt = 0f;
             IsBistatic = false;
             ActiveLockBlocked = false;
             PrevInLookdown = false;
@@ -69,10 +108,18 @@ namespace SPEAR.Seeker.State
             PrevIsMultipath = false;
             PrevIsWaveShadowed = false;
             Coast.Reset();
+            MidCourseFrozenGeoPos = default;
+            HasMidCourseFrozenGeoPos = false;
+            TerminalCoastFrozenGeoPos = default;
+            HasTerminalCoastFrozenGeoPos = false;
+            TerminalCoastPredictedGeoPos = default;
+            HasTerminalCoastPredictedGeoPos = false;
             LastHojTime = -1000.0;
             LastReacquireTime = -1000.0;
             LastOffBoresightDeg = 0f;
             LastAesaScanLossMult = 1f;
+            IsSeekerActive = false;
+            IsEwJammed = false;
             IsGimbalLimited = false;
             BolGateApplied = false;
             BolStickyTargetUid = 0;
@@ -88,6 +135,60 @@ namespace SPEAR.Seeker.State
             CentroidOffsetWorld = Vector3.zero;
             OriginalTargetBeforeChaff = null;
             LastChaffEvalTime = -1000.0;
+            BallisticAbortActive = false;
+            HasEverBeenAheadOfTarget = false;
+            WasChaffCaptured = false;
+            _passedChaffUid0 = 0;
+            _passedChaffUid1 = 0;
+            _passedChaffUid2 = 0;
+            _passedChaffUid3 = 0;
+            _passedChaffCursor = 0;
+        }
+
+        internal void SetMidCourseGeoAnchor(Vector3 posU)
+        {
+            MidCourseFrozenGeoPos = new GeoPosition(posU);
+            HasMidCourseFrozenGeoPos = true;
+        }
+
+        internal void SyncMidCourseAnchorFromGeo()
+        {
+            if (HasMidCourseFrozenGeoPos)
+                Coast.MidCourseFrozenPosU = SeekerStateManager.ToVec3(MidCourseFrozenGeoPos.ToUnity());
+        }
+
+        internal void SetTerminalLockGeoAnchor(Vector3 posU)
+        {
+            TerminalCoastFrozenGeoPos = new GeoPosition(posU);
+            HasTerminalCoastFrozenGeoPos = true;
+            TerminalCoastPredictedGeoPos = TerminalCoastFrozenGeoPos;
+            HasTerminalCoastPredictedGeoPos = true;
+        }
+
+        internal void SyncTerminalFrozenAnchorFromGeo()
+        {
+            if (HasTerminalCoastFrozenGeoPos)
+                Coast.FrozenPosU = SeekerStateManager.ToVec3(TerminalCoastFrozenGeoPos.ToUnity());
+        }
+
+        internal void SaveTerminalPredictedGeoAnchor()
+        {
+            TerminalCoastPredictedGeoPos = new GeoPosition(SeekerStateManager.ToVector3(in Coast.PredictedPosU));
+            HasTerminalCoastPredictedGeoPos = true;
+        }
+
+        internal Vector3 ResolveTerminalPredictedUnityPos()
+        {
+            return HasTerminalCoastPredictedGeoPos
+                ? TerminalCoastPredictedGeoPos.ToUnity()
+                : SeekerStateManager.ToVector3(in Coast.PredictedPosU);
+        }
+
+        internal void ClearTerminalGeoAnchors(bool clearPriorLock)
+        {
+            HasTerminalCoastPredictedGeoPos = false;
+            if (clearPriorLock)
+                HasTerminalCoastFrozenGeoPos = false;
         }
     }
 
@@ -181,6 +282,14 @@ namespace SPEAR.Seeker.State
             SeekerDataProvenance.Ini => "[INI]",
             SeekerDataProvenance.Cited => "[Cited]",
             _ => "[Fallback]"
+        };
+
+        internal static string ShortSourceLabel(SeekerDataProvenance source) => source switch
+        {
+            SeekerDataProvenance.External => "[Ext]",
+            SeekerDataProvenance.Ini => "[INI]",
+            SeekerDataProvenance.Cited => "[Cit]",
+            _ => "[Fb]"
         };
 
         private static readonly Dictionary<int, SeekerTelemetryRecord> _records =
@@ -332,7 +441,7 @@ namespace SPEAR.Seeker.State
             }
         }
 
-        internal static EnvironmentSnapshot CaptureEnvironmentSnapshot()
+        internal static EnvironmentSnapshot CaptureEnvironmentSnapshot(bool forceRefresh = false)
         {
             double now = GameTime.missionElapsedTime;
             if (!double.IsNegativeInfinity(_cachedEnvTime))
@@ -342,13 +451,15 @@ namespace SPEAR.Seeker.State
                     // Mission reloaded / restarted
                     ClearAll();
                 }
-                else if (Math.Abs(now - _cachedEnvTime) < 1e-6)
+                else if (!forceRefresh && Math.Abs(now - _cachedEnvTime) < 1e-6)
                 {
                     return _cachedEnv;
                 }
             }
 
-            SeaPower.Environment env = Singleton<SeaPower.Environment>.Instance;
+            SeaPower.Environment env = Singleton<SeaPower.Environment>.InstanceExists()
+                ? Singleton<SeaPower.Environment>.Instance
+                : null;
             int seaState = env != null ? env.SeaState : 0;
             bool isRaining = env != null && env.IsRaining;
             bool isSnowing = env != null && env.IsSnowing;
@@ -384,7 +495,8 @@ namespace SPEAR.Seeker.State
                 windSpeedKnots: windKnots,
                 windDirX: windDirX,
                 windDirZ: windDirZ);
-            _cachedEnvTime = now;
+            if (env != null)
+                _cachedEnvTime = now;
             return _cachedEnv;
         }
 
@@ -446,7 +558,9 @@ namespace SPEAR.Seeker.State
                 return cached;
 
             RfBand band = ConvertFrequency(ap._frequency);
-            bool hasDatalink = ap._midCourseCorrection != null && ap._midCourseCorrection.IsDatalink;
+            // Many Workshop modern ARH INIs (AIM-120C/D, Meteor, PL-15, Aster, R-77) author
+            // MidCourseCorrection=RadioCommand instead of Datalink; AllowsLauncherGuidance covers both.
+            bool hasDatalink = ap._midCourseCorrection != null && ap._midCourseCorrection.AllowsLauncherGuidance;
             bool isPureRadioCommand = ap._guidanceType == AmmunitionParameters.GuidanceType.None
                 && ap._midCourseCorrection != null
                 && ap._midCourseCorrection.IsRadioCommand;
@@ -501,9 +615,7 @@ namespace SPEAR.Seeker.State
 
             if (target != null)
             {
-                rec.TargetName = target.DisplayNameShort ?? string.Empty;
-                rec.SlantRangeNm = (target.transform.position - missile.transform.position).magnitude * SpearUnits.NmiPerUnity;
-                rec.TargetAltMeters = target.AltitudeOverClutter * SpearUnits.MetersPerUnity;
+                UpdateTargetTelemetry(rec, missile, target, missile._poppingUp || missile._hasPoppedUp);
             }
 
             bool inLd = eval.Lookdown.InLookdown && eval.Lookdown.RangeMultiplier < 0.95f;
@@ -516,6 +628,36 @@ namespace SPEAR.Seeker.State
             rec.PrevIsNotched = eval.Lookdown.IsNotched;
             rec.PrevIsMultipath = eval.Multipath.IsMultipathDegraded;
             rec.PrevIsWaveShadowed = lockBlocked;
+        }
+
+        internal static void UpdateTargetTelemetry(
+            SeekerTelemetryRecord rec,
+            Missile missile,
+            ObjectBase target,
+            bool isPoppingUp)
+        {
+            if (rec == null || missile == null || target == null || target.IsDestroyed)
+                return;
+
+            Vector3 mPos = missile.transform.position;
+            Vector3 tPos = target.transform.position;
+            rec.TargetName = target.DisplayNameShort ?? string.Empty;
+            rec.SlantRangeNm = (tPos - mPos).magnitude * SpearUnits.NmiPerUnity;
+            rec.TargetAltMeters = target.AltitudeOverClutter * SpearUnits.MetersPerUnity;
+            rec.TargetIsAirborne = target.isAirTarget() && target is not ChaffCloud;
+            rec.LiveRadialVelocityKt = rec.TargetIsAirborne
+                ? RfPropagationMath.ComputeMonostaticRadialSpeedKt(
+                    ToVec3(mPos), ToVec3(tPos), ToVec3(target.UnityVelocityVector))
+                : 0f;
+
+            Vector3 fwd = missile.transform.forward;
+            Vector3 toTarget = tPos - mPos;
+            if (isPoppingUp)
+            {
+                fwd.y = 0f;
+                toTarget.y = 0f;
+            }
+            rec.LastOffBoresightDeg = toTarget.sqrMagnitude > 1e-6f ? Vector3.Angle(fwd, toTarget) : 0f;
         }
 
         internal static Vec3 ToVec3(Vector3 v) => new Vec3(v.x, v.y, v.z);

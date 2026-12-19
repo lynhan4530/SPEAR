@@ -1410,6 +1410,9 @@ namespace SPEAR.CEC
                 return false;
 
             bool isSarh = IsSarhMissile(m._ap);
+            if (!isSarh && IsPureCwDishIlluminator(candidateRadar._systemName) && candidateHost != shooter)
+                return false;
+
             if (isSarh)
             {
                 bool hasMccDatalink = m._ap._midCourseCorrection != null && m._ap._midCourseCorrection.IsDatalink;
@@ -2075,20 +2078,38 @@ namespace SPEAR.CEC
                 return ap._midCourseCorrection != null && ap._midCourseCorrection.AllowsLauncherGuidance;
             }
 
+            if (IsNonAirSearchHelperSensor(sensor))
+            {
+                // Passive GPS/GLONASS/command weapon helpers never guide air-defense missiles,
+                // while remaining valid for their own surface/land weapons.
+                return ap._targetType != Ammunition.Target.AAW;
+            }
+
             if (IsSyntheticDatalinkSensor(sensor))
             {
-                if (!EgBridge.IsActive || mp.CecTier == CecTier.Tier0 || mp.CecTier == CecTier.Tier3)
+                if (mp.CecTier == CecTier.Tier0)
                     return false;
-                return ap._midCourseCorrection != null && ap._midCourseCorrection.IsDatalink;
+                // Vanilla SensorSystem.CanGuideAmmo already enforced _isDatalinkGuidance -> IsDatalink
+                // and _compatibleGuidanceSystems. Allow both Datalink and RadioCommand mid-course
+                // missiles on own-ship synthetic guidance nodes regardless of ExtendedGuidance presence
+                // or Tier 3 local-only classification.
+                return ap._midCourseCorrection != null && ap._midCourseCorrection.AllowsLauncherGuidance;
             }
 
             if (IsPureCwDishIlluminator(sensor._systemName))
             {
                 if (!isSarh)
-                    return false;
+                {
+                    // Prefer dedicated MFR / synthetic mid-course nodes when available so CW illuminators
+                    // are not wasted on Terminal ARH / Command missiles, but do not hard-block mid-era or
+                    // legacy ships whose only compatible FCR for the launcher is a tracking/CW dish
+                    // (e.g. STIR / Mk 92 / CEROS-200 / LJG-316 / RTN-30X guiding ESSM Blk II, HQ-16C, etc.).
+                    return !PlatformHasDedicatedMidCourseSensor(sensor._baseObject, ap._associatedSensors, ap);
+                }
                 if (sensor is SensorSystemRadar cwRadar && mp.RequiredSarhFamily != SarhIllumFamily.None)
                 {
-                    if (GetSarhFamily(cwRadar) != mp.RequiredSarhFamily)
+                    SarhIllumFamily rFam = GetSarhFamily(cwRadar);
+                    if (rFam != SarhIllumFamily.None && rFam != mp.RequiredSarhFamily)
                         return false;
                 }
                 return true;
@@ -2104,18 +2125,35 @@ namespace SPEAR.CEC
             return true;
         }
 
-        private static bool PlatformHasDedicatedMidCourseSensor(ObjectBase platform, List<SensorSystem> associated)
+        private static bool PlatformHasDedicatedMidCourseSensor(
+            ObjectBase platform,
+            List<SensorSystem> associated,
+            AmmunitionParameters ap)
         {
             if (platform?._obp?._sensorSystems == null) return false;
+            bool filterByAssociated = associated != null && associated.Count > 0;
             var systems = platform._obp._sensorSystems;
             for (int i = 0; i < systems.Count; i++)
             {
                 if (systems[i] is SensorSystemRadar r)
                 {
-                    if (r.Inoperable.Value || r._radar?._rp == null) continue;
+                    if (r.IsDestroyed || r.Inoperable.Value || r._radar?._rp == null) continue;
+                    if (IsNonAirSearchHelperSensor(r)) continue;
                     if (IsSyntheticDatalinkSensor(r) || GetRadarProfile(r).IsMfr)
                     {
-                        if (associated == null || associated.Contains(r)) return true;
+                        if (filterByAssociated && !associated.Contains(r)) continue;
+                        if (ap != null)
+                        {
+                            if (r._isDatalinkGuidance && (ap._midCourseCorrection == null || !ap._midCourseCorrection.IsDatalink))
+                                continue;
+                            if (IsSyntheticDatalinkSensor(r) && (ap._midCourseCorrection == null || !ap._midCourseCorrection.AllowsLauncherGuidance))
+                                continue;
+                            if (ap._compatibleGuidanceSystems != null
+                                && ap._compatibleGuidanceSystems.Count > 0
+                                && !ap._compatibleGuidanceSystems.Contains(r._systemName))
+                                continue;
+                        }
+                        return true;
                     }
                 }
             }

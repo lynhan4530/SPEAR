@@ -2062,7 +2062,7 @@ namespace DynamicEwMod.UI
                             ? (c.HasAimPoint ? $"Standoff {(int)Math.Round(c.StandoffRangeNm)} nm" : $"Standoff {(int)Math.Round(c.StandoffRangeNm)} nm (Pick Target)")
                             : "Fixed Map");
                     string orientStr = c.OrientationMode == RacetrackOrientationMode.ManualAngle
-                        ? $"{(int)Math.Round(c.ManualAxisDeg):000}° Manual"
+                        ? $"{(int)Math.Round(EwUnitStateManager.UnityYawToDisplayTrueBearing(c.ManualAxisDeg, ac.Position.Value)) % 360:000}° Manual"
                         : (c.OrientationMode == RacetrackOrientationMode.AimPoint ? "Facing Aim Pt" : "Auto Hdg");
                     string patStr = c.Pattern == RacetrackPattern.CounterRotate ? "Counter-Rotate" : "Trail";
                     summaryText.Text = $"{anchorStr} · {patStr} · {orientStr}";
@@ -2754,10 +2754,11 @@ namespace DynamicEwMod.UI
 
             if (jammed)
             {
+                int trueJamBrg = (int)Math.Round(EwUnitStateManager.UnityYawToDisplayTrueBearing(jamBrg, _unit.Position.Value)) % 360;
                 _spectrumBadge.Background = BrushRed;
-                _spectrumBadgeText.Text = $"JAMMED @ {jamBrg:000}°";
+                _spectrumBadgeText.Text = $"JAMMED @ {trueJamBrg:000}°";
                 _spectrumBadgeText.Foreground = BrushTextLight;
-                _spectrumSourceText.Text = $"Hostile jamming · Brg {jamBrg:000}° ({jamCount} active)";
+                _spectrumSourceText.Text = $"Hostile jamming · Brg {trueJamBrg:000}° ({jamCount} active)";
                 if (jamElevDeg >= 3.0f)
                 {
                     string luVerdict = lookUnderLossPct < 15f
@@ -2774,8 +2775,9 @@ namespace DynamicEwMod.UI
             }
             else if (hasEmi)
             {
+                int trueEmiBrg = (int)Math.Round(EwUnitStateManager.UnityYawToDisplayTrueBearing(emiBrg, _unit.Position.Value)) % 360;
                 _spectrumBadge.Background = BrushBtnActive;
-                _spectrumBadgeText.Text = $"EMI @ {emiBrg:000}°";
+                _spectrumBadgeText.Text = $"EMI @ {trueEmiBrg:000}°";
                 _spectrumBadgeText.Foreground = BrushTextDark;
                 _spectrumSourceText.Text = "Hostile Jamming: None in mainlobe/sidelobes";
                 _spectrumLossText.Text = $"Corridor Range Loss (EMI): -{emiLoss:0}%";
@@ -2822,10 +2824,21 @@ namespace DynamicEwMod.UI
             string peerNoun = dlTotalPeers == 1 ? "peer" : "peers";
             bool available = EwDatalinkManager.CanEvaluatePeerStatus(_unit);
             bool simulatedOutage = SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecModuleSimulation.IsOffline(_unit);
+            bool noTacticalDatalink = false;
+            if (SPEAR.CEC.CecPlugin.IsLoaded)
+            {
+                var cecProf = SPEAR.CEC.CecCapability.GetPlatformProfile(_unit);
+                noTacticalDatalink = cecProf.CecTier == SPEAR.CEC.CecTier.Tier0 || cecProf.Datalinks == SPEAR.CEC.DatalinkStandard.None;
+            }
             if (simulatedOutage)
             {
                 _spectrumDatalinkText.Text = $"Datalink / CEC: Simulated CEC offline · radar damage{uplinkSuffix}";
                 _spectrumDatalinkText.Foreground = BrushTextAmber;
+            }
+            else if (noTacticalDatalink && dlUplinks == 0)
+            {
+                _spectrumDatalinkText.Text = "Datalink / CEC: None equipped";
+                _spectrumDatalinkText.Foreground = BrushTextMuted;
             }
             else if (!available)
             {

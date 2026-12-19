@@ -107,26 +107,176 @@ namespace SPEAR.Seeker.Patches
             return clamped.sqrMagnitude > 1e-6f ? clamped.normalized : fwd;
         }
 
-        internal static bool HasLiveDatalinkTrack(Missile missile, ObjectBase target)
+        private const SensorSystem.SensorTypeSet LiveRadarTrackMask =
+            SensorSystem.SensorTypeSet.SearchRadar | SensorSystem.SensorTypeSet.FCR;
+
+        private const float FighterRadarForwardHalfConeDeg = 70f;
+
+        private static bool HasFreshRadarTrackOnTable(PlottingTable table, ObjectBase target)
         {
+            if (table == null || target == null)
+                return false;
+            Vehicle veh = table.VehicleForObject(target);
+            return veh != null && veh.HasLiveTrack && (veh.DetectingSensors & LiveRadarTrackMask) != 0;
+        }
+
+        private static bool HasActiveRadarInRange(List<SensorSystemRadar> radars, float distU)
+        {
+            if (radars == null)
+                return false;
+            for (int i = 0; i < radars.Count; i++)
+            {
+                SensorSystemRadar r = radars[i];
+                if (r == null || !r.IsOn.Value || r.Inoperable.Value)
+                    continue;
+                float maxR = r._radar?._rp?._maxRange ?? 0f;
+                if (maxR <= 0f || distU <= maxR)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool CanPlatformSupportDatalink(
+            ObjectBase host,
+            SensorSystemRadar preferredRadar,
+            ObjectBase target,
+            out float supportRangeU)
+        {
+            supportRangeU = 0f;
+            if (host == null || host.IsDestroyed || target == null || target.IsDestroyed)
+                return false;
+
+            Vector3 toTarget = target.transform.position - host.transform.position;
+            float distU = toTarget.magnitude;
+            if (distU < 1e-4f)
+                return false;
+
+            // Fixed-wing fighter nose radars cannot support a datalink track after the pilot turns cold (> 70° off-nose).
+            if (host is Aircraft && Vector3.Angle(host.transform.forward, toTarget) > FighterRadarForwardHalfConeDeg)
+                return false;
+
+            // Must have an active, operable radar capable of covering target range (no EMCON / dead-radar ghost uplink).
+            bool hasActiveRadar = false;
+            if (preferredRadar != null && ReferenceEquals(preferredRadar._baseObject, host)
+                && preferredRadar.IsOn.Value && !preferredRadar.Inoperable.Value)
+            {
+                float maxR = preferredRadar._radar?._rp?._maxRange ?? 0f;
+                if (maxR <= 0f || distU <= maxR)
+                    hasActiveRadar = true;
+            }
+
+            if (!hasActiveRadar && host._obp != null)
+            {
+                hasActiveRadar = HasActiveRadarInRange(host._obp._targetingRadarSystems, distU)
+                    || HasActiveRadarInRange(host._obp._searchRadarSystems, distU);
+            }
+
+            if (!hasActiveRadar)
+                return false;
+
+            // Verify a fresh live radar track exists (reject stale extrapolated tracks, visual-only, or ESM-only bearings).
+            PlottingTable table = host.PlottingTable ?? host._taskforce?.PlottingTable;
+            if (!HasFreshRadarTrackOnTable(table, target))
+                return false;
+
+            supportRangeU = distU;
+            return true;
+        }
+
+        internal static bool TryResolvePostPitbullDatalink(
+            Missile missile,
+            ObjectBase target,
+            in RfSeekerProfile profile,
+            out float supportRangeU)
+        {
+            supportRangeU = 0f;
             if (missile == null || target == null || target.IsDestroyed)
                 return false;
 
-            AmmunitionParameters ap = missile._ap;
-            if (ap == null || ap._midCourseCorrection == null || !ap._midCourseCorrection.IsDatalink)
+            if (profile.PostPitbullDatalink == PostPitbullDatalinkKind.None)
                 return false;
 
+            AmmunitionParameters ap = missile._ap;
+            if (ap == null || ap._midCourseCorrection == null || !ap._midCourseCorrection.AllowsLauncherGuidance)
+                return false;
+
+            // SPEAR.EW datalink jamming sets ConnectionLost=true on unlocked pitbull ARH missiles.
             if (missile.ConnectionLost.Value || missile.ConnectionLostForever.Value)
                 return false;
 
-            if (missile._taskforce?.PlottingTable?.VehicleForObject(target) != null)
+            // 1. Launching platform's own radar (valid for both 1-way AIM-120C and 2-way AIM-120D/SM-6/PL-15/Meteor).
+            if (CanPlatformSupportDatalink(missile._launchPlatform, missile._guidingRadarSystem, target, out supportRangeU))
                 return true;
 
-            if (missile._launchPlatform != null && !missile._launchPlatform.IsDestroyed &&
-                missile._launchPlatform.PlottingTable?.VehicleForObject(target) != null)
-                return true;
+            // 2. 1-way datalink missiles (AIM-120A/B/C, R-77, PL-12, MICA-EM) CANNOT receive third-party handoff
+            //    once the launching aircraft turns cold, goes EMCON, or is destroyed.
+            if (profile.PostPitbullDatalink != PostPitbullDatalinkKind.TwoWayNetwork)
+                return false;
+
+            // 3. 2-way / networked missiles (AIM-120D, SM-6, Aster, Meteor, PL-15, R-77M, AIM-260) can stay cued
+            //    via a live third-party CEC guiding radar assigned to the missile.
+            SensorSystemRadar guiding = missile._guidingRadarSystem;
+            if (guiding != null && !ReferenceEquals(guiding._baseObject, missile._launchPlatform))
+            {
+                if (CanPlatformSupportDatalink(guiding._baseObject, guiding, target, out supportRangeU))
+                    return true;
+            }
 
             return false;
+        }
+
+        internal static void ObserveTargetForwardAspect(Missile missile, SeekerTelemetryRecord rec, ObjectBase target)
+        {
+            if (missile == null || rec == null || rec.HasEverBeenAheadOfTarget || target == null || target.IsDestroyed || target is ChaffCloud)
+                return;
+
+            Vector3 toTarget = target.transform.position - missile.transform.position;
+            if (toTarget.sqrMagnitude > 1e-6f && Vector3.Dot(toTarget.normalized, missile.transform.forward) > 0.25f)
+                rec.HasEverBeenAheadOfTarget = true;
+        }
+
+        internal static void TriggerBallisticAbort(Missile missile, SeekerTelemetryRecord rec, double now, string reason)
+        {
+            if (missile == null || rec == null)
+                return;
+
+            bool firstTrigger = !rec.BallisticAbortActive;
+            rec.BallisticAbortActive = true;
+            rec.Coast.CancelCoast(clearPriorLock: true);
+            rec.ClearTerminalGeoAnchors(clearPriorLock: true);
+            rec.LockedCountermeasureActive = false;
+            rec.LockedCountermeasureIsRepeater = false;
+            rec.LockedCountermeasureEwAssisted = false;
+            rec.LockedCountermeasureUid = 0;
+            rec.CentroidActive = false;
+            rec.CentroidOffsetWorld = Vector3.zero;
+            rec.IsGimbalLimited = false;
+
+            if (missile._seeker != null)
+            {
+                missile._seeker._lockedOnCountermeasure = null;
+                missile._seeker._strongestSensorEcho = null;
+                missile._seeker._lockedOnTarget = null;
+                missile._seeker._firstLockedOnTarget = null;
+            }
+
+            missile.ConnectionLost.Value = true;
+            missile.ConnectionLostForever.Value = true;
+            if (!missile._targetLost)
+            {
+                missile._targetLost = true;
+                missile._targetLostTime = now;
+            }
+            else if (missile._targetLostTime <= 0.0)
+            {
+                missile._targetLostTime = now;
+            }
+
+            if (missile._guidingRadarSystem != null)
+                missile._guidingRadarSystem.FreeChannels(missile.CurrentIntendedTargetObject, missile);
+
+            if (firstTrigger && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                SeekerPlugin.Log.LogInfo($"[Seeker] BALLISTIC ABORT {rec.AmmoName}#{missile.UniqueID} ({reason})");
         }
     }
 
@@ -237,7 +387,7 @@ namespace SPEAR.Seeker.Patches
                 }
                 else if (rec.Coast.IsCoasting)
                 {
-                    desiredLook = SeekerStateManager.ToVector3(in rec.Coast.PredictedPosU) - missilePos;
+                    desiredLook = rec.ResolveTerminalPredictedUnityPos() - missilePos;
                 }
                 else
                 {
@@ -265,13 +415,54 @@ namespace SPEAR.Seeker.Patches
             SeekerTelemetryRecord rec = __state.Record;
             double now = GameTime.missionElapsedTime;
             rec.LastTouchTime = now;
+            rec.IsSeekerActive = true;
+
+            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            if (rec.BallisticAbortActive)
+            {
+                __instance._lockedOnCountermeasure = null;
+                __instance._strongestSensorEcho = null;
+                __instance._lockedOnTarget = null;
+                __instance._firstLockedOnTarget = null;
+                rec.IsGimbalLimited = false;
+                return;
+            }
+
+            float hardGimbalEdge = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(
+                profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
+
+            // Enforce hard physical gimbal stop on any non-chaff echo returned by vanilla ActiveRadarSeeker
+            // (prevents vanilla's num + SeekerFOV/2 from allowing 85°-120° off-boresight locks on wide-FOV seekers).
+            if (__instance._strongestSensorEcho != null
+                && __instance._strongestSensorEcho._objectBase != null
+                && __instance._strongestSensorEcho._objectBase is not ChaffCloud)
+            {
+                float echoOffBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(
+                    missile, __instance._strongestSensorEcho._objectBase.transform.position, isPop);
+                if (echoOffBore >= hardGimbalEdge)
+                {
+                    __instance._strongestSensorEcho = null;
+                    __instance._lockedOnTarget = null;
+                }
+            }
+
+            ObjectBase initialInspect = __instance._strongestSensorEcho?._objectBase
+                ?? missile.CurrentIntendedTargetObject
+                ?? missile.CurrentTarget;
+            if (initialInspect != null && !initialInspect.IsDestroyed)
+            {
+                SeekerStateManager.UpdateTargetTelemetry(rec, missile, initialInspect, isPop);
+                SeekerKinematicsHelpers.ObserveTargetForwardAspect(missile, rec, initialInspect);
+            }
 
             // 1. Respect EW terminal jamming, EW soft-kill wide-miss / lock-break, and passive HOJ without overwriting.
             bool hojActive = (now - rec.LastHojTime) < 0.05;
             bool ewJammed = SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(missile);
+            rec.IsEwJammed = ewJammed;
             if (hojActive || ewJammed)
             {
                 rec.Coast.CancelCoast(clearPriorLock: ewJammed);
+                rec.ClearTerminalGeoAnchors(clearPriorLock: ewJammed);
                 rec.IsGimbalLimited = false;
                 rec.PrevIsGimbalLimited = false;
                 return;
@@ -289,18 +480,17 @@ namespace SPEAR.Seeker.Patches
                 ApplyBolOrSwarmSelection(__instance, missile, in profile, rec);
             }
 
-            // 3. Gimbal telemetry against locked or intended target.
-            bool isPop = missile._poppingUp || missile._hasPoppedUp;
-            ObjectBase inspectTarget = __instance._strongestSensorEcho?._objectBase ?? missile.CurrentIntendedTargetObject;
+            // 3. Gimbal telemetry against locked or intended target (re-resolve in case BOL/Swarm selected a new ship).
+            ObjectBase inspectTarget = __instance._strongestSensorEcho?._objectBase
+                ?? missile.CurrentIntendedTargetObject
+                ?? missile.CurrentTarget;
             if (inspectTarget != null && !inspectTarget.IsDestroyed)
             {
-                float offBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(missile, inspectTarget.transform.position, isPop);
-                rec.LastOffBoresightDeg = offBore;
-                rec.TargetName = inspectTarget.DisplayNameShort ?? string.Empty;
-                rec.SlantRangeNm = (inspectTarget.transform.position - missile.transform.position).magnitude * SpearUnits.NmiPerUnity;
-                rec.TargetAltMeters = inspectTarget.AltitudeOverClutter * SpearUnits.MetersPerUnity;
+                if (!ReferenceEquals(inspectTarget, initialInspect))
+                    SeekerStateManager.UpdateTargetTelemetry(rec, missile, inspectTarget, isPop);
+                float offBore = rec.LastOffBoresightDeg;
 
-                float gimbalEdge = profile.EffectiveGimbalHalfDeg + missile._ap._seekerFOV * 0.5f;
+                float gimbalEdge = hardGimbalEdge;
                 bool gimbalLim = __instance._strongestSensorEcho == null
                     && offBore >= gimbalEdge;
                 if (gimbalLim && !rec.PrevIsGimbalLimited)
@@ -329,6 +519,7 @@ namespace SPEAR.Seeker.Patches
                 bool reacquired = rec.Coast.BeginOrUpdateLock(
                     SeekerStateManager.ToVec3(locked.transform.position),
                     SeekerStateManager.ToVec3(locked.UnityVelocityVector));
+                rec.SetTerminalLockGeoAnchor(locked.transform.position);
                 if (reacquired)
                 {
                     rec.LastReacquireTime = now;
@@ -339,16 +530,34 @@ namespace SPEAR.Seeker.Patches
                 if (__instance._firstLockedOnTarget == null)
                     __instance._firstLockedOnTarget = locked;
             }
-            else if (rec.Coast.HasPriorLock)
+            else
             {
-                ObjectBase intended = missile.CurrentIntendedTargetObject;
-                if (intended != null && intended.IsDestroyed)
+                ObjectBase intended = rec.OriginalTargetBeforeChaff ?? missile.CurrentIntendedTargetObject;
+                // If any unlocked active ARH missile has already flown past its intended target's
+                // 90° beam (in ANY flight stage — including early-pitbull loft/cruise before TerminalApproach),
+                // latch ballistic abort immediately so vanilla steering and the 5 s grace window cannot pull a 180° U-turn.
+                if (intended != null
+                    && !intended.IsDestroyed
+                    && !rec.LockedCountermeasureActive
+                    && (rec.HasEverBeenAheadOfTarget || rec.WasChaffCaptured || missile._flightStage == WeaponBase.FlightStage.TerminalApproach)
+                    && Vector3.Dot(intended.transform.position - missile.transform.position, missile.transform.forward) <= 0f)
                 {
-                    rec.Coast.CancelCoast(clearPriorLock: true);
+                    SeekerKinematicsHelpers.TriggerBallisticAbort(missile, rec, now, "ARH target behind 90° beam");
                     return;
                 }
 
-                bool hasDlCue = SeekerKinematicsHelpers.HasLiveDatalinkTrack(missile, intended);
+                if (!rec.Coast.HasPriorLock)
+                    return;
+
+                if (intended != null && intended.IsDestroyed)
+                {
+                    rec.Coast.CancelCoast(clearPriorLock: true);
+                    rec.ClearTerminalGeoAnchors(clearPriorLock: true);
+                    return;
+                }
+
+                bool hasDlCue = SeekerKinematicsHelpers.TryResolvePostPitbullDatalink(
+                    missile, intended, in profile, out float supportRangeU);
                 Vec3 dlPos = hasDlCue ? SeekerStateManager.ToVec3(intended.transform.position) : default;
                 Vec3 dlVel = hasDlCue ? SeekerStateManager.ToVec3(intended.UnityVelocityVector) : default;
 
@@ -359,6 +568,7 @@ namespace SPEAR.Seeker.Patches
 
                 bool wasCoasting = rec.Coast.IsCoasting;
                 bool wasDlCued = rec.Coast.DatalinkCued;
+                rec.SyncTerminalFrozenAnchorFromGeo();
                 bool stillCoasting = rec.Coast.StepTerminalCoast(
                     now,
                     SeekerStateManager.ToVec3(missile.transform.position),
@@ -371,26 +581,39 @@ namespace SPEAR.Seeker.Patches
                     in dlVel,
                     SeekerKinematicsMath.DefaultAntennaCoastTimeSec,
                     missile._isTargetAirborne,
-                    out bool justEnteredCoast);
+                    out bool justEnteredCoast,
+                    profile.PostPitbullDatalink,
+                    supportRangeU,
+                    Mathf.Min(profile.EffectiveGimbalHalfDeg + 15f, 75f),
+                    missile.UniqueID);
 
                 if (stillCoasting)
                 {
+                    if (rec.Coast.LastDatalinkPulseJustFired)
+                    {
+                        rec.TerminalCoastFrozenGeoPos = new GeoPosition(SeekerStateManager.ToVector3(in rec.Coast.FrozenPosU));
+                        rec.HasTerminalCoastFrozenGeoPos = true;
+                    }
+                    rec.SaveTerminalPredictedGeoAnchor();
+
                     if (justEnteredCoast)
                     {
                         SeekerStateManager.InsCoastEvents++;
                         if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                            SeekerPlugin.Log.LogInfo($"[Seeker] ARH COAST START {rec.AmmoName}#{missile.UniqueID} dlCue={hasDlCue} imu={imuRate:F3}°/min");
+                            SeekerPlugin.Log.LogInfo($"[Seeker] ARH COAST START {rec.AmmoName}#{missile.UniqueID} dlCue={hasDlCue} dlKind={profile.PostPitbullDatalink} imu={imuRate:F3}°/min");
                     }
                     if (hasDlCue && (justEnteredCoast || !wasDlCued))
                     {
                         SeekerStateManager.DatalinkCueEvents++;
                         if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
-                            SeekerPlugin.Log.LogInfo($"[Seeker] ARH [DL CUE] {rec.AmmoName}#{missile.UniqueID} -> {intended?.DisplayNameShort}");
+                            SeekerPlugin.Log.LogInfo($"[Seeker] ARH [DL CUE] {rec.AmmoName}#{missile.UniqueID} ({profile.PostPitbullDatalink}) -> {intended?.DisplayNameShort}");
                     }
                 }
-                else if (wasCoasting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                else
                 {
-                    SeekerPlugin.Log.LogInfo($"[Seeker] ARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
+                    rec.ClearTerminalGeoAnchors(clearPriorLock: !rec.Coast.HasPriorLock);
+                    if (wasCoasting && SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                        SeekerPlugin.Log.LogInfo($"[Seeker] ARH COAST EXPIRED {rec.AmmoName}#{missile.UniqueID}");
                 }
             }
         }
@@ -691,10 +914,18 @@ namespace SPEAR.Seeker.Patches
             if (to.sqrMagnitude < 1e-6f)
                 return true;
 
+            if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord fovRec)
+                && fovRec.BallisticAbortActive)
+            {
+                return false;
+            }
+
             float halfBeam = narrowFOVDown ? (ap._seekerFOV / 6f) : (ap._seekerFOV * 0.5f);
             float offHead = Vector3.Angle(lookDir, to);
             float offBore = Vector3.Angle(fwd, to);
-            return offHead < halfBeam && offBore < (SeekerStateManager.ActiveEffectiveGimbalHalfDeg + halfBeam);
+            float hardEdge = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(
+                SeekerStateManager.ActiveEffectiveGimbalHalfDeg, ap._seekerFOV);
+            return offHead < halfBeam && offBore < hardEdge;
         }
     }
 
@@ -714,10 +945,6 @@ namespace SPEAR.Seeker.Patches
             if (!SeekerStateManager.IsRfSeekerMissile(__instance))
                 return;
 
-            // Never override EW terminal jamming, EW soft-kill wide-miss/lock-break, or passive HOJ.
-            if (SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(__instance))
-                return;
-
             AmmunitionParameters ap = __instance._ap;
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(ap);
             SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(__instance, in profile);
@@ -726,14 +953,50 @@ namespace SPEAR.Seeker.Patches
 
             double now = GameTime.missionElapsedTime;
             rec.LastTouchTime = now;
+
+            // Ballistic abort latch: force straight-ahead flight regardless of FlightStage, EW state,
+            // or vanilla's 5 s terminal grace window, and ensure clean self-destruct even before TerminalApproach.
+            if (rec.BallisticAbortActive)
+            {
+                Vector3 ballisticAhead = __instance.transform.position + __instance.transform.forward * 500f;
+                __instance._currentKnownTargetPosition = ballisticAhead;
+                __instance._lastKnownTargetVelocity = Vector3.zero;
+                __instance.AimPointGeoPosition = new GeoPosition(ballisticAhead);
+
+                float sdDelay = ap._selfDestructDelay > 0.1f ? ap._selfDestructDelay + 2f : 8f;
+                if (__instance._flightStage != WeaponBase.FlightStage.TerminalApproach
+                    && __instance._targetLost
+                    && (now - __instance._targetLostTime) > sdDelay
+                    && !__instance.IsDestroyed)
+                {
+                    DM.I(__instance.getName() + " self-destructed due to target lost");
+                    DM.Log(__instance.FullIDData() + " is self-destructed due to target lost", DM.EventLogFilters.Destruction);
+                    __instance.Destruction(__instance.transform.position, __instance.transform.rotation, null);
+                }
+                return;
+            }
+
+            // Never override EW terminal jamming, EW soft-kill wide-miss/lock-break, or passive HOJ.
+            if (SeekerKinematicsHelpers.IsEwTerminalJammedOrSoftKilled(__instance))
+                return;
+
             if ((now - rec.LastHojTime) < 0.05)
                 return;
 
             // Case 1: Mid-course dead-reckoning (before TerminalApproach, while seeker is not yet active) —
             // eliminate vanilla's live VisibleAltitude peek and apply published tactical IMU gyro drift.
             bool seekerActive = __instance._seeker != null && __instance._seeker.isActive();
+            rec.IsSeekerActive = seekerActive;
             if (__instance._flightStage != WeaponBase.FlightStage.TerminalApproach && !seekerActive)
             {
+                rec.IsEwJammed = false;
+                ObjectBase midTarget = __instance.CurrentTarget ?? __instance.CurrentIntendedTargetObject;
+                if (midTarget != null && !midTarget.IsDestroyed)
+                {
+                    SeekerStateManager.UpdateTargetTelemetry(rec, __instance, midTarget, __instance._poppingUp || __instance._hasPoppedUp);
+                    SeekerKinematicsHelpers.ObserveTargetForwardAspect(__instance, rec, midTarget);
+                }
+
                 bool isPureRadioCommand = ap._guidanceType == AmmunitionParameters.GuidanceType.None
                     && ap._midCourseCorrection != null
                     && ap._midCourseCorrection.IsRadioCommand;
@@ -754,6 +1017,7 @@ namespace SPEAR.Seeker.Patches
                             SeekerStateManager.ToVec3(__instance._currentKnownTargetPosition),
                             SeekerStateManager.ToVec3(__instance._lastKnownTargetVelocity),
                             now);
+                        rec.SetMidCourseGeoAnchor(__instance._currentKnownTargetPosition);
                     }
                     return;
                 }
@@ -798,6 +1062,7 @@ namespace SPEAR.Seeker.Patches
                         SeekerStateManager.ToVec3(__instance._currentKnownTargetPosition),
                         SeekerStateManager.ToVec3(__instance._lastKnownTargetVelocity),
                         now);
+                    rec.SetMidCourseGeoAnchor(__instance._currentKnownTargetPosition);
                 }
                 else
                 {
@@ -812,6 +1077,7 @@ namespace SPEAR.Seeker.Patches
                     float minSafeAltU = __instance._isTargetAirborne ? 0.05f : 0f;
 
                     bool wasFrozen = rec.Coast.MidCourseFrozen;
+                    rec.SyncMidCourseAnchorFromGeo();
                     rec.Coast.EvaluateBlindMidCourse(
                         now,
                         SeekerStateManager.ToVec3(__instance._launchPosition.ToUnity()),
@@ -823,6 +1089,8 @@ namespace SPEAR.Seeker.Patches
                         minSafeAltU,
                         out Vec3 blindPos,
                         out Vec3 blindVel);
+                    if (!rec.HasMidCourseFrozenGeoPos)
+                        rec.SetMidCourseGeoAnchor(SeekerStateManager.ToVector3(in rec.Coast.MidCourseFrozenPosU));
 
                     __instance._currentKnownTargetPosition = SeekerStateManager.ToVector3(in blindPos);
                     __instance._lastKnownTargetVelocity = SeekerStateManager.ToVector3(in blindVel);
@@ -836,7 +1104,7 @@ namespace SPEAR.Seeker.Patches
             // (covers both TerminalApproach and early pitbull MaintainHeight/Loft stages).
             if (rec.Coast.IsCoasting && __instance._seeker._strongestSensorEcho == null)
             {
-                __instance._currentKnownTargetPosition = SeekerStateManager.ToVector3(in rec.Coast.PredictedPosU);
+                __instance._currentKnownTargetPosition = rec.ResolveTerminalPredictedUnityPos();
                 __instance._lastKnownTargetVelocity = SeekerStateManager.ToVector3(in rec.Coast.FrozenVelU);
             }
             else if (rec.CentroidActive && !rec.LockedCountermeasureActive)
@@ -873,8 +1141,14 @@ namespace SPEAR.Seeker.Patches
             if (missile.ConnectionLostForever.Value)
                 return true;
 
-            if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord rec) && rec.Coast.IsCoasting)
-                return false;
+            if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord rec)
+                && !rec.BallisticAbortActive
+                && rec.Coast.IsCoasting)
+            {
+                Vector3 toBasket = rec.ResolveTerminalPredictedUnityPos() - missile.transform.position;
+                if (Vector3.Dot(toBasket, missile.transform.forward) > 0f)
+                    return false;
+            }
 
             return true;
         }
@@ -892,25 +1166,10 @@ namespace SPEAR.Seeker.Patches
             if (__instance is not Missile missile || missile.ConnectionLostForever.Value)
                 return;
 
-            if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord rec) && rec.Coast.IsCoasting)
+            if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord rec)
+                && !rec.BallisticAbortActive
+                && rec.Coast.IsCoasting)
                 __result = false;
-        }
-    }
-
-    [HarmonyPatch(typeof(SeekerBase), nameof(SeekerBase.onRelocate))]
-    internal static class SeekerOnRelocatePatch
-    {
-        [HarmonyPostfix]
-        private static void Postfix(SeekerBase __instance, Vector3 deltaPos)
-        {
-            if (!SeekerPlugin.IsActive || __instance == null || SeekerKinematicsHelpers.RefSeekerAmmo == null)
-                return;
-
-            if (SeekerKinematicsHelpers.RefSeekerAmmo(__instance) is Missile missile &&
-                SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord rec))
-            {
-                rec.Coast.ApplyRelocation(SeekerStateManager.ToVec3(deltaPos));
-            }
         }
     }
 }

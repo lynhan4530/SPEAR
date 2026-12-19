@@ -289,7 +289,8 @@ namespace DynamicEwMod.State
                 }
                 ref var c = ref receiver.Contacts[index];
                 if (!c.Clock.Observe(receiver.Scan, now, elapsed * speed, 12f)) continue;
-                c.Bearing = (observer._geoPosition.HeadingRangeMeters(host.Position.Value).heading + 360f) % 360f;
+                float unityBrg = (observer._geoPosition.HeadingRangeMeters(host.Position.Value).heading + 360f) % 360f;
+                c.Bearing = EwUnitStateManager.UnityYawToDisplayTrueBearing(unityBrg, observer._geoPosition);
                 c.Band = band;
                 c.Signal = strength * Globals.RcsValues._minDetectableReturnPowerESM;
                 if (c.Classified) c.EmitterName = "Datalink relay";
@@ -300,7 +301,7 @@ namespace DynamicEwMod.State
                 var track = TrackComponent.MakeEmptyTrack(world, observer, host, sensor.DisplayName.Value,
                     SensorSystem.SensorType.ESM, sensor.InstanceEntity, BearingTypes);
                 var em = world.EntityManager;
-                em.SetComponentData(track, new TrackBearing { Estimate = new PointEstimate { Estimate = c.Bearing, Error = 3f } });
+                em.SetComponentData(track, new TrackBearing { Estimate = new PointEstimate { Estimate = unityBrg, Error = 3f } });
                 em.SetComponentData(track, default(DetectedSignature));
                 em.AddComponentData(track, new IncomingSignalData
                 {
@@ -400,8 +401,9 @@ namespace DynamicEwMod.State
             if (HasPlatformIdentity(esm._homeObject, target))
                 contact.PlatformName = target.DisplayNameShort;
             contact.Band = Globals.Frequency.Undefined;
-            contact.Bearing = esm._homeObject._geoPosition.HeadingRangeMeters(target.Position.Value).heading;
-            contact.Bearing = (float)((Math.Round(contact.Bearing) + 360d) % 360d);
+            float unityBrg = esm._homeObject._geoPosition.HeadingRangeMeters(target.Position.Value).heading;
+            float trueBrg = EwUnitStateManager.UnityYawToDisplayTrueBearing(unityBrg, esm._homeObject._geoPosition);
+            contact.Bearing = (float)((Math.Round(trueBrg) + 360d) % 360d);
             if (radar != null)
                 contact.Band = radar._radar?._rp?._frequency ?? Globals.Frequency.Undefined;
             else if (heardDirectly && jammer?._ecm?._ep?._frequencies != null && rxBands != null)

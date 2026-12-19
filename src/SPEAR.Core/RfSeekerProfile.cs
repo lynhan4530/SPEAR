@@ -6,6 +6,19 @@ namespace SPEAR.Core
 {
     public enum SeekerDataProvenance { Fallback = 0, Cited = 1, Ini = 2, External = 3 }
 
+    /// <summary>
+    /// Real-world post-pitbull (after active seeker turn-on) datalink re-cueing capability for ARH missiles.
+    /// </summary>
+    public enum PostPitbullDatalinkKind
+    {
+        /// <summary>Strictly autonomous once active (e.g., AIM-54A/C Phoenix, fire-and-forget AShMs, Cold War ARH).</summary>
+        None = 0,
+        /// <summary>1-way command uplink from the launching platform's own radar only (e.g., AIM-120A/B/C, R-77/R-77-1, PL-12, MICA-EM).</summary>
+        OneWayLauncher = 1,
+        /// <summary>2-way / networked datalink supporting launcher OR live CEC third-party radar track (e.g., AIM-120D/C-8, SM-6, Aster, Meteor, PL-15, R-77M, AIM-260).</summary>
+        TwoWayNetwork = 2
+    }
+
     public enum RfSeekerGeneration
     {
         Unknown = 0,
@@ -56,6 +69,7 @@ namespace SPEAR.Core
         public readonly SeekerDataProvenance GimbalProvenance;
         public readonly SeekerDataProvenance ImuProvenance;
         public readonly float ChaffRejectionScale;
+        public readonly PostPitbullDatalinkKind PostPitbullDatalink;
 
         public RfSeekerProfile(
             RfSeekerGeneration generation,
@@ -110,7 +124,8 @@ namespace SPEAR.Core
             SeekerDataProvenance antennaProvenance,
             SeekerDataProvenance gimbalProvenance,
             SeekerDataProvenance imuProvenance,
-            float chaffRejectionScale = 1.0f)
+            float chaffRejectionScale = 1.0f,
+            PostPitbullDatalinkKind postPitbullDatalink = PostPitbullDatalinkKind.None)
         {
             Generation = generation;
             Antenna = antenna;
@@ -135,6 +150,7 @@ namespace SPEAR.Core
             GimbalProvenance = gimbalProvenance;
             ImuProvenance = imuProvenance;
             ChaffRejectionScale = chaffRejectionScale > 0.05f ? chaffRejectionScale : 1.0f;
+            PostPitbullDatalink = postPitbullDatalink;
         }
 
         public RfSeekerProfile WithWavelengthOverride(float wavelengthMeters)
@@ -148,7 +164,7 @@ namespace SPEAR.Core
                 MultipathMaxGrazingDegXBand, MultipathResistance,
                 EffectiveGimbalHalfDeg, MidCourseInsDriftDegPerMin,
                 HasExplicitGimbalFov, HasExplicitInsDrift, HasGpsAidedIns, HasCollaborativeSwarm,
-                AntennaProvenance, GimbalProvenance, ImuProvenance, ChaffRejectionScale);
+                AntennaProvenance, GimbalProvenance, ImuProvenance, ChaffRejectionScale, PostPitbullDatalink);
         }
 
         public RfSeekerProfile WithKinematics(
@@ -162,7 +178,8 @@ namespace SPEAR.Core
             SeekerDataProvenance antennaProvenance,
             SeekerDataProvenance gimbalProvenance,
             SeekerDataProvenance imuProvenance,
-            float chaffRejectionScale = 1.0f)
+            float chaffRejectionScale = 1.0f,
+            PostPitbullDatalinkKind postPitbullDatalink = PostPitbullDatalinkKind.None)
         {
             return new RfSeekerProfile(
                 Generation, antenna, Band, WavelengthMeters, HasDoppler, NotchHalfWidthKt,
@@ -170,7 +187,7 @@ namespace SPEAR.Core
                 MultipathMaxGrazingDegXBand, MultipathResistance,
                 effectiveGimbalHalfDeg, midCourseInsDriftDegPerMin,
                 hasExplicitGimbalFov, hasExplicitInsDrift, hasGpsAidedIns, hasCollaborativeSwarm,
-                antennaProvenance, gimbalProvenance, imuProvenance, chaffRejectionScale);
+                antennaProvenance, gimbalProvenance, imuProvenance, chaffRejectionScale, postPitbullDatalink);
         }
 
         public static RfSeekerProfile FromGeneration(
@@ -533,6 +550,63 @@ namespace SPEAR.Core
             "mm-38", "mm-39", "am-39", "sm-39", "sm39", "mm-40", "sm-40", "sm40"
         };
 
+        // Explicitly autonomous once active (no post-pitbull digital datalink re-cueing).
+        private static readonly string[] NoPostPitbullDatalinkPatterns =
+        {
+            "aim-54", "aim_54", "aim54"
+        };
+
+        // Verified 2-way / networked datalink ARH families (launcher OR live CEC third-party radar re-cueing).
+        private static readonly string[] TwoWayNetworkDatalinkPatterns =
+        {
+            "aim-120d", "aim_120d", "aim120d", "aim-120c-8", "aim120c8",
+            "rim-174", "rim_174", "sm-6", "sm_6",
+            "meteor",
+            "pl-15", "pl_15", "pl15", "pl-16", "pl_16", "pl16", "pl-17", "pl_17", "pl17",
+            "r-77m", "r_77m", "su_aa-12_m", "aa-12_pd", "r-37m", "r_37m",
+            "mica-ng", "mica_ng",
+            "aam-4b", "aam_4b", "aam4b",
+            "aim-260", "aim_260", "aim260",
+            "aster",
+            "hhq-9b", "hhq_9b", "9m96dm", "sa_n_28"
+        };
+
+        // Verified 1-way launcher-only command-uplink ARH families (launching platform radar only).
+        private static readonly string[] OneWayLauncherDatalinkPatterns =
+        {
+            "aim-120", "aim_120", "aim120",
+            "r-77", "r_77", "aa-12", "aa_12",
+            "pl-12", "pl_12", "sd-10",
+            "mica",
+            "aam-4", "aam_4",
+            "9m96", "hhq-9", "hhq_9"
+        };
+
+        private static PostPitbullDatalinkKind ResolvePostPitbullDatalink(
+            string? id,
+            RfSeekerGeneration gen,
+            bool hasLauncherGuidanceMcc,
+            bool isPureRadioCommand)
+        {
+            if (isPureRadioCommand || !hasLauncherGuidanceMcc)
+                return PostPitbullDatalinkKind.None;
+
+            if (!string.IsNullOrEmpty(id) && ContainsAny(id!, NoPostPitbullDatalinkPatterns))
+                return PostPitbullDatalinkKind.None;
+
+            if (gen < RfSeekerGeneration.ModernMonopulsePd)
+                return PostPitbullDatalinkKind.None;
+
+            if (!string.IsNullOrEmpty(id) && ContainsAny(id!, TwoWayNetworkDatalinkPatterns))
+                return PostPitbullDatalinkKind.TwoWayNetwork;
+
+            if (!string.IsNullOrEmpty(id) && ContainsAny(id!, OneWayLauncherDatalinkPatterns))
+                return PostPitbullDatalinkKind.OneWayLauncher;
+
+            // Default for other modern/AESA launcher-guided ARH missiles: 1-way launcher uplink only.
+            return PostPitbullDatalinkKind.OneWayLauncher;
+        }
+
         public RfSeekerProfile Classify(
             string? id,
             RfBand iniBand,
@@ -717,6 +791,9 @@ namespace SPEAR.Core
                 ? ext.ChaffRejectionScale.Value
                 : 1.0f;
 
+            PostPitbullDatalinkKind postPitbullDl = ResolvePostPitbullDatalink(
+                id, gen, hasDatalinkMcc, isPureRadioCommand);
+
             RfSeekerProfile baseProfile = RfSeekerProfile.FromGeneration(gen, resolvedBand, iniWavelengthMeters);
             return baseProfile.WithKinematics(
                 antenna,
@@ -729,7 +806,8 @@ namespace SPEAR.Core
                 antennaProv,
                 gimbalProv,
                 imuProv,
-                chaffRejectionScale);
+                chaffRejectionScale,
+                postPitbullDl);
         }
 
         private static bool TryResolveCitedGimbalHalfDeg(string? id, AntennaKind antenna, out float halfDeg)

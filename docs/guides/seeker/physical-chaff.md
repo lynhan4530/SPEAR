@@ -21,7 +21,7 @@ SPEAR automatically classifies vanilla and Workshop countermeasures (including 2
 | Countermeasure Class | Examples | Physical Motion | Radar Return Profile |
 | --- | --- | --- | --- |
 | **Aircraft Passive Chaff** | Standard/Heavy aircraft chaff, Warsaw Pact & French air chaff | Starts at aircraft speed, rapidly decelerates via air drag (1–2 s) into live wind drift, and sinks gently. | Fast bloom (~0.8 s) to **22–45 m²** peak, then gradually disperses over its lifetime. |
-| **Ship Passive Chaff** | `SRBOC`, `RR-144`, `Mk 182/214/216`, `Type 726-4`, `PK-10`, `SYLENA`, `MASS` | Fires clear of the hull (~75–100 m off-beam), blooms over ~2.5 s, and drifts downwind above the waves. | Era-calibrated **2,200–7,500 m²** X-band peak (matched to *Sea Power*'s ship RCS scale), sustaining before fading out. |
+| **Ship Passive Chaff** | `SRBOC`, `RR-144`, `Mk 182/214/216`, `Type 726-4`, `PK-10`, `SYLENA`, `MASS` | Vanilla 3D launch & burst visuals stay untouched; SPEAR anchors the logical RF radar cloud to the burst center, blooms it over ~2.5 s, and drifts it downwind above the waves. | Era-calibrated **2,200–7,500 m²** X-band peak (matched to *Sea Power*'s ship RCS scale), sustaining before fading out. |
 | **Active Off-Board RF Repeaters** | `Mk 234 Nulka`, `Nulka ADAP`, `NGDS Sealem`, `Siren`, `C-GEM` | Launches off-beam (~110 m), then **hovers under rocket power** matching ~90% of the ship's forward speed while slowly walking off to the flank. | Actively amplifies incoming radar pulses to match or exceed the defending ship's radar cross-section (**1.85×–2.10×** up to a realistic power ceiling) while preserving ship-like Doppler. |
 | **Non-RF / IR-Only Rounds** | Mislabeled DIRCM / flare-only entries | Unchanged (left for thermal/IR defense). | **0 m²** RF return — never falsely spoofs radar missiles. |
 
@@ -46,9 +46,9 @@ Because chaff uses realistic square-meter radar cross-sections instead of vanill
 
 Real missiles do not teleport from your ship onto a chaff cloud on frame one:
 
-1. **Resolution-Cell Overlap (`[CENTROID]`):** Right after launch, while your ship or aircraft and the blooming chaff cloud still sit inside the same seeker beam and range gate, the missile sees a blended radar center. Its aimpoint smoothly pulls off your hull toward the stronger return as the cloud blooms.
+1. **Resolution-Cell Overlap (`[CENTROID]`):** Right after launch, while your ship or aircraft and the blooming chaff cloud still sit inside the same seeker beam and range gate, the missile sees a blended radar center. Its aimpoint smoothly pulls off your hull toward the stronger return as the cloud blooms (only an active repeater or heavy terminal RGPO jamming can break lock out of the shared cell early).
 2. **Clean Separation (`[CHAFF]` / `[DECOY]`):** As your ship turns away, the wind carries the chaff clear, or a `Nulka` decoy walks off your beam, the two returns split into separate seeker cells. Whichever holds the stronger effective return inside the tracked gate wins.
-3. **Decay or Fly-Past → Reacquisition:** There is no permanent chaff trap. Once a captured cloud disperses or the missile flies past it out of gimbal limits, the seeker drops into **blind 3D INS coast and reacquire**. If you fired chaff too early (miles out), a modern seeker can fly past the cloud and reacquire your ship. If you timed your terminal chaff and maneuvered to pull the missile off-axis, it flies past outside its gimbal stop and misses cleanly.
+3. **Decay, Fly-Past & Clean Ballistic Miss (`BALLISTIC`):** There is no permanent chaff trap and no unrealistic 180° boomerang turn. Once a missile flies past an intangible chaff cloud (or the cloud disperses), it drops lock cleanly: if the real target is still ahead inside its forward cone (or cued by a real post-pitbull datalink such as 1-way `AIM-120A/B/C` with the shooter still nose-on, or 2-way networked `AIM-120D` / `SM-6` / `PL-15` / `Meteor`), the seeker can coast and reacquire. Once the target has passed behind the missile's 90° beam — or a no-datalink missile (`AIM-54A`, `RGM-84`) flies past chaff with the target outside its hard gimbal stop — guidance cuts off permanently and the missile flies straight **ballistic** until self-destruct.
 
 ### 5. Bistatic `SARH` & `RadioCommand` Illumination Beams
 
@@ -82,7 +82,7 @@ SPEAR's electronic warfare and missile seeker physics run as one unified system:
   - **`[CHAFF]`** — Missile captured by a passive chaff cloud.
   - **`[CENTROID]`** — Target and chaff cloud are overlapping in the same seeker resolution cell, pulling the aimpoint off-center.
 - **Combat Log:** Clean one-time seduction entries (`CHAFF`, `RF DECOY`, or `JAM+CHAFF SEDUCTION`) showing which cloud captured which missile and the physical signal ratio.
-- **Diagnostics Overlay (`Ctrl+Shift+F7`):** Displays live wind speed, active physical cloud count, total chaff captures, active RF decoy captures, EW-assisted seductions, centroid pulls, and normalized missing anti-chaff counts.
+- **Diagnostics Overlay (`Ctrl+Shift+F7`):** Displays live wind speed, active physical cloud count, total chaff captures, active RF decoy captures, EW-assisted seductions, centroid pulls, normalized missing anti-chaff counts, **`BALLISTIC`** post-miss/post-chaff cutoffs, and live airborne radial velocity vs. the seeker's Doppler notch gate (`Up 480/75kt` → `BEAM 38/75kt` / `NOTCH 35/75kt`) so you can see exactly when a maneuvering jet enters the notch window.
 - **Workshop Modder Overrides (`seeker_profiles.ini`):** Mod authors can add custom `[Countermeasure:<ammo_id>]` entries (setting class, peak RCS, bloom/decay timing, launch offset, and repeater multiplier) or tune per-missile `ChaffRejectionScale` without editing vanilla files.
 
 ---

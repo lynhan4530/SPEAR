@@ -15,6 +15,7 @@ namespace SPEAR.Seeker.State
         internal string AmmoId = string.Empty;
         internal ChaffCloudPhysicsState State;
         internal float LastEffectiveRcsSqm;
+        internal bool VanillaBurstAnchored;
 
         internal void Reset()
         {
@@ -23,6 +24,7 @@ namespace SPEAR.Seeker.State
             AmmoId = string.Empty;
             State = default;
             LastEffectiveRcsSqm = 0f;
+            VanillaBurstAnchored = false;
         }
     }
 
@@ -40,6 +42,12 @@ namespace SPEAR.Seeker.State
 
         private static readonly Stack<ChaffCloudEntry> _pool =
             new Stack<ChaffCloudEntry>(64);
+
+        private static readonly AccessTools.FieldRef<ChaffCloud, int> RefLaunchNumber =
+            AccessTools.FieldRefAccess<ChaffCloud, int>("_launchNumber");
+
+        private static readonly AccessTools.FieldRef<ChaffCloud, int> RefNumberOfEffects =
+            AccessTools.FieldRefAccess<ChaffCloud, int>("_numberOfEffects");
 
         internal static int ActiveCloudCount => _activeList.Count;
         internal static IReadOnlyList<ChaffCloudEntry> ActiveClouds => _activeList;
@@ -93,7 +101,13 @@ namespace SPEAR.Seeker.State
             float sideSign = (uid & 1) == 0 ? 1f : -1f;
             Vec3 offBeamDir = new Vec3(rightDir.x * sideSign, 0f, rightDir.z * sideSign);
 
-            Vector3 spawnPos = cloud.transform.position;
+            // At launchChaffEffect (t=0), vanilla has not yet spawned the chaff rounds and snapped
+            // cloud.transform.position onto the burst center (its pre-burst localPosition is doubled on the mount).
+            // Start from launcher position (never the doubled mount offset); passive chaff then anchors
+            // to vanilla's exact burst center in OnRoundSpawned, while active RF repeaters launch off-beam.
+            Vector3 spawnPos = launcher != null
+                ? launcher.transform.position
+                : cloud.transform.position;
             Vector3 launcherVel = launcher != null ? launcher.UnityVelocityVector : Vector3.zero;
             double now = GameTime.missionElapsedTime;
             float lifeSec = cloud._ap._defensiveEffectTime > 0.5f ? cloud._ap._defensiveEffectTime : 60f;
@@ -103,6 +117,7 @@ namespace SPEAR.Seeker.State
             entry.CloudUid = uid;
             entry.Cloud = cloud;
             entry.AmmoId = ammoId;
+            entry.VanillaBurstAnchored = profile.IsActiveRepeater || !profile.HasRfReturn;
             entry.State.Initialize(
                 now,
                 SeekerStateManager.ToVec3(spawnPos),
@@ -119,6 +134,38 @@ namespace SPEAR.Seeker.State
             _activeList.Add(entry);
         }
 
+        internal static void OnRoundSpawned(ChaffCloud cloud)
+        {
+            if (cloud == null || cloud.IsDestroyed || !cloud.isLaunched())
+                return;
+
+            if (!_byUid.TryGetValue(cloud.UniqueID, out ChaffCloudEntry entry))
+            {
+                RegisterLaunch(cloud);
+                if (!_byUid.TryGetValue(cloud.UniqueID, out entry))
+                    return;
+            }
+
+            if (!entry.State.Profile.HasRfReturn || entry.State.Profile.IsActiveRepeater)
+                return;
+
+            // Leave vanilla's 3D chaff spawn & ParticleSystem FX 100% untouched.
+            // Once vanilla places cloud.transform.position on the center burst, anchor SPEAR's
+            // logical RF radar cloud to that exact world position.
+            int launchNum = RefLaunchNumber != null ? RefLaunchNumber(cloud) : 1;
+            int totalEffects = RefNumberOfEffects != null ? RefNumberOfEffects(cloud) : 1;
+            int midRound = Math.Max(1, (totalEffects - 1) / 2);
+
+            if (launchNum == midRound || totalEffects <= 1)
+            {
+                Vector3 centerPos = cloud.transform.position;
+                cloud.setGeoPosition(Utils.worldPositionFromUnityToLongLat(centerPos, Globals._currentCenterTile));
+                entry.State.PositionU = SeekerStateManager.ToVec3(centerPos);
+                entry.State.LastUpdateTime = GameTime.missionElapsedTime;
+                entry.VanillaBurstAnchored = true;
+            }
+        }
+
         internal static void StepCloud(ChaffCloud cloud)
         {
             if (cloud == null || cloud.IsDestroyed || !cloud.isLaunched())
@@ -132,6 +179,9 @@ namespace SPEAR.Seeker.State
             }
 
             double now = GameTime.missionElapsedTime;
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            Vec3 windVelU = env.GetWindVelocityUnityPerSec();
+
             double dtDouble = now - entry.State.LastUpdateTime;
             if (dtDouble <= 0.0005)
                 return;
@@ -140,11 +190,23 @@ namespace SPEAR.Seeker.State
             float dt = (float)dtDouble;
             float ageSec = (float)Math.Max(0.0, now - entry.State.LaunchTime);
 
-            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
-            Vec3 windVelU = env.GetWindVelocityUnityPerSec();
-
             if (entry.State.Profile.HasRfReturn)
             {
+                // Do not overwrite vanilla's burst-center placement while the initial rounds are still spawning.
+                if (!entry.VanillaBurstAnchored)
+                {
+                    if (ageSec >= 0.6f)
+                    {
+                        entry.State.PositionU = SeekerStateManager.ToVec3(cloud.transform.position);
+                        entry.VanillaBurstAnchored = true;
+                    }
+                    else
+                    {
+                        entry.LastEffectiveRcsSqm = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in entry.State, ageSec);
+                        return;
+                    }
+                }
+
                 ChaffPhysicsMath.StepCloudKinematics(ref entry.State, dt, in windVelU, seaSurfaceY: 0f);
                 Vector3 pos = SeekerStateManager.ToVector3(in entry.State.PositionU);
                 cloud.transform.position = pos;
@@ -163,12 +225,16 @@ namespace SPEAR.Seeker.State
             return _byUid.TryGetValue(cloudUid, out entry);
         }
 
-        internal static void ApplyRelocation(int cloudUid, Vector3 deltaPos)
+        internal static void ApplyRelocationAll(Vector3 deltaPos)
         {
-            if (_byUid.TryGetValue(cloudUid, out ChaffCloudEntry entry))
+            Vec3 delta = SeekerStateManager.ToVec3(deltaPos);
+            for (int i = 0; i < _activeList.Count; i++)
             {
-                Vec3 delta = SeekerStateManager.ToVec3(deltaPos);
-                entry.State.ApplyRelocation(in delta);
+                ChaffCloudEntry entry = _activeList[i];
+                if (entry.Cloud != null && !entry.Cloud.IsDestroyed)
+                    entry.State.PositionU = SeekerStateManager.ToVec3(entry.Cloud.transform.position);
+                else
+                    entry.State.ApplyRelocation(in delta);
             }
         }
 
@@ -226,6 +292,18 @@ namespace SPEAR.Seeker.State
         }
     }
 
+    [HarmonyPatch(typeof(ChaffCloud), "instantiateChaffRound")]
+    internal static class ChaffCloudRoundSpawnPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(ChaffCloud __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null)
+                return;
+            ChaffCloudManager.OnRoundSpawned(__instance);
+        }
+    }
+
     [HarmonyPatch(typeof(ChaffCloud), nameof(ChaffCloud.OnUpdateEveryFrame))]
     internal static class ChaffCloudUpdatePatch
     {
@@ -249,14 +327,15 @@ namespace SPEAR.Seeker.State
         }
     }
 
-    [HarmonyPatch(typeof(WeaponBase), nameof(WeaponBase.onRelocate))]
+    [HarmonyPatch(typeof(RelocationHandler), nameof(RelocationHandler.relocate))]
     internal static class ChaffCloudRelocatePatch
     {
         [HarmonyPostfix]
-        private static void Postfix(WeaponBase __instance, Vector3 deltaPos)
+        private static void Postfix(Vector3 deltaPos)
         {
-            if (__instance is ChaffCloud chaff)
-                ChaffCloudManager.ApplyRelocation(chaff.UniqueID, deltaPos);
+            if (!SeekerPlugin.IsActive)
+                return;
+            ChaffCloudManager.ApplyRelocationAll(deltaPos);
         }
     }
 }

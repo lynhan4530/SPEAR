@@ -1202,6 +1202,18 @@ namespace DynamicEwMod.State
         private static readonly float[] _elevJamDy = new float[MaxElevScratchJammers];
         private static readonly float[] _elevJamDz = new float[MaxElevScratchJammers];
 
+        /// <summary>
+        /// Converts a Unity grid-space horizontal yaw (deg clockwise from +Z) to a normalized [0, 360)
+        /// true compass bearing at <paramref name="at"/>, accounting for Sea Power's LCC grid convergence.
+        /// </summary>
+        internal static float UnityYawToDisplayTrueBearing(float unityYawDeg, GeoPosition at)
+        {
+            float trueDeg = Utils.UnityYawToTrueHeading(unityYawDeg, at);
+            trueDeg %= 360f;
+            if (trueDeg < 0f) trueDeg += 360f;
+            return trueDeg;
+        }
+
         internal static bool EvaluateLiveIncomingJammers(
             ObjectBase unit,
             SensorSystemRadar radar,

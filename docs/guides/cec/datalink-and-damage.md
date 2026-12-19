@@ -10,11 +10,11 @@ In vanilla *Sea Power*, however, datalink health is largely indestructible: a sh
 
 ## How Datalink Sharing Works
 
-Every ship, aircraft, and AWACS in a task force is assigned a CEC tier based on its real-world datalink capability:
+Every ship, aircraft, AWACS, and land SAM/EWR site — across both **100% of vanilla *Sea Power* units** and Workshop packs — is assigned a CEC tier based on its real-world datalink hardware:
 
-- **Full Network Gateways & Contributors (Tier 1–2):** Modern Aegis warships, AWACS, and advanced air-defense platforms that can both broadcast their own sensor tracks and relay network pictures across the fleet.
-- **Limited / Receive-Only Units (Tier 3 / Receive-Only):** Older escorts or fighters that can consume shared tracks from networked allies, or contribute only limited local data, without acting as full fleet gateways.
-- **Offline (Tier 0):** Legacy units without compatible datalink hardware—they fight strictly on their own onboard sensors.
+- **Full Network Gateways & Contributors (Tier 1–2):** Modern Aegis warships (`USG-2 CEC` / `Link 16`), AWACS (`E-2C/D`, `E-3`, `A-50`, `KJ-500`), S-300/Fort-TVM batteries, and modern 4.5/5th-gen aircraft that can broadcast tracks and coordinate engagements across the net.
+- **Tactical Track-Sharing Units (Tier 3):** Cold War NTDS/ADAWS/OYQ warships (`Spruance`, `Ticonderoga`, `Sheffield`, `Broadsword`, `Hatsuyuki`), maritime patrol aircraft (`P-3C`, `S-3A`, `Nimrod`), and Soviet Uspekh/C4I surface combatants & OTH relays (`Kara`, `Kresta`, `Tu-95RT`, `Ka-25TS`, surfaced `Oscar`/`Echo II`) sharing tracks over `Link 11`, `HN-900`, or `RuNaval Tactical`.
+- **No Tactical Track Net (Tier 0 — `None equipped`):** Platforms without a two-way fleet tactical track datalink — including Cold War fighters (`F-4J`, `F-14A/B`, `F-15A/C`, `MiG-23MLD`, `MiG-29A` whose one-way Link 4A / Lazur vectoring links are not Link 11 nets), non-NTDS escorts (`Knox`, `Gearing`), non-OTH submarines, civilian traffic, and unlisted units. They fight strictly on their own onboard sensors and display **`Datalink / CEC: None equipped`** in the Electronic Warfare tab.
 
 When a healthy gateway spots a hostile aircraft or sea-skimming missile over the horizon, networked consorts receive that shared track and can prepare—or launch—engagements without ever lighting up their own search radars.
 

@@ -67,3 +67,4 @@ Use a disposable enabled test mod. Keep other mods unchanged. Record the initial
 - **Unverified / Player Spot-Check Items Remaining:**
   - Multi-ship live LRASM `SWARM` deconfliction (Workshop `usaf_agm-158c_f-2a` uses `TerminalApproachDist=0.5 nm`, so only 1 ship entered its cone at activation; math & RCS scaling verified offline and by code audit).
   - Live visual spot-check of the native missile Seeker Status Header badge text (`Adv Digital` / `AESA` / `[BOL GATE]` / `[COASTING]`) by clicking an in-flight missile and toggling `Ctrl+Shift+F7` manually (MCP `selectUnit` selects platforms rather than active weapons).
+- **Manual Player Sign-Off (2026-12-18):** Marked passed by user after live Harpoon floating-origin relocation fix (`GeoPosition`-anchored INS coast), live `t=0` environment refresh (`SK-01`), and SARH/mid-course/EW-jammed overlay telemetry fixes (`SK2-06` BOL spread waived as not needed for manual testing).

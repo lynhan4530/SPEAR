@@ -362,7 +362,10 @@ namespace DynamicEwMod.UI
                     shown++;
                     string msg = $"  • {u.DisplayNameShort}: ";
                     if (jammed)
-                        msg += $"JAM -{jLoss:0}% ({jCount}x @ {jBrg:000}°) ";
+                    {
+                        int trueJamBrg = Mathf.RoundToInt(EwUnitStateManager.UnityYawToDisplayTrueBearing(jBrg, u.Position.Value)) % 360;
+                        msg += $"JAM -{jLoss:0}% ({jCount}x @ {trueJamBrg:000}°) ";
+                    }
                     if (emi)
                         msg += $"EMI -{eLoss:0}% ({eSrc} -> {eRad})";
                     GUILayout.Label(msg, EwGuiStyles.LabelText);

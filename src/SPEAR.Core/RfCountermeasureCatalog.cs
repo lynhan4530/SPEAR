@@ -249,39 +249,34 @@ namespace SPEAR.Core
             // Shipboard passive chaff rockets / mortars (SRBOC, 726-4, PK-10, SYLENA, MASS, DAGAIE, SCLAR).
             // Calibrated to published X-band SRBOC/naval chaff bloom RCS (2,200 - 7,500 m^2) on Sea Power's
             // RCSValues scale (Frigate SemiLarge = 1,000 m^2, DD/CG Large = 10,000 m^2, CVN VeryLarge = 100,000 m^2).
+            // Keep launchOffset = 0 for passive ship chaff so vanilla's MountPosition + EffectOffset deployment stays authoritative.
             float shipPeak = 4200f;
-            float launchOffset = 85f;
+            float launchOffset = 0f;
             if (ContainsToken(id, "mass") || ContainsToken(id, "omnitrap"))
             {
                 shipPeak = 7500f;
-                launchOffset = 95f;
             }
             else if (ContainsToken(id, "mk216") || ContainsToken(id, "sylena") || ContainsToken(id, "726"))
             {
                 shipPeak = 6500f;
-                launchOffset = 100f;
             }
             else if (ContainsToken(id, "mk214") || ContainsToken(id, "mk182") ||
                      ContainsToken(id, "pk10") || ContainsToken(id, "sclar") ||
                      ContainsToken(id, "dagaie") || ContainsToken(id, "3dds"))
             {
                 shipPeak = 5500f;
-                launchOffset = 90f;
             }
             else if (ContainsToken(id, "rr144") || ContainsToken(id, "ship_chaff_late"))
             {
                 shipPeak = 4800f;
-                launchOffset = 85f;
             }
             else if (ContainsToken(id, "ship_chaff_early"))
             {
                 shipPeak = 2200f;
-                launchOffset = 75f;
             }
             else if (ContainsToken(id, "ship_chaff") || ContainsToken(id, "syllex"))
             {
                 shipPeak = 3800f;
-                launchOffset = 80f;
             }
 
             float shipBloom = 2.5f;

@@ -389,20 +389,21 @@ namespace DynamicEwMod.UI
             if (st != null && st.PrimaryJammer != null)
             {
                 Vector3 ownPos = unit.transform.position;
-                AddBeamTargetPoint(st.PrimaryJammer, ownPos, "B1", 0, ref maxTargetNm, ref maxAlt);
+                GeoPosition ownGeo = unit.Position.Value;
+                AddBeamTargetPoint(st.PrimaryJammer, ownPos, ownGeo, "B1", 0, ref maxTargetNm, ref maxAlt);
 
                 if (st.SecondaryJammer != null && !st.SecondaryJammer.IsDestroyed)
                 {
-                    AddBeamTargetPoint(st.SecondaryJammer, ownPos, "Pod", 1, ref maxTargetNm, ref maxAlt);
+                    AddBeamTargetPoint(st.SecondaryJammer, ownPos, ownGeo, "Pod", 1, ref maxTargetNm, ref maxAlt);
                 }
                 else if (st.ActiveVirtualBeamCount >= 2 && st.VirtualBeam2Target != null && !st.VirtualBeam2Target.IsDestroyed)
                 {
-                    AddObjectTargetPoint(st.VirtualBeam2Target, ownPos, "B2", 1, ref maxTargetNm, ref maxAlt);
+                    AddObjectTargetPoint(st.VirtualBeam2Target, ownPos, ownGeo, "B2", 1, ref maxTargetNm, ref maxAlt);
                 }
 
                 if (st.ActiveVirtualBeamCount >= 3 && st.VirtualBeam3Target != null && !st.VirtualBeam3Target.IsDestroyed)
                 {
-                    AddObjectTargetPoint(st.VirtualBeam3Target, ownPos, "B3", 2, ref maxTargetNm, ref maxAlt);
+                    AddObjectTargetPoint(st.VirtualBeam3Target, ownPos, ownGeo, "B3", 2, ref maxTargetNm, ref maxAlt);
                 }
             }
 
@@ -688,7 +689,8 @@ namespace DynamicEwMod.UI
                     DrawLineRaw(_pixels, jx, jy, fx, fy, ColRed, i == 1 ? 1 : 2);
                 }
                 FillCircle(clippedLeft ? PlotLeft + 3 : jx, jy, 4, ColRed);
-                string lbl = $"#{i + 1}: {js.SourceName} ({js.BearingDeg:000}° · {js.RangeNm:0} nm)";
+                int trueJamBrg = (int)Math.Round(EwUnitStateManager.UnityYawToDisplayTrueBearing(js.BearingDeg, unit.Position.Value)) % 360;
+                string lbl = $"#{i + 1}: {js.SourceName} ({trueJamBrg:000}° · {js.RangeNm:0} nm)";
                 if (clippedLeft) lbl = "<- " + lbl;
                 AddLabel(clippedLeft ? PlotLeft + 4f : jx, jy + 14f, jy, lbl, ColRed, alignRight: false);
             }
@@ -738,7 +740,7 @@ namespace DynamicEwMod.UI
             }
         }
 
-        private void AddBeamTargetPoint(SensorSystemECM ecm, Vector3 ownPos, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
+        private void AddBeamTargetPoint(SensorSystemECM ecm, Vector3 ownPos, GeoPosition ownGeo, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
         {
             if (ecm == null)
                 return;
@@ -760,17 +762,17 @@ namespace DynamicEwMod.UI
                 return;
             }
 
-            AddWorldPoint(ownPos, tgtPos, tgtName, prefix, styleKind, ref maxNm, ref maxAlt);
+            AddWorldPoint(ownPos, ownGeo, tgtPos, tgtName, prefix, styleKind, ref maxNm, ref maxAlt);
         }
 
-        private void AddObjectTargetPoint(ObjectBase tgt, Vector3 ownPos, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
+        private void AddObjectTargetPoint(ObjectBase tgt, Vector3 ownPos, GeoPosition ownGeo, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
         {
             if (tgt == null || tgt.IsDestroyed)
                 return;
-            AddWorldPoint(ownPos, tgt.transform.position, tgt.DisplayNameShort ?? "Target", prefix, styleKind, ref maxNm, ref maxAlt);
+            AddWorldPoint(ownPos, ownGeo, tgt.transform.position, tgt.DisplayNameShort ?? "Target", prefix, styleKind, ref maxNm, ref maxAlt);
         }
 
-        private void AddWorldPoint(Vector3 ownPos, Vector3 tgtPos, string name, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
+        private void AddWorldPoint(Vector3 ownPos, GeoPosition ownGeo, Vector3 tgtPos, string name, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
         {
             if (_pointCount >= _points.Length)
                 return;
@@ -779,8 +781,9 @@ namespace DynamicEwMod.UI
             float horiz = Mathf.Sqrt(delta.x * delta.x + delta.z * delta.z);
             float rangeNm = horiz * (float)EwPhysicsMath.UnityToMeters / 1852f;
             float altFt = Mathf.Max(0f, tgtPos.y * (float)EwPhysicsMath.UnityToMeters / 0.3048f);
-            float brg = Mathf.Atan2(delta.x, delta.z) * RadToDeg;
-            if (brg < 0f) brg += 360f;
+            float unityBrg = Mathf.Atan2(delta.x, delta.z) * RadToDeg;
+            float trueBrg = EwUnitStateManager.UnityYawToDisplayTrueBearing(unityBrg, ownGeo);
+            int displayBrg = (int)Math.Round(trueBrg) % 360;
 
             if (rangeNm > maxNm) maxNm = rangeNm;
             if (altFt + 5000f > maxAlt) maxAlt = altFt + 5000f;
@@ -790,9 +793,9 @@ namespace DynamicEwMod.UI
                 Active = true,
                 RangeNm = rangeNm,
                 AltFeet = altFt,
-                BearingDeg = brg,
+                BearingDeg = displayBrg,
                 StyleKind = styleKind,
-                Text = $"{prefix}: {name} ({brg:000}° · {rangeNm:0} nm)"
+                Text = $"{prefix}: {name} ({displayBrg:000}° · {rangeNm:0} nm)"
             };
         }
 

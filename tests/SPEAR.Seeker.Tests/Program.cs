@@ -21,6 +21,7 @@ CheckBolAndSwarmSalvo();
 CheckCountermeasureCatalogAndExternalOverrides();
 CheckPhysicalChaffKinematicsAndBloom();
 CheckChaffCellCompetitionAndEwSynergy();
+CheckHardGimbalEdgeAndChaffCpaCutoffs();
 CheckSteadyStateZeroGc();
 CheckKinematicsSteadyStateZeroGc();
 CheckChaffSteadyStateZeroGc();
@@ -481,6 +482,33 @@ static void CheckAntennaAndGimbalProvenance()
     Expect(lrasm.HasCollaborativeSwarm && !harpoon.HasCollaborativeSwarm,
         "Only LRASM should have HasCollaborativeSwarm=true.");
 
+    // Post-pitbull datalink hardware classification (strict real-world tiers):
+    // AIM-54A/C and fire-and-forget AShMs -> None; AIM-120C/R-77-1 -> OneWayLauncher; AIM-120D/SM-6/PL-15/Meteor/Aster -> TwoWayNetwork
+    var aim54aDl = classifier.Classify("usn_aim-54a", RfBand.X, 0f, 0.2f, true);
+    var aim54cDl = classifier.Classify("usn_aim-54c", RfBand.X, 0f, 0.4f, true);
+    var aim120cDl = classifier.Classify("usn_aim-120c", RfBand.X, 0f, 0.5f, true);
+    var aim120c5Dl = classifier.Classify("eu_aim-120c-5", RfBand.X, 0f, 0.55f, true);
+    var r771Dl = classifier.Classify("wp_r-77-1", RfBand.X, 0f, 0.6f, true);
+    var aim120dDl = classifier.Classify("usn_aim-120d", RfBand.X, 0f, 0.7f, true);
+    var sm6Dl = classifier.Classify("usn_rim-174", RfBand.X, 0f, 0.7f, true);
+    var pl15Dl = classifier.Classify("plaaf_pl-15", RfBand.X, 0f, 0.7f, true);
+    var meteorDl = classifier.Classify("mbda_meteor", RfBand.X, 0f, 0.7f, true);
+    var asterDl = classifier.Classify("fr_aster_30", RfBand.X, 0f, 0.5f, true);
+    Expect(aim54aDl.PostPitbullDatalink == PostPitbullDatalinkKind.None
+        && aim54cDl.PostPitbullDatalink == PostPitbullDatalinkKind.None
+        && harpoon.PostPitbullDatalink == PostPitbullDatalinkKind.None,
+        "AIM-54A/C and fire-and-forget AShMs must have PostPitbullDatalinkKind.None.");
+    Expect(aim120cDl.PostPitbullDatalink == PostPitbullDatalinkKind.OneWayLauncher
+        && aim120c5Dl.PostPitbullDatalink == PostPitbullDatalinkKind.OneWayLauncher
+        && r771Dl.PostPitbullDatalink == PostPitbullDatalinkKind.OneWayLauncher,
+        "AIM-120C and R-77-1 must classify as OneWayLauncher post-pitbull datalink.");
+    Expect(aim120dDl.PostPitbullDatalink == PostPitbullDatalinkKind.TwoWayNetwork
+        && sm6Dl.PostPitbullDatalink == PostPitbullDatalinkKind.TwoWayNetwork
+        && pl15Dl.PostPitbullDatalink == PostPitbullDatalinkKind.TwoWayNetwork
+        && meteorDl.PostPitbullDatalink == PostPitbullDatalinkKind.TwoWayNetwork
+        && asterDl.PostPitbullDatalink == PostPitbullDatalinkKind.TwoWayNetwork,
+        "AIM-120D, SM-6, PL-15, Meteor, and Aster 30 must classify as TwoWayNetwork post-pitbull datalink.");
+
     Console.WriteLine("[PASS] Seeker.AntennaAndGimbalProvenance: External > INI > Cited > Fallback, badges & IMU tiers verified");
 }
 
@@ -534,21 +562,65 @@ static void CheckBlindInsCoastAndDrift()
         hasDatalinkCue: false, default, default, 5.0f, true, out bool entered1);
     Expect(c1 && entered1 && coast.IsCoasting && !coast.DatalinkCued, "Should enter blind terminal coast.");
 
-    // [DL CUE] updates position & resets coast timer
+    // [DL CUE] updates position with realistic discrete cadence + supporting-radar track uncertainty (no 60 Hz god-mode)
     var dlPos = new Vec3(1000f, 12f, 25f);
     var dlVel = new Vec3(0f, 1f, 10f);
     bool c2 = coast.StepTerminalCoast(102.0, in mPos, in mVel, in launchPos, 1f, 0.017f,
-        hasDatalinkCue: true, in dlPos, in dlVel, 5.0f, true, out _);
-    Expect(c2 && coast.DatalinkCued && MathF.Abs(coast.PredictedPosU.Y - 12f) < 1e-4f,
-        "[DL CUE] must refresh coast prediction.");
+        hasDatalinkCue: true, in dlPos, in dlVel, 5.0f, true, out _,
+        PostPitbullDatalinkKind.OneWayLauncher, supportRadarRangeU: 700f, maxCueOffVelDeg: 70f, missileSeed: 42);
+    float dlErrU = MathF.Sqrt((coast.PredictedPosU - dlPos).LengthSq);
+    Expect(c2 && coast.DatalinkCued && coast.LastDatalinkPulseJustFired && dlErrU > 0.5f && dlErrU < 4.0f,
+        $"[DL CUE] must fire discrete pulse with realistic supporting-radar uncertainty (errU={dlErrU:F2}).");
 
-    // Relocation shifts both frozen & predicted coordinates
+    // Between discrete 1.0 s 1-way pulses, extrapolate on INS without firing a new pulse
+    bool c2Mid = coast.StepTerminalCoast(102.4, in mPos, in mVel, in launchPos, 1f, 0.017f,
+        hasDatalinkCue: true, in dlPos, in dlVel, 5.0f, true, out _,
+        PostPitbullDatalinkKind.OneWayLauncher, supportRadarRangeU: 700f, maxCueOffVelDeg: 70f, missileSeed: 42);
+    Expect(c2Mid && coast.DatalinkCued && !coast.LastDatalinkPulseJustFired,
+        "1-way [DL CUE] must hold discrete 1.0 s cadence between pulses.");
+
+    // Relocation shifts both frozen & predicted coordinates exactly
+    Vec3 beforeShift = coast.PredictedPosU;
     var delta = new Vec3(-200f, 0f, 50f);
     coast.ApplyRelocation(in delta);
-    Expect(MathF.Abs(coast.PredictedPosU.X - 800f) < 1e-4f && MathF.Abs(coast.PredictedPosU.Z - 75f) < 1e-4f,
+    Expect(MathF.Abs(coast.PredictedPosU.X - (beforeShift.X - 200f)) < 1e-4f
+        && MathF.Abs(coast.PredictedPosU.Z - (beforeShift.Z + 50f)) < 1e-4f,
         "ApplyRelocation must shift coast coordinates.");
 
+    // Finite 10.0 s total continuous [DL CUE] ceiling (never coasts forever without active seeker re-lock)
+    bool dlExpired = !coast.StepTerminalCoast(110.5, in mPos, in mVel, in launchPos, 1f, 0.017f,
+        hasDatalinkCue: true, in dlPos, in dlVel, 5.0f, true, out _,
+        PostPitbullDatalinkKind.TwoWayNetwork, supportRadarRangeU: 700f, maxCueOffVelDeg: 70f, missileSeed: 42);
+    Expect(dlExpired && !coast.IsCoasting && !coast.HasPriorLock,
+        "Continuous [DL CUE] without active seeker re-lock must expire past 10.0 s.");
+
+    // Regression: authoritative geo-anchored mid-course sync across repeated tile rebases must stay exact
+    // (guards against Sea Power's duplicate SeekerBase.onRelocate listener double-shifting Unity coordinates).
+    var geoCoast = new InsCoastState();
+    var launchTileA = new Vec3(0f, 0f, 0f);
+    var targetTileA = new Vec3(-1230f, 0f, -1042f);
+    var targetVel = new Vec3(-0.08f, 0f, -0.05f);
+    geoCoast.UpdateMidCourseLiveTrack(in targetTileA, in targetVel, now: 10.0);
+    geoCoast.EvaluateBlindMidCourse(
+        now: 40.0, in launchTileA, in targetTileA, in targetVel,
+        driftOriginTime: 10.0, insDriftValue: 0f, imuDriftDegPerMin: 0f, minSafeAltU: 0f,
+        out Vec3 beforeRebase, out _);
+    var tileDelta = new Vec3(1322.86f, 0f, 992.14f);
+    // Simulate re-projecting authoritative GeoPosition into new tile frame (independent of onRelocate count)
+    geoCoast.MidCourseFrozenPosU = targetTileA + tileDelta;
+    var launchTileB = launchTileA + tileDelta;
+    geoCoast.EvaluateBlindMidCourse(
+        now: 40.0, in launchTileB, in targetTileA, in targetVel,
+        driftOriginTime: 10.0, insDriftValue: 0f, imuDriftDegPerMin: 0f, minSafeAltU: 0f,
+        out Vec3 afterRebase, out _);
+    Vec3 expectedAfterRebase = beforeRebase + tileDelta;
+    Expect(MathF.Abs(afterRebase.X - expectedAfterRebase.X) < 1e-3f
+        && MathF.Abs(afterRebase.Z - expectedAfterRebase.Z) < 1e-3f,
+        $"Geo-anchored mid-course rebase drifted: expected ({expectedAfterRebase.X:F2},{expectedAfterRebase.Z:F2}), got ({afterRebase.X:F2},{afterRebase.Z:F2}).");
+
     // Reacquire from coasting returns true
+    coast.BeginOrUpdateLock(in tPos, in tVel);
+    coast.StepTerminalCoast(150.0, in mPos, in mVel, in launchPos, 1f, 0.017f, false, default, default, 5.0f, true, out _);
     Expect(coast.BeginOrUpdateLock(in tPos, in tVel), "Locking while coasting must signal reacquire.");
 
     // Coast expires cleanly past 5.0 s
@@ -556,11 +628,19 @@ static void CheckBlindInsCoastAndDrift()
     bool expired = !coast.StepTerminalCoast(205.5, in mPos, in mVel, in launchPos, 1f, 0.050f, false, default, default, 5.0f, true, out _);
     Expect(expired && !coast.IsCoasting, "Terminal coast must expire past 5.0 s.");
 
-    // Basket-pass expiration when missile flies past predicted basket within 0.5 nmi
+    // Basket-pass expiration when missile flies past predicted basket (both blind INS and [DL CUE] must never 180° boomerang)
     coast.BeginOrUpdateLock(new Vec3(100f, 10f, 0f), new Vec3(0f, 0f, 0f));
     bool passed = !coast.StepTerminalCoast(300.0, new Vec3(105f, 10f, 0f), new Vec3(20f, 0f, 0f),
         in launchPos, 0f, 0f, false, default, default, 5.0f, true, out _);
     Expect(passed && !coast.IsCoasting, "Terminal coast must expire after flying past basket.");
+
+    // Regression: [DL CUE] behind missile's 90° beam (even > 0.5 nmi lateral miss after chaff) must expire immediately
+    coast.BeginOrUpdateLock(new Vec3(100f, 10f, 0f), new Vec3(0f, 0f, 0f));
+    var behindDlPos = new Vec3(80f, 10f, 30f); // behind missile flying +X, > 1 nmi away
+    bool dlBehindExpired = !coast.StepTerminalCoast(310.0, new Vec3(120f, 10f, 0f), new Vec3(20f, 0f, 0f),
+        in launchPos, 0f, 0f, hasDatalinkCue: true, in behindDlPos, in tVel, 5.0f, true, out _);
+    Expect(dlBehindExpired && !coast.IsCoasting && !coast.HasPriorLock,
+        "[DL CUE] behind missile beam must immediately expire (zero 180° boomerang).");
 
     Console.WriteLine("[PASS] Seeker.BlindInsCoastAndDrift: zero altitude peek, IMU drift, [DL CUE], relocation, 5s & basket-pass expiry verified");
 }
@@ -703,6 +783,8 @@ static void CheckCountermeasureCatalogAndExternalOverrides()
     Expect(shipEarly.PeakRcsSqm < shipStd.PeakRcsSqm && shipStd.PeakRcsSqm < shipRr144.PeakRcsSqm &&
            shipRr144.PeakRcsSqm < ship726.PeakRcsSqm && ship726.PeakRcsSqm < shipMass.PeakRcsSqm,
         "Ship chaff peak RCS must increase monotonically across eras/systems.");
+    Expect(shipStd.LaunchOffsetMeters == 0f && shipRr144.LaunchOffsetMeters == 0f && shipMass.LaunchOffsetMeters == 0f,
+        "Passive ship chaff must keep LaunchOffsetMeters=0 so vanilla deployment stays authoritative.");
 
     // External [Countermeasure:...] and missile ChaffRejectionScale parsing + built-in protection.
     var classifier = new RfSeekerClassifier();
@@ -820,6 +902,18 @@ static void CheckChaffCellCompetitionAndEwSynergy()
     // 2. When the fighter notches (beam-on, zero radial closing delta vs chaff), passive chaff seduces Modern PD
     //    while AESA Digital (HRR range-profile + glint rejection) still holds lock through pure passive chaff!
     var early = RfSeekerProfile.FromGeneration(RfSeekerGeneration.EarlyMonopulsePd, RfBand.X);
+    // 2. Fast head-on fighter (450 kt closing, 3.5 m^2 nose-on RCS) vs 30 m^2 slow air chaff:
+    //    ConicalScan (no Doppler) is seduced; Early PD (AIM-54A), Modern PD, and AESA reject head-on chaff!
+    Span<ChaffCandidate> headOnAirCand = stackalloc ChaffCandidate[]
+    {
+        new ChaffCandidate(102, new Vec3(100f - 20f * SpearUnits.UnityPerMeter, 5f, 320f * SpearUnits.UnityPerMeter), in cloudWindVel, 30f, 0f, false)
+    };
+    var earlyHeadOn = ChaffPhysicsMath.EvaluateCellCompetition(in early, in seekerPos, null, in seekerVel, in fighterPos, in fighterHotVel, 3.5f, true, headOnAirCand, 0f, 0f, false);
+    Expect(earlyHeadOn.Outcome == ChaffCompetitionOutcome.Target,
+        $"Early PD (AIM-54A) velocity gate must reject 30 m^2 stationary chaff against a fast 450 kt head-on fighter (3.5 m^2 nose RCS), got {earlyHeadOn.Outcome}.");
+
+    // 2b. Same fighter beaming/notching (radial delta ~0 kt) allows ConicalScan, Early PD, and Modern PD to be seduced,
+    //     while AESA Digital still holds lock via HRR/glint discrimination.
     var fighterNotchVel = new Vec3(0f, 0f, 450f * SpearUnits.UnityPerSecPerKnot);
     var conNotch = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in seekerPos, null, in seekerVel, in fighterPos, in fighterNotchVel, 8.5f, true, airCand, 0f, 0f, false);
     var earlyNotch = ChaffPhysicsMath.EvaluateCellCompetition(in early, in seekerPos, null, in seekerVel, in fighterPos, in fighterNotchVel, 8.5f, true, airCand, 0f, 0f, false);
@@ -875,6 +969,12 @@ static void CheckChaffCellCompetitionAndEwSynergy()
         "Broadside 12,000 m^2 ship should hold track over a single 3,800 m^2 passive chaff cloud on Modern PD.");
     Expect(bowOnCloseRes.Outcome == ChaffCompetitionOutcome.CentroidPull && bowOnCloseRes.CentroidWeight01 >= 0.20f && bowOnCloseRes.CentroidWeight01 <= 0.85f,
         $"Overlapping ship + chaff inside resolution cell must produce CentroidPull, got {bowOnCloseRes.Outcome} w={bowOnCloseRes.CentroidWeight01:F2}.");
+    var earlyCloseWithPreTerminalDecm = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 900f, false, shipClose, ewDeceptionPull: 0.26f, ewNoiseDegradation: 0f, inPassiveHoj: false);
+    var earlyCloseWithHeavyRgpo = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 900f, false, shipClose, ewDeceptionPull: 0.65f, ewNoiseDegradation: 0f, inPassiveHoj: false);
+    Expect(earlyCloseWithPreTerminalDecm.Outcome == ChaffCompetitionOutcome.CentroidPull,
+        $"Overlapping ship + chaff on Early PD with pre-terminal DECM (pull=0.26) must stay CentroidPull until separation or heavy RGPO, got {earlyCloseWithPreTerminalDecm.Outcome}.");
+    Expect(earlyCloseWithHeavyRgpo.Outcome == ChaffCompetitionOutcome.Countermeasure,
+        $"Heavy terminal RGPO (pull=0.65) overlapping ship + chaff must still break into Countermeasure capture, got {earlyCloseWithHeavyRgpo.Outcome}.");
     Expect(bowOnSepRes.Outcome == ChaffCompetitionOutcome.Countermeasure,
         "Bow-on 900 m^2 frigate separating from 3,800 m^2 seduction chaff must allow chaff capture.");
 
@@ -906,6 +1006,53 @@ static void CheckChaffCellCompetitionAndEwSynergy()
         "Bistatic SARH Modern PD should reject slow chaff against fast closing target.");
 
     Console.WriteLine("[PASS] Seeker.ChaffCellCompetition: Doppler hierarchy, notch, SPEAR.RCS aspect, centroid pull, EW RGPO, Honest HOJ & Nulka verified");
+}
+
+static void CheckHardGimbalEdgeAndChaffCpaCutoffs()
+{
+    // Wide vanilla SeekerFOV (60°-120°) must NEVER be added raw onto mechanical gimbal stop.
+    float aim54Hard = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(55f, 60f);
+    float ssn19Hard = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(60f, 120f);
+    float seadartHard = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(45f, 120f);
+    float harpoonHard = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(45f, 10f);
+    Expect(aim54Hard == 61f, $"AIM-54A hard gimbal edge should be 61 deg (not 85 deg), got {aim54Hard}.");
+    Expect(ssn19Hard == 66f, $"SS-N-19 hard gimbal edge should be 66 deg (not 120 deg), got {ssn19Hard}.");
+    Expect(seadartHard == 51f, $"Sea Dart hard gimbal edge should be 51 deg (not 105 deg), got {seadartHard}.");
+    Expect(harpoonHard == 50f, $"Harpoon hard gimbal edge should be 50 deg, got {harpoonHard}.");
+
+    // Chaff capture & maintenance edge must be unified and capped <= 65 deg.
+    float aim54Chaff = SeekerKinematicsMath.ComputeChaffGimbalEdgeDeg(55f, 60f);
+    float ssn19Chaff = SeekerKinematicsMath.ComputeChaffGimbalEdgeDeg(60f, 120f);
+    Expect(aim54Chaff == 61f && ssn19Chaff == 65f, $"Unexpected chaff gimbal edges: {aim54Chaff}/{ssn19Chaff}.");
+
+    Vec3 mPos = new Vec3(0f, 5f, 0f);
+    Vec3 mFwd = new Vec3(0f, 0f, 1f);
+    Vec3 mVel = new Vec3(0f, 0f, 1200f * SpearUnits.UnityPerSecPerKnot);
+    Vec3 cVel = new Vec3(10f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+
+    // 1. Closing inside forward cone (0.8 nm ahead, 10 deg off-nose): valid capture/maintain.
+    Vec3 cloudAhead = new Vec3(3.8f, 5f, 22f);
+    Expect(!SeekerKinematicsMath.HasPassedCountermeasureCpa(in mPos, in mVel, in mFwd, in cloudAhead, in cVel, aim54Chaff),
+        "Chaff cloud closing inside forward cone must remain maintainable.");
+
+    // 2. Cloud at 63 deg off-nose on AIM-54A (past 61 deg hard edge): must drop immediately (no 65-85 deg recapture loop).
+    Vec3 cloudPastEdge = new Vec3(20f, 5f, 10f); // atan2(20,10) = 63.4 deg
+    Expect(SeekerKinematicsMath.HasPassedCountermeasureCpa(in mPos, in mVel, in mFwd, in cloudPastEdge, in cVel, aim54Chaff),
+        "Chaff cloud at 63.4 deg must fail AIM-54A 61 deg chaff gimbal edge.");
+
+    // 3. Cloud behind 90 deg beam: must drop immediately.
+    Vec3 cloudBehind = new Vec3(5f, 5f, -2f);
+    Expect(SeekerKinematicsMath.HasPassedCountermeasureCpa(in mPos, in mVel, in mFwd, in cloudBehind, in cVel, aim54Chaff),
+        "Chaff cloud behind 90 deg beam must drop immediately.");
+
+    // 4. Intangible chaff CPA pass: missile is flying sideways/away from a chaff cloud 0.3 nm off-axis
+    //    (still technically < 61 deg off nose if missile is turning/drifting, or velocity already receding).
+    Vec3 cloudNearSide = new Vec3(8f, 5f, 1f);
+    Vec3 recedingVel = new Vec3(-1200f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+    Expect(SeekerKinematicsMath.HasPassedCountermeasureCpa(in mPos, in recedingVel, in mFwd, in cloudNearSide, in cVel, aim54Chaff),
+        "Receding chaff cloud within 1 nm CPA radius must drop immediately to prevent orbiting.");
+
+    Console.WriteLine("[PASS] Seeker.HardGimbalAndChaffCpa: Capped gimbal edge (AIM-54/SS-N-19/SeaDart), unified chaff cone & CPA drop verified");
 }
 
 static void CheckChaffSteadyStateZeroGc()

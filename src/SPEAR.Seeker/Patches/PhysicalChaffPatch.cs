@@ -101,6 +101,14 @@ namespace SPEAR.Seeker.Patches
                 return true;
 
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
+            SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(missile, in profile);
+            if (rec != null && rec.BallisticAbortActive)
+            {
+                __instance._lockedOnCountermeasure = null;
+                __result = false;
+                return false;
+            }
+
             bool isSarh = __instance._guidanceType == AmmunitionParameters.GuidanceType.SemiActiveRadarHoming;
             float maxRangeU = isSarh ? missile._ap._seekerPassiveRange : missile._ap._seekerActiveRange;
 
@@ -113,8 +121,9 @@ namespace SPEAR.Seeker.Patches
                 return false;
             }
 
-            // Cloud decayed or left gimbal cone -> clear cleanly so blind 3D INS coast/reacquire takes over.
-            __instance._lockedOnCountermeasure = null;
+            // Cloud decayed, passed CPA, or left gimbal cone -> drop cleanly and sever/abort if target is passed or out of cone.
+            PhysicalChaffHelpers.DropCountermeasureAndCheckAbort(
+                __instance, missile, lockedCloud, rec, in profile, GameTime.missionElapsedTime, isSarh);
             __result = false;
             return false;
         }
@@ -191,6 +200,7 @@ namespace SPEAR.Seeker.Patches
                 return false;
 
             double now = GameTime.missionElapsedTime;
+            Vec3 cloudVelU = default;
             if (ChaffCloudManager.TryGetEntry(cloud.UniqueID, out ChaffCloudEntry entry))
             {
                 float age = (float)Math.Max(0.0, now - entry.State.LaunchTime);
@@ -198,6 +208,7 @@ namespace SPEAR.Seeker.Patches
                 float minMaintain = entry.State.IsAirborne ? 1.5f : 200f;
                 if (effectiveRcsSqm < minMaintain)
                     return false;
+                cloudVelU = entry.State.VelocityU;
             }
             else
             {
@@ -210,9 +221,91 @@ namespace SPEAR.Seeker.Patches
                 return false;
 
             bool isPop = missile._poppingUp || missile._hasPoppedUp;
-            float offBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(missile, cloud.transform.position, isPop);
-            float gimbalEdge = profile.EffectiveGimbalHalfDeg + missile._ap._seekerFOV * 0.5f;
-            return offBore < gimbalEdge;
+            float chaffEdge = SeekerKinematicsMath.ComputeChaffGimbalEdgeDeg(
+                profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
+            return !SeekerKinematicsMath.HasPassedCountermeasureCpa(
+                SeekerStateManager.ToVec3(missile.transform.position),
+                SeekerStateManager.ToVec3(missile.UnityVelocityVector),
+                SeekerStateManager.ToVec3(missile.transform.forward),
+                SeekerStateManager.ToVec3(cloud.transform.position),
+                in cloudVelU,
+                chaffEdge,
+                horizontalOnly: isPop);
+        }
+
+        internal static void DropCountermeasureAndCheckAbort(
+            SeekerBase seeker,
+            Missile missile,
+            ChaffCloud droppedCloud,
+            SeekerTelemetryRecord rec,
+            in RfSeekerProfile profile,
+            double now,
+            bool isSarh)
+        {
+            if (droppedCloud != null && rec != null)
+                rec.MarkChaffPassed(droppedCloud.UniqueID);
+
+            if (seeker != null)
+            {
+                seeker._lockedOnCountermeasure = null;
+                seeker._strongestSensorEcho = null;
+                seeker._lockedOnTarget = null;
+            }
+
+            if (rec != null)
+            {
+                rec.LockedCountermeasureActive = false;
+                rec.LockedCountermeasureIsRepeater = false;
+                rec.LockedCountermeasureEwAssisted = false;
+                rec.LockedCountermeasureUid = 0;
+                rec.CentroidActive = false;
+                rec.CentroidOffsetWorld = Vector3.zero;
+            }
+
+            ObjectBase origTarget = (rec != null ? rec.OriginalTargetBeforeChaff : null)
+                ?? missile.CurrentIntendedTargetObject;
+            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            float hardEdge = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(
+                profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
+
+            bool shouldAbort = false;
+            string abortReason = "chaff pass";
+            if (origTarget == null || origTarget.IsDestroyed)
+            {
+                if (missile._isTargetAirborne)
+                {
+                    shouldAbort = true;
+                    abortReason = "chaff pass with no airborne target";
+                }
+            }
+            else
+            {
+                Vector3 toOrig = origTarget.transform.position - missile.transform.position;
+                if (Vector3.Dot(toOrig, missile.transform.forward) <= 0f)
+                {
+                    shouldAbort = true;
+                    abortReason = "chaff pass, target behind 90° beam";
+                }
+                else if (missile._isTargetAirborne && !isSarh && profile.PostPitbullDatalink == PostPitbullDatalinkKind.None)
+                {
+                    float offBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(
+                        missile, origTarget.transform.position, isPop);
+                    if (offBore >= hardEdge)
+                    {
+                        shouldAbort = true;
+                        abortReason = $"chaff pass, target outside ±{hardEdge:F0}° gimbal with no post-pitbull DL";
+                    }
+                }
+            }
+
+            if (shouldAbort && rec != null)
+            {
+                SeekerKinematicsHelpers.TriggerBallisticAbort(missile, rec, now, abortReason);
+            }
+            else if (isSarh && seeker is SemiActiveRadarSeeker sarhSeeker && origTarget != null && !origTarget.IsDestroyed)
+            {
+                sarhSeeker.setCurrentTarget(origTarget);
+            }
         }
 
         internal static SensorEcho BuildCloudEcho(ChaffCloud cloud, Missile missile, float effectiveRcsSqm)
@@ -281,6 +374,7 @@ namespace SPEAR.Seeker.Patches
 
         internal static int GatherCandidates(
             Missile missile,
+            SeekerTelemetryRecord rec,
             in RfSeekerProfile profile,
             Vector3 seekerPos,
             float maxRangeU,
@@ -295,9 +389,13 @@ namespace SPEAR.Seeker.Patches
             IReadOnlyList<ChaffCloudEntry> active = ChaffCloudManager.ActiveClouds;
             int count = 0;
             bool isPop = missile._poppingUp || missile._hasPoppedUp;
-            float gimbalEdge = profile.EffectiveGimbalHalfDeg + missile._ap._seekerFOV * 0.5f;
-            float antennaBeamHalfDeg = Mathf.Max(missile._ap._seekerFOV * 0.5f, 8.0f);
+            float chaffEdge = SeekerKinematicsMath.ComputeChaffGimbalEdgeDeg(
+                profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
+            float antennaBeamHalfDeg = Mathf.Clamp(missile._ap._seekerFOV * 0.5f, 5.0f, 12.0f);
             bool hasTrackedDir = trackedTargetDirUnit.sqrMagnitude > 0.5f;
+            Vec3 missilePosV = SeekerStateManager.ToVec3(missile.transform.position);
+            Vec3 missileVelV = SeekerStateManager.ToVec3(missile.UnityVelocityVector);
+            Vec3 missileFwdV = SeekerStateManager.ToVec3(missile.transform.forward);
 
             for (int i = 0; i < active.Count && count < candidates.Length; i++)
             {
@@ -306,6 +404,8 @@ namespace SPEAR.Seeker.Patches
                 if (cloud == null || cloud.IsDestroyed || !cloud.isLaunched())
                     continue;
                 if (!entry.State.Profile.HasRfReturn)
+                    continue;
+                if (rec != null && rec.IsChaffPassed(cloud.UniqueID))
                     continue;
 
                 float age = (float)Math.Max(0.0, now - entry.State.LaunchTime);
@@ -319,13 +419,21 @@ namespace SPEAR.Seeker.Patches
                 if (distU < 1e-5f || (maxRangeU > 0f && distU > maxRangeU))
                     continue;
 
-                // Seeker gimbal + active antenna beam cone check around the tracked target
-                // (prevents unrelated chaff clouds miles off-axis on another ship from hijacking a locked seeker).
+                // Seeker gimbal + CPA + active antenna beam cone check around the tracked target
+                // (prevents drop-and-recapture oscillation and prevents orbiting stationary chaff clouds).
                 if (missile._seeker != null && missile._seeker._guidanceType != AmmunitionParameters.GuidanceType.None)
                 {
-                    float offBore = SeekerKinematicsHelpers.ComputeOffBoresightDeg(missile, cloudPos, isPop);
-                    if (offBore >= gimbalEdge)
+                    if (SeekerKinematicsMath.HasPassedCountermeasureCpa(
+                        in missilePosV,
+                        in missileVelV,
+                        in missileFwdV,
+                        SeekerStateManager.ToVec3(cloudPos),
+                        in entry.State.VelocityU,
+                        chaffEdge,
+                        horizontalOnly: isPop))
+                    {
                         continue;
+                    }
 
                     if (hasTrackedDir)
                     {
@@ -341,6 +449,21 @@ namespace SPEAR.Seeker.Patches
                         {
                             continue;
                         }
+                    }
+                }
+                else
+                {
+                    // Pure RadioCommand: never capture a chaff cloud the missile has already flown past.
+                    if (SeekerKinematicsMath.HasPassedCountermeasureCpa(
+                        in missilePosV,
+                        in missileVelV,
+                        in missileFwdV,
+                        SeekerStateManager.ToVec3(cloudPos),
+                        in entry.State.VelocityU,
+                        chaffEdge,
+                        horizontalOnly: false))
+                    {
+                        continue;
                     }
                 }
 
@@ -393,14 +516,14 @@ namespace SPEAR.Seeker.Patches
 
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
             SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(missile, in profile);
-            if (rec == null)
+            if (rec == null || rec.BallisticAbortActive)
                 return;
 
             double now = GameTime.missionElapsedTime;
             rec.LastChaffEvalTime = now;
             ChaffCloudManager.PruneDead();
 
-            // 1. If already locked onto a physical chaff/decoy cloud, maintain lock until cloud decays or leaves gimbal FOV.
+            // 1. If already locked onto a physical chaff/decoy cloud, maintain lock until cloud decays, passes CPA, or leaves gimbal cone.
             if (__instance._lockedOnCountermeasure is ChaffCloud lockedCloud)
             {
                 if (PhysicalChaffHelpers.IsCloudStillMaintainable(
@@ -415,16 +538,8 @@ namespace SPEAR.Seeker.Patches
                     return;
                 }
 
-                // Captured cloud decayed or missile flew past it -> drop lock so blind 3D INS coast/reacquire takes over cleanly.
-                __instance._lockedOnCountermeasure = null;
-                __instance._strongestSensorEcho = null;
-                __instance._lockedOnTarget = null;
-                rec.LockedCountermeasureActive = false;
-                rec.LockedCountermeasureIsRepeater = false;
-                rec.LockedCountermeasureEwAssisted = false;
-                rec.LockedCountermeasureUid = 0;
-                rec.CentroidActive = false;
-                rec.CentroidOffsetWorld = Vector3.zero;
+                PhysicalChaffHelpers.DropCountermeasureAndCheckAbort(
+                    __instance, missile, lockedCloud, rec, in profile, now, isSarh: false);
                 return;
             }
 
@@ -462,7 +577,7 @@ namespace SPEAR.Seeker.Patches
             Span<ChaffCandidate> candidates = stackalloc ChaffCandidate[PhysicalChaffHelpers.MaxCandidates];
             Span<int> cloudIndices = stackalloc int[PhysicalChaffHelpers.MaxCandidates];
             int candidateCount = PhysicalChaffHelpers.GatherCandidates(
-                missile, in profile, missile.transform.position, missile._ap._seekerActiveRange,
+                missile, rec, in profile, missile.transform.position, missile._ap._seekerActiveRange,
                 trackedDir, illumPos: null, illumAxisUnit: null, illumHalfDeg: 0f, now, candidates, cloudIndices);
 
             if (candidateCount == 0)
@@ -510,6 +625,8 @@ namespace SPEAR.Seeker.Patches
             }
 
             // Countermeasure captured the seeker gate.
+            rec.OriginalTargetBeforeChaff = target;
+            rec.WasChaffCaptured = true;
             __instance._lockedOnCountermeasure = winnerCloud;
             __instance._keepTarget = false;
             __instance._firstLockedOnTarget = null;
@@ -517,7 +634,8 @@ namespace SPEAR.Seeker.Patches
                 winnerCloud, missile, candidates[res.BestCandidateIndex].EffectiveRcsSqm);
             __instance._lockedOnTarget = winnerCloud;
             missile._wasSpoofed = true;
-            rec.Coast.CancelCoast(clearPriorLock: false);
+            rec.Coast.CancelCoast(clearPriorLock: true);
+            rec.ClearTerminalGeoAnchors(clearPriorLock: true);
             PhysicalChaffHelpers.RecordCaptureAndLog(missile, rec, winnerCloud, in res, "ARH");
         }
     }
@@ -551,7 +669,7 @@ namespace SPEAR.Seeker.Patches
 
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
             SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(missile, in profile);
-            if (rec == null)
+            if (rec == null || rec.BallisticAbortActive)
                 return;
 
             double now = GameTime.missionElapsedTime;
@@ -565,7 +683,7 @@ namespace SPEAR.Seeker.Patches
                 ? illum.SensorPosition
                 : (missile._launchPlatform != null ? missile._launchPlatform.transform.position : missile.transform.position);
 
-            // 1. Maintain existing physical capture until cloud decays or leaves gimbal FOV.
+            // 1. Maintain existing physical capture until cloud decays, passes CPA, or leaves gimbal cone.
             if (__instance._lockedOnCountermeasure is ChaffCloud lockedCloud)
             {
                 if (PhysicalChaffHelpers.IsCloudStillMaintainable(
@@ -579,18 +697,8 @@ namespace SPEAR.Seeker.Patches
                     return;
                 }
 
-                // Cloud decayed or left FOV -> restore commanded target so SARH can coast/reacquire if still illuminated.
-                __instance._lockedOnCountermeasure = null;
-                __instance._strongestSensorEcho = null;
-                __instance._lockedOnTarget = null;
-                if (rec.OriginalTargetBeforeChaff != null && !rec.OriginalTargetBeforeChaff.IsDestroyed)
-                    __instance.setCurrentTarget(rec.OriginalTargetBeforeChaff);
-                rec.LockedCountermeasureActive = false;
-                rec.LockedCountermeasureIsRepeater = false;
-                rec.LockedCountermeasureEwAssisted = false;
-                rec.LockedCountermeasureUid = 0;
-                rec.CentroidActive = false;
-                rec.CentroidOffsetWorld = Vector3.zero;
+                PhysicalChaffHelpers.DropCountermeasureAndCheckAbort(
+                    __instance, missile, lockedCloud, rec, in profile, now, isSarh: true);
                 return;
             }
 
@@ -624,7 +732,7 @@ namespace SPEAR.Seeker.Patches
             Span<ChaffCandidate> candidates = stackalloc ChaffCandidate[PhysicalChaffHelpers.MaxCandidates];
             Span<int> cloudIndices = stackalloc int[PhysicalChaffHelpers.MaxCandidates];
             int candidateCount = PhysicalChaffHelpers.GatherCandidates(
-                missile, in profile, missile.transform.position, missile._ap._seekerPassiveRange,
+                missile, rec, in profile, missile.transform.position, missile._ap._seekerPassiveRange,
                 trackedDir, illumPos, illumAxis, PhysicalChaffHelpers.IlluminatorBeamHalfDeg, now, candidates, cloudIndices);
 
             if (candidateCount == 0)
@@ -673,6 +781,7 @@ namespace SPEAR.Seeker.Patches
             }
 
             rec.OriginalTargetBeforeChaff = target;
+            rec.WasChaffCaptured = true;
             __instance._lockedOnCountermeasure = winnerCloud;
             __instance._keepTarget = false;
             __instance._firstLockedOnTarget = null;
@@ -681,7 +790,8 @@ namespace SPEAR.Seeker.Patches
                 winnerCloud, missile, candidates[res.BestCandidateIndex].EffectiveRcsSqm);
             __instance._lockedOnTarget = winnerCloud;
             missile._wasSpoofed = true;
-            rec.Coast.CancelCoast(clearPriorLock: false);
+            rec.Coast.CancelCoast(clearPriorLock: true);
+            rec.ClearTerminalGeoAnchors(clearPriorLock: true);
             PhysicalChaffHelpers.RecordCaptureAndLog(missile, rec, winnerCloud, in res, "SARH");
         }
     }
@@ -712,7 +822,7 @@ namespace SPEAR.Seeker.Patches
 
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(__instance._ap);
             SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(__instance, in profile);
-            if (rec == null)
+            if (rec == null || rec.BallisticAbortActive)
                 return;
 
             double now = GameTime.missionElapsedTime;
@@ -722,13 +832,23 @@ namespace SPEAR.Seeker.Patches
             Vector3 fcrPos = fcr.SensorPosition;
             float fcrMaxRangeU = fcr._radar._rp._maxRange;
 
-            // Maintain existing physical capture until cloud decays or exits FCR range.
+            // Maintain existing physical capture until cloud decays, exits FCR range, or passes CPA / missile beam.
             if (__instance._seeker._lockedOnCountermeasure is ChaffCloud lockedCloud)
             {
+                float chaffEdge = SeekerKinematicsMath.ComputeChaffGimbalEdgeDeg(
+                    profile.EffectiveGimbalHalfDeg, __instance._ap._seekerFOV);
                 bool stillValid = !lockedCloud.IsDestroyed && lockedCloud.isLaunched()
                     && ChaffCloudManager.TryGetEntry(lockedCloud.UniqueID, out var lockedEntry)
                     && ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in lockedEntry.State, (float)Math.Max(0.0, now - lockedEntry.State.LaunchTime)) >= (lockedEntry.State.IsAirborne ? 1.5f : 200f)
-                    && (lockedCloud.transform.position - fcrPos).magnitude <= fcrMaxRangeU;
+                    && (lockedCloud.transform.position - fcrPos).magnitude <= fcrMaxRangeU
+                    && !SeekerKinematicsMath.HasPassedCountermeasureCpa(
+                        SeekerStateManager.ToVec3(__instance.transform.position),
+                        SeekerStateManager.ToVec3(__instance.UnityVelocityVector),
+                        SeekerStateManager.ToVec3(__instance.transform.forward),
+                        SeekerStateManager.ToVec3(lockedCloud.transform.position),
+                        in lockedEntry.State.VelocityU,
+                        chaffEdge,
+                        horizontalOnly: false);
 
                 if (stillValid)
                 {
@@ -739,15 +859,26 @@ namespace SPEAR.Seeker.Patches
                     return;
                 }
 
+                rec.MarkChaffPassed(lockedCloud.UniqueID);
                 __instance._seeker._lockedOnCountermeasure = null;
-                if (rec.OriginalTargetBeforeChaff != null && !rec.OriginalTargetBeforeChaff.IsDestroyed)
-                    __instance.CurrentIntendedTargetObject = rec.OriginalTargetBeforeChaff;
-                rec.LockedCountermeasureActive = false;
-                rec.LockedCountermeasureIsRepeater = false;
-                rec.LockedCountermeasureEwAssisted = false;
-                rec.LockedCountermeasureUid = 0;
-                rec.CentroidActive = false;
-                rec.CentroidOffsetWorld = Vector3.zero;
+                ObjectBase origCmdTarget = rec.OriginalTargetBeforeChaff;
+                bool cmdTargetPassed = origCmdTarget == null
+                    || origCmdTarget.IsDestroyed
+                    || Vector3.Dot(origCmdTarget.transform.position - __instance.transform.position, __instance.transform.forward) <= 0f;
+                if (cmdTargetPassed)
+                {
+                    SeekerKinematicsHelpers.TriggerBallisticAbort(__instance, rec, now, "CMD chaff pass, target behind 90° beam");
+                }
+                else
+                {
+                    __instance.CurrentIntendedTargetObject = origCmdTarget;
+                    rec.LockedCountermeasureActive = false;
+                    rec.LockedCountermeasureIsRepeater = false;
+                    rec.LockedCountermeasureEwAssisted = false;
+                    rec.LockedCountermeasureUid = 0;
+                    rec.CentroidActive = false;
+                    rec.CentroidOffsetWorld = Vector3.zero;
+                }
                 return;
             }
 
@@ -773,7 +904,7 @@ namespace SPEAR.Seeker.Patches
             Span<ChaffCandidate> candidates = stackalloc ChaffCandidate[PhysicalChaffHelpers.MaxCandidates];
             Span<int> cloudIndices = stackalloc int[PhysicalChaffHelpers.MaxCandidates];
             int candidateCount = PhysicalChaffHelpers.GatherCandidates(
-                __instance, in profile, fcrPos, fcrMaxRangeU,
+                __instance, rec, in profile, fcrPos, fcrMaxRangeU,
                 Vector3.zero, fcrPos, fcrToTarget.normalized, PhysicalChaffHelpers.IlluminatorBeamHalfDeg, now, candidates, cloudIndices);
 
             if (candidateCount == 0)
@@ -824,6 +955,7 @@ namespace SPEAR.Seeker.Patches
             }
 
             rec.OriginalTargetBeforeChaff = target;
+            rec.WasChaffCaptured = true;
             __instance._seeker._lockedOnCountermeasure = winnerCloud;
             __instance.CurrentIntendedTargetObject = winnerCloud;
             __instance._wasSpoofed = true;

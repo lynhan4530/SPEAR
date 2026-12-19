@@ -387,7 +387,7 @@ def generate_code(is_verify: bool = False, check: bool = False):
     lines.append("        }")
     lines.append("")
     lines.append("        public static readonly PlatformProfile DefaultTier3 = new PlatformProfile(")
-    lines.append("            \"DefaultTier3\", \"Default Tier 3 Platform\", CecTier.Tier3, DatalinkStandard.Link11, SarhIllumFamily.None, false);")
+    lines.append("            \"DefaultTier3\", \"Unlisted Platform (No Tactical Datalink)\", CecTier.Tier0, DatalinkStandard.None, SarhIllumFamily.None, false);")
     lines.append("    }")
     lines.append("")
     lines.append("    public sealed class RadarProfile")

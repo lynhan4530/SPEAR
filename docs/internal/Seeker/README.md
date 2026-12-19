@@ -7,8 +7,8 @@
 | Phase | Focus | Status |
 |---|---|---|
 | **Phase 1** | RF Propagation Foundation (`ARH` / `SARH` / `RadioCommand`: look-down clutter, monostatic & bistatic Doppler notch, sea-skimmer multipath & wave shadowing, static low-alt dice replacement) | **DONE** (`521ab3f`) |
-| **Phase 2** | Verified RF Antenna Physics (`Mechanical` vs. true `AESA` + $\cos\theta$ scan loss, cited gimbal limits), Zero-Cheat Blind 3D INS Coast / Published IMU Drift / `[DL CUE]`, and Authentic Pre-Launch BOL Salvo Search-Box Stagger | **DONE** (Live-QA Verified 2026-12-16) |
-| **Phase 3** | Zero-Dice Physical Expanding Chaff Clouds & Active RF Repeaters (`ARH` / `SARH` / `RadioCommand`, unified with `SPEAR.EW` & `SPEAR.RCS`) | **DONE** (Live-QA Verified 2026-12-16) |
+| **Phase 2** | Verified RF Antenna Physics (`Mechanical` vs. true `AESA` + $\cos\theta$ scan loss, cited gimbal limits), Zero-Cheat Blind 3D INS Coast / Published IMU Drift / `[DL CUE]`, and Authentic Pre-Launch BOL Salvo Search-Box Stagger | **DONE** (Player-Signed Off 2026-12-17) |
+| **Phase 3** | Zero-Dice Physical Expanding Chaff Clouds & Active RF Repeaters (`ARH` / `SARH` / `RadioCommand`, unified with `SPEAR.EW` & `SPEAR.RCS`) | **DONE** (Player-Signed Off 2026-12-20) |
 | **Phase 4** | Non-RF Optical Seekers (`TV / EO Contrast` + `Laser` atmospheric extinction) | Planned |
 | **Phase 5** | Zero-Dice Physical `IR / IIR` Seekers (Air + ASuW/Land) & Clean `SPEAR.IR` Split (move IR-missile seeker hooks out of `SPEAR.IR`; keep `SPEAR.IR` strictly for target thermal physics + platform IRST/FLIR) | Planned |
 

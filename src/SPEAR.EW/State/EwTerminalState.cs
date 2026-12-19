@@ -44,6 +44,8 @@ namespace DynamicEwMod.State
         internal float CurrentMissOffsetUnity;
         internal Vector3 LateralMissDir;
         internal Vector3 CoastFrozenPos;
+        internal GeoPosition CoastFrozenGeoPos;
+        internal bool HasCoastFrozenGeoPos;
         internal Vector3 PassedTargetDir;
         internal float HojPhaseRad;
 
@@ -74,6 +76,8 @@ namespace DynamicEwMod.State
             CurrentMissOffsetUnity = 0f;
             LateralMissDir = Vector3.zero;
             CoastFrozenPos = Vector3.zero;
+            CoastFrozenGeoPos = default;
+            HasCoastFrozenGeoPos = false;
             PassedTargetDir = Vector3.zero;
             HojPhaseRad = ((missileUid * 1103515245 + 12345) & 0x7FFF) / 32767f * (Mathf.PI * 2f);
         }

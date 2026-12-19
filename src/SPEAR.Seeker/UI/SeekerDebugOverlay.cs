@@ -12,7 +12,7 @@ namespace SPEAR.Seeker.UI
         private const int WindowId = 8946;
         internal static bool IsOpen;
 
-        private Rect _windowRect = new Rect(40f, 80f, 1080f, 520f);
+        private Rect _windowRect = new Rect(40f, 80f, 1110f, 520f);
         private Vector2 _scrollPos;
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
 
@@ -37,7 +37,7 @@ namespace SPEAR.Seeker.UI
 
         private void DrawWindow(int id)
         {
-            EnvironmentSnapshot env = SeekerStateManager.LastEnvironment;
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot(forceRefresh: true);
             GUILayout.Label(
                 $"Status: {(SeekerPlugin.IsActive ? "Active" : "Inactive")} | " +
                 $"SeaState {env.SeaState} (Hs={env.SignificantWaveHeightMeters:F2}m, Tp={env.WavePeriodSeconds:F1}s) | " +
@@ -89,7 +89,7 @@ namespace SPEAR.Seeker.UI
             GUILayout.Label("Kin/State", GUILayout.Width(125f));
             GUILayout.Label("Target", GUILayout.Width(100f));
             GUILayout.Label("Rng/Alt", GUILayout.Width(90f));
-            GUILayout.Label("LD/Notch", GUILayout.Width(100f));
+            GUILayout.Label("LD/Notch", GUILayout.Width(135f));
             GUILayout.Label("MP/Glint", GUILayout.Width(100f));
             GUILayout.Label("Retain", GUILayout.Width(65f));
             GUILayout.EndHorizontal();
@@ -105,9 +105,32 @@ namespace SPEAR.Seeker.UI
                 {
                     SeekerTelemetryRecord rec = _activeBuffer[i];
                     var eval = rec.LastEval;
-                    string ldText = eval.Lookdown.IsNotched
-                        ? $"NOTCH {eval.Lookdown.RadialVelocityKt:F0}kt"
-                        : (eval.Lookdown.InLookdown ? $"LD x{eval.Lookdown.RangeMultiplier:F2}" : "Look-Up");
+                    float notchGateKt = rec.Profile.NotchHalfWidthKt;
+                    float liveVrKt = rec.LastEvalTime > 0.0 && eval.Lookdown.RadialVelocityKt > 0.01f
+                        ? eval.Lookdown.RadialVelocityKt
+                        : rec.LiveRadialVelocityKt;
+                    string ldText;
+                    if (eval.Lookdown.IsNotched)
+                    {
+                        ldText = notchGateKt > 0.1f
+                            ? $"NOTCH {liveVrKt:F0}/{notchGateKt:F0}kt"
+                            : $"NOTCH {liveVrKt:F0}kt";
+                    }
+                    else if (rec.TargetIsAirborne && rec.Profile.HasDoppler && notchGateKt > 0.1f)
+                    {
+                        if (eval.Lookdown.InLookdown)
+                            ldText = $"LD x{eval.Lookdown.RangeMultiplier:F2} {liveVrKt:F0}/{notchGateKt:F0}kt";
+                        else if (liveVrKt <= notchGateKt)
+                            ldText = $"BEAM {liveVrKt:F0}/{notchGateKt:F0}kt";
+                        else
+                            ldText = $"Up {liveVrKt:F0}/{notchGateKt:F0}kt";
+                    }
+                    else
+                    {
+                        ldText = eval.Lookdown.InLookdown
+                            ? $"LD x{eval.Lookdown.RangeMultiplier:F2}"
+                            : "Look-Up";
+                    }
                     string mpText = rec.ActiveLockBlocked
                         ? "WAVE SHADOW"
                         : (eval.Multipath.IsMultipathDegraded
@@ -115,18 +138,24 @@ namespace SPEAR.Seeker.UI
                             : "Clear");
 
                     string kinText;
-                    if (rec.LockedCountermeasureActive)
+                    if (rec.BallisticAbortActive)
+                        kinText = "BALLISTIC";
+                    else if (rec.LockedCountermeasureActive)
                         kinText = rec.LockedCountermeasureEwAssisted
                             ? "JAM+CHAFF"
                             : (rec.LockedCountermeasureIsRepeater ? "DECOY" : "CHAFF");
                     else if (rec.CentroidActive)
                         kinText = "CENTROID";
+                    else if (rec.IsEwJammed)
+                        kinText = $"EW JAM {rec.LastOffBoresightDeg:F0}°";
                     else if (rec.IsGimbalLimited)
                         kinText = $"GIMBAL {rec.LastOffBoresightDeg:F0}°";
                     else if (rec.Coast.IsCoasting && rec.Coast.DatalinkCued)
                         kinText = "DL CUE";
                     else if (rec.Coast.IsCoasting)
                         kinText = $"COAST {rec.Coast.LastCoastElapsedSec:F1}s";
+                    else if (!rec.IsSeekerActive)
+                        kinText = rec.Coast.MidCourseFrozen ? "MC INS" : "MIDCOURSE";
                     else if (rec.Profile.Antenna == AntennaKind.ElectronicallySteered && rec.LastAesaScanLossMult < 0.99f)
                         kinText = $"AESA x{rec.LastAesaScanLossMult:F2}";
                     else if (rec.BolGateApplied)
@@ -135,7 +164,7 @@ namespace SPEAR.Seeker.UI
                         kinText = $"OffBore {rec.LastOffBoresightDeg:F0}°";
 
                     string gimbalImuText =
-                        $"±{rec.Profile.EffectiveGimbalHalfDeg:F0}°{SeekerStateManager.SourceLabel(rec.Profile.GimbalProvenance)}/{SeekerStateManager.SourceLabel(rec.Profile.ImuProvenance)}";
+                        $"±{rec.Profile.EffectiveGimbalHalfDeg:F0}°{SeekerStateManager.ShortSourceLabel(rec.Profile.GimbalProvenance)}/{SeekerStateManager.ShortSourceLabel(rec.Profile.ImuProvenance)}";
 
                     GUILayout.BeginHorizontal();
                     GUILayout.Label(rec.AmmoName, GUILayout.Width(125f));
@@ -144,7 +173,7 @@ namespace SPEAR.Seeker.UI
                     GUILayout.Label(kinText, GUILayout.Width(125f));
                     GUILayout.Label(rec.TargetName, GUILayout.Width(100f));
                     GUILayout.Label($"{rec.SlantRangeNm:F1}nm/{rec.TargetAltMeters:F0}m", GUILayout.Width(90f));
-                    GUILayout.Label(ldText, GUILayout.Width(100f));
+                    GUILayout.Label(ldText, GUILayout.Width(135f));
                     GUILayout.Label(mpText, GUILayout.Width(100f));
                     GUILayout.Label($"{(eval.EffectiveHitRetention > 0f ? eval.EffectiveHitRetention : 1f) * 100f:F0}%", GUILayout.Width(65f));
                     GUILayout.EndHorizontal();

@@ -245,7 +245,7 @@ namespace SPEAR.Core
                         rangeGateHalfMeters: 120f,
                         angleCellHalfDeg: 3.0f,
                         dopplerSepThresholdKt: 45f,
-                        passiveChaffDopplerAtten: 0.28f,
+                        passiveChaffDopplerAtten: 0.04f,
                         leadingEdgeRejection: 0.72f,
                         repeaterRejection: 0.95f,
                         defaultAntiChaffBaseline: 0.25f);
@@ -255,7 +255,7 @@ namespace SPEAR.Core
                         rangeGateHalfMeters: 35f,
                         angleCellHalfDeg: 1.2f,
                         dopplerSepThresholdKt: 22f,
-                        passiveChaffDopplerAtten: 0.04f,
+                        passiveChaffDopplerAtten: 0.008f,
                         leadingEdgeRejection: 0.18f,
                         repeaterRejection: 0.62f,
                         defaultAntiChaffBaseline: 0.65f);
@@ -266,7 +266,7 @@ namespace SPEAR.Core
                         rangeGateHalfMeters: 65f,
                         angleCellHalfDeg: 1.8f,
                         dopplerSepThresholdKt: 30f,
-                        passiveChaffDopplerAtten: 0.10f,
+                        passiveChaffDopplerAtten: 0.02f,
                         leadingEdgeRejection: 0.38f,
                         repeaterRejection: 0.80f,
                         defaultAntiChaffBaseline: 0.45f);
@@ -598,9 +598,10 @@ namespace SPEAR.Core
 
             if (sameResolutionCell)
             {
-                // Strong dominance (e.g., active repeater or RGPO dump) can still capture immediately;
-                // otherwise blend smoothly toward the RCS-weighted centroid while they overlap.
-                if (bestReturn >= targetReturn * 1.60f && (bestIsRepeater || pull > 0.25f))
+                // Strong dominance from an active repeater or heavy RGPO gate walk-off (>0.55) can capture
+                // immediately; passive chaff overlapping the hull/target in the same cell blends into CENTROID
+                // until the cloud separates beyond the seeker's resolution gate.
+                if (bestReturn >= targetReturn * 1.60f && (bestIsRepeater || pull > 0.55f))
                 {
                     return new ChaffCompetitionResult(
                         ChaffCompetitionOutcome.Countermeasure,
