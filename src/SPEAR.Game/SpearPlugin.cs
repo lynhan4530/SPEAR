@@ -13,6 +13,7 @@ using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
 using SPEAR.CEC;
+using SPEAR.Radar;
 using SPEAR.Seeker;
 using UnityEngine;
 
@@ -36,6 +37,7 @@ namespace SPEAR.Game
         private ConfigEntry<bool> _irEnabled = null!;
         private ConfigEntry<bool> _cecEnabled = null!;
         private ConfigEntry<bool> _ewEnabled = null!;
+        private ConfigEntry<bool> _radarEnabled = null!;
         private ConfigEntry<bool> _seekerEnabled = null!;
 
         private void Awake()
@@ -48,6 +50,7 @@ namespace SPEAR.Game
             _irEnabled = BindPillar("IR");
             _cecEnabled = BindPillar("CEC");
             _ewEnabled = BindPillar("EW");
+            _radarEnabled = BindPillar("Radar");
             _seekerEnabled = BindPillar("Seeker");
             InstallSettingsMenu();
             StartCoroutine(StartPillarsAfterLoaders());
@@ -85,6 +88,8 @@ namespace SPEAR.Game
                 CecPlugin.InitializeCore, CecPlugin.Shutdown);
             StartPillar(_ewEnabled, EwPlugin.StandaloneId, "DynamicEwMod.dll",
                 EwPlugin.InitializeCore, EwPlugin.Shutdown);
+            StartPillar(_radarEnabled, "", "",
+                RadarPlugin.InitializeCore, RadarPlugin.Shutdown);
             StartPillar(_seekerEnabled, "", "",
                 SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
         }
@@ -172,6 +177,7 @@ namespace SPEAR.Game
                 _harmony.Unpatch(_seekerLoadMethod, HarmonyPatchType.Postfix, Id);
 
             SeekerPlugin.Shutdown();
+            RadarPlugin.Shutdown();
             EwPlugin.Shutdown();
             CecPlugin.Shutdown();
             DynamicIrPlugin.Shutdown();

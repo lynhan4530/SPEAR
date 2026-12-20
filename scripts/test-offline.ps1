@@ -40,7 +40,7 @@ if ($phaseLeaks.Count -gt 0) {
 }
 Write-Output 'Domain naming hygiene check passed (0 phase/stage/epic/bucket code leaks)'
 
-foreach ($pillar in 'Core','Seeker','IR','EW','CEC') {
+foreach ($pillar in 'Core','Radar','Seeker','IR','EW','CEC') {
     $project = Join-Path $root "tests\SPEAR.$pillar.Tests"
     $arguments = @('run', '--project', $project, '-c', 'Release')
     if ($pillar -eq 'CEC') {

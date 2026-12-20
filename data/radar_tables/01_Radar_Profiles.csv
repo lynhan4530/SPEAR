@@ -1,0 +1,1254 @@
+SectionName,AntennaKind,SignalClass,NormalizedBand,Role,RadarType,Is3D,IsAwacs,IsSlavedIlluminator,IsMaritimePeriscopeOptimized,IniLookDownMult,MaxRangeKm,BeamWidthDeg,SourceMod
+Aida-2,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,10.0,2.50,Vanilla
+AN/ALQ-153,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,1.000,18.5,0.80,Vanilla
+AN/APD-7,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,80.0,1.00,Vanilla
+AN/APG-53,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,37.0,1.00,Vanilla
+AN/APG-63,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.800,175.0,2.50,Vanilla
+AN/APG-65,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,185.0,3.30,Vanilla
+AN/APN-239,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,120.0,1.50,Vanilla
+AN/APQ-109,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.050,110.0,3.60,Vanilla
+AN/APQ-110,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,277.8,1.30,Vanilla
+AN/APQ-113,Mechanical3D,NonCoherentPulse,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.200,150.0,4.00,Vanilla
+AN/APQ-120,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.100,110.0,3.40,Vanilla
+AN/APQ-126,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,92.0,1.50,Vanilla
+AN/APQ-144,Mechanical3D,NonCoherentPulse,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.200,300.0,2.50,Vanilla
+AN/APQ-148,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,277.8,1.30,Vanilla
+AN/APQ-153,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,30.0,1.10,Vanilla
+AN/APQ-156,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,277.8,1.00,Vanilla
+AN/APQ-161,Mechanical3D,Mti,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,300.0,2.00,Vanilla
+AN/APQ-166,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,277.8,1.30,Vanilla
+AN/APS-115,Mechanical3D,Mti,X-Band,Surface,DirectedSearch,True,False,False,True,1.000,370.0,2.60,Vanilla
+AN/APS-116,Mechanical3D,Mti,X-Band,Surface,DirectedSearch,True,False,False,True,1.000,370.0,1.10,Vanilla
+AN/APS-125,Mechanical2D,EarlyPulseDoppler,UHF-Band,AirAndSurface,Search,False,True,False,False,1.000,463.0,5.10,Vanilla
+AN/APS-128,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,220.0,0.50,Vanilla
+AN/APS-138,Mechanical2D,ModernDigitalPd,UHF-Band,AirAndSurface,Search,False,True,False,False,1.000,463.0,3.00,Vanilla
+AN/APS-20,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,True,False,False,1.000,460.0,6.00,Vanilla
+AN/APS-38,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,64.0,3.40,Vanilla
+AN/APS-504,Mechanical2D,Mti,X-Band,Surface,Search,False,False,False,True,1.000,370.0,2.30,Vanilla
+AN/APS-80,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,370.0,3.40,Vanilla
+AN/APS-88,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,370.0,2.60,Vanilla
+AN/APS-96,Mechanical2D,Mti,UHF-Band,AirAndSurface,Search,False,True,False,False,1.000,463.0,7.00,Vanilla
+AN/APY-1,Mechanical3D,EarlyPulseDoppler,S-Band,Air,Search,True,True,False,False,1.000,550.0,3.00,Vanilla
+AN/APY-2,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,650.0,3.00,Vanilla
+AN/ARW-77,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,1.10,Vanilla
+AN/ASB-1B,Mechanical2D,NonCoherentPulse,UHF-Band,Surface,Search,False,False,False,False,1.000,100.0,10.00,Vanilla
+AN/AWG-10A,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.400,185.0,2.50,Vanilla
+AN/AWG-10B,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.500,185.0,2.40,Vanilla
+AN/AWG-11,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,110.0,2.50,Vanilla
+AN/AWG-12,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,110.0,2.50,Vanilla
+AN/AWG-9,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.850,333.4,2.50,Vanilla
+AN/AWG-9_Phoenix,Mechanical3D,EarlyPulseDoppler,X-Band,Air,Targeting,True,False,False,False,0.850,333.4,2.50,Vanilla
+AN/FPS-108,Pesa,EarlyPulseDoppler,L-Band,Air,DirectedSearch,True,False,False,False,1.000,46000.0,0.60,Vanilla
+AN/FPS-117,Mechanical3D,EarlyPulseDoppler,L-Band,Air,Search,True,False,False,False,1.000,460.0,3.40,Vanilla
+AN/FPS-20,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,370.0,3.40,Vanilla
+AN/FPS-49,Mechanical2D,NonCoherentPulse,UHF-Band,Air,Search,False,False,False,False,1.000,5000.0,2.00,Vanilla
+AN/FPS-6,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,370.0,1.00,Vanilla
+AN/MPQ-46,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,100.0,0.50,Vanilla
+AN/MPQ-48,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,70.0,19.00,Vanilla
+AN/TPS-27,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,460.0,7.00,Vanilla
+AN/TPS-43,Mechanical3D,Mti,S-Band,Air,Search,True,False,False,False,1.000,450.0,1.10,Vanilla
+AN/TPS-63,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,278.0,2.70,Vanilla
+ARI_5955,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,100.0,2.50,Vanilla
+ASV-21D,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,150.0,3.40,Vanilla
+AWS-1,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,139.0,19.00,Vanilla
+AWS-2,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,139.0,19.00,Vanilla
+AWS-9,Mechanical3D,EarlyPulseDoppler,S-Band,Air,Search,True,False,False,False,1.000,200.0,19.00,Vanilla
+Band_Stand,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,129.0,1.10,Vanilla
+Bar_Lock,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,350.0,2.00,Vanilla
+Bass_Tilt,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,25.0,1.10,Vanilla
+Big_Bird,Pesa,EarlyPulseDoppler,S-Band,Air,Search,True,False,False,False,1.000,600.0,0.50,Vanilla
+Big_Bulge_A,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,600.0,1.00,Vanilla
+Big_Bulge_B,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,250.0,1.00,Vanilla
+Big_Net,Mechanical2D,NonCoherentPulse,UHF-Band,AirAndSurface,Search,False,False,False,False,1.000,370.0,11.10,Vanilla
+Blindfire,Mechanical3D,Mti,X-Band,Air,Search,True,False,False,False,1.000,14.5,1.10,Vanilla
+Blue_Fox,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.050,200.0,1.50,Vanilla
+BPS-14_15,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,80.0,3.00,Vanilla
+Cross_Slot,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,80.0,1.50,Vanilla
+Cross_Sword,Mechanical3D,EarlyPulseDoppler,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,0.50,Vanilla
+Cross_Sword_Search,Mechanical2D,EarlyPulseDoppler,C-Band,Air,Search,False,False,False,False,1.000,44.4,0.50,Vanilla
+Cyrano_I,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.100,74.0,3.50,Vanilla
+Cyrano_II,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.150,74.0,3.50,Vanilla
+Cyrano_IV-2,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,0.150,111.0,3.50,Vanilla
+Cyrano_IV-M,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.200,111.0,2.50,Vanilla
+DA-01,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,150.0,1.50,Vanilla
+DA-02,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,150.0,1.70,Vanilla
+DA-05,Mechanical2D,Mti,S-Band,Air,Search,False,False,False,False,1.000,185.0,1.50,Vanilla
+DRBC-32E,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,46.0,1.20,Vanilla
+DRBV-51A,Mechanical2D,Mti,C-Band,AirAndSurface,Search,False,False,False,False,1.000,74.0,2.00,Vanilla
+DRUA-33,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,10.50,Vanilla
+Drum_Tilt,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,22.2,1.10,Vanilla
+E-700,Mechanical2D,NonCoherentPulse,UHF-Band,AirAndSurface,Search,False,False,False,False,1.000,400.0,7.00,Vanilla
+Elta2207,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,111.1,13.00,Vanilla
+Eye_Bowl,Mechanical3D,Mti,S-Band,Surface,Targeting,True,False,False,False,1.000,22.2,1.10,Vanilla
+Fan_Song_E,Mechanical3D,Mti,C-Band,Air,Targeting,True,False,False,False,1.000,150.0,1.50,Vanilla
+Fan_Tail,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,1.000,18.0,0.80,Vanilla
+FCS-1_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.0,2.00,Vanilla
+FCS-2_FCR,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,1.10,Vanilla
+FCS-2_Search,Mechanical2D,EarlyPulseDoppler,X-Band,AirAndSurface,Search,False,False,False,False,1.000,30.0,1.00,Vanilla
+Fire_Can,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,60.0,1.00,Vanilla
+Flat_Face_A,Mechanical2D,NonCoherentPulse,UHF-Band,Air,Search,False,False,False,False,1.000,150.0,8.00,Vanilla
+Flat_Face_B,Mechanical2D,NonCoherentPulse,UHF-Band,Air,Search,False,False,False,False,1.000,160.0,4.50,Vanilla
+Four_Eyes,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,25.0,1.10,Vanilla
+Front_Dome,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,74.1,0.60,Vanilla
+Front_Door,Mechanical3D,Mti,S-Band,Surface,Targeting,True,False,False,False,1.000,500.0,0.60,Vanilla
+GMSR,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,40.0,1.10,Vanilla
+GuidancePod,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,1.10,Vanilla
+GuidancePodNoAlignment,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,1.10,Vanilla
+H2S_Mk9,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,370.8,1.30,Vanilla
+Hawk_Screech,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,22.2,1.10,Vanilla
+Head_Lights,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,74.0,1.10,Vanilla
+Head_Net_A,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,10.00,Vanilla
+Head_Net_C,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,0.80,Vanilla
+HIPAR,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,500.0,1.20,Vanilla
+Ikara_FCR,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,50.0,5.00,Vanilla
+JL-7,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,30.0,3.50,Vanilla
+Kite_Screech,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,0.70,Vanilla
+Knife_Rest,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,220.0,6.00,Vanilla
+Litton,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.0,1.60,Vanilla
+LJP-341,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,37.0,1.10,Vanilla
+LJP-341A,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,37.0,1.10,Vanilla
+LJP-342,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,30.0,1.10,Vanilla
+LJP-343,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,25.0,1.10,Vanilla
+LJP-352,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.10,Vanilla
+LJQ-351,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.10,Vanilla
+LJQ-353A,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,50.0,1.10,Vanilla
+LJQ-354,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,1.70,Vanilla
+LJQ-358G,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,55.0,1.00,Vanilla
+LJQ-381,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,250.0,2.70,Vanilla
+LJQ-515,Mechanical2D,NonCoherentPulse,UHF-Band,Air,Search,False,False,False,False,1.000,300.0,2.70,Vanilla
+LJQ-517,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,350.0,2.30,Vanilla
+LJQ-752A,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,48.0,1.10,Vanilla
+LN-66,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,139.0,2.50,Vanilla
+Local_GFCR,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45.0,1.30,Vanilla
+Local_GFCR_V,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45.0,1.30,Vanilla
+Long_Track,Mechanical2D,Mti,S-Band,Air,Search,False,False,False,False,1.000,375.0,1.50,Vanilla
+Low_Blow,Mechanical3D,Mti,C-Band,Air,Targeting,True,False,False,False,1.000,80.0,1.00,Vanilla
+LW-01,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,260.0,1.80,Vanilla
+LW-02,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,260.0,2.20,Vanilla
+MD-9,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,1.000,18.5,0.80,Vanilla
+MK-115,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,37.0,1.10,Vanilla
+MK-23_TAS,Mechanical2D,EarlyPulseDoppler,L-Band,AirAndSurface,Search,False,False,False,False,1.000,120.0,3.30,Vanilla
+MK-95,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,118.5,1.00,Vanilla
+MK37_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45.0,1.30,Vanilla
+MK38_GFCS,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,46.0,0.90,Vanilla
+MK38_GFCS_Digital,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,46.0,0.90,Vanilla
+MK56_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.0,2.00,Vanilla
+MK63_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.0,2.00,Vanilla
+MK68_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,111.0,1.60,Vanilla
+MK6M_Type275,Mechanical3D,Mti,S-Band,Surface,Targeting,True,False,False,False,1.000,30.0,7.00,Vanilla
+MK86_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,111.0,1.20,Vanilla
+MK92_FCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,86.0,1.10,Vanilla
+MK92_SearchRadar,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,1.00,Vanilla
+Muff_Cob,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,22.2,1.10,Vanilla
+Mushroom,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,200.0,1.00,Vanilla
+N019K,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.650,70.0,3.50,Vanilla
+Nav_Radar,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,32.0,1.10,Vanilla
+Neptune,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,10.50,Vanilla
+Nike_MTR,Mechanical3D,Mti,L-Band,AirAndSurface,Targeting,True,False,False,False,1.000,180.0,19.00,Vanilla
+Nike_TTR,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,180.0,0.50,Vanilla
+OPS-11,Mechanical2D,NonCoherentPulse,UHF-Band,AirAndSurface,Search,False,False,False,False,1.000,370.0,19.00,Vanilla
+OPS-14B,Mechanical2D,Mti,L-Band,AirAndSurface,Search,False,False,False,False,1.000,407.4,5.00,Vanilla
+OPS-17,Mechanical2D,NonCoherentPulse,UHF-Band,Surface,Search,False,False,False,False,1.000,74.1,1.50,Vanilla
+OPS-18,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,2.00,Vanilla
+Orion-A,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,150.0,1.10,Vanilla
+Oslo_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.0,2.00,Vanilla
+Owl_Screech,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,55.0,1.10,Vanilla
+Palm_Frond,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.0,1.10,Vanilla
+Pat_Hand,Mechanical3D,EarlyPulseDoppler,C-Band,Air,Targeting,True,False,False,False,1.000,130.0,1.00,Vanilla
+Peel_Group,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,59.3,1.10,Vanilla
+Peel_Pair,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,1.10,Vanilla
+Plank_Shave,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,140.0,1.00,Vanilla
+Plinth_Net,Mechanical3D,Mti,S-Band,Surface,Targeting,True,False,False,False,1.000,500.0,1.00,Vanilla
+PNA-B_Rubin,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,445.0,1.00,Vanilla
+Pop_Group,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,55.5,1.10,Vanilla
+Pop_Group_Search,Mechanical2D,Mti,X-Band,Air,Search,False,False,False,False,1.000,44.4,1.10,Vanilla
+Pot_Drum,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,3.00,Vanilla
+Pot_Head,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,33.0,3.00,Vanilla
+Red_Steer,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,1.000,18.5,0.80,Vanilla
+Round_Top,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,25.0,1.10,Vanilla
+RP-15M,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,35.0,3.60,Vanilla
+RP-22M,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,20.0,3.40,Vanilla
+RTN-10X,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,35.0,2.20,Vanilla
+Rubin-1A,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,324.0,1.00,Vanilla
+Rubin-1A_FCR,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,324.0,0.50,Vanilla
+Sablya,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,75.0,1.00,Vanilla
+Saphir-23MLA-2,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.300,80.0,2.40,Vanilla
+Saphir-25,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.400,165.0,2.50,Vanilla
+Scoop_Pair,Mechanical3D,Mti,S-Band,Surface,Targeting,True,False,False,False,1.000,500.0,5.10,Vanilla
+Sea_Hunter_4,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,40.0,4.40,Vanilla
+Sea_Searcher,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,474.0,2.50,Vanilla
+Sea_Spray,Mechanical3D,Mti,X-Band,Surface,DirectedSearch,True,False,False,True,1.000,175.0,1.30,Vanilla
+SeaCatDirector,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.8,2.00,Vanilla
+Searchwater,Mechanical3D,Mti,X-Band,Surface,DirectedSearch,True,False,False,True,1.000,370.0,1.50,Vanilla
+Searchwater_AEW,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,True,False,True,1.000,370.0,1.50,Vanilla
+Skin_Head,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,17.00,Vanilla
+Slim_Net,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,150.0,10.80,Vanilla
+Smerch-A3,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.150,110.0,3.50,Vanilla
+Snap_Shot,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,10.2,1.10,Vanilla
+Snoop_Head,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,1.10,Vanilla
+Snoop_Pair,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,0.60,Vanilla
+Snoop_Plate,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,25.0,3.00,Vanilla
+Snoop_Tray,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,1.10,Vanilla
+SPG-49,Mechanical3D,Mti,C-Band,AirAndSurface,Targeting,True,False,False,False,1.000,275.0,1.80,Vanilla
+SPG-51,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,167.0,0.90,Vanilla
+SPG-55,Mechanical3D,Mti,C-Band,AirAndSurface,Targeting,True,False,False,False,1.000,203.0,0.80,Vanilla
+SPG-60,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,89.0,1.20,Vanilla
+SPG-62,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,True,False,1.000,203.0,0.50,Vanilla
+Splash_Drop,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,250.0,1.00,Vanilla
+SPN-43,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,129.0,1.50,Vanilla
+Spoon_Rest,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,360.0,6.00,Vanilla
+SPQ-9,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,1.00,Vanilla
+SPS-10,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,74.1,1.50,Vanilla
+SPS-12,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,200.0,3.00,Vanilla
+SPS-29,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,500.0,19.00,Vanilla
+SPS-30,Mechanical3D,Mti,S-Band,Air,Search,True,False,False,False,1.000,445.0,19.00,Vanilla
+SPS-32,Pesa,Mti,UHF-Band,Air,DirectedSearch,True,False,False,False,1.000,740.0,7.00,Vanilla
+SPS-33,Pesa,Mti,S-Band,Air,DirectedSearch,True,False,False,False,1.000,400.0,1.50,Vanilla
+SPS-37,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,500.0,19.00,Vanilla
+SPS-39,Mechanical3D,Mti,S-Band,Air,Search,True,False,False,False,1.000,296.0,1.10,Vanilla
+SPS-40,Mechanical2D,NonCoherentPulse,UHF-Band,AirAndSurface,Search,False,False,False,False,1.000,407.4,19.00,Vanilla
+SPS-43,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,550.0,7.00,Vanilla
+SPS-48,Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,400.0,1.50,Vanilla
+SPS-48E,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,460.0,1.00,Vanilla
+SPS-49,Mechanical2D,Mti,UHF-Band,Air,Search,False,False,False,False,1.000,463.0,3.30,Vanilla
+SPS-49V5,Mechanical2D,Mti,UHF-Band,Air,Search,False,False,False,False,1.000,463.0,3.30,Vanilla
+SPS-52,Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,444.5,1.10,Vanilla
+SPS-55,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,64.8,1.50,Vanilla
+SPS-6,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,260.0,3.50,Vanilla
+SPS-67,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,104.0,1.50,Vanilla
+SPW-2,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,240.0,0.90,Vanilla
+SPY-1A,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,463.0,1.70,Vanilla
+Square_Pair,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,400.0,0.70,Vanilla
+Square_Tie,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.10,Vanilla
+Straight_Flush_Illuminate,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,150.0,1.00,Vanilla
+Straight_Flush_Search,Mechanical2D,Mti,C-Band,Air,Search,False,False,False,False,1.000,70.0,1.00,Vanilla
+Strut_Curve,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,277.0,10.10,Vanilla
+Strut_Pair,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,277.0,5.00,Vanilla
+SYR-1,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,5.00,Vanilla
+SYR-1_NTU,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,5.00,Vanilla
+SYS-1,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,5.00,Vanilla
+Tall_King,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,600.0,8.00,Vanilla
+TestAirSearchRadar,Mechanical2D,NonCoherentPulse,Ka-Band,Air,Search,False,False,False,False,1.000,555.6,1.70,Vanilla
+TestFCRadar,Mechanical3D,Mti,Ka-Band,Air,Targeting,True,False,False,False,1.000,9000.0,0.60,Vanilla
+TestGFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,86.0,1.10,Vanilla
+TestSurfaceSearchRadar,Mechanical2D,NonCoherentPulse,Ka-Band,Surface,Search,False,False,False,False,1.000,74.1,1.50,Vanilla
+Tin_Shield,Mechanical2D,EarlyPulseDoppler,S-Band,Air,Search,False,False,False,False,1.000,360.0,0.50,Vanilla
+Top_Bow,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,37.0,1.10,Vanilla
+Top_Dome,Pesa,EarlyPulseDoppler,X-Band,Air,Targeting,True,False,False,False,1.000,170.0,0.60,Vanilla
+Top_Pair,Mechanical3D,Mti,L-Band,AirAndSurface,Search,True,False,False,False,1.000,600.0,4.10,Vanilla
+Top_Plate,Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,4.10,Vanilla
+Top_Sail,Mechanical3D,Mti,L-Band,Air,Search,True,False,False,False,1.000,500.0,6.10,Vanilla
+Top_Steer,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,4.10,Vanilla
+Top_Through,Mechanical2D,NonCoherentPulse,UHF-Band,AirAndSurface,Search,False,False,False,False,1.000,310.0,18.60,Vanilla
+Triton,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.0,1.60,Vanilla
+Tube_Arm,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,120.0,1.00,Vanilla
+TVT-300,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.0,2.00,Vanilla
+Type1006,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,60.0,0.75,Vanilla
+Type1007,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,60.0,0.75,Vanilla
+Type1010,Mechanical2D,NonCoherentPulse,UHF-Band,Air,Search,False,False,False,False,1.000,37.0,12.00,Vanilla
+Type1022,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,415.0,2.30,Vanilla
+Type262,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,7.0,5.00,Vanilla
+Type278,Mechanical3D,Mti,S-Band,Air,Targeting,True,False,False,False,1.000,80.0,3.00,Vanilla
+Type293Q,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,37.0,3.20,Vanilla
+Type901,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,54.0,0.80,Vanilla
+Type901M,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,0.80,Vanilla
+Type904,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.0,2.00,Vanilla
+Type909,Mechanical3D,Mti,C-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,5.00,Vanilla
+Type910,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,32.0,1.50,Vanilla
+Type911,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,40.0,1.50,Vanilla
+Type912,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,40.0,2.20,Vanilla
+Type965Q,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,370.0,12.00,Vanilla
+Type965R,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,520.0,12.00,Vanilla
+Type967_968,Mechanical2D,EarlyPulseDoppler,S-Band,AirAndSurface,Search,False,False,False,False,1.000,200.0,2.00,Vanilla
+Type974,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.0,1.60,Vanilla
+Type978,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,0.75,Vanilla
+Type992,Mechanical2D,Mti,S-Band,Air,Search,False,False,False,False,1.000,270.0,2.00,Vanilla
+Type992Q,Mechanical2D,Mti,S-Band,Air,Search,False,False,False,False,1.000,270.0,1.20,Vanilla
+Type993,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,85.0,2.00,Vanilla
+Type994,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,120.0,2.00,Vanilla
+Type996,Mechanical3D,EarlyPulseDoppler,S-Band,Air,Search,True,False,False,False,1.000,200.0,1.00,Vanilla
+Type_773,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,120.0,3.40,Vanilla
+TypeSTD,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,50.0,2.00,Vanilla
+UPA-43,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,0.0,0.00,Vanilla
+VI-01,Mechanical3D,Mti,S-Band,Air,Targeting,True,False,False,False,1.000,150.0,1.20,Vanilla
+Weather_Radar,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,120.0,3.00,Vanilla
+Wet_Eye,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,277.8,1.10,Vanilla
+ZL-1,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,40.0,1.10,Vanilla
+ZPS-3,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,4.00,Vanilla
+ZPS-6,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,4.00,Vanilla
+ZW-01,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,90.0,1.00,Vanilla
+071_HLJQ360,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,120.0,1.20,PLAN Type 071 LPD
+1893,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,280.0,0.80,J-16
+1893-A,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,320.0,0.80,J-16
+1RL144_FCR,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,15.0,0.60,Ground upgrade: SPAA
+1RL144_Search_Radar,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,16.0,10.50,Ground upgrade: SPAA
+1RL144M_FCR,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,16.0,0.60,Ground upgrade: SPAA
+1RL144M_Search_Radar,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,18.0,10.50,Ground upgrade: SPAA
+1RL33_Search,Mechanical2D,NonCoherentPulse,Ku-Band,Air,Search,False,False,False,False,1.000,20.0,0.60,Ground upgrade: SPAA
+30N6E1_FCR,Pesa,EarlyPulseDoppler,X-Band,Air,Targeting,True,False,False,False,1.000,300.0,1.60,PLAN Pack
+30N6E2,Pesa,ModernDigitalPd,X-Band,Air,Targeting,True,False,False,False,1.000,300.0,0.50,S-300PMU2
+30N6E2 Tomb Stone (P2027),Pesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,360.0,0.50,Pacific 2027 - Dynamic Campaign
+34K1 Monolit (P2027),Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,250.0,1.00,Pacific 2027 - Dynamic Campaign
+34K1 Monolit FCR (P2027),Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,1.00,Pacific 2027 - Dynamic Campaign
+36H6,Mechanical2D,ModernDigitalPd,S-Band,Air,Search,False,False,False,False,1.000,600.0,0.50,S-400 SAM
+3R87 (P2027),Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,18.0,1.10,Pacific 2027 - Dynamic Campaign
+3R87M (P2027),Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,80.0,1.10,Pacific 2027 - Dynamic Campaign
+3R95_1,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,20.0,1.10,Red Storm Arsenal
+3R95M Yozh search (P2027),Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,55.0,0.50,Pacific 2027 - Dynamic Campaign
+5P-10 Puma (P2027),Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,0.90,Pacific 2027 - Dynamic Campaign
+5P-20K Poliment (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,220.0,3.20,Pacific 2027 - Dynamic Campaign
+5P-20K Poliment FCR (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,0.50,Pacific 2027 - Dynamic Campaign
+5P-20K-A Monument-A (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,150.0,3.20,Pacific 2027 - Dynamic Campaign
+5P-20K-A Monument-A FCR (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,150.0,0.50,Pacific 2027 - Dynamic Campaign
+5P-26 Pozitiv-M1 (P2027),Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,2.00,Pacific 2027 - Dynamic Campaign
+5P-27 Furke (P2027),Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,296.3,5.50,Pacific 2027 - Dynamic Campaign
+5P-27 Furke-4 (P2027),Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,230.0,2.00,Pacific 2027 - Dynamic Campaign
+5P-27M Furke-2 (P2027),Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,3.20,Pacific 2027 - Dynamic Campaign
+5P_10,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,30.0,0.50,Red Storm Arsenal
+91N6E (P2027),Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,600.0,0.50,Pacific 2027 - Dynamic Campaign
+96L6,Mechanical3D,ModernDigitalPd,L-Band,Air,Search,True,False,False,False,1.000,300.0,1.70,S-300PMU2
+9S36,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,100.0,0.40,SAM Pack
+9S36M,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,115.0,0.40,SAM Pack
+9S431,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,4.0,1.40,Mi-8T/TV
+AAM_Datalink_AN/APG-81,Aesa,ModernDigitalPd,X-Band,Air,Targeting,True,False,False,False,0.970,297.0,0.90,F-35C Lightning II Alt. Loadouts
+AAM_Datalink_AN/APG-85,Aesa,ModernDigitalPd,X-Band,Air,Targeting,True,False,False,False,0.970,297.0,0.90,F-35C Lightning II Alt. Loadouts
+ADATS_Radar,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,10.50,Ground upgrade: SPAA
+AEWC_AN_APY_2,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,650.0,3.00,Modern AEW&C Aircraft
+AEWC_MESA,Aesa,ModernDigitalPd,L-Band,AirAndSurface,DirectedSearch,True,True,False,False,1.000,1000.0,2.00,Modern AEW&C Aircraft
+Agave,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,100.0,1.10,Etendard Family Jets
+Aida,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,10.0,1.10,Etendard Family Jets
+Alba-F,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,250.1,0.30,Red Storm Arsenal
+AN/APG-30A,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.100,2.7,1.10,F-8 Crusader
+AN/APG-63(V)1,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,185.0,1.10,Pacific 2027 - Dynamic Campaign
+AN/APG-63(V)3,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,300.0,0.10,Red Storm Arsenal
+AN/APG-63(V)3_Targeting,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,0.950,167.0,0.20,Red Storm Arsenal
+AN/APG-65(V),Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,185.0,3.30,Red Storm Arsenal
+AN/APG-65(V1),Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,185.0,3.30,Red Storm Arsenal
+AN/APG-66,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,148.0,1.10,Ground upgrade: SPAA
+AN/APG-66J,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,155.0,1.10,Red Storm Arsenal
+AN/APG-66lite,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,150.0,1.10,Royal Australian Defence Forces [v0.8.3]
+AN/APG-66NZ,Mechanical3D,EarlyPulseDoppler,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,148.0,6.30,Royal Australian Defence Forces [v0.8.3]
+AN/APG-68,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,190.0,1.10,F-16D Barak
+AN/APG-68(V)7,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,125.0,1.20,Georgia Campaign
+AN/APG-68(V)9,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.970,320.0,0.80,F-16D Barak
+AN/APG-68_Barak,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.980,155.0,1.00,F-16C Fighting Falcon (by ZeroTwo)
+AN/APG-70,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,200.0,1.10,F-15E StrikeEagle
+AN/APG-70 (P2027),Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,185.0,1.10,Pacific 2027 - Dynamic Campaign
+AN/APG-71,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,370.0,0.20,Red Storm Arsenal
+AN/APG-71(V),Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,370.0,0.10,Red Storm Arsenal
+AN/APG-71(V)_Targeting,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,0.950,370.0,0.10,Red Storm Arsenal
+AN/APG-71_Targeting,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,0.950,370.0,0.20,Red Storm Arsenal
+AN/APG-73,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,250.0,1.10,Red Storm Arsenal
+AN/APG-73 (P2027),Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,250.0,1.10,Pacific 2027 - Dynamic Campaign
+AN/APG-77,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,257.5,0.80,F-22
+AN/APG-77(V)1,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,400.0,0.80,Pacific 2027 - Dynamic Campaign
+AN/APG-77v4,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,295.5,0.80,F-22
+AN/APG-78,Mechanical3D,ModernDigitalPd,Ka-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,16.0,1.10,AH-64  Apache
+AN/APG-78 Longbow_AH-1Z,Mechanical3D,NonCoherentPulse,Ka-Band,Surface,DirectedSearch,True,False,False,False,1.000,16.0,2.00,US Naval Aviation
+AN/APG-79,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,300.0,1.10,US Naval Aviation
+AN/APG-79(V),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.970,420.0,0.90,US Naval Aviation
+AN/APG-81,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,457.5,0.80,Red Storm Arsenal
+AN/APG-81 (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,457.5,0.80,Pacific 2027 - Dynamic Campaign
+AN/APG-82(V)1,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,400.0,2.50,F-15EX
+AN/APG-83,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.980,240.0,0.80,F-16C Fighting Falcon (by ZeroTwo)
+AN/APG-83 (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,240.0,0.80,Pacific 2027 - Dynamic Campaign
+AN/APG-85,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,500.5,0.80,US Naval Aviation
+AN/APG-85 (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,500.5,0.80,Pacific 2027 - Dynamic Campaign
+AN/APG-87,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,250.0,0.05,Red Storm Arsenal
+AN/APQ-104,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.100,111.0,4.50,F-8 Crusader
+AN/APQ-124A,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.100,111.0,4.50,F-8 Crusader
+AN/APQ-149,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,30.0,7.00,F-8 Crusader
+AN/APQ-164,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,270.0,0.50,B-1B Lancer
+AN/APQ-169,Mechanical3D,ModernDigitalPd,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,300.0,2.00,Euromod - Modern Royal Australian Navy Mod
+AN/APQ-173,Mechanical3D,Mti,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,277.8,1.30,Red Storm Arsenal
+AN/APQ-181,Mechanical3D,Mti,Ku-Band,AirAndSurface,Search,True,False,False,False,1.000,280.0,1.30,B-2 Spirit
+AN/APQ-65,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,0.200,44.5,2.50,Royal Australian Defence Forces [v0.8.3]
+AN/APQ-83,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,30.0,7.00,F-8 Crusader
+AN/APQ-94,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.100,111.0,4.50,F-8 Crusader
+AN/APS-124,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,True,1.000,296.0,1.50,Red Storm Arsenal
+AN/APS-137,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,True,1.000,460.0,0.20,Red Storm Arsenal
+AN/APS-143(V)3,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,True,1.000,370.0,1.20,Republic of China Armed Forces (Under repair)
+AN/APS-145,Mechanical2D,ModernDigitalPd,UHF-Band,AirAndSurface,Search,False,True,False,False,1.000,750.0,0.50,Red Storm Arsenal
+AN/APS-145 (P2027),Mechanical2D,ModernDigitalPd,UHF-Band,AirAndSurface,Search,False,True,False,False,1.000,648.2,3.00,Pacific 2027 - Dynamic Campaign
+AN/APS-153(V) AIR,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,True,1.000,251.2,0.80,US Naval Aviation
+AN/APS-153(V) ISAR,Mechanical2D,Mti,Ku-Band,AirAndSurface,Search,False,False,False,True,1.000,201.2,0.80,US Naval Aviation
+AN/APS-39,Mechanical2D,NonCoherentPulse,L-Band,Surface,Search,False,False,False,False,1.000,90.0,3.00,Royal Australian Defence Forces [v0.8.3]
+AN/APS-64,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,0.900,280.0,1.10,AH-64  Apache
+AN/APS-67,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,30.0,7.00,F-8 Crusader
+AN/APY-1 (P2027),Mechanical3D,EarlyPulseDoppler,S-Band,AirAndSurface,Search,True,True,False,False,1.000,648.2,3.00,Pacific 2027 - Dynamic Campaign
+AN/APY-10,Mechanical3D,ModernDigitalPd,X-Band,Surface,Search,True,False,False,True,1.100,470.0,0.00,Red Storm Arsenal
+AN/APY-10_RAN,Mechanical3D,ModernDigitalPd,X-Band,Surface,Search,True,False,False,True,1.100,470.0,0.00,Euromod - Modern Royal Australian Navy Mod
+AN/APY-2 (P2027),Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,648.2,3.00,Pacific 2027 - Dynamic Campaign
+AN/APY-8,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,0.870,83.3,1.10,French Air Force
+AN/APY-9,Aesa,ModernDigitalPd,UHF-Band,AirAndSurface,Search,True,True,False,False,1.000,740.0,3.00,Red Storm Arsenal
+AN/APY-9 (P2027),Aesa,ModernDigitalPd,UHF-Band,AirAndSurface,Search,True,True,False,False,1.000,648.2,3.00,Pacific 2027 - Dynamic Campaign
+AN/MPQ-53,Pesa,EarlyPulseDoppler,C-Band,Air,Targeting,True,False,False,False,1.000,170.0,1.00,Red Storm Arsenal
+AN/MPQ-53_mi,Pesa,EarlyPulseDoppler,C-Band,Air,Search,True,False,False,False,1.000,160.0,0.50,SAM Pack
+AN/MPQ-53_RDR,Pesa,EarlyPulseDoppler,C-Band,Air,DirectedSearch,True,False,False,False,1.000,170.0,1.00,Red Storm Arsenal
+AN/MPQ-64,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,40.0,0.90,Red Storm Arsenal
+AN/MPQ-64A3,Mechanical3D,Mti,X-Band,Air,Search,True,False,False,False,1.000,40.0,0.90,Ground upgrade: SPAA
+AN/MPQ-65,Pesa,ModernDigitalPd,C-Band,Air,Targeting,True,False,False,False,1.000,100.0,0.50,Red Storm Arsenal
+AN/MPQ-65_mi,Pesa,ModernDigitalPd,C-Band,Air,Search,True,False,False,False,1.000,190.0,0.50,SAM Pack
+AN/MPQ-65_mi (P2027),Pesa,ModernDigitalPd,C-Band,Air,Search,True,False,False,False,1.000,190.0,0.50,Pacific 2027 - Dynamic Campaign
+AN/MPQ-65_RDR,Pesa,ModernDigitalPd,C-Band,Air,DirectedSearch,True,False,False,False,1.000,100.0,0.50,Red Storm Arsenal
+AN/MPQ-65A,Pesa,ModernDigitalPd,C-Band,Air,Targeting,True,False,False,False,1.000,130.0,0.50,Red Storm Arsenal
+AN/MPQ-65A_RDR,Pesa,ModernDigitalPd,C-Band,Air,DirectedSearch,True,False,False,False,1.000,130.0,0.50,Red Storm Arsenal
+AN/SPQ-9B,Mechanical2D,ModernDigitalPd,X-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,1.00,Red Storm Arsenal
+AN/SPS-48E,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,460.0,0.15,Red Storm Arsenal
+AN/SPS-48F,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,280.0,0.15,Red Storm Arsenal
+AN/SPS-48G,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,460.0,0.10,Red Storm Arsenal
+AN/SPS-49(V)5,Mechanical2D,Mti,UHF-Band,Air,Search,False,False,False,False,1.000,463.0,0.50,Red Storm Arsenal
+AN/SPS-49(V)8,Mechanical2D,Mti,UHF-Band,Air,Search,False,False,False,False,1.000,474.0,3.30,Red Storm Arsenal
+AN/SPS-50,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,380.0,1.50,Red Storm Arsenal
+AN/SPS-67(V)3,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,220.0,0.70,Red Storm Arsenal
+AN/SPS-67(V)5,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,220.0,0.70,Red Storm Arsenal
+AN/SPS-73(V)18,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,177.8,1.00,Red Storm Arsenal
+AN/SPY-1B,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,537.2,1.70,Red Storm Arsenal
+AN/SPY-1B(BMD),Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,553.3,1.70,Red Storm Arsenal
+AN/SPY-1B(V),Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,553.3,1.70,Red Storm Arsenal
+AN/SPY-1D,Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,537.2,1.70,Red Storm Arsenal
+AN/SPY-1D(BMD),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,576.7,1.70,Red Storm Arsenal
+AN/SPY-1D(V),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,576.7,1.70,Red Storm Arsenal
+AN/SPY-3,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,439.8,1.50,Red Storm Arsenal
+AN/SPY-4,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,625.1,1.50,Red Storm Arsenal
+AN/SPY-6(V)1,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,1163.0,1.30,Red Storm Arsenal
+AN/SPY-6(V)3,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,594.0,2.60,Red Storm Arsenal
+Anemone,Mechanical3D,Mti,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,200.0,1.10,Etendard Family Jets
+Antilope-V,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,60.0,2.00,French Air Force
+Antilope-V-RMV,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,60.0,2.00,French Air Force
+APS-124,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,True,1.000,296.0,1.50,Queen Elizabeth CV (Catobar update)
+APS-143(V)3,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,True,1.000,370.0,1.20,Republic of China Armed Forces (Under repair)
+APS-147,Mechanical2D,Mti,X-Band,Surface,Search,False,False,False,True,1.000,360.0,2.00,US Naval Aviation
+APS-503,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,139.0,2.50,RAN and RCN Sea Kings MOD
+ARABEL,Pesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,150.0,0.70,Charles De Gaulle & Modern French Navy
+Arabel_mi,Pesa,ModernDigitalPd,C-Band,Air,Search,True,False,False,False,1.000,190.0,0.50,SAM Pack
+ARI_5955_2,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,92.6,2.50,Euromod - Modern Royal Australian Navy Mod
+Artisan3D,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,200.0,2.50,Modern Republic of China (Taiwan) Navy
+AS-565_SR,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.000,140.0,1.10,French Helicopter Package
+ASV-19A,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,20.0,5.00,Royal Australian Defence Forces [v0.8.3]
+ASV-21,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,61.0,5.00,Royal Navy Expansion Mod
+Ataka,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,4.0,1.40,Mil Mi-24 Hind
+AWS-4,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,110.0,2.20,Philippines: The Luzon Line [v0.9.0.17.11]
+AWW_13,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,250.0,1.10,Red Storm Arsenal
+B-21 AESA (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,457.5,0.80,Pacific 2027 - Dynamic Campaign
+BeiDou,Mechanical3D,Mti,L-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45000.0,0.00,Red Storm Arsenal
+Bell_Push,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,165.0,1.00,Red Storm Arsenal
+Bofors_OPENANIMATION,Mechanical2D,NonCoherentPulse,Ku-Band,Surface,Search,False,False,False,False,1.000,56.0,1.00,Euromod-Scandinavian Navy
+BPS-15,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,3.00,Red Storm Arsenal
+BPS-15A,Mechanical2D,NonCoherentPulse,Ka-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,1.00,Red Storm Arsenal
+BPS-16,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,3.00,Red Storm Arsenal
+bra_Grifo-F,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.780,120.0,1.10,Euromod - Main Pack
+bra_Safran-10,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,40.0,2.00,Euromod-Brazilian Armed Forces(2000)
+burger_aesa_radar,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.750,185.2,0.80,F-2A 'Viper Zero'
+Captor-E,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,240.0,1.05,Eurofighter Typhoon
+Captor-M,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,185.2,2.00,Spanish Navy Mod (Modern)
+Castor_2J,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,1.20,super frelon realism and New Marine Nationale Daphné class variants (F17)
+CEAFAR,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,200.0,3.00,Euromod - Modern Royal Australian Navy Mod
+CEAFAR2_L,Aesa,ModernDigitalPd,L-Band,Air,DirectedSearch,True,False,False,False,1.000,325.0,2.00,Euromod - Modern Royal Australian Navy Mod
+CEAMOUNT,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,1.00,Euromod - Modern Royal Australian Navy Mod
+CEAOPS,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,205.0,1.80,Euromod - Modern Royal Australian Navy Mod
+CEAOPS_FCR,Mechanical3D,Mti,S-Band,Air,Targeting,True,False,False,False,1.000,205.0,1.80,Euromod - Modern Royal Australian Navy Mod
+Ceros_200,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,50.0,1.50,Euromod - Modern Royal Australian Navy Mod
+Clam_Shell,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,120.0,0.50,Red Storm Arsenal
+CMRC_Radio,Mechanical3D,Mti,L-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45000.0,0.00,中国地面单位包
+Cross_Sword_MR360,Mechanical3D,EarlyPulseDoppler,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,23.0,1.10,1143.5 Kuznetsov
+Crotale_FCR,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,17.0,1.10,Clemenceau -class Aircraft Carrier
+Crotale_TA,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,20.0,0.60,Ground upgrade: SPAA
+Crotale_TT,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,30.0,0.60,Ground upgrade: SPAA
+CWS-1,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,110.0,9.00,Philippines: The Luzon Line [v0.9.0.17.11]
+DA-08,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,194.0,1.55,Cold war - Argentine Navy (euromod)
+DA_05,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,260.0,3.50,Spanish Navy Mod (Cold War)
+DarkEagle_StrikeLink,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,1600.0,0.00,Pacific 2027 Extras
+DBRC32,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,1.10,Modern Republic of China (Taiwan) Navy
+DBRV15,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,130.0,1.65,Modern Republic of China (Taiwan) Navy
+DBRV26D,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,280.0,1.65,Modern Republic of China (Taiwan) Navy
+DD115_FCS3A_Illuminator,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,True,False,1.000,203.0,0.50,JMSDF Fleet v1.4.3
+DD115_FCS3A_Search,Aesa,ModernDigitalPd,C-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,320.0,0.80,JMSDF Fleet v1.4.3
+DD115_OPS20,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.3,1.50,JMSDF Fleet v1.4.3
+DD115_SH60_SurfaceRadar,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,296.0,1.20,JMSDF Fleet v1.4.3
+DD115_TacticalDatalink,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,1.00,JMSDF Fleet v1.4.3
+Decca_TM-1226,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,48.0,1.20,super frelon realism and New Marine Nationale Daphné class variants (F17)
+Decca_TM-626,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,1.20,Spanish Navy Mod (Cold War)
+Decca_Type-12,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,1.70,Spanish Navy Mod (Cold War)
+Diades_C-Ranger_200,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,200.0,2.50,French Helicopter Package
+dk_iver_CEROS-200_CWI,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,60.0,1.10,Euromod-Scandinavian Navy
+DRAA-10A,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,240.0,1.10,Bréguet Br.1050 Alizé
+DRAA-2A,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,180.0,1.10,Bréguet Br.1050 Alizé
+DRBC-31,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,15.0,2.00,super frelon realism and New Marine Nationale Daphné class variants (F17)
+DRBC-32B,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,2.00,Clemenceau -class Aircraft Carrier
+DRBC-32C,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,2.00,Clemenceau -class Aircraft Carrier
+DRBC_32,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,1.10,Charles De Gaulle & Modern French Navy
+DRBC_32C,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,28.5,1.00,super frelon realism and New Marine Nationale Daphné class variants (F17)
+DRBI-10,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,296.0,1.10,Clemenceau -class Aircraft Carrier
+DRBN-38,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,45.0,2.00,Charles De Gaulle & Modern French Navy
+DRBN_34,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,150.0,1.65,Charles De Gaulle & Modern French Navy
+DRBV-15,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,2.00,Charles De Gaulle & Modern French Navy
+DRBV-15A,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,133.0,1.65,Clemenceau -class Aircraft Carrier
+DRBV-20,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,400.0,3.50,Clemenceau -class Aircraft Carrier
+DRBV-23B,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,300.0,2.50,Clemenceau -class Aircraft Carrier
+DRBV-26,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,300.0,1.80,Charles De Gaulle & Modern French Navy
+DRBV-50,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,2.00,Clemenceau -class Aircraft Carrier
+DRBV_15C,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,133.0,1.65,super frelon realism and New Marine Nationale Daphné class variants (F17)
+DRBV_21,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,110.0,2.20,Charles De Gaulle & Modern French Navy
+DRBV_22A,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,140.0,3.10,super frelon realism and New Marine Nationale Daphné class variants (F17)
+DRBV_50,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,50.0,3.50,super frelon realism and New Marine Nationale Daphné class variants (F17)
+DRBV_51A,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,90.0,1.70,super frelon realism and New Marine Nationale Daphné class variants (F17)
+DRBV_51C,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,100.0,0.60,super frelon realism and New Marine Nationale Daphné class variants (F17)
+Drozd_Radar,Mechanical2D,NonCoherentPulse,Ka-Band,Air,Search,False,False,False,False,1.000,0.7,0.30,Ground upgrade: MBT
+DRUA-33_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,45.0,2.20,French Submarines
+E-700M,Mechanical2D,NonCoherentPulse,UHF-Band,AirAndSurface,Search,False,False,False,False,1.000,500.0,0.70,Red Storm Arsenal
+E-801E,Mechanical2D,ModernDigitalPd,L-Band,AirAndSurface,Search,False,True,False,False,1.000,250.0,1.50,PLAN Pack
+E-801M,Mechanical2D,ModernDigitalPd,L-Band,AirAndSurface,Search,False,True,False,False,1.000,250.0,1.50,1143.5 Kuznetsov
+E/LM-2052,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.970,420.0,0.80,F-16D Barak
+ECKO_290,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,64.8,6.00,Royal Navy Expansion Mod
+EL/M-2022A(V)3,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,370.4,1.00,Euromod - Modern Royal Australian Navy Mod
+EL/M-2032,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,170.0,1.10,Philippines: The Luzon Line [v0.9.0.17.11]
+EMPAR,Pesa,ModernDigitalPd,C-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,1.00,Charles De Gaulle & Modern French Navy
+EMPAR_2,Pesa,ModernDigitalPd,C-Band,AirAndSurface,Targeting,True,False,False,False,1.000,300.0,1.00,Charles De Gaulle & Modern French Navy
+ENR,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,200.0,1.10,super frelon realism and New Marine Nationale Daphné class variants (F17)
+EOST,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,65.0,1.40,Euromod - Modern Royal Australian Navy Mod
+Erieye_ER,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,True,False,False,0.800,550.0,1.00,Saab Global Eye
+eu_2T_Datalink,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,1.00,Euromod - Main Pack
+eu_3TS-25E,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,141.0,1.00,Euromod - Main Pack
+eu_9GA_208,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,10.50,Euromod - Main Pack
+eu_AEGIS_BL10,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,530.0,0.20,Euromod - Main Pack
+eu_AEGIS_BL5,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,1.00,Euromod - Main Pack
+eu_AEGIS_BL9,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,350.0,1.00,Euromod - Main Pack
+eu_Agave,Mechanical3D,NonCoherentPulse,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.250,110.0,2.00,Euromod - Main Pack
+eu_AN/APG-65,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,148.2,1.10,Euromod - Main Pack
+eu_AN/APG-78,Mechanical3D,ModernDigitalPd,Ka-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,16.0,1.20,Euromod - Main Pack
+eu_AN/APN-195,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,111.1,3.00,Euromod - Main Pack
+eu_AN/APS-145,Mechanical2D,ModernDigitalPd,S-Band,AirAndSurface,Search,False,True,False,False,1.000,450.0,2.50,Euromod - Main Pack
+eu_AN/APS-88,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,65.0,4.00,Euromod - Main Pack
+eu_AN_BPS-16,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,35.0,2.00,Euromod - Main Pack
+eu_AN_BPS-17,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,38.0,1.80,Euromod - Main Pack
+eu_apar,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,150.0,1.00,Euromod - Main Pack
+eu_apar_block2,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,350.0,0.80,Euromod - Main Pack
+eu_APS-705,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,98.0,2.00,Euromod - Main Pack
+eu_APS-784,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,185.0,2.50,Euromod - Main Pack
+eu_ARABEL,Pesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,150.0,0.70,Euromod - Main Pack
+eu_Argos_5000D,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,450.0,1.50,Euromod - Main Pack
+eu_ARI_23274,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,80.0,1.30,Euromod - Main Pack
+eu_aster_datalink,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,400.0,2.20,Euromod - Main Pack
+eu_Atlas_9600M_ARPA_X,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.3,0.90,Euromod - Main Pack
+eu_blue_kestrel,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,185.0,2.50,Euromod - Main Pack
+eu_BPS-12,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,2.60,Euromod - Main Pack
+eu_BPS-15A,Mechanical2D,NonCoherentPulse,Ka-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,2.50,Euromod - Main Pack
+eu_BPS-15H,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,2.30,Euromod - Main Pack
+eu_BPS-704,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,2.20,Euromod - Main Pack
+eu_CalypsoIII,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,3.00,Euromod - Main Pack
+eu_CEROS-200,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,1.10,Euromod - Main Pack
+eu_CEROS-200_CWI,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,60.0,1.10,Euromod - Main Pack
+eu_CFL-3_C25,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,64.0,1.10,Euromod - Main Pack
+eu_columbus_mk3,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,100.0,1.40,Euromod - Main Pack
+eu_da01,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,90.0,1.50,Euromod - Main Pack
+eu_da02,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,93.0,1.50,Euromod - Main Pack
+eu_da05,Mechanical2D,Mti,S-Band,Air,Search,False,False,False,False,1.000,237.0,1.70,Euromod - Main Pack
+eu_da06,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,167.0,1.50,Euromod - Main Pack
+eu_da07,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,167.0,1.50,Euromod - Main Pack
+eu_da08,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,146.0,1.55,Euromod - Main Pack
+eu_da08_mti,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,193.0,1.55,Euromod - Main Pack
+eu_DRAA-10A,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,240.0,1.50,Euromod - Main Pack
+eu_DRBC_32,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,1.10,Euromod - Main Pack
+eu_DRBN_34,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,150.0,1.65,Euromod - Main Pack
+eu_DRBV-15,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,2.00,Euromod - Main Pack
+eu_DRBV-26,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,300.0,1.80,Euromod - Main Pack
+eu_DRBV_15C,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,1.65,Euromod - Main Pack
+eu_ELM-2001B,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,5.0,2.00,Euromod - Main Pack
+eu_ELM-2022A,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,370.0,2.40,Euromod - Main Pack
+eu_ELM-2221,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,1.00,Euromod - Main Pack
+eu_ELM-2228S,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,100.0,1.50,Euromod - Main Pack
+eu_ELM-2238,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,350.0,1.50,Euromod - Main Pack
+eu_ELM-2248,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,450.0,1.50,Euromod - Main Pack
+eu_ELM-2248_guidance,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,450.0,1.50,Euromod - Main Pack
+eu_EMPAR,Pesa,ModernDigitalPd,C-Band,AirAndSurface,Search,True,False,False,False,1.000,480.0,1.20,Euromod - Main Pack
+eu_EMPAR_2,Pesa,ModernDigitalPd,C-Band,AirAndSurface,Targeting,True,False,False,False,1.000,480.0,1.20,Euromod - Main Pack
+eu_FAR-2127,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,64.0,1.23,Euromod - Main Pack
+eu_FAR-2167DS,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,2.20,Euromod - Main Pack
+eu_Fi_surface_radar,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.10,Euromod - Main Pack
+eu_Foxhunter,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.870,185.0,1.10,Euromod - Main Pack
+eu_Fregat_M2EM,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,4.10,Euromod - Main Pack
+eu_gemini-db,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,154.0,0.90,Euromod - Main Pack
+eu_goalkeeper_radar,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,30.5,1.50,Euromod - Main Pack
+eu_GPS_Receiver,Mechanical3D,Mti,L-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45000.0,0.00,Euromod - Main Pack
+eu_helof,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,300.8,1.80,Euromod - Main Pack
+eu_Herakles,Pesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,250.0,1.00,Euromod - Main Pack
+eu_Herakles+,Pesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,350.0,0.70,Euromod - Main Pack
+eu_JUWL,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,1.00,Euromod - Main Pack
+eu_kelvin,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,300.8,1.80,Euromod - Main Pack
+eu_KRONOS_c,Aesa,ModernDigitalPd,C-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,1.20,Euromod - Main Pack
+eu_KRONOS_guidance,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,300.0,1.00,Euromod - Main Pack
+eu_KRONOS_l,Aesa,ModernDigitalPd,L-Band,Air,Search,True,False,False,False,1.000,1500.0,1.70,Euromod - Main Pack
+eu_KRONOS_s,Aesa,ModernDigitalPd,S-Band,Air,Search,True,False,False,False,1.000,1500.0,1.40,Euromod - Main Pack
+eu_KRONOS_x,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,1.00,Euromod - Main Pack
+eu_lanza-n,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,470.0,2.20,Euromod - Main Pack
+eu_lw01,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,185.0,2.20,Euromod - Main Pack
+eu_lw02,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,260.0,2.20,Euromod - Main Pack
+eu_lw03,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,220.0,2.20,Euromod - Main Pack
+eu_lw04,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,220.0,2.20,Euromod - Main Pack
+eu_lw08,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,270.0,2.20,Euromod - Main Pack
+eu_LW08_SATIR,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,240.0,1.80,Euromod - Main Pack
+eu_lw08lr,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,400.0,1.80,Euromod - Main Pack
+eu_M44,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,5.5,2.00,Euromod - Main Pack
+eu_M45,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,35.0,2.00,Euromod - Main Pack
+eu_MFRA,Aesa,ModernDigitalPd,C-Band,AirAndSurface,Search,True,False,False,False,1.000,480.0,1.20,Euromod - Main Pack
+eu_MFRA_guidance,Aesa,ModernDigitalPd,C-Band,AirAndSurface,Targeting,True,False,False,False,1.000,480.0,1.20,Euromod - Main Pack
+eu_Mk15_blk0_radar,Mechanical2D,NonCoherentPulse,Ku-Band,AirAndSurface,Search,False,False,False,False,1.000,20.0,1.50,Euromod - Main Pack
+eu_Mk15_blk1_radar,Mechanical2D,NonCoherentPulse,Ku-Band,AirAndSurface,Search,False,False,False,False,1.000,20.0,1.50,Euromod - Main Pack
+eu_Mk15_blk1b_radar,Mechanical2D,NonCoherentPulse,Ku-Band,AirAndSurface,Search,False,False,False,False,1.000,20.0,1.50,Euromod - Main Pack
+eu_MK51_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,36.6,6.70,Euromod - Main Pack
+eu_MK52_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.1,10.00,Euromod - Main Pack
+eu_MK6M_Type275_DP,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,7.00,Euromod - Main Pack
+eu_MLT-4,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,28.0,2.75,Euromod - Main Pack
+eu_MRR3D_NG,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,180.0,1.50,Euromod - Main Pack
+eu_mw08,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,Search,True,False,False,False,1.000,80.0,2.00,Euromod - Main Pack
+eu_NA-25X,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,0.80,Euromod - Main Pack
+eu_NA-30S_mk2,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,220.0,0.65,Euromod - Main Pack
+eu_NASARR_F-15A,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.300,148.0,1.10,Euromod - Main Pack
+eu_NASARR_F-15G,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.400,148.0,1.10,Euromod - Main Pack
+eu_NASARR_R-21G/M1,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,148.0,1.10,Euromod - Main Pack
+eu_NautoScanNX_S,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,177.8,1.90,Euromod - Main Pack
+eu_NautoScanNX_X_25kW_6ft,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,177.8,1.25,Euromod - Main Pack
+eu_NautoScanNX_X_25kW_8ft,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,177.8,0.90,Euromod - Main Pack
+eu_nav_radar,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,24.0,1.00,Euromod - Main Pack
+eu_ns100,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,280.0,1.50,Euromod - Main Pack
+eu_OPS-20,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.3,1.50,Euromod - Main Pack
+eu_OPS-48,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,1.00,Euromod - Main Pack
+eu_OPY-1,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,347.0,0.80,Euromod - Main Pack
+eu_ORB-31,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,110.0,4.00,Euromod - Main Pack
+eu_Pathfinder_ST_Mk2_S,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,2.00,Euromod - Main Pack
+eu_Pathfinder_ST_Mk2_X,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,64.0,1.20,Euromod - Main Pack
+eu_PRT-401,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,1.20,Euromod - Main Pack
+eu_PVS-2_Sharpshooter,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,5.0,1.10,Euromod - Main Pack
+eu_RAN-30x,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,200.0,1.20,Euromod - Main Pack
+eu_RAN20S,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,278.0,1.50,Euromod - Main Pack
+eu_RTN-10X,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,40.0,0.70,Euromod - Main Pack
+eu_RTN-1A,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,40.0,0.70,Euromod - Main Pack
+eu_RTN-20X,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,15.0,0.70,Euromod - Main Pack
+eu_RTN-30X,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45.0,0.70,Euromod - Main Pack
+eu_SA,Mechanical2D,NonCoherentPulse,VHF-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,30.00,Euromod - Main Pack
+eu_Sagem-Viggy-MM,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,120.0,0.60,Euromod - Main Pack
+eu_Sagittario_200,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,40.0,0.70,Euromod - Main Pack
+eu_SAMPSON,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,400.0,2.20,Euromod - Main Pack
+eu_SAMPSON_guidance,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,400.0,2.20,Euromod - Main Pack
+eu_SC,Mechanical2D,NonCoherentPulse,VHF-Band,AirAndSurface,Search,False,False,False,False,1.000,48.0,25.00,Euromod - Main Pack
+eu_SC-1,Mechanical2D,NonCoherentPulse,VHF-Band,AirAndSurface,Search,False,False,False,False,1.000,120.0,25.00,Euromod - Main Pack
+eu_SC-2,Mechanical2D,NonCoherentPulse,VHF-Band,AirAndSurface,Search,False,False,False,False,1.000,120.0,10.00,Euromod - Main Pack
+eu_Scanter-2001,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,50.0,1.20,Euromod - Main Pack
+eu_scanter-4100,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,64.0,1.60,Euromod - Main Pack
+eu_SCANTER-6000,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,150.0,2.50,Euromod - Main Pack
+eu_ScanterMIL24X,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,48.0,2.50,Euromod - Main Pack
+eu_scout,Mechanical3D,Mti,X-Band,AirAndSurface,Search,True,False,False,False,1.000,50.0,3.00,Euromod - Main Pack
+eu_Sea-fire-500,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,500.0,0.50,Euromod - Main Pack
+eu_SeaGiraffe_1X,Mechanical2D,ModernDigitalPd,X-Band,AirAndSurface,Search,False,False,False,False,1.000,100.0,1.20,Euromod - Main Pack
+eu_SeaGiraffe_4A,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,300.0,2.00,Euromod - Main Pack
+eu_SeaGiraffe_4A_NR,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,400.0,1.00,Euromod - Main Pack
+eu_SeaGiraffe_AMB_3D,Mechanical2D,ModernDigitalPd,S-Band,AirAndSurface,Search,False,False,False,False,1.000,200.0,2.00,Euromod - Main Pack
+eu_Seaspray,Mechanical2D,Mti,X-Band,Surface,Search,False,False,False,True,1.000,148.1,2.50,Euromod - Main Pack
+eu_SeaSpray5000E,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,True,1.000,370.4,3.50,Euromod - Main Pack
+eu_SeaStar,Aesa,ModernDigitalPd,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,60.0,1.20,Euromod - Main Pack
+eu_SF,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,28.0,3.00,Euromod - Main Pack
+eu_SG,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,64.0,3.00,Euromod - Main Pack
+eu_SG-6,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,150.0,3.00,Euromod - Main Pack
+eu_SharpEye_S,Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,30.0,1.60,Euromod - Main Pack
+eu_SharpEye_X,Mechanical3D,Mti,X-Band,AirAndSurface,Search,True,False,False,False,1.000,24.0,1.00,Euromod - Main Pack
+eu_sm400,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,460.0,1.50,Euromod - Main Pack
+eu_SMART-L,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,460.0,2.20,Euromod - Main Pack
+eu_SMART-L_S1850M,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,460.0,1.60,Euromod - Main Pack
+eu_SMART-S,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,100.0,2.00,Euromod - Main Pack
+eu_SMART-S_Mk2,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,250.0,2.00,Euromod - Main Pack
+eu_smart-smk2,Mechanical3D,ModernDigitalPd,X-Band,Surface,Search,True,False,False,False,1.000,250.0,2.00,Euromod - Main Pack
+eu_smart_l,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,460.0,2.20,Euromod - Main Pack
+eu_smart_l_mm,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,2500.0,1.50,Euromod - Main Pack
+eu_smart_l_S1850M,Aesa,ModernDigitalPd,L-Band,Air,Search,True,False,False,False,1.000,480.0,2.20,Euromod - Main Pack
+eu_SNW-10,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,300.0,19.00,Euromod - Main Pack
+eu_SO,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,32.0,3.00,Euromod - Main Pack
+eu_SPEXER_2000_3D_MkIII_Naval,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,40.0,2.50,Euromod - Main Pack
+eu_SPG-62,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,True,False,1.000,300.0,0.50,Euromod - Main Pack
+eu_SPN-703,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.20,Euromod - Main Pack
+eu_SPN-730,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,18.0,1.10,Euromod - Main Pack
+eu_SPN-748,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.50,Euromod - Main Pack
+eu_SPN-753,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.10,Euromod - Main Pack
+eu_SPQ-2,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,0.60,Euromod - Main Pack
+eu_SPQ-701,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,74.0,0.60,Euromod - Main Pack
+eu_SPQ-9B,Mechanical2D,ModernDigitalPd,X-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,1.00,Euromod - Main Pack
+eu_SPS-67(V3),Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,220.0,0.70,Euromod - Main Pack
+eu_SPS-702,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.50,Euromod - Main Pack
+eu_SPS-768,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,200.0,3.20,Euromod - Main Pack
+eu_SPS-774,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,110.0,1.20,Euromod - Main Pack
+eu_sps01,Mechanical3D,Mti,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,445.0,1.50,Euromod - Main Pack
+eu_SPY-1A,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,463.0,1.70,Euromod - Main Pack
+eu_SPY-1A(V),Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,800.0,1.50,Euromod - Main Pack
+eu_SPY-1B,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,537.2,1.70,Euromod - Main Pack
+eu_SPY-1B(BMD),Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,553.3,1.70,Euromod - Main Pack
+eu_SPY-1B(V),Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,553.3,1.70,Euromod - Main Pack
+eu_SPY-1D,Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,537.2,1.70,Euromod - Main Pack
+eu_SPY-1D(BMD),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,576.7,1.70,Euromod - Main Pack
+eu_SPY-1D(V),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,576.7,1.70,Euromod - Main Pack
+eu_SPY-1E,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,625.1,1.50,Euromod - Main Pack
+eu_SPY-1F,Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,290.1,2.60,Euromod - Main Pack
+eu_SPY-1F(V),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,313.3,2.50,Euromod - Main Pack
+eu_SPY-1K,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,204.1,3.80,Euromod - Main Pack
+eu_SPY-3,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,439.8,1.50,Euromod - Main Pack
+eu_SPY-4,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,625.1,1.50,Euromod - Main Pack
+eu_SPY-5,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,324.1,1.80,Euromod - Main Pack
+eu_SPY-6(V1),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,1163.0,1.30,Euromod - Main Pack
+eu_SPY-6(V2),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,576.7,2.60,Euromod - Main Pack
+eu_SPY-6(V3),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,594.0,2.60,Euromod - Main Pack
+eu_SPY-6(V4),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,872.1,1.60,Euromod - Main Pack
+eu_SPY-7(V1),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,1227.0,1.10,Euromod - Main Pack
+eu_SPY-7(V2),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,717.6,2.00,Euromod - Main Pack
+eu_SPY-7(V3),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,810.2,1.70,Euromod - Main Pack
+eu_SPY-7_LRDR,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,1620.5,0.80,Euromod - Main Pack
+eu_stir120,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,0.750,95.0,1.30,Euromod - Main Pack
+eu_stir180,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,110.0,1.00,Euromod - Main Pack
+eu_stir240,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,140.0,1.00,Euromod - Main Pack
+eu_strales,Mechanical3D,Mti,Ka-Band,Air,Targeting,True,False,False,False,1.000,50.0,0.60,Euromod - Main Pack
+eu_SU,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,40.0,3.00,Euromod - Main Pack
+eu_Super_Searcher,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,100.0,2.00,Euromod - Main Pack
+eu_tacticalpcgen1,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,185.0,1.00,Euromod - Main Pack
+eu_tacticalpcgen2,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,203.0,1.00,Euromod - Main Pack
+eu_tacticalpcgen3,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,210.0,1.00,Euromod - Main Pack
+eu_TRS-3D_16,Mechanical2D,ModernDigitalPd,C-Band,AirAndSurface,Search,False,False,False,False,1.000,200.0,1.50,Euromod - Main Pack
+eu_TRS-3D_20,Mechanical2D,ModernDigitalPd,C-Band,AirAndSurface,Search,False,False,False,False,1.000,200.0,1.20,Euromod - Main Pack
+eu_TRS-3D_32,Mechanical2D,ModernDigitalPd,C-Band,AirAndSurface,Search,False,False,False,False,1.000,250.0,1.50,Euromod - Main Pack
+eu_TRS-4D_LR_Rot,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,500.0,1.20,Euromod - Main Pack
+eu_TRS-4D_NR,Aesa,ModernDigitalPd,C-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,250.0,0.80,Euromod - Main Pack
+eu_TRS-4D_Rot,Aesa,ModernDigitalPd,C-Band,AirAndSurface,Search,True,False,False,False,1.000,250.0,1.20,Euromod - Main Pack
+eu_Type903,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.8,2.00,Euromod - Main Pack
+eu_type_1002,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,3.00,Euromod - Main Pack
+eu_Type_1007,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,50.0,2.00,Euromod - Main Pack
+eu_Type_1007_Sub,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,50.0,2.00,Euromod - Main Pack
+eu_Type_1008,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,192.0,2.00,Euromod - Main Pack
+eu_Type_1008_LPI,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,38.0,1.80,Euromod - Main Pack
+eu_type_1048,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,185.2,1.50,Euromod - Main Pack
+eu_Type_277Q,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,137.0,4.50,Euromod - Main Pack
+eu_Type_997,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,200.0,2.50,Euromod - Main Pack
+eu_Type_M44,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,27.0,2.00,Euromod - Main Pack
+eu_UYK-43,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,185.0,1.00,Euromod - Main Pack
+eu_UYK-44,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,203.0,1.00,Euromod - Main Pack
+eu_UYK-44B,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,210.0,1.00,Euromod - Main Pack
+eu_Varan,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,370.0,1.50,Euromod - Main Pack
+eu_vi01,Mechanical3D,Mti,S-Band,Air,Targeting,True,False,False,False,1.000,150.0,1.20,Euromod - Main Pack
+eu_wm20,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,60.0,1.10,Euromod - Main Pack
+eu_wm22,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,65.0,1.10,Euromod - Main Pack
+eu_wm23,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,65.0,1.20,Euromod - Main Pack
+eu_wm24,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,65.0,1.20,Euromod - Main Pack
+eu_wm25,Mechanical3D,Mti,Ku-Band,Surface,Targeting,True,False,False,False,1.000,60.0,0.40,Euromod - Main Pack
+eu_wm26,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,70.0,1.20,Euromod - Main Pack
+eu_wm27,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,70.0,1.20,Euromod - Main Pack
+eu_wm28,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,86.0,1.10,Euromod - Main Pack
+eu_wm29,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,86.0,1.10,Euromod - Main Pack
+eu_ZPY-4(V)1,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,43.0,1.80,Euromod - Main Pack
+eu_zw01,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,93.0,1.00,Euromod - Main Pack
+eu_zw02,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,93.0,1.00,Euromod - Main Pack
+eu_zw04,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,90.0,0.90,Euromod - Main Pack
+eu_zw06,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,22.0,0.90,Euromod - Main Pack
+eu_zw07,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,22.0,2.40,Euromod - Main Pack
+eu_zw08,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,75.0,1.00,Euromod - Main Pack
+F16_GPS_Link,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,240.0,0.00,F-16C Fighting Falcon (by ZeroTwo)
+FAMM_GroundLink,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,930.0,0.00,Pacific 2027 Extras
+FAMM_Link,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,930.0,0.00,Pacific 2027 Extras
+Ferranti Blue Parrot,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,0.900,259.3,1.00,Royal Navy Expansion Mod
+FFM_Missile_Datalink_Proxy,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,1.00,JMSDF Fleet v1.4.3
+FFM_Multifunction_Radar_Proxy,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,347.0,0.80,JMSDF Fleet v1.4.3
+FFM_SeaRAM_Radar_Proxy,Mechanical2D,NonCoherentPulse,Ku-Band,AirAndSurface,Search,False,False,False,False,1.000,20.0,0.20,JMSDF Fleet v1.4.3
+Fregat_MAM,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,4.10,1143.5 Kuznetsov
+Front_Dome_B,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,74.1,0.50,Red Storm Arsenal
+Furke_4,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,200.0,5.00,Red Storm Arsenal
+GD-53 (P2027),Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.700,120.0,1.20,Pacific 2027 - Dynamic Campaign
+GE_ERIEYE_ER,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,True,False,False,1.000,650.0,2.00,Modern AEW&C Aircraft
+GE_SEASPRAY_7500E,Aesa,ModernDigitalPd,X-Band,Surface,Search,True,False,False,True,1.000,592.6,0.50,Modern AEW&C Aircraft
+GEC AI.18 Radar,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.300,46.3,3.00,Royal Navy Expansion Mod
+Gepard_FCR,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,16.0,0.20,Ground upgrade: SPAA
+GF300,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,380.0,1.20,French army vehicule
+GLONASS,Mechanical3D,Mti,L-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45000.0,0.00,Red Storm Arsenal
+GPS,Mechanical3D,Mti,L-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45000.0,0.00,Red Storm Arsenal
+GPS_Link,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.900,400.0,0.00,F-15EX
+GPS_Receiver,Mechanical3D,Mti,L-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45000.0,0.00,US Naval Aviation
+Grave_Stone,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,480.0,0.50,Red Storm Arsenal
+GuidancePodKh-59,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,1.10,Georgia Campaign
+H-200A,Pesa,EarlyPulseDoppler,C-Band,Air,Targeting,True,False,False,False,1.000,260.0,0.50,中国地面单位包
+H/KLC-3B,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,True,0.000,160.0,2.30,Red Storm Arsenal
+H/KLC-3C,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,True,0.000,180.0,1.30,Red Storm Arsenal
+H/LJG-346,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,400.0,1.70,PLAN Type 001 Aircraft Carrier Liaoning
+H/LJG-346A,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.920,450.0,1.40,PLAN Type 001A Aircraft Carrier Shandong
+H/LJQ-364,Mechanical2D,Mti,S-Band,Surface,Search,False,False,False,False,1.000,75.0,1.20,PLAN Type 001 Aircraft Carrier Liaoning
+H/LJQ-382,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,1.50,PLAN Type 001 Aircraft Carrier Liaoning
+H2S_MkIX,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,80.0,3.00,Royal Australian Defence Forces [v0.8.3]
+HAF_APG68_V9,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,155.0,1.00,F-16C Fighting Falcon (by ZeroTwo)
+HAF_APG68_V9_ADV,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,175.0,0.80,F-16C Fighting Falcon (by ZeroTwo)
+Herakles,Pesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,250.0,1.00,super frelon realism and New Marine Nationale Daphné class variants (F17)
+Herakles+,Pesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,350.0,0.70,super frelon realism and New Marine Nationale Daphné class variants (F17)
+Hot_Flash,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,1.10,Red Storm Arsenal
+HQ-11_Radar,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,45.0,0.80,中国地面单位包
+HQ-17_FC,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,25.0,0.60,中国地面单位包
+HQ-17_Search,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,26.0,0.60,中国地面单位包
+HQ-64_FCR,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,30.0,1.10,中国地面单位包
+HQ-64_Search,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,100.0,1.10,中国地面单位包
+HQ-7_FCR,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,20.0,1.20,中国地面单位包
+HQ-7_Search,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,25.0,0.80,中国地面单位包
+HSA_M44,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,20.0,2.20,Royal Australian Defence Forces [v0.8.3]
+HSA_M45,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,22.0,2.00,Royal Australian Defence Forces [v0.8.3]
+HT-233,Pesa,ModernDigitalPd,C-Band,Air,Targeting,True,False,False,False,1.000,300.0,0.50,中国地面单位包
+HT-233_AESA,Aesa,ModernDigitalPd,C-Band,Air,Targeting,True,False,False,False,1.000,300.0,0.50,中国地面单位包
+HVGP_StrikeLink,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,300.0,0.00,Pacific 2027 Extras
+hyuga_FCS3_Search,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,347.0,0.80,Workshop_3802216383
+hyuga_OPS20C_Aux,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.3,1.10,Workshop_3802216383
+hyuga_OPS20C_Main,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.3,1.50,Workshop_3802216383
+IAF_GPS_Link,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,1.000,280.0,0.00,F-16C Fighting Falcon (by ZeroTwo)
+IFF_Civil_Transponder,Mechanical2D,NonCoherentPulse,Ka-Band,AirAndSurface,Search,False,False,False,False,1.000,25.0,12.00,Identify Expanded
+IFF_Transponder_NATO,Mechanical2D,NonCoherentPulse,Ka-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,12.00,Identify Expanded
+IFF_Transponder_WP,Mechanical2D,NonCoherentPulse,K-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,12.00,Identify Expanded
+IFPC_AirLink,Mechanical3D,Mti,UHF-Band,Air,Targeting,True,False,False,False,0.950,30.0,0.00,Pacific 2027 Extras
+Irbis-E,Pesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,400.0,1.20,Red Storm Arsenal
+J-36 AESA (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,480.0,0.80,Pacific 2027 - Dynamic Campaign
+J/APG-2,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.750,260.0,0.80,Pacific 2027 - Dynamic Campaign
+J/APG-2 (AAM-4 guidance),Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,0.750,260.0,0.80,Pacific 2027 - Dynamic Campaign
+JL-10,Mechanical3D,Mti,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,104.0,1.00,Red Storm Arsenal
+JL-10A,Mechanical3D,Mti,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,104.0,1.00,Red Storm Arsenal
+JL-7A,Mechanical3D,NonCoherentPulse,Ku-Band,Air,DirectedSearch,True,False,False,False,0.200,55.0,1.30,PLAAF Aircraft Pack
+JL10,Mechanical3D,Mti,Ku-Band,Air,DirectedSearch,True,False,False,False,1.000,150.0,1.00,JH7A
+JL10A,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,150.0,1.00,JH7A
+jmsdf_OPS-28,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,2.00,Euromod-(Japan)JMSDF Modern navy
+JSF_OYS_SurfaceRadar,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,4.00,JMSDF Fleet v1.4.3
+JSF_SRY_SurfaceRadar,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,4.00,JMSDF Fleet v1.4.3
+JSF_Taigei_SurfaceRadar,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,4.00,JMSDF Fleet v1.4.3
+JZ-8_Pod_SAR_L,Mechanical3D,NonCoherentPulse,S-Band,Surface,DirectedSearch,True,False,False,False,1.000,180.0,1.00,PLAAF Aircraft Pack
+JZ-8_Pod_SAR_R,Mechanical3D,NonCoherentPulse,S-Band,Surface,DirectedSearch,True,False,False,False,1.000,180.0,1.00,PLAAF Aircraft Pack
+JZPS-6,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,111.0,4.00,JMSDF Submarines
+JZPS-6F,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,111.0,3.00,JMSDF Submarines
+JZPS-6H,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,111.0,2.50,JMSDF Submarines
+k2_Grave_Stone,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,400.0,0.50,Kirov II Refits (2016 and 2025)
+k2_Kortik_Director,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,50.0,1.10,Kirov II Refits (2016 and 2025)
+k2_Mars_Passat,Mechanical3D,Mti,S-Band,Air,DirectedSearch,True,False,False,False,1.000,400.0,1.70,Kirov II Refits (2016 and 2025)
+k2_MR650,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,0.40,Kirov II Refits (2016 and 2025)
+k2_Poliment_FCR,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,0.50,Kirov II Refits (2016 and 2025)
+Kashtan_Radar,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,9.0,1.10,1143.5 Kuznetsov
+KD_Castor_Temp,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,1.20,Republic of China Armed Forces (Under repair)
+KD_DRBV26_Temp,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,360.0,2.30,Republic of China Armed Forces (Under repair)
+KD_Navigation,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,32.0,1.10,Republic of China Armed Forces (Under repair)
+KD_Triton_Temp,Mechanical2D,NonCoherentPulse,C-Band,AirAndSurface,Search,False,False,False,False,1.000,60.0,10.50,Republic of China Armed Forces (Under repair)
+KF-21 AESA,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.970,420.0,0.90,Pacific 2027 - Dynamic Campaign
+KG_R2_GunFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,37.0,1.00,JMSDF Fleet v1.4.3
+KG_R2_OPS20,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,64.8,1.50,JMSDF Fleet v1.4.3
+KG_R2_OPS28,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,64.8,1.50,JMSDF Fleet v1.4.3
+KG_R2_SPY1D,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,537.2,1.70,JMSDF Fleet v1.4.3
+KJ-3000 AESA (P2027),Aesa,ModernDigitalPd,UHF-Band,AirAndSurface,Search,True,True,False,False,1.000,648.2,0.80,Pacific 2027 - Dynamic Campaign
+KJ3000_Aircraft_Radar,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,800.0,0.80,Y-20 / KJ-3000
+KLC-1,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,True,1.000,140.0,1.40,PLAN Pack
+KLC-18,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,270.0,0.40,PLAN Pack
+KLC-20,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,360.0,0.50,PLAN Pack
+KLC-3B,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,True,1.000,200.0,1.00,PLAN Pack
+KLC-3C,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,True,1.000,220.0,0.20,PLAN Pack
+KLC-4,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,True,1.000,300.0,1.00,PLAN Pack
+KLC-5,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,650.0,1.00,Red Storm Arsenal
+KLC-500,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,770.0,0.20,PLAN Pack
+KLC-500 (P2027),Aesa,ModernDigitalPd,L-Band,AirAndSurface,Search,True,True,False,False,1.000,648.2,1.00,Pacific 2027 - Dynamic Campaign
+KLC-500A,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,800.0,0.10,PLAN Pack
+KLC-500A_low-band_mode,Aesa,ModernDigitalPd,UHF-Band,Air,Search,True,True,False,False,1.000,260.0,0.50,PLAN Pack
+KLC-6,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,350.0,1.00,PLAAF Aircraft Pack
+KLC-600,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,750.0,0.20,PLAN Pack
+KLC-600 (P2027),Aesa,ModernDigitalPd,UHF-Band,AirAndSurface,Search,True,True,False,False,1.000,648.2,0.20,Pacific 2027 - Dynamic Campaign
+KLC-600_low-band_mode,Aesa,ModernDigitalPd,UHF-Band,Air,Search,True,True,False,False,1.000,250.0,0.50,PLAN Pack
+KLC-6A,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,400.0,0.05,PLAAF Aircraft Pack
+KLC-7,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,750.0,1.00,Red Storm Arsenal
+KLC-8,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,280.0,1.00,PLAN Pack
+KLC-8A,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,320.0,0.20,PLAN Pack
+KLJ-10A,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,350.0,1.10,PLAAF Aircraft Pack
+KLJ-10A (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,350.0,1.10,Pacific 2027 - Dynamic Campaign
+KLJ-11A,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,250.0,0.80,PLAAF Aircraft Pack
+KLJ-11A (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,250.0,0.80,Pacific 2027 - Dynamic Campaign
+KLJ-15,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,380.0,0.20,PLAN Pack
+KLJ-15 (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,380.0,0.20,Pacific 2027 - Dynamic Campaign
+KLJ-16,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,380.0,0.20,PLAAF Aircraft Pack
+KLJ-16 (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,380.0,0.20,Pacific 2027 - Dynamic Campaign
+KLJ-35,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,350.0,0.20,PLAN Pack
+KLJ-35 (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,350.0,0.20,Pacific 2027 - Dynamic Campaign
+KLJ-45A,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,250.0,0.05,Red Storm Arsenal
+KLJ-5,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,370.4,1.30,J-20A
+KLJ-5 (Type 1475),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,400.0,1.30,Pacific 2027 - Dynamic Campaign
+KLJ-50 (P2027),Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,400.0,1.20,Pacific 2027 - Dynamic Campaign
+KLJ-73,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.700,160.0,1.10,PLAAF Aircraft Pack
+KLJ-7A,Aesa,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.600,150.0,1.00,J10C
+KLJ-92B,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.800,165.0,1.10,PLAAF Aircraft Pack
+KLJ-93,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.800,180.0,1.10,PLAAF Aircraft Pack
+ko_ciws-II,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,100.0,1.20,Euromod-South Korea Navy
+L3_SAM_XBand,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,46.0,1.50,Euromod - Modern Royal Australian Navy Mod
+LCQ-776,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,520.0,0.80,中国地面单位包
+Lesorub-44,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,165.0,1.00,Red Storm Arsenal
+Link-16_Receiver,Mechanical3D,Mti,UHF-Band,AirAndSurface,Targeting,True,False,False,False,1.000,1200.0,0.00,US Naval Aviation
+LIROD,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,36.0,1.55,Cold war - Argentine Navy (euromod)
+LJG-316,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,100.0,0.60,PLAN Pack
+LJG-316A,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,100.0,0.20,PLAN Pack
+LJG-318,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,100.0,0.10,PLAN Pack
+LJG-346,Aesa,ModernDigitalPd,S-Band,Air,DirectedSearch,True,False,False,False,1.000,463.0,0.20,PLAN Pack
+LJG-346 (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,622.8,0.20,Pacific 2027 - Dynamic Campaign
+LJG-346A,Aesa,ModernDigitalPd,S-Band,Air,DirectedSearch,True,False,False,False,1.000,530.0,0.10,PLAN Pack
+LJG-XX-054B-S (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,708.5,0.20,Pacific 2027 - Dynamic Campaign
+LJP-344,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,0.70,PLAN Pack
+LJP-344A,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,0.50,PLAN Pack
+LJP-345,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,40.0,1.10,PLAN Pack
+LJP-347,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,12.0,1.00,PLAN Pack
+LJP-349A,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,20.0,0.20,PLAN Pack
+LJQ-360,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,163.0,1.60,PLAN Pack
+LJQ-361A,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,120.0,1.00,PLAN Pack
+LJQ-362,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,45.0,0.50,PLAN Pack
+LJQ-364,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,False,1.000,100.0,0.40,PLAN Pack
+LJQ-366,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,129.0,1.10,PLAN Pack
+LJQ-368,Mechanical2D,ModernDigitalPd,X-Band,AirAndSurface,Search,False,False,False,False,1.000,160.0,0.20,PLAN Pack
+LJQ-368 054B (P2027),Mechanical2D,ModernDigitalPd,X-Band,AirAndSurface,Search,False,False,False,False,1.000,160.0,0.20,Pacific 2027 - Dynamic Campaign
+LJQ-36X,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,200.0,0.10,PLAN Pack
+LJQ-370,Mechanical2D,NonCoherentPulse,L-Band,Surface,Search,False,False,False,False,1.000,100.0,0.50,PLAN Pack
+LJQ-381A,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,288.0,2.70,PLAN Pack
+LJQ-382,Mechanical3D,ModernDigitalPd,S-Band,Air,Search,True,False,False,False,1.000,300.0,1.00,PLAN Pack
+LJQ-382 (P2027),Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,527.3,1.00,Pacific 2027 - Dynamic Campaign
+LJQ-384,Mechanical2D,ModernDigitalPd,S-Band,AirAndSurface,Search,False,False,False,False,1.000,385.0,0.10,PLAN Pack
+LJQ-3XX,Mechanical2D,NonCoherentPulse,L-Band,Surface,Search,False,False,False,False,1.000,129.0,1.10,PLAN Pack
+LJQ-517A,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,350.0,2.20,PLAN Pack
+LJQ-517B,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,400.0,2.00,PLAN Pack
+LJQ-517B (P2027),Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,370.4,2.00,Pacific 2027 - Dynamic Campaign
+LJQ-518,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,238.0,2.00,PLAN Pack
+LJQ-520,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,420.0,1.00,PLAN Pack
+LJQ-520 (P2027),Mechanical2D,NonCoherentPulse,UHF-Band,Air,Search,False,False,False,False,1.000,500.0,1.00,Pacific 2027 - Dynamic Campaign
+LLG-680,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,140.0,0.50,中国地面单位包
+LLQ-120,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,200.0,1.20,中国地面单位包
+LLQ-305,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,490.0,0.80,中国地面单位包
+LLQ-780,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,575.0,0.80,中国地面单位包
+LQK-359A,Mechanical2D,NonCoherentPulse,Ka-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,1.00,PLAN Pack
+LW-03,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,222.4,2.20,Royal Australian Defence Forces [v0.8.3]
+LW-08,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,285.0,2.00,Philippines: The Luzon Line [v0.9.0.17.11]
+LW08,Mechanical2D,Mti,L-Band,Air,Search,False,False,False,False,1.000,333.4,2.20,Royal Australian Defence Forces [v0.8.3]
+M247_TA,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,20.1,0.60,Ground upgrade: SPAA
+M44,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,5.5,2.00,Euromod-Cold War Dutch Navy
+M45,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,35.0,2.00,Euromod-Cold War Dutch Navy
+Marconi_992,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,55.6,1.40,Spanish Navy Mod (Cold War)
+Mars_Passat,Mechanical3D,Mti,S-Band,Air,DirectedSearch,True,False,False,False,1.000,750.0,1.70,Red Storm Arsenal
+MEL Super Searcher,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,90.0,1.80,Royal Australian Defence Forces [v0.8.3]
+MEL Super Searcher Mod 1,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,105.0,1.60,Royal Australian Defence Forces [v0.8.3]
+MEL-ARI-5995,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,139.0,2.50,RAN and RCN Sea Kings MOD
+MESA,Aesa,ModernDigitalPd,L-Band,AirAndSurface,DirectedSearch,True,True,False,False,1.000,600.0,2.00,Red Storm Arsenal
+MESA (P2027),Aesa,ModernDigitalPd,L-Band,AirAndSurface,DirectedSearch,True,True,False,False,1.000,648.2,2.00,Pacific 2027 - Dynamic Campaign
+MF RLK Zaslon (P2027),Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,200.0,2.00,Pacific 2027 - Dynamic Campaign
+MF RLK Zaslon FCR (P2027),Pesa,EarlyPulseDoppler,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,0.50,Pacific 2027 - Dynamic Campaign
+MK51 FCR,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,7.0,3.00,Philippines: The Luzon Line [v0.9.0.17.11]
+MK52 FCR,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,3.00,Philippines: The Luzon Line [v0.9.0.17.11]
+Mk52_GFCS,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,9.2,3.50,Spanish Navy Mod (Cold War)
+MK92_Mod12_FCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,90.0,1.00,Euromod - Modern Armada de Chile
+Mk92_Mod12_MCG,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,5.00,Euromod - Modern Royal Australian Navy Mod
+MK92_Mod6_CORT_SearchRadar,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,False,1.000,110.0,1.00,Spanish Navy Mod (Cold War)
+MK92_Mod6_FCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,105.0,1.10,Spanish Navy Mod (Cold War)
+MLA-1b,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,175.0,4.00,Spanish Navy Mod (Cold War)
+Monolit,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,100.0,1.10,Red Storm Arsenal
+MPDR12_Search_Radar,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,15.0,10.50,Ground upgrade: SPAA
+MR-352 Pozitiv-M1.2 (P2027),Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,2.00,Pacific 2027 - Dynamic Campaign
+MR-750 Fregat-MA (P2027),Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,0.25,Pacific 2027 - Dynamic Campaign
+MR-760 Fregat (P2027),Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,296.3,0.25,Pacific 2027 - Dynamic Campaign
+MR-760M Fregat-M2M (P2027),Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,300.0,0.25,Pacific 2027 - Dynamic Campaign
+MR650,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,600.0,0.40,Red Storm Arsenal
+MR850,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,600.0,0.40,Red Storm Arsenal
+MRK-50_Kaskad_mw,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,1.10,Russian Submarines
+MRK-50M_Kaskad_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,42.0,1.80,Russian Submarines
+MRK-57_Korma_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,36.0,2.00,Russian Submarines
+MRK-57M_Korma_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,40.0,1.80,Russian Submarines
+MRR_3d,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,250.0,1.80,Charles De Gaulle & Modern French Navy
+MRS_OPS24_Proxy,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,400.0,1.50,JMSDF Fleet v1.4.3
+MRS_OPS28_Proxy,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,2.00,JMSDF Fleet v1.4.3
+MSSR_2000_I,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,0.0,0.00,Euromod - Modern Royal Australian Navy Mod
+MW-08,Mechanical3D,ModernDigitalPd,C-Band,AirAndSurface,Search,True,False,False,False,1.000,105.0,2.00,Philippines: The Luzon Line [v0.9.0.17.11]
+N001,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.650,140.0,0.80,Red Storm Arsenal
+N001 (P2027),Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.800,140.0,1.20,Pacific 2027 - Dynamic Campaign
+N001_Guide,Mechanical3D,EarlyPulseDoppler,X-Band,Air,Targeting,True,False,False,False,0.800,140.0,1.20,Sukhoi Su-27
+N001VE,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,150.0,1.20,Red Storm Arsenal
+N001VE (P2027),Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,150.0,1.20,Pacific 2027 - Dynamic Campaign
+N001VE_Early,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.800,165.0,1.00,1143.5 Kuznetsov
+N008M,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,0.550,120.0,0.80,Red Storm Arsenal
+N008ME,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,0.550,120.0,0.80,Red Storm Arsenal
+N010,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.600,120.0,1.00,MIG-29 Family
+N010-ME,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.600,125.0,1.00,MIG-29 Family
+N011M,Pesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,180.0,1.20,Red Storm Arsenal
+N035_Shmel,Mechanical3D,EarlyPulseDoppler,L-Band,AirAndSurface,Search,True,True,False,False,1.000,400.0,3.50,Beriev a-50 series AEW&C AND Il-76 Airliner
+N035M_Shmel-M,Mechanical3D,ModernDigitalPd,L-Band,AirAndSurface,Search,True,True,False,False,1.000,500.0,3.00,Beriev a-50 series AEW&C AND Il-76 Airliner
+N036-1-01,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,400.0,1.30,SU-57
+NASARR_F-15A,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.300,148.0,1.10,Spanish Navy Mod (Cold War)
+Navigation_radar,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,40.0,1.10,PLAN Type 071 LPD
+NMESIS_StrikeLink,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,170.0,0.00,Pacific 2027 Extras
+NO-193,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.600,80.0,1.00,MIG-29 Family
+NWS-1,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,40.0,10.00,Philippines: The Luzon Line [v0.9.0.17.11]
+Obzor-K,Mechanical3D,Mti,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,400.0,1.10,TU-160
+OPS-50,Mechanical3D,Mti,C-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,370.4,1.50,Red Storm Arsenal
+OPY-2,Aesa,ModernDigitalPd,C-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,320.0,1.50,Euromod-(Japan)JMSDF Modern navy
+OPY-2_FCR,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,220.0,0.70,Euromod-(Japan)JMSDF Modern navy
+OPY-2_FCR_mw,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,220.0,0.70,Mogami-class frigate
+OPY-2_mw,Aesa,ModernDigitalPd,C-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,320.0,1.50,Mogami-class frigate
+ORB-31,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,110.0,2.50,French Helicopter Package
+ORB-42,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,110.0,2.50,super frelon realism and New Marine Nationale Daphné class variants (F17)
+Orion-B,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,242.0,1.00,Red Storm Arsenal
+Orion-E,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.950,463.0,0.40,Red Storm Arsenal
+Palash_FC,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,1.00,Red Storm Arsenal
+PGZ-09_FC,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,20.1,0.60,Ground upgrade: SPAA
+PGZ-09_Search,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,20.1,0.60,Ground upgrade: SPAA
+PHL_BrahMos_Link,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,165.0,0.00,Pacific 2027 Extras
+Poliment,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,400.0,1.50,Red Storm Arsenal
+PS-05/A Mk4 AESA,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,222.2,1.05,JAS-39 Gripen
+R76_C5_GFCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,40.0,1.10,Royal Australian Defence Forces [v0.8.3]
+RAN_12L,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,26.0,1.10,Spanish Navy Mod (Cold War)
+RapidDragon_BMS,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,500.0,0.00,Pacific 2027 Extras
+RATEP_FCR,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,16.0,0.60,PLAN Pack
+RBE2_AA,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,200.0,1.05,French Air Force
+RBE2_AA_F4+,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,200.0,1.05,French Air Force
+rcaf_APS-503,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,130.0,2.50,Canadian Armed Forces
+rcaf_APS-506,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,280.0,1.10,Canadian Armed Forces
+rcaf_APS-507,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,370.0,2.60,Canadian Armed Forces
+rcaf_ASV-21,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,150.0,3.40,Canadian Armed Forces
+rcn_M22_FCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,86.0,1.10,Canadian Armed Forces
+rcn_M22_Search,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,1.00,Canadian Armed Forces
+rcn_P1500,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,48.2,0.60,Canadian Armed Forces
+rcn_Sperry_Mk127E,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,48.2,17.00,Canadian Armed Forces
+rcn_Sperry_MkII,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,48.2,17.00,Canadian Armed Forces
+rcn_SPG-48,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,37.0,2.40,Canadian Armed Forces
+rcn_SPG-501,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,110.0,1.00,Canadian Armed Forces
+rcn_SPG-515,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,86.0,2.40,Canadian Armed Forces
+rcn_SPQ-501,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,193.0,1.55,Canadian Armed Forces
+rcn_SPQ-502,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,270.0,2.20,Canadian Armed Forces
+rcn_SPS-12B,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,200.0,3.00,Canadian Armed Forces
+rcn_SPS-501,Mechanical2D,NonCoherentPulse,L-Band,Air,Search,False,False,False,False,1.000,200.0,3.00,Canadian Armed Forces
+rcn_SPS-502,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,74.1,1.50,Canadian Armed Forces
+rcn_SPS-503,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,167.0,2.40,Canadian Armed Forces
+RDR-1300,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,70.0,2.40,Modern Republic of China (Taiwan) Navy
+RDR-1E,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,370.0,3.50,Philippines: The Luzon Line [v0.9.0.17.11]
+rfn_1l122,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,40.0,1.00,Russian Navy 21
+rfn_1rs2-1,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,80.0,1.10,Russian Navy 21
+rfn_30n6e2,Pesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,360.0,0.50,Russian Navy 21
+rfn_34k1,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,250.0,1.00,Russian Navy 21
+rfn_34k1_FCR,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,1.00,Russian Navy 21
+rfn_3r87,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,50.0,1.10,Russian Navy 21
+rfn_3r87m,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,80.0,1.10,Russian Navy 21
+rfn_3r89,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,80.0,1.10,Russian Navy 21
+rfn_3r90m,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,0.50,Russian Navy 21
+rfn_3r95m_FCR,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,55.0,0.50,Russian Navy 21
+rfn_3r95m_SR,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,55.0,0.50,Russian Navy 21
+rfn_3ts-25e,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,250.0,1.50,Russian Navy 21
+rfn_3ts-25e_FCR,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,30.0,1.50,Russian Navy 21
+rfn_5p10,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,0.70,Russian Navy 21
+rfn_5p20k,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,200.0,3.20,Russian Navy 21
+rfn_5p20k-a,Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,200.0,3.20,Russian Navy 21
+rfn_5p20k-a_FCR,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,0.50,Russian Navy 21
+rfn_5p20k_FCR,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,0.50,Russian Navy 21
+rfn_5p26,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,150.0,2.00,Russian Navy 21
+rfn_5p26m,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,2.00,Russian Navy 21
+rfn_5p27,Pesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,230.0,2.00,Russian Navy 21
+rfn_5p27-0,Pesa,ModernDigitalPd,L-Band,AirAndSurface,Search,True,False,False,False,1.000,350.0,5.50,Russian Navy 21
+rfn_5p27m,Pesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,150.0,3.20,Russian Navy 21
+rfn_92n6e,Pesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,400.0,0.50,Russian Navy 21
+rfn_mf_rlk,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,200.0,2.00,Russian Navy 21
+rfn_mf_rlk_FCR,Pesa,EarlyPulseDoppler,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,200.0,0.50,Russian Navy 21
+rfn_mr-231-2,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,40.0,1.10,Russian Navy 21
+rfn_mr123-02,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,70.0,1.00,Russian Navy 21
+rfn_mr350,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,35.0,0.40,Russian Navy 21
+rfn_mr750,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,0.25,Russian Navy 21
+rfn_mr760,Mechanical2D,ModernDigitalPd,S-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,0.25,Russian Navy 21
+rfn_OEPU,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,15.0,0.50,Russian Navy 21
+rfn_pal-n,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,40.0,1.10,Russian Navy 21
+ROC_AH64_APG78,Mechanical3D,ModernDigitalPd,Ka-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,16.0,1.10,Republic of China Armed Forces (Under repair)
+ROC_ARMY_TC1L_FCR,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,20.0,1.20,Republic of China Armed Forces (Under repair)
+ROC_ARMY_TC1L_SearchRadar,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,46.0,2.00,Republic of China Armed Forces (Under repair)
+ROC_Cangqiong_Search,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,104.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_CoastalLowLevel_Search,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,1.00,Republic of China Armed Forces (Under repair)
+ROC_CY_STIR180,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,180.0,0.90,Republic of China Armed Forces (Under repair)
+ROC_F16MLU_APG66V3,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.870,148.0,1.10,Republic of China Armed Forces (Under repair)
+ROC_F16V_APG83,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.980,240.0,0.80,Republic of China Armed Forces (Under repair)
+ROC_F16V_GPSLink,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,240.0,0.00,Republic of China Armed Forces (Under repair)
+ROC_GW2_AirSearch,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,500.0,19.00,Republic of China Armed Forces (Under repair)
+ROC_GW2_Director,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,45.0,1.30,Republic of China Armed Forces (Under repair)
+ROC_GW2_Elta2207,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,111.1,13.00,Republic of China Armed Forces (Under repair)
+ROC_GW3_DA08_2,Mechanical2D,Mti,S-Band,Air,Search,False,False,False,False,1.000,220.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_GW3_STIR180,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,0.90,Republic of China Armed Forces (Under repair)
+ROC_GW3_W160,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,1.00,Republic of China Armed Forces (Under repair)
+roc_haishih_SS-2,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,40.0,2.60,Republic of China Armed Forces (Under repair)
+ROC_IDF_GD53,Mechanical3D,EarlyPulseDoppler,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.780,225.0,1.20,Republic of China Armed Forces (Under repair)
+ROC_KH6_NavRadar,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,32.0,1.10,Republic of China Armed Forces (Under repair)
+ROC_MD500_RDR1300,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,70.0,2.40,Republic of China Armed Forces (Under repair)
+ROC_Mirage_Thomson_RDY,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.950,130.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_MPQ112X_FCR,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,80.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_MPQ112X_Search,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_PS_SperryS,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,32.0,1.10,Republic of China Armed Forces (Under repair)
+ROC_PS_SperryX,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,32.0,1.10,Republic of China Armed Forces (Under repair)
+ROC_TJ_SeaBee_FCR,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,80.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_TJ_SeaBee_Search,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_TJ_SPS1,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,104.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_TJ_STIR_FCR,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,60.0,0.00,Republic of China Armed Forces (Under repair)
+ROC_TK3_PESA_FCR,Pesa,EarlyPulseDoppler,S-Band,Air,Targeting,True,False,False,False,1.000,220.0,1.70,Republic of China Armed Forces (Under repair)
+ROC_TK3_PESA_Search,Pesa,EarlyPulseDoppler,S-Band,Air,DirectedSearch,True,False,False,False,1.000,300.0,1.70,Republic of China Armed Forces (Under repair)
+ROC_TK3_Site_PESA_FCR,Pesa,EarlyPulseDoppler,S-Band,Air,Targeting,True,False,False,False,1.000,220.0,1.70,Republic of China Armed Forces (Under repair)
+ROC_TK3_Site_PESA_Search,Pesa,EarlyPulseDoppler,S-Band,Air,DirectedSearch,True,False,False,False,1.000,300.0,1.70,Republic of China Armed Forces (Under repair)
+ROC_YS_Castor_FCR,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,25.0,1.20,Republic of China Armed Forces (Under repair)
+ROC_Yushan_MPQ90,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,80.0,1.50,Republic of China Armed Forces (Under repair)
+ROC_Yushan_SPS2B,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,200.0,1.50,Republic of China Armed Forces (Under repair)
+RPB-4,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,220.0,2.50,Philippines: The Luzon Line [v0.9.0.17.11]
+RTN-30X,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,120.0,0.60,Charles De Gaulle & Modern French Navy
+Rubidy-MM,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,220.0,2.00,Philippines: The Luzon Line [v0.9.0.17.11]
+Rubidy-MM_FCR,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,220.0,2.00,Philippines: The Luzon Line [v0.9.0.17.11]
+S-Band_Radar,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,0.30,Red Storm Arsenal
+S1850M,Aesa,ModernDigitalPd,L-Band,Air,Search,True,False,False,False,1.000,400.0,1.50,Charles De Gaulle & Modern French Navy
+SA Radar,Mechanical2D,NonCoherentPulse,VHF-Band,AirAndSurface,Search,False,False,False,False,1.000,300.0,30.00,Philippines: The Luzon Line [v0.9.0.17.11]
+Safran-10,Mechanical2D,NonCoherentPulse,Ka-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,1.00,Charles De Gaulle & Modern French Navy
+Safran-10_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,40.0,2.00,French Submarines
+SAG_MPDR-16,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,16.0,0.60,Ground upgrade: SPAA
+Sagem-Viggy-MM,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,120.0,0.60,Charles De Gaulle & Modern French Navy
+SAS_B-52,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,0.800,10.0,1.30,Pacific 2027 Extras
+SAS_F-15EX,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.800,10.0,2.00,Pacific 2027 Extras
+SAS_F-16,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.800,10.0,3.20,Pacific 2027 Extras
+SAS_F-35,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.800,10.0,2.00,Pacific 2027 Extras
+SAS_FA-18,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.800,10.0,2.50,Pacific 2027 Extras
+SAS_P-8,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,0.800,10.0,2.00,Pacific 2027 Extras
+Scanter-2001,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,50.0,1.20,Charles De Gaulle & Modern French Navy
+SCANTER-6000,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,150.0,2.50,Charles De Gaulle & Modern French Navy
+SCANTER-6002,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,177.0,1.50,Philippines: The Luzon Line [v0.9.0.17.11]
+SCANTER_RAN,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,177.8,1.00,Euromod - Modern Royal Australian Navy Mod
+scn_AN_MPQ64F1,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,120.0,1.60,Euromod - Main Pack
+Scrum_Half2_FC,Mechanical3D,Mti,Ku-Band,Air,Targeting,True,False,False,False,1.000,20.1,0.60,Ground upgrade: SPAA
+Scrum_Half2_Search,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,32.0,0.60,Ground upgrade: SPAA
+Scrum_Half_FC,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,20.1,0.60,Ground upgrade: SPAA
+Scrum_Half_Search,Mechanical2D,NonCoherentPulse,C-Band,Air,Search,False,False,False,False,1.000,20.1,0.60,Ground upgrade: SPAA
+Sea Spray,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,148.1,2.50,Sea Lynx
+Sea-fire-500,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,500.0,0.50,super frelon realism and New Marine Nationale Daphné class variants (F17)
+Sea_fire_500,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,500.0,0.50,Charles De Gaulle & Modern French Navy
+Sea_Giraffe_AMB,Mechanical2D,ModernDigitalPd,C-Band,AirAndSurface,Search,False,False,False,False,1.000,180.0,2.00,Euromod - Modern Royal Australian Navy Mod
+Sea_Spray_3000,Mechanical2D,Mti,X-Band,Surface,Search,False,False,False,True,1.000,185.0,1.80,Euromod - Modern Royal Australian Navy Mod
+Searchmaster,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,370.0,0.60,Charles De Gaulle & Modern French Navy
+Searchwater_asac,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,True,False,True,1.000,278.0,1.50,Queen Elizabeth CV (Catobar update)
+Seaspray_7500E,Aesa,ModernDigitalPd,X-Band,Surface,DirectedSearch,True,False,False,True,1.000,490.0,1.00,Saab Global Eye
+SharpEye_S-Band,Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,88.9,2.00,Euromod - Modern Royal Australian Navy Mod
+SharpEye_SRHCR,Mechanical3D,Mti,S-Band,AirAndSurface,Search,True,False,False,False,1.000,30.0,1.60,Euromod - Modern Royal Australian Navy Mod
+SharpEye_X-Band,Mechanical3D,Mti,X-Band,AirAndSurface,Search,True,False,False,False,1.000,88.9,0.95,Euromod - Modern Royal Australian Navy Mod
+Shmel-2,Mechanical3D,EarlyPulseDoppler,S-Band,AirAndSurface,Search,True,True,False,False,1.000,650.0,1.50,Red Storm Arsenal
+Shmel-M,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,800.0,1.00,Red Storm Arsenal
+Shmel-M (P2027),Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,True,False,False,1.000,648.2,3.00,Pacific 2027 - Dynamic Campaign
+Sky_Watch,Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,444.0,1.70,1143.5 Kuznetsov
+SL-5A,Mechanical3D,NonCoherentPulse,X-Band,Air,DirectedSearch,True,False,False,False,0.200,135.0,1.20,PLAAF Aircraft Pack
+SLC-14,Pesa,ModernDigitalPd,X-Band,Air,Targeting,True,False,False,False,1.000,450.0,0.50,中国地面单位包
+SLC-14 (P2027),Pesa,ModernDigitalPd,X-Band,Air,Targeting,True,False,False,False,1.000,450.0,0.50,Pacific 2027 - Dynamic Campaign
+SLC-14 search (P2027),Pesa,ModernDigitalPd,X-Band,Air,Search,True,False,False,False,1.000,450.0,0.50,Pacific 2027 - Dynamic Campaign
+SMA VPG-A06,Mechanical3D,Mti,Ka-Band,Air,Targeting,True,False,False,False,1.000,10.0,0.20,Ground upgrade: SPAA
+SMA VPS-A05,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,16.0,10.50,Ground upgrade: SPAA
+SMART-L,Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,400.0,1.50,Queen Elizabeth CV (Catobar update)
+SMART-S-MK2,Mechanical3D,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,250.0,1.70,Charles De Gaulle & Modern French Navy
+SO-8,Mechanical2D,NonCoherentPulse,VHF-Band,Surface,Search,False,False,False,False,1.000,37.0,1.00,Philippines: The Luzon Line [v0.9.0.17.11]
+spa_ARIES_NAV,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,1.00,Spanish Navy Mod (Modern)
+spa_ARIES_PAR,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,28.0,0.50,Spanish Navy Mod (Modern)
+spa_ARIES_SAAS,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,90.0,1.50,Spanish Navy Mod (Modern)
+spa_ARIES_SCH,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,45.0,2.00,Spanish Navy Mod (Modern)
+spa_LANZA-N,Mechanical2D,NonCoherentPulse,L-Band,AirAndSurface,Search,False,False,False,False,1.000,463.0,2.00,Spanish Navy Mod (Modern)
+spa_PRISMA_25X,Mechanical3D,Mti,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,80.0,1.00,Spanish Navy Mod (Modern)
+spa_SCOMBA_v1,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,300.0,1.00,Spanish Navy Mod (Modern)
+spa_sperry_visionmaster_ft,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,44.4,1.00,Spanish Navy Mod (Modern)
+spa_SPS-2A,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,37.0,2.60,Spanish Navy Mod (Cold War)
+spa_SS-2,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,40.0,2.60,Spanish Navy Mod (Cold War)
+spaam-4,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,0.750,185.2,0.80,F-2A 'Viper Zero'
+spamraam,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,0.750,185.2,0.80,F-2A 'Viper Zero'
+SPG_51D,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,185.0,0.90,Red Storm Arsenal
+SplashDrop,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,167.1,1.00,Red Storm Arsenal
+SPN-35,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,48.0,1.50,Royal Australian Defence Forces [v0.8.3]
+SPN-41,Mechanical2D,NonCoherentPulse,X-Band,Air,Search,False,False,False,False,1.000,9.3,0.80,Euromod - Modern US Navy
+SPN-43C,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,150.0,1.30,Euromod - Modern US Navy
+SPN-46,Mechanical2D,NonCoherentPulse,Ka-Band,Air,Search,False,False,False,False,1.000,18.5,0.50,Euromod - Modern US Navy
+SPN-753,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,64.0,1.20,Charles De Gaulle & Modern French Navy
+Sprut-SM,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,400.0,0.50,TU-160
+SPS-01,Mechanical3D,Mti,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,445.0,1.50,Euromod-Cold War Dutch Navy
+SPS-49 (P2027),Mechanical2D,Mti,UHF-Band,Air,Search,False,False,False,False,1.000,463.0,3.30,Pacific 2027 - Dynamic Campaign
+SPS-49A(V)1,Mechanical2D,Mti,UHF-Band,Air,Search,False,False,False,False,1.000,470.0,3.00,Royal Australian Defence Forces [v0.8.3]
+SPS-49V8,Mechanical2D,Mti,UHF-Band,Air,Search,False,False,False,False,1.000,463.0,3.30,Euromod - Modern Royal Australian Navy Mod
+SPS-503,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,145.0,2.40,Euromod - Main Pack
+SPS-550K (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,Search,True,False,False,False,1.000,250.0,2.20,Pacific 2027 - Dynamic Campaign
+SPS-5B,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,55.6,1.75,Spanish Navy Mod (Cold War)
+SPS-67V,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,111.0,1.30,Euromod - Modern US Navy
+SPS_95K,Mechanical2D,NonCoherentPulse,C-Band,Surface,Search,False,False,False,False,1.000,220.0,0.70,Euromod-South Korea Navy
+SPY-1B(V) (P2027),Pesa,EarlyPulseDoppler,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,553.3,1.70,Pacific 2027 - Dynamic Campaign
+SPY-1D (P2027),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,537.2,1.70,Pacific 2027 - Dynamic Campaign
+SPY-1D(BMD) (P2027),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,576.7,1.70,Pacific 2027 - Dynamic Campaign
+SPY-1D(V) (P2027),Pesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,576.7,1.70,Pacific 2027 - Dynamic Campaign
+SPY-3,Aesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,320.0,0.70,Gerald R. Ford-class CVN
+SPY-4,Aesa,ModernDigitalPd,S-Band,Air,DirectedSearch,True,False,False,False,1.000,700.0,1.20,Gerald R. Ford-class CVN
+SPY-6(V1) (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,1163.0,1.30,Pacific 2027 - Dynamic Campaign
+SPY-7(V1) (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,1227.0,1.10,Pacific 2027 - Dynamic Campaign
+SRW-209_Radar_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,45.0,2.20,"PLAN Submarines (093/093A/093B, 094/094A, 039, 039A/B/C, 095/09X, 096)"
+Stir,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,120.0,0.60,super frelon realism and New Marine Nationale Daphné class variants (F17)
+STIR-I,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,120.0,1.40,Cold war - Argentine Navy (euromod)
+STIR-K,Mechanical3D,Mti,K-Band,AirAndSurface,Targeting,True,False,False,False,1.000,140.0,1.30,Cold war - Argentine Navy (euromod)
+Su-57GuidancePodNoAlignment,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,100.0,1.10,SU-57
+SYS-2,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,195.0,1.00,Red Storm Arsenal
+Thomson-CSF_Domino_30,Mechanical3D,Mti,X-Band,Air,Targeting,True,False,False,False,1.000,20.1,0.60,Ground upgrade: SPAA
+Thomson-RDI,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.750,120.4,1.10,French Air Force
+Thomson-RDM,Mechanical3D,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.600,105.4,1.10,French Air Force
+Thomson-RDY,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,0.950,130.0,1.50,French Air Force
+Thomson-RDY-2,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,140.0,1.05,French Air Force
+Thomson-RDY_Mk2,Mechanical3D,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.880,120.4,1.10,French Air Force
+Thorn EMI Skymaster,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,True,False,False,1.000,500.0,6.00,Royal Navy Expansion Mod
+TK_OPS24_Proxy,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,400.0,1.50,JMSDF Fleet v1.4.3
+TK_OPS28_Proxy,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,74.0,2.00,JMSDF Fleet v1.4.3
+TMV-118A,Mechanical3D,NonCoherentPulse,X-Band,Surface,DirectedSearch,True,False,False,False,1.000,240.0,1.10,French Helicopter Package
+Tombstone,Pesa,EarlyPulseDoppler,X-Band,Air,Targeting,True,False,False,False,1.000,300.0,0.50,Red Storm Arsenal
+Tombstone_radar,Pesa,EarlyPulseDoppler,X-Band,Air,Search,True,False,False,False,1.000,300.0,0.50,Red Storm Arsenal
+TR47C,Mechanical3D,ModernDigitalPd,Ku-Band,Air,DirectedSearch,True,False,False,False,0.900,15.0,0.50,中国地面单位包
+Triton-S,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,33.0,2.70,super frelon realism and New Marine Nationale Daphné class variants (F17)
+Type 1007,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,30.0,0.75,Collins Class Submarine
+Type 346 (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,622.8,1.50,Pacific 2027 - Dynamic Campaign
+Type 346A (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,777.7,0.10,Pacific 2027 - Dynamic Campaign
+Type 346B (P2027),Aesa,ModernDigitalPd,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,807.4,1.50,Pacific 2027 - Dynamic Campaign
+Type 360 (P2027),Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,250.0,1.20,Pacific 2027 - Dynamic Campaign
+Type 382 (P2027),Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,527.3,0.25,Pacific 2027 - Dynamic Campaign
+Type 984,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,324.1,25.00,Royal Australian Defence Forces [v0.8.3]
+Type100,Mechanical3D,Mti,S-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,700.0,0.30,Red Storm Arsenal
+Type196B,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,32.0,3.00,Royal Australian Defence Forces [v0.8.3]
+Type266,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,0.300,15.0,1.50,Red Storm Arsenal
+Type277Q,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,46.0,4.50,Royal Australian Defence Forces [v0.8.3]
+Type346,Aesa,ModernDigitalPd,S-Band,Air,DirectedSearch,True,False,False,False,1.000,280.0,1.50,Red Storm Arsenal
+Type346A,Aesa,ModernDigitalPd,S-Band,Air,DirectedSearch,True,False,False,False,1.000,400.0,1.50,Red Storm Arsenal
+Type346B,Aesa,ModernDigitalPd,S-Band,Air,DirectedSearch,True,False,False,False,1.000,560.0,1.50,Red Storm Arsenal
+Type88,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,600.0,0.80,Red Storm Arsenal
+Type_039C_LPI_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,35.0,2.00,"PLAN Submarines (093/093A/093B, 094/094A, 039, 039A/B/C, 095/09X, 096)"
+Type_095_LPI_mw,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,38.0,1.80,"PLAN Submarines (093/093A/093B, 094/094A, 039, 039A/B/C, 095/09X, 096)"
+Type_1001,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,55.5,3.00,Euromod-Cold War Dutch Navy
+Type_1002,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,80.0,3.00,Royal Australian Defence Forces [v0.8.3]
+Type_1003,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,80.0,1.80,Royal Navy Expansion Mod
+Type_1493,Mechanical3D,ModernDigitalPd,X-Band,Air,DirectedSearch,True,False,False,False,1.000,380.0,1.10,Red Storm Arsenal
+Type_266,Mechanical3D,Mti,X-Band,Air,DirectedSearch,True,False,False,False,0.300,15.0,1.50,PLAAF Aircraft Pack
+Type_344,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,129.0,1.10,Red Storm Arsenal
+Type_344A,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,75.0,0.70,Red Storm Arsenal
+Type_345,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,1.000,55.5,1.10,Red Storm Arsenal
+Type_347G,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,30.0,1.80,Red Storm Arsenal
+Type_349,Mechanical3D,ModernDigitalPd,Ku-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.900,15.0,0.50,Red Storm Arsenal
+Type_359_Sub_mw,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,37.0,1.50,"PLAN Submarines (093/093A/093B, 094/094A, 039, 039A/B/C, 095/09X, 096)"
+Type_360,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,250.0,1.50,Red Storm Arsenal
+Type_362,Mechanical2D,NonCoherentPulse,S-Band,AirAndSurface,Search,False,False,False,False,1.000,75.0,1.50,Red Storm Arsenal
+Type_364,Mechanical2D,Mti,X-Band,AirAndSurface,Search,False,False,False,False,1.000,100.0,1.90,Red Storm Arsenal
+Type_366,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,129.0,1.10,Red Storm Arsenal
+Type_382,Mechanical2D,Mti,S-Band,AirAndSurface,Search,False,False,False,False,1.000,400.0,0.25,Red Storm Arsenal
+Type_517,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,500.0,5.00,Red Storm Arsenal
+Type_517B,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,350.0,3.00,Red Storm Arsenal
+Typhon_AirLink,Mechanical3D,Mti,UHF-Band,Air,Targeting,True,False,False,False,0.950,130.0,0.00,Pacific 2027 Extras
+Typhon_StrikeLink,Mechanical3D,Mti,UHF-Band,Surface,Targeting,True,False,False,False,0.950,1000.0,0.00,Pacific 2027 Extras
+UHF array (P2027),Mechanical3D,Mti,UHF-Band,Air,DirectedSearch,True,False,False,False,0.500,500.0,10.00,Pacific 2027 - Dynamic Campaign
+UYK-43,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,185.0,1.00,Red Storm Arsenal
+UYK-44,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,203.0,1.00,Red Storm Arsenal
+UYK-44B,Mechanical3D,Mti,S-Band,AirAndSurface,Targeting,True,False,False,False,1.000,210.0,1.00,Red Storm Arsenal
+VisionMaster_FT_S,Mechanical2D,NonCoherentPulse,S-Band,Surface,Search,False,False,False,False,1.000,177.8,2.40,Euromod - Modern Royal Australian Navy Mod
+VisionMaster_FT_X,Mechanical2D,NonCoherentPulse,X-Band,Surface,Search,False,False,False,False,1.000,177.8,1.30,Euromod - Modern Royal Australian Navy Mod
+VPS-2_Sharpshooter,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,5.0,1.10,Spanish Navy Mod (Cold War)
+WM22/41,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,60.0,1.60,Cold war - Argentine Navy (euromod)
+WM22_FCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,65.0,1.40,Royal Australian Defence Forces [v0.8.3]
+WM25,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,60.0,0.40,Cold war - Argentine Navy (euromod)
+WM25_FCS,Mechanical3D,Mti,X-Band,AirAndSurface,Targeting,True,False,False,False,1.000,60.0,1.10,Spanish Navy Mod (Cold War)
+WZ-8_Datalink,Mechanical3D,Mti,X-Band,Surface,Targeting,True,False,False,False,1.000,1100.0,0.20,PLAAF Aircraft Pack
+X68_AESA,Aesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,1.000,150.0,1.50,Pacific 2027 Extras
+X68_WeaponLink,Mechanical3D,Mti,Ku-Band,AirAndSurface,Targeting,True,False,False,False,0.950,185.0,0.00,Pacific 2027 Extras
+Y-9DZ_SAR_L,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,280.0,0.80,PLAN Pack
+Y-9DZ_SAR_R,Mechanical3D,NonCoherentPulse,Ku-Band,Surface,DirectedSearch,True,False,False,False,1.000,280.0,0.80,PLAN Pack
+YLC-18,Mechanical2D,NonCoherentPulse,S-Band,Air,Search,False,False,False,False,1.000,160.0,1.20,中国地面单位包
+YLC-XX,Mechanical2D,NonCoherentPulse,VHF-Band,Air,Search,False,False,False,False,1.000,1500.0,1.20,中国地面单位包
+Zaslon,Pesa,EarlyPulseDoppler,X-Band,Air,DirectedSearch,True,False,False,False,0.850,200.0,2.50,MiG-31 Foxhound
+Zaslon-M,Pesa,ModernDigitalPd,X-Band,AirAndSurface,DirectedSearch,True,False,False,False,0.850,400.0,1.80,MiG-31 Foxhound
+Zaslon-M_Targeting,Pesa,ModernDigitalPd,X-Band,AirAndSurface,Targeting,True,False,False,False,0.850,400.0,1.80,MiG-31 Foxhound
+Zaslon_Targeting,Pesa,EarlyPulseDoppler,X-Band,Air,Targeting,True,False,False,False,0.850,200.0,2.50,MiG-31 Foxhound
+ZW_06,Mechanical2D,NonCoherentPulse,X-Band,AirAndSurface,Search,False,False,False,False,1.000,22.0,0.90,Spanish Navy Mod (Cold War)

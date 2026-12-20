@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SPEAR.Core\SPEAR.Core.csproj" />
+    <EmbeddedResource Include="..\..\data\radar_tables\01_Radar_Profiles.csv" LogicalName="SPEAR.Radar.Data.01_Radar_Profiles.csv" />
+  </ItemGroup>
+
+</Project>

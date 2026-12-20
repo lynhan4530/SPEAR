@@ -13,6 +13,7 @@ Copy-Item -LiteralPath (Join-Path $root 'src\SPEAR.Game\bin\Release\netstandard2
 Copy-Item -LiteralPath (Join-Path $root 'workshop\_info.ini') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\cec_profiles.template.ini') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\ew_profiles.template.ini') -Destination $package
+Copy-Item -LiteralPath (Join-Path $root 'workshop\radar_profiles.template.ini') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\seeker_profiles.template.ini') -Destination $package
 
 $tableNames = @(

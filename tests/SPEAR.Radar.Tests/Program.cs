@@ -1,0 +1,533 @@
+using System;
+using System.IO;
+using System.Reflection;
+using SPEAR.Core;
+
+namespace SPEAR.Radar.Tests
+{
+    internal static class Program
+    {
+        private static int _passed;
+
+        private static void Assert(bool cond, string msg)
+        {
+            if (!cond)
+                throw new Exception("ASSERT FAILED: " + msg);
+            _passed++;
+        }
+
+        private static int Main()
+        {
+            RadarProfileCatalog catalog = LoadEmbeddedCatalog();
+            TestCatalogIntegrity(catalog);
+            TestAirClutterAndDopplerNotch(catalog);
+            TestMultipathAndWaveShadow(catalog);
+            TestSurfaceAndPeriscopeSeaClutter(catalog);
+            TestWeatherAttenuationAndRainClutter(catalog);
+            TestPowerSumCombiner();
+            TestFcrCoastHysteresis();
+            TestExternalProfileParser(catalog);
+            TestNaNAndZeroGc();
+
+            Console.WriteLine($"SPEAR.Radar.Tests: ALL {_passed} checks passed.");
+            return 0;
+        }
+
+        private static RadarProfileCatalog LoadEmbeddedCatalog()
+        {
+            var catalog = new RadarProfileCatalog();
+            var asm = Assembly.GetExecutingAssembly();
+            using Stream? stream = asm.GetManifestResourceStream("SPEAR.Radar.Data.01_Radar_Profiles.csv");
+            Assert(stream != null, "Embedded 01_Radar_Profiles.csv must exist");
+            using var reader = new StreamReader(stream!);
+            int count = catalog.LoadCsv(reader);
+            Assert(count >= 900, $"Expected >= 900 radar profiles, got {count}");
+            return catalog;
+        }
+
+        private static void TestCatalogIntegrity(RadarProfileCatalog catalog)
+        {
+            var spy1a = catalog.Classify("SPY-1A", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.7f, 463f, false);
+            Assert(spy1a.Antenna == RadarAntennaKind.Pesa && spy1a.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"SPY-1A should be Pesa/EarlyPulseDoppler, got {spy1a.ToShortBadge()}");
+
+            var spg62 = catalog.Classify("SPG-62", RfBand.X, 0.03f, true, false, true, false, 0f, 1f, 1.0f, 203f, false);
+            Assert(spg62.IsSlavedIlluminator, "SPG-62 must be marked IsSlavedIlluminator");
+
+            var zaslon = catalog.Classify("Zaslon", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 2.0f, 200f, true);
+            Assert(zaslon.Antenna == RadarAntennaKind.Pesa && zaslon.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"Zaslon should be Pesa/EarlyPulseDoppler, got {zaslon.ToShortBadge()}");
+
+            // Pass 3 real-world hardware audits: never confuse EW ECCM tier or omitted LookDownMultiplier=1.0 with PESA/PD.
+            var n019 = catalog.Classify("N019K", RfBand.X, 0.03f, false, true, true, false, 0f, 0.65f, 3.5f, 100f, true);
+            Assert(n019.Antenna == RadarAntennaKind.Mechanical3D && n019.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"N019K (MiG-29 twisted Cassegrain) must be Mechanical3D/EarlyPulseDoppler, got {n019.ToShortBadge()}");
+
+            var sps39 = catalog.Classify("SPS-39", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2f, 290f, false);
+            Assert(sps39.Antenna == RadarAntennaKind.Mechanical3D && sps39.SignalClass == RadarSignalClass.Mti,
+                $"SPS-39 (1960s 3D frescan) must be Mechanical3D/Mti, got {sps39.ToShortBadge()}");
+
+            var topPlate = catalog.Classify("Top_Plate", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2f, 300f, false);
+            Assert(topPlate.Antenna == RadarAntennaKind.Mechanical3D && topPlate.SignalClass == RadarSignalClass.Mti,
+                $"Top_Plate must be Mechanical3D/Mti, got {topPlate.ToShortBadge()}");
+
+            var topSail = catalog.Classify("Top_Sail", RfBand.L, 0.23f, false, false, true, false, 0f, 1f, 2f, 500f, false);
+            Assert(topSail.Antenna == RadarAntennaKind.Mechanical3D && topSail.SignalClass == RadarSignalClass.Mti,
+                $"Top_Sail must be Mechanical3D/Mti, got {topSail.ToShortBadge()}");
+
+            var bigBird = catalog.Classify("Big_Bird", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2f, 300f, false);
+            Assert(bigBird.Antenna == RadarAntennaKind.Pesa && bigBird.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"Big_Bird must be Pesa/EarlyPulseDoppler, got {bigBird.ToShortBadge()}");
+
+            var cyrano4 = catalog.Classify("Cyrano_IV-2", RfBand.X, 0.03f, false, true, true, false, 0f, 0.15f, 3.5f, 60f, true);
+            Assert(cyrano4.Antenna == RadarAntennaKind.Mechanical3D && cyrano4.SignalClass == RadarSignalClass.Mti,
+                $"Cyrano_IV-2 must be Mechanical3D/Mti, got {cyrano4.ToShortBadge()}");
+
+            var herakles = catalog.Classify("Herakles", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2f, 250f, false);
+            Assert(herakles.Antenna == RadarAntennaKind.Pesa && herakles.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"Herakles (FREMM) must be Pesa/ModernDigitalPd, got {herakles.ToShortBadge()}");
+
+            var spy3 = catalog.Classify("SPY-3", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 1.5f, 300f, false);
+            Assert(spy3.Antenna == RadarAntennaKind.Aesa && spy3.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"SPY-3 must be Aesa/ModernDigitalPd, got {spy3.ToShortBadge()}");
+
+            var unlistedLegacyShip = catalog.Classify("Unlisted_1965_AirSearch", RfBand.Uhf, 0.70f, false, false, true, false, 0f, 1.0f, 10f, 250f, false);
+            Assert(unlistedLegacyShip.Antenna == RadarAntennaKind.Mechanical2D && unlistedLegacyShip.SignalClass == RadarSignalClass.NonCoherentPulse,
+                $"Unlisted legacy ship radar with omitted LookDownMultiplier=1.0 must stay Mechanical2D/NonCoherentPulse, got {unlistedLegacyShip.ToShortBadge()}");
+
+            // Pass 4 catalog integrity: historical radar classes & zero non-radar impostors.
+            var saphir23 = catalog.Classify("Saphir-23MLA-2", RfBand.X, 0.03f, false, true, true, false, 0f, 0.30f, 3f, 80f, true);
+            Assert(saphir23.Antenna == RadarAntennaKind.Mechanical3D && saphir23.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"Saphir-23MLA-2 must be Mechanical3D/EarlyPulseDoppler, got {saphir23.ToShortBadge()}");
+
+            var saphir25 = catalog.Classify("Saphir-25", RfBand.X, 0.03f, false, true, true, false, 0f, 0.40f, 3f, 90f, true);
+            Assert(saphir25.Antenna == RadarAntennaKind.Mechanical3D && saphir25.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"Saphir-25 must be Mechanical3D/EarlyPulseDoppler, got {saphir25.ToShortBadge()}");
+
+            var awg11 = catalog.Classify("AN/AWG-11", RfBand.X, 0.03f, false, true, true, false, 0f, 0.70f, 3f, 120f, true);
+            Assert(awg11.Antenna == RadarAntennaKind.Mechanical3D && awg11.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"AN/AWG-11 must be Mechanical3D/EarlyPulseDoppler, got {awg11.ToShortBadge()}");
+
+            var blueFox = catalog.Classify("Blue_Fox", RfBand.X, 0.03f, false, true, true, false, 0f, 0.05f, 3f, 60f, true);
+            Assert(blueFox.Antenna == RadarAntennaKind.Mechanical3D && blueFox.SignalClass == RadarSignalClass.NonCoherentPulse,
+                $"Blue_Fox must be Mechanical3D/NonCoherentPulse, got {blueFox.ToShortBadge()}");
+
+            var apq109 = catalog.Classify("AN/APQ-109", RfBand.X, 0.03f, false, true, true, false, 0f, 0.05f, 3f, 60f, true);
+            Assert(apq109.Antenna == RadarAntennaKind.Mechanical3D && apq109.SignalClass == RadarSignalClass.NonCoherentPulse,
+                $"AN/APQ-109 must be Mechanical3D/NonCoherentPulse, got {apq109.ToShortBadge()}");
+
+            var weatherRadar = catalog.Classify("Weather_Radar", RfBand.X, 0.03f, false, true, false, false, 0f, 1.0f, 5f, 100f, true);
+            Assert(weatherRadar.Antenna == RadarAntennaKind.Mechanical3D && weatherRadar.SignalClass == RadarSignalClass.NonCoherentPulse,
+                $"Weather_Radar must be Mechanical3D/NonCoherentPulse, got {weatherRadar.ToShortBadge()}");
+
+            var type967 = catalog.Classify("Type967_968", RfBand.S, 0.10f, false, false, true, false, 0f, 1.0f, 2f, 100f, false);
+            Assert(type967.Antenna == RadarAntennaKind.Mechanical2D && type967.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"Type967_968 must be Mechanical2D/EarlyPulseDoppler, got {type967.ToShortBadge()}");
+
+            var type996 = catalog.Classify("Type996", RfBand.S, 0.10f, false, false, true, false, 0f, 1.0f, 2f, 110f, false);
+            Assert(type996.Antenna == RadarAntennaKind.Mechanical3D && type996.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"Type996 must be Mechanical3D/EarlyPulseDoppler, got {type996.ToShortBadge()}");
+
+            var mk23 = catalog.Classify("MK-23_TAS", RfBand.L, 0.23f, false, false, true, false, 0f, 1.0f, 2f, 170f, false);
+            Assert(mk23.Antenna == RadarAntennaKind.Mechanical2D && mk23.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"MK-23_TAS must be Mechanical2D/EarlyPulseDoppler, got {mk23.ToShortBadge()}");
+
+            var sps32 = catalog.Classify("SPS-32", RfBand.Uhf, 0.70f, false, true, true, false, 0f, 1.0f, 2f, 400f, false);
+            Assert(sps32.Antenna == RadarAntennaKind.Pesa && sps32.SignalClass == RadarSignalClass.Mti,
+                $"SPS-32 must be Pesa/Mti, got {sps32.ToShortBadge()}");
+
+            var fps108 = catalog.Classify("AN/FPS-108", RfBand.L, 0.23f, false, true, true, false, 0f, 1.0f, 1f, 3000f, false);
+            Assert(fps108.Antenna == RadarAntennaKind.Pesa && fps108.SignalClass == RadarSignalClass.EarlyPulseDoppler,
+                $"AN/FPS-108 must be Pesa/EarlyPulseDoppler, got {fps108.ToShortBadge()}");
+
+            var aps20 = catalog.Classify("AN/APS-20", RfBand.S, 0.10f, false, false, true, false, 0f, 1.0f, 3f, 300f, true);
+            Assert(aps20.IsAwacs && aps20.SignalClass == RadarSignalClass.NonCoherentPulse,
+                $"AN/APS-20 must be AWACS/NonCoherentPulse, got {aps20.ToShortBadge()} awacs={aps20.IsAwacs}");
+
+            var aps96 = catalog.Classify("AN/APS-96", RfBand.Uhf, 0.70f, false, false, true, false, 0f, 1.0f, 5f, 350f, true);
+            Assert(aps96.IsAwacs && aps96.SignalClass == RadarSignalClass.Mti,
+                $"AN/APS-96 must be AWACS/Mti, got {aps96.ToShortBadge()} awacs={aps96.IsAwacs}");
+
+            var blindfire = catalog.Classify("Blindfire", RfBand.X, 0.03f, false, false, true, false, 0f, 1.0f, 1.1f, 14.5f, false);
+            Assert(blindfire.Antenna == RadarAntennaKind.Mechanical3D && blindfire.SignalClass == RadarSignalClass.Mti,
+                $"Blindfire must be Mechanical3D/Mti, got {blindfire.ToShortBadge()}");
+
+            var armEsm = catalog.Classify("ARM_Targeting", RfBand.X, 0.03f, true, false, true, false, 0f, 1.0f, 8f, 100f, true);
+            Assert(armEsm.Provenance == RadarDataProvenance.Fallback,
+                $"ARM_Targeting (Kind=ESM) must not exist in built-in radar catalog, got Provenance={armEsm.Provenance}");
+
+            // Pass 5 catalog checks: hyphenless FCS3/FCS3A AESA vs slaved illuminator.
+            var dd115Search = catalog.Classify("DD115_FCS3A_Search", RfBand.C, 0.055f, false, true, true, false, 0f, 1.0f, 2f, 250f, false);
+            Assert(dd115Search.Antenna == RadarAntennaKind.Aesa && dd115Search.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"DD115_FCS3A_Search must be Aesa/ModernDigitalPd, got {dd115Search.ToShortBadge()}");
+
+            var hyugaSearch = catalog.Classify("hyuga_FCS3_Search", RfBand.C, 0.055f, false, true, true, false, 0f, 1.0f, 2f, 250f, false);
+            Assert(hyugaSearch.Antenna == RadarAntennaKind.Aesa && hyugaSearch.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"hyuga_FCS3_Search must be Aesa/ModernDigitalPd, got {hyugaSearch.ToShortBadge()}");
+
+            var dd115Illum = catalog.Classify("DD115_FCS3A_Illuminator", RfBand.X, 0.03f, true, false, true, false, 0f, 1.0f, 1.5f, 100f, false);
+            Assert(dd115Illum.IsSlavedIlluminator,
+                "DD115_FCS3A_Illuminator must remain IsSlavedIlluminator");
+
+            // Pass 6 digit-prefix collision & Workshop variant checks.
+            var apy10 = catalog.Classify("AN/APY-10", RfBand.X, 0.03f, false, false, false, true, 0f, 1.0f, 2.4f, 300f, true);
+            Assert(apy10.Antenna == RadarAntennaKind.Mechanical3D && apy10.SignalClass == RadarSignalClass.ModernDigitalPd &&
+                !apy10.IsAwacs && apy10.IsMaritimePeriscopeOptimized,
+                $"AN/APY-10 must be Mechanical3D/ModernDigitalPd MPA (not AWACS), got {apy10.ToShortBadge()} awacs={apy10.IsAwacs} mpa={apy10.IsMaritimePeriscopeOptimized}");
+
+            var aewcApy2 = catalog.Classify("AEWC_AN_APY_2", RfBand.S, 0.10f, false, false, true, false, 0f, 1.0f, 2f, 450f, true);
+            Assert(aewcApy2.Antenna == RadarAntennaKind.Mechanical3D && aewcApy2.SignalClass == RadarSignalClass.ModernDigitalPd && aewcApy2.IsAwacs,
+                $"AEWC_AN_APY_2 must be Mechanical3D/ModernDigitalPd AWACS, got {aewcApy2.ToShortBadge()} awacs={aewcApy2.IsAwacs}");
+
+            var rocApg83 = catalog.Classify("ROC_F16V_APG83", RfBand.X, 0.03f, false, true, true, false, 0f, 0.98f, 2.5f, 200f, true);
+            Assert(rocApg83.Antenna == RadarAntennaKind.Aesa && rocApg83.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"ROC_F16V_APG83 must be Aesa/ModernDigitalPd, got {rocApg83.ToShortBadge()}");
+
+            var sps550k = catalog.Classify("SPS-550K (P2027)", RfBand.S, 0.10f, false, true, true, false, 0f, 1.0f, 2f, 250f, false);
+            Assert(sps550k.Antenna == RadarAntennaKind.Aesa && sps550k.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"SPS-550K (P2027) must be Aesa/ModernDigitalPd, got {sps550k.ToShortBadge()}");
+
+            var apg73 = catalog.Classify("AN/APG-73", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 3.0f, 250f, true);
+            Assert(apg73.Antenna == RadarAntennaKind.Mechanical3D && apg73.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"AN/APG-73 should be Mechanical3D/ModernDigitalPd, got {apg73.ToShortBadge()}");
+
+            var apg77 = catalog.Classify("AN/APG-77", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 2.0f, 257f, true);
+            Assert(apg77.Antenna == RadarAntennaKind.Aesa && apg77.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"AN/APG-77 should be Aesa/ModernDigitalPd, got {apg77.ToShortBadge()}");
+
+            var sps49 = catalog.Classify("SPS-49", RfBand.Uhf, 0.60f, false, false, true, false, 0f, 1f, 3.3f, 463f, false);
+            Assert(sps49.Antenna == RadarAntennaKind.Mechanical2D && sps49.SignalClass == RadarSignalClass.Mti,
+                $"SPS-49 should be Mechanical2D/Mti, got {sps49.ToShortBadge()}");
+
+            var sps40 = catalog.Classify("SPS-40", RfBand.Uhf, 0.60f, false, false, true, false, 0f, 1f, 19.0f, 350f, false);
+            Assert(sps40.Antenna == RadarAntennaKind.Mechanical2D && sps40.SignalClass == RadarSignalClass.NonCoherentPulse,
+                $"SPS-40 should be Mechanical2D/NonCoherentPulse, got {sps40.ToShortBadge()}");
+
+            var spoon = catalog.Classify("Spoon_Rest", RfBand.Vhf, 1.50f, false, false, true, false, 0f, 1f, 12.0f, 275f, false);
+            Assert(spoon.Antenna == RadarAntennaKind.Mechanical2D && spoon.SignalClass == RadarSignalClass.NonCoherentPulse,
+                $"Spoon_Rest should be Mechanical2D/NonCoherentPulse, got {spoon.ToShortBadge()}");
+
+            var aps116 = catalog.Classify("AN/APS-116", RfBand.X, 0.03f, false, false, false, true, 0f, 1f, 2.4f, 150f, true);
+            Assert(aps116.IsMaritimePeriscopeOptimized, "AN/APS-116 must be IsMaritimePeriscopeOptimized");
+
+            var aps137 = catalog.Classify("AN/APS-137", RfBand.X, 0.03f, false, false, false, true, 0f, 1f, 2.4f, 200f, true);
+            Assert(aps137.IsMaritimePeriscopeOptimized, "AN/APS-137 must be IsMaritimePeriscopeOptimized");
+
+            var unknownWorkshop = catalog.Classify("Custom_Unknown_Radar_X", RfBand.Unknown, 0f, false, false, true, false, 0f, 0.5f, 3.0f, 100f, false);
+            Assert(unknownWorkshop.WavelengthMeters > 0.001f && float.IsFinite(unknownWorkshop.WavelengthMeters),
+                "Unlisted radar with zero wavelength must receive positive nominal wavelength");
+        }
+
+        private static void TestAirClutterAndDopplerNotch(RadarProfileCatalog catalog)
+        {
+            var pulse = catalog.Classify("SPS-40", RfBand.Uhf, 0.60f, false, false, true, false, 0f, 1f, 19f, 350f, false);
+            var mti = catalog.Classify("SPS-49", RfBand.Uhf, 0.60f, false, false, true, false, 0f, 1f, 3.3f, 463f, false);
+            var earlyPd = catalog.Classify("AN/APG-63", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 2.5f, 185f, true);
+            var digPd = catalog.Classify("AN/APG-73", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 2.5f, 250f, true);
+
+            var ss3 = EnvironmentSnapshot.FromSeaState(3);
+            var ss6 = EnvironmentSnapshot.FromSeaState(6);
+
+            // Clear-sky look-up NEVER notches even at 0 kt radial speed.
+            var lookup = new LookdownGeometry(false, 0.05f, -0.1f, 0.02f, 0f, false);
+            var luEval = RadarPropagationMath.EvaluateAirClutterAndNotch(in digPd, in ss3, in lookup, 0f, RadarTargetDomain.Airborne);
+            Assert(!luEval.IsNotched && MathF.Abs(luEval.RangeMultiplier - 1f) < 1e-4f,
+                "Clear-sky look-up must NEVER notch or apply clutter");
+
+            // Hierarchy over land look-down (closing head-on target at 400 kt).
+            var ldLand = new LookdownGeometry(true, 0.08f, 0.08f, 0.02f, 1f, true);
+            float rPulse = RadarPropagationMath.EvaluateAirClutterAndNotch(in pulse, in ss3, in ldLand, 400f, RadarTargetDomain.Airborne).RangeMultiplier;
+            float rMti = RadarPropagationMath.EvaluateAirClutterAndNotch(in mti, in ss3, in ldLand, 400f, RadarTargetDomain.Airborne).RangeMultiplier;
+            float rEarly = RadarPropagationMath.EvaluateAirClutterAndNotch(in earlyPd, in ss3, in ldLand, 400f, RadarTargetDomain.Airborne).RangeMultiplier;
+            float rDig = RadarPropagationMath.EvaluateAirClutterAndNotch(in digPd, in ss3, in ldLand, 400f, RadarTargetDomain.Airborne).RangeMultiplier;
+            Assert(rDig > rEarly && rEarly > rMti && rMti > rPulse,
+                $"Look-down land hierarchy broken: dig={rDig:F2} early={rEarly:F2} mti={rMti:F2} pulse={rPulse:F2}");
+
+            // Notch floor must never exceed background clutter (e.g. external low LookdownLandScale).
+            var clampedPd = digPd.WithOverrides(lookdownLandScale: 0.25f);
+            var hotLow = RadarPropagationMath.EvaluateAirClutterAndNotch(in clampedPd, in ss3, in ldLand, 400f, RadarTargetDomain.Airborne);
+            var beamLow = RadarPropagationMath.EvaluateAirClutterAndNotch(in clampedPd, in ss3, in ldLand, 0f, RadarTargetDomain.Airborne);
+            Assert(beamLow.RangeMultiplier <= hotLow.RangeMultiplier + 1e-4f,
+                $"Doppler notch must never increase range above background clutter: beam={beamLow.RangeMultiplier:F3} hot={hotLow.RangeMultiplier:F3}");
+
+            // Beaming notch check & fixed notch width across sea states.
+            var ldSea = new LookdownGeometry(true, 0.05f, 0.05f, 0.02f, 1f, false);
+            var beamEarly = RadarPropagationMath.EvaluateAirClutterAndNotch(in earlyPd, in ss3, in ldSea, 45f, RadarTargetDomain.Airborne);
+            var beamDig = RadarPropagationMath.EvaluateAirClutterAndNotch(in digPd, in ss3, in ldSea, 45f, RadarTargetDomain.Airborne);
+            Assert(beamEarly.IsNotched && !beamDig.IsNotched,
+                "At 45 kt radial speed, EarlyPD should notch while ModernDigitalPD should stay out of notch");
+
+            var notchSS3 = RadarPropagationMath.EvaluateAirClutterAndNotch(in digPd, in ss3, in ldSea, 28f, RadarTargetDomain.Airborne);
+            var notchSS6 = RadarPropagationMath.EvaluateAirClutterAndNotch(in digPd, in ss6, in ldSea, 28f, RadarTargetDomain.Airborne);
+            Assert(MathF.Abs(notchSS3.NotchDepth01 - notchSS6.NotchDepth01) < 1e-4f,
+                "Doppler notch width must remain fixed independent of sea state");
+
+            // Surface/periscope/land targets NEVER notch.
+            Assert(!RadarPropagationMath.EvaluateAirClutterAndNotch(in earlyPd, in ss3, in ldSea, 0f, RadarTargetDomain.SurfaceVessel).IsNotched,
+                "Surface vessel must never Doppler-notch");
+            Assert(!RadarPropagationMath.EvaluateAirClutterAndNotch(in earlyPd, in ss3, in ldSea, 0f, RadarTargetDomain.SubmarinePeriscope).IsNotched,
+                "Submarine periscope must never Doppler-notch");
+            Assert(!RadarPropagationMath.EvaluateAirClutterAndNotch(in earlyPd, in ss3, in ldLand, 0f, RadarTargetDomain.LandUnit).IsNotched,
+                "Land unit must never Doppler-notch");
+        }
+
+        private static void TestMultipathAndWaveShadow(RadarProfileCatalog catalog)
+        {
+            var vhf = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.Vhf);
+            var xBand = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.NonCoherentPulse, RfBand.X);
+            var ss0 = EnvironmentSnapshot.FromSeaState(0);
+            var ss5 = EnvironmentSnapshot.FromSeaState(5, missionTimeSeconds: 0.0);
+
+            var mpVhf = RadarPropagationMath.EvaluateAirMultipath(in vhf, in ss0, 25f, 10f, 15000f, false, RadarTargetDomain.Airborne, 1, 2);
+            var mpX = RadarPropagationMath.EvaluateAirMultipath(in xBand, in ss0, 25f, 10f, 15000f, false, RadarTargetDomain.Airborne, 1, 2);
+            Assert(mpVhf.SignalFadeMultiplier <= mpX.SignalFadeMultiplier + 0.02f,
+                $"VHF calm-sea multipath should be at least as severe as X-band: vhf={mpVhf.SignalFadeMultiplier:F2} x={mpX.SignalFadeMultiplier:F2}");
+
+            // Over land: zero multipath & zero wave shadow.
+            var mpLand = RadarPropagationMath.EvaluateAirMultipath(in vhf, in ss5, 25f, 5f, 10000f, true, RadarTargetDomain.Airborne, 1, 2);
+            Assert(MathF.Abs(mpLand.SignalFadeMultiplier - 1f) < 1e-4f && !mpLand.IsWaveShadowed,
+                "Over-land air targets must have zero ocean multipath and zero wave shadowing");
+
+            // Naval sea-skimmer calibration: SPY-1A (25 m mast, S-band) vs 10 m sea-skimmer.
+            var spy1a = catalog.Classify("SPY-1A", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.7f, 463f, false);
+            var ss2 = EnvironmentSnapshot.FromSeaState(2);
+            float r0SeaSkim = 14.0f * SpearUnits.MetersPerNmi;
+            var resSS2 = RadarPropagationMath.Evaluate(
+                in spy1a, in ss2,
+                new Vec3(0f, 25f * SpearUnits.UnityPerMeter, 0f),
+                new Vec3(10f * SpearUnits.UnityPerNmi, 10f * SpearUnits.UnityPerMeter, 0f),
+                new Vec3(-300f * SpearUnits.UnityPerSecPerKnot, 0f, 0f),
+                10f, 10f, -1f, 0.1f, false, RadarTargetDomain.Airborne, 10, 20,
+                r0SeaSkim, r0SeaSkim, useInstantWaveShadow: false);
+            float nmSS2 = resSS2.FinalRangeMeters / SpearUnits.MetersPerNmi;
+            Assert(nmSS2 >= 8.5f && nmSS2 <= 14.0f,
+                $"SPY-1A SS2 sea-skimmer calibration out of bounds: {nmSS2:F2} nmi (expected 8.5-14 nmi)");
+
+            // Range-query mode stays > 0 even when instantaneous wave shadow is active.
+            var resRange = RadarPropagationMath.Evaluate(
+                in spy1a, in ss5,
+                new Vec3(0f, 25f * SpearUnits.UnityPerMeter, 0f),
+                new Vec3(8f * SpearUnits.UnityPerNmi, 3f * SpearUnits.UnityPerMeter, 0f),
+                new Vec3(-300f * SpearUnits.UnityPerSecPerKnot, 0f, 0f),
+                3f, 3f, -1f, 0.1f, false, RadarTargetDomain.Airborne, 10, 20,
+                r0SeaSkim, r0SeaSkim, useInstantWaveShadow: false);
+            Assert(resRange.FinalRangeMeters > 4f * SpearUnits.MetersPerNmi,
+                "Range-query mode must use smooth duty cycle rather than dropping to 0 nm");
+        }
+
+        private static void TestSurfaceAndPeriscopeSeaClutter(RadarProfileCatalog catalog)
+        {
+            var navRadar = catalog.Classify("SPS-55", RfBand.X, 0.03f, false, false, false, true, 0f, 1f, 1.5f, 80f, false);
+            var mpaRadar = catalog.Classify("AN/APS-137", RfBand.X, 0.03f, false, false, false, true, 0f, 1f, 2.4f, 200f, true);
+            var ss5 = EnvironmentSnapshot.FromSeaState(5);
+
+            var capShip = RadarPropagationMath.EvaluateSurfaceSeaClutter(in navRadar, in ss5, 20000f, 25f, 2f, RadarTargetDomain.SurfaceVessel);
+            var periscopeNav = RadarPropagationMath.EvaluateSurfaceSeaClutter(in navRadar, in ss5, 1.0f, 3.0f, 4f, RadarTargetDomain.SubmarinePeriscope);
+            var periscopeMpa = RadarPropagationMath.EvaluateSurfaceSeaClutter(in mpaRadar, in ss5, 1.0f, 3.0f, 4f, RadarTargetDomain.SubmarinePeriscope);
+            var landUnit = RadarPropagationMath.EvaluateSurfaceSeaClutter(in navRadar, in ss5, 100f, 8f, 2f, RadarTargetDomain.LandUnit);
+
+            Assert(capShip.RangeMultiplier >= 0.90f, $"Capital ship should retain >=0.90x in SS5, got {capShip.RangeMultiplier:F2}");
+            Assert(periscopeNav.RangeMultiplier < 0.65f, $"Periscope on std nav radar should degrade sharply in SS5, got {periscopeNav.RangeMultiplier:F2}");
+            Assert(periscopeMpa.RangeMultiplier > periscopeNav.RangeMultiplier + 0.12f,
+                $"MPA periscope radar should beat std nav radar in SS5: mpa={periscopeMpa.RangeMultiplier:F2} nav={periscopeNav.RangeMultiplier:F2}");
+            Assert(MathF.Abs(landUnit.RangeMultiplier - 1f) < 1e-4f, "LandUnit must have 1.0x sea clutter");
+        }
+
+        private static void TestWeatherAttenuationAndRainClutter(RadarProfileCatalog catalog)
+        {
+            var sBand = catalog.Classify("SPY-1A", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.7f, 463f, false);
+            var xPulse = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.X);
+            var xPd = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.ModernDigitalPd, RfBand.X);
+            var kuBand = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.ModernDigitalPd, RfBand.Ku);
+            var kaBand = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.ModernDigitalPd, RfBand.Ka);
+
+            var heavyRain = EnvironmentSnapshot.FromSeaState(4, isRaining: true, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 800f, cloudTopMeters: 3000f);
+            var fog = EnvironmentSnapshot.FromSeaState(1, isFog: true, clouds: CloudCoverKind.Clear, cloudBaseMeters: 800f, cloudTopMeters: 3000f);
+
+            // Above cloud top: zero attenuation.
+            var above = RadarPropagationMath.EvaluateWeatherAttenuation(in kaBand, in heavyRain, 50000f, 4000f, 8000f);
+            Assert(MathF.Abs(above.EffectiveMultiplier - 1f) < 1e-4f, "Path wholly above cloud top must have zero rain attenuation");
+
+            // S-band barely affected even at 100 km.
+            var sRes = RadarPropagationMath.EvaluateWeatherAttenuation(in sBand, in heavyRain, 100000f, 25f, 1000f);
+            Assert(sRes.EffectiveMultiplier > 0.90f, $"S-band heavy rain loss should be <10% at 100km, got {sRes.EffectiveMultiplier:F3}");
+
+            // X-band non-linear range scaling: 4 nmi shot loses far less % than 60 nmi search track.
+            var xShort = RadarPropagationMath.EvaluateWeatherAttenuation(in xPd, in heavyRain, 4f * SpearUnits.MetersPerNmi, 25f, 200f);
+            var xLong = RadarPropagationMath.EvaluateWeatherAttenuation(in xPd, in heavyRain, 60f * SpearUnits.MetersPerNmi, 25f, 200f);
+            Assert(xShort.EffectiveMultiplier > xLong.EffectiveMultiplier + 0.15f,
+                $"X-band rain must attenuate long range far more than short range: 4nm={xShort.EffectiveMultiplier:F3} 60nm={xLong.EffectiveMultiplier:F3}");
+
+            // Ku-band heavier loss than X-band.
+            var kuLong = RadarPropagationMath.EvaluateWeatherAttenuation(in kuBand, in heavyRain, 60f * SpearUnits.MetersPerNmi, 25f, 200f);
+            Assert(kuLong.EffectiveMultiplier < xLong.EffectiveMultiplier, "Ku-band must attenuate more heavily than X-band");
+
+            // Fog affects K/Ka only, and strictly inside the 300 m marine fog boundary layer.
+            var xFog = RadarPropagationMath.EvaluateWeatherAttenuation(in xPd, in fog, 30000f, 25f, 50f);
+            var kaFog = RadarPropagationMath.EvaluateWeatherAttenuation(in kaBand, in fog, 30000f, 15f, 15f);
+            var kaAboveFog = RadarPropagationMath.EvaluateWeatherAttenuation(in kaBand, in fog, 30000f, 2500f, 2500f);
+            Assert(MathF.Abs(xFog.EffectiveMultiplier - 1f) < 1e-4f && kaFog.EffectiveMultiplier < 0.95f && kaFog.IsDegraded,
+                $"Fog must affect Ka inside 300m boundary layer only: x={xFog.EffectiveMultiplier:F3} ka={kaFog.EffectiveMultiplier:F3}");
+            Assert(kaAboveFog.EffectiveMultiplier >= 0.999f && !kaAboveFog.IsDegraded,
+                $"Ka-band path at 2500m must be unaffected by 300m marine fog, got {kaAboveFog.EffectiveMultiplier:F4}");
+
+            // Pulse rain volume clutter vs PD rejection.
+            var pulseRain = RadarPropagationMath.EvaluateWeatherAttenuation(in xPulse, in heavyRain, 20000f, 25f, 500f);
+            var pdRain = RadarPropagationMath.EvaluateWeatherAttenuation(in xPd, in heavyRain, 20000f, 25f, 500f);
+            Assert(pulseRain.PulseRainClutterMult < 0.85f && MathF.Abs(pdRain.PulseRainClutterMult - 1f) < 1e-4f,
+                "Pulse radar must suffer rain volume clutter while PD rejects it");
+
+            // Exact Lambert-W convergence check for extreme Ka-band heavy rain (150 km -> exact root within 1e-4).
+            var kaExtreme = RadarPropagationMath.EvaluateWeatherAttenuation(in kaBand, in heavyRain, 150000f, 25f, 500f);
+            float gammaKa = RadarPropagationMath.ComputeSpecificRainAttenDbPerKm(RfBand.Ka, 16.0f);
+            float lhs = kaExtreme.RangeAfterWeatherMeters * MathF.Pow(10f, 0.05f * gammaKa * (kaExtreme.RangeAfterWeatherMeters / 1000f));
+            Assert(MathF.Abs(lhs - 150000f) / 150000f < 1e-3f,
+                $"Lambert-W Ka-band solver residual too high: lhs={lhs:F1} expected=150000");
+
+            // Smooth shipboard low-altitude clutter taper (no discontinuous cliff at 35 m AGL).
+            var g34 = RadarPropagationMath.EvaluateRadarLookdownGeometry(25f * SpearUnits.UnityPerMeter, 34f * SpearUnits.UnityPerMeter, 34f, -1f, 10f * SpearUnits.UnityPerNmi, false);
+            var g36 = RadarPropagationMath.EvaluateRadarLookdownGeometry(25f * SpearUnits.UnityPerMeter, 36f * SpearUnits.UnityPerMeter, 36f, -1f, 10f * SpearUnits.UnityPerNmi, false);
+            var g100 = RadarPropagationMath.EvaluateRadarLookdownGeometry(25f * SpearUnits.UnityPerMeter, 100f * SpearUnits.UnityPerMeter, 100f, -1f, 10f * SpearUnits.UnityPerNmi, false);
+            var g200 = RadarPropagationMath.EvaluateRadarLookdownGeometry(25f * SpearUnits.UnityPerMeter, 200f * SpearUnits.UnityPerMeter, 200f, -1f, 10f * SpearUnits.UnityPerNmi, false);
+            Assert(MathF.Abs(g34.EffectiveClutterWeight - g36.EffectiveClutterWeight) < 0.05f,
+                $"Shipboard clutter weight must not cliff-jump at 35m: g34={g34.EffectiveClutterWeight:F3} g36={g36.EffectiveClutterWeight:F3}");
+            Assert(g36.EffectiveClutterWeight > g100.EffectiveClutterWeight && g100.EffectiveClutterWeight > 0.1f && g200.EffectiveClutterWeight < 1e-4f,
+                $"Shipboard clutter taper must decrease smoothly to 0 by 150m: g36={g36.EffectiveClutterWeight:F2} g100={g100.EffectiveClutterWeight:F2} g200={g200.EffectiveClutterWeight:F2}");
+        }
+
+        private static void TestPowerSumCombiner()
+        {
+            float rUnjammed = RadarPropagationMath.CombinePowerSumRangeMeters(100000f, 100000f, 0.7f);
+            Assert(MathF.Abs(rUnjammed - 70000f) < 10f, "Unjammed power-sum must equal clutter range");
+
+            float rClear = RadarPropagationMath.CombinePowerSumRangeMeters(100000f, 60000f, 1.0f);
+            Assert(MathF.Abs(rClear - 60000f) < 10f, "Clear-sky power-sum must equal jam range");
+
+            // Burn-Through posture boost (rJam > r0) must be preserved, not clamped back to r0!
+            float rBurnThrough = RadarPropagationMath.CombinePowerSumRangeMeters(100000f, 115000f, 1.0f);
+            Assert(MathF.Abs(rBurnThrough - 115000f) < 10f,
+                $"Burn-Through posture (+15%) must be preserved in clear sky, got {rBurnThrough}");
+            float rBurnThroughClut = RadarPropagationMath.CombinePowerSumRangeMeters(100000f, 115000f, 0.8f);
+            Assert(MathF.Abs(rBurnThroughClut - 92000f) < 10f,
+                $"Burn-Through posture (+15%) must scale cleanly with clutter, got {rBurnThroughClut}");
+
+            float rBoth = RadarPropagationMath.CombinePowerSumRangeMeters(100000f, 60000f, 0.7f);
+            Assert(rBoth > 0f && rBoth < 60000f && float.IsFinite(rBoth),
+                $"Combined clutter+jam must be strictly below min(Rc, Rj), got {rBoth}");
+        }
+
+        private static void TestFcrCoastHysteresis()
+        {
+            bool coasting = false;
+            double start = 0.0;
+            Assert(RadarPropagationMath.EvaluateFcrCoastDecision(true, false, 10.0, ref coasting, ref start, 2.5f) && !coasting,
+                "Detected tick must stay locked");
+            Assert(RadarPropagationMath.EvaluateFcrCoastDecision(false, false, 11.0, ref coasting, ref start, 2.5f) && coasting,
+                "First missed tick must enter coast");
+            Assert(RadarPropagationMath.EvaluateFcrCoastDecision(false, false, 13.0, ref coasting, ref start, 2.5f),
+                "Within coast budget (2.0s < 2.5s) must stay alive");
+            Assert(!RadarPropagationMath.EvaluateFcrCoastDecision(false, false, 13.6, ref coasting, ref start, 2.5f),
+                "Past coast budget (2.6s >= 2.5s) must break lock");
+            Assert(RadarPropagationMath.EvaluateFcrCoastDecision(true, false, 14.0, ref coasting, ref start, 2.5f) && !coasting,
+                "Reacquire must clear coast");
+            Assert(!RadarPropagationMath.EvaluateFcrCoastDecision(true, true, 15.0, ref coasting, ref start, 2.5f) && !coasting,
+                "Hard failure must drop lock immediately");
+        }
+
+        private static void TestExternalProfileParser(RadarProfileCatalog catalog)
+        {
+            string ini = "[Radar:My_Custom_AESA]\nAntennaKind=Aesa\nSignalClass=ModernDigitalPd\nBand=S-Band\nNotchHalfWidthKt=22\nFcrCoastSeconds=4.0\n";
+            var src = new[] { new RadarExternalIniSource("test", "radar_profiles.ini", ini) };
+            var sum = RadarExternalProfileParser.ParseAndApply(catalog, src, allowOverrides: true, modsScanned: 1);
+            Assert(sum.ProfilesApplied == 1 && sum.Warnings.Count == 0, "External profile parse must apply cleanly");
+
+            var p = catalog.Classify("My_Custom_AESA", RfBand.X, 0.03f, false, false, true, false, 0f, 1f, 2f, 300f, false);
+            Assert(p.Antenna == RadarAntennaKind.Aesa && p.Band == RfBand.S && MathF.Abs(p.NotchHalfWidthKt - 22f) < 1e-3f &&
+                MathF.Abs(p.FcrCoastSeconds - 4.0f) < 1e-3f && p.Provenance == RadarDataProvenance.External,
+                "External override values must take precedence");
+
+            // NonCoherentPulse overridden with explicit NotchHalfWidthKt must activate HasDopplerNotch;
+            // explicit NotchHalfWidthKt=0 on a PD radar must disable HasDopplerNotch.
+            var pulseBase = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.S);
+            var pulseWithNotch = pulseBase.WithOverrides(notchHalfWidthKt: 35f);
+            Assert(pulseWithNotch.HasDopplerNotch && MathF.Abs(pulseWithNotch.NotchHalfWidthKt - 35f) < 1e-3f,
+                "WithOverrides(notchHalfWidthKt: 35) on Pulse must enable HasDopplerNotch");
+            var pdNoNotch = p.WithOverrides(notchHalfWidthKt: 0f);
+            Assert(!pdNoNotch.HasDopplerNotch && MathF.Abs(pdNoNotch.NotchHalfWidthKt) < 1e-3f,
+                "WithOverrides(notchHalfWidthKt: 0) must disable HasDopplerNotch");
+
+            // allowOverrides=false must NOT apply or count built-in overrides; empty sections must be ignored.
+            catalog.ResetExternalEntries();
+            string blockedIni = "[Radar:SPY-1A]\nAntennaKind=Aesa\n[Radar:Empty_Section]\n; comment only\n";
+            var blockedSum = RadarExternalProfileParser.ParseAndApply(
+                catalog,
+                new[] { new RadarExternalIniSource("mod1", "radar_profiles.ini", blockedIni) },
+                allowOverrides: false,
+                modsScanned: 1);
+            Assert(blockedSum.ProfilesApplied == 0, $"Blocked built-in and empty section must apply 0 profiles, got {blockedSum.ProfilesApplied}");
+
+            // Multi-mod partial overrides on the same section must merge cleanly in load order.
+            string modA = "[Radar:Custom_Multi]\nAntennaKind=Pesa\nSignalClass=EarlyPulseDoppler\n";
+            string modB = "[Radar:Custom_Multi]\nNotchHalfWidthKt=28\n";
+            var mergeSum = RadarExternalProfileParser.ParseAndApply(
+                catalog,
+                new[]
+                {
+                    new RadarExternalIniSource("modA", "a.ini", modA),
+                    new RadarExternalIniSource("modB", "b.ini", modB)
+                },
+                allowOverrides: true,
+                modsScanned: 2);
+            var merged = catalog.Classify("Custom_Multi", RfBand.X, 0.03f, false, false, true, false, 0f, 1f, 2f, 200f, false);
+            Assert(mergeSum.ProfilesApplied == 2 && merged.Antenna == RadarAntennaKind.Pesa &&
+                merged.SignalClass == RadarSignalClass.EarlyPulseDoppler && MathF.Abs(merged.NotchHalfWidthKt - 28f) < 1e-3f,
+                "Multi-mod partial overrides must merge non-null fields cleanly");
+
+            // Smooth wave mode (useInstantWaveShadow: false) must never report IsWaveShadowed=true.
+            var roughSea = EnvironmentSnapshot.FromSeaState(6, missionTimeSeconds: 0.0);
+            Vec3 sPos = new Vec3(0f, 20f * SpearUnits.UnityPerMeter, 0f);
+            Vec3 tPos = new Vec3(10f * SpearUnits.UnityPerNmi, 4f * SpearUnits.UnityPerMeter, 0f);
+            Vec3 tVel = new Vec3(-250f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+            for (int tick = 0; tick < 20; tick++)
+            {
+                var envT = EnvironmentSnapshot.FromSeaState(6, missionTimeSeconds: tick * 0.5);
+                var smooth = RadarPropagationMath.Evaluate(in merged, in envT, sPos, tPos, tVel, 4f, 4f, -1f, 1f, false,
+                    RadarTargetDomain.Airborne, 1, 2, 40000f, 40000f, useInstantWaveShadow: false);
+                Assert(!smooth.IsWaveShadowed && smooth.WaveShadowFactor > 0.5f,
+                    "Smooth wave query mode must never set IsWaveShadowed=true or zero range");
+            }
+
+            catalog.ResetExternalEntries();
+        }
+
+        private static void TestNaNAndZeroGc()
+        {
+            var p = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.X, float.NaN);
+            Assert(float.IsFinite(p.WavelengthMeters) && p.WavelengthMeters > 0.001f, "NaN wavelength must sanitize");
+
+            var env = EnvironmentSnapshot.FromSeaState(5, isRaining: true, clouds: CloudCoverKind.Overcast, cloudTopMeters: 3000f);
+            Vec3 sPos = new Vec3(0f, 25f * SpearUnits.UnityPerMeter, 0f);
+            Vec3 tPos = new Vec3(12f * SpearUnits.UnityPerNmi, 10f * SpearUnits.UnityPerMeter, 0f);
+            Vec3 tVel = new Vec3(-250f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+
+            var nanRes = RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, float.NaN, float.NaN, 0f, float.NaN, false,
+                RadarTargetDomain.Airborne, 1, 2, float.NaN, float.PositiveInfinity, false);
+            Assert(float.IsFinite(nanRes.FinalRangeMeters), "NaN/Inf inputs must yield finite range");
+
+            // Warmup JIT
+            for (int i = 0; i < 100; i++)
+                _ = RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, 10f, 10f, -1f, 1f, false,
+                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false);
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            float sink = 0f;
+            for (int i = 0; i < 100_000; i++)
+            {
+                sink += RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, 10f, 10f, -1f, 1f, false,
+                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false).FinalRangeMeters;
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k evaluations, got {allocated} bytes");
+        }
+    }
+}

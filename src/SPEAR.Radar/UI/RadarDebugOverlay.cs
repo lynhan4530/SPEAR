@@ -1,0 +1,156 @@
+#nullable disable
+using System.Collections.Generic;
+using SeaPower;
+using SPEAR.Core;
+using SPEAR.Radar.Data;
+using SPEAR.Radar.State;
+using UnityEngine;
+
+namespace SPEAR.Radar.UI
+{
+    internal sealed class RadarDebugOverlay : MonoBehaviour
+    {
+        private const int WindowId = 8949;
+        internal static bool IsOpen;
+
+        private Rect _windowRect = new Rect(60f, 100f, 1140f, 540f);
+        private Vector2 _scrollPos;
+        private readonly List<RadarContactRecord> _contactBuffer = new List<RadarContactRecord>(64);
+
+        internal static void ToggleOpen() => IsOpen = !IsOpen;
+
+        private void OnGUI()
+        {
+            Event current = Event.current;
+            if (current != null && current.type == EventType.KeyDown &&
+                current.control && current.shift && !current.alt &&
+                current.keyCode == KeyCode.F6)
+            {
+                IsOpen = !IsOpen;
+                current.Use();
+            }
+
+            if (!IsOpen)
+                return;
+
+            _windowRect = GUILayout.Window(WindowId, _windowRect, DrawWindow, "SPEAR Radar Diagnostics (Ctrl+Shift+F6)");
+        }
+
+        private void DrawWindow(int id)
+        {
+            EnvironmentSnapshot env = RadarStateManager.CaptureEnvironmentSnapshot(forceRefresh: true);
+            GUILayout.Label(
+                $"Status: {(RadarPlugin.IsActive ? "Active" : "Inactive")} | " +
+                $"SeaState {env.SeaState} (Hs={env.SignificantWaveHeightMeters:F2}m, Tp={env.WavePeriodSeconds:F1}s) | " +
+                $"Rain={env.IsRaining} Snow={env.IsSnowing} Fog={env.IsFog} Clouds={env.Clouds} Top={env.CloudTopMeters:F0}m | " +
+                $"Registered: {RadarStateManager.RegisteredRadarCount}");
+
+            GUILayout.Label(
+                $"Look-Down: {RadarStateManager.LookdownEvents} | " +
+                $"Notch: {RadarStateManager.DopplerNotchEvents} | " +
+                $"Multipath: {RadarStateManager.MultipathEvents} | " +
+                $"Wave Shadow: {RadarStateManager.WaveShadowEvents} | " +
+                $"Surface Clutter: {RadarStateManager.SurfaceSeaClutterEvents} | " +
+                $"Weather: {RadarStateManager.WeatherAttenEvents} | " +
+                $"FCR Coast: {RadarStateManager.FcrCoastEvents} | Break: {RadarStateManager.FcrBreakEvents}");
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"External Profiles: {RadarExternalProfileLoader.Status}", GUILayout.ExpandWidth(true));
+            if (GUILayout.Button("Reload Profiles", GUILayout.Width(130f)))
+                RadarExternalProfileLoader.Reload();
+            if (GUILayout.Button("Close", GUILayout.Width(80f)))
+                IsOpen = false;
+            GUILayout.EndHorizontal();
+
+            ObjectBase selected = Singleton<RenderPosition>.InstanceExists()
+                ? Singleton<RenderPosition>.Instance.getSelectedObject()
+                : null;
+
+            _scrollPos = GUILayout.BeginScrollView(_scrollPos);
+
+            if (selected?._obp?._sensorSystems != null)
+            {
+                GUILayout.Label($"Selected Unit: {selected.DisplayNameShort} — Equipped Radars:");
+                for (int i = 0; i < selected._obp._sensorSystems.Count; i++)
+                {
+                    if (selected._obp._sensorSystems[i] is SensorSystemRadar ssr && ssr._radar?._rp != null)
+                    {
+                        RadarProfile p = RadarStateManager.ResolveProfile(ssr);
+                        GUILayout.BeginHorizontal();
+                        GUILayout.Label($"  {Trim(ssr._systemName, 22)}", GUILayout.Width(175f));
+                        GUILayout.Label(p.ToShortBadge(), GUILayout.Width(165f));
+                        GUILayout.Label($"Band={p.Band}", GUILayout.Width(85f));
+                        GUILayout.Label($"wl={p.WavelengthMeters:F3}m", GUILayout.Width(90f));
+                        GUILayout.Label($"Notch={p.NotchHalfWidthKt:F0}kt", GUILayout.Width(95f));
+                        GUILayout.Label($"Coast={p.FcrCoastSeconds:F1}s", GUILayout.Width(85f));
+                        GUILayout.Label($"On={ssr.IsOn.Value}", GUILayout.Width(75f));
+                        GUILayout.Label($"Src={p.Provenance}", GUILayout.ExpandWidth(true));
+                        GUILayout.EndHorizontal();
+                    }
+                }
+            }
+            else
+            {
+                GUILayout.Label("Select a unit to inspect its radar profiles and live per-contact propagation.");
+            }
+
+            GUILayout.Space(8f);
+            int selectedUid = selected != null ? selected.UniqueID : 0;
+            RadarStateManager.CopySelectedContacts(selectedUid, _contactBuffer);
+            GUILayout.Label($"Recent Contact Evaluations ({_contactBuffer.Count}):");
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Radar", GUILayout.Width(120f));
+            GUILayout.Label("Target", GUILayout.Width(175f));
+            GUILayout.Label("Domain", GUILayout.Width(95f));
+            GUILayout.Label("Dist", GUILayout.Width(50f));
+            GUILayout.Label("R0", GUILayout.Width(54f));
+            GUILayout.Label("Rjam", GUILayout.Width(54f));
+            GUILayout.Label("Clut", GUILayout.Width(48f));
+            GUILayout.Label("MP", GUILayout.Width(46f));
+            GUILayout.Label("Rain", GUILayout.Width(48f));
+            GUILayout.Label("Wave", GUILayout.Width(48f));
+            GUILayout.Label("Vr(kt)", GUILayout.Width(52f));
+            GUILayout.Label("Final", GUILayout.Width(56f));
+            GUILayout.Label("Flags", GUILayout.ExpandWidth(true));
+            GUILayout.EndHorizontal();
+
+            for (int i = 0; i < _contactBuffer.Count; i++)
+            {
+                RadarContactRecord r = _contactBuffer[i];
+                string flags = string.Empty;
+                if (r.IsNotched) flags += "[NOTCH]";
+                if (r.IsWaveShadowed) flags += "[WAVE]";
+                if (r.IsFcrCoasting) flags += "[COAST]";
+                string targetLabel = r.Domain == RadarTargetDomain.Airborne
+                    ? $"{Trim(r.TargetName, 14)} ({r.TargetAltFt}ft)"
+                    : $"{Trim(r.TargetName, 14)} #{r.TargetUid}";
+
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Trim(r.RadarName, 18), GUILayout.Width(120f));
+                GUILayout.Label(targetLabel, GUILayout.Width(175f));
+                GUILayout.Label(r.Domain.ToString(), GUILayout.Width(95f));
+                GUILayout.Label($"{r.DistNm:F1}", GUILayout.Width(50f));
+                GUILayout.Label($"{r.R0Nm:F1}", GUILayout.Width(54f));
+                GUILayout.Label($"{r.RJamNm:F1}", GUILayout.Width(54f));
+                GUILayout.Label($"{r.ClutterMult:F2}", GUILayout.Width(48f));
+                GUILayout.Label($"{r.MultipathMult:F2}", GUILayout.Width(46f));
+                GUILayout.Label($"{r.WeatherMult:F2}", GUILayout.Width(48f));
+                GUILayout.Label($"{r.WaveFactor:F2}", GUILayout.Width(48f));
+                GUILayout.Label($"{r.RadialKt:F0}", GUILayout.Width(52f));
+                GUILayout.Label($"{r.FinalNm:F1}", GUILayout.Width(56f));
+                GUILayout.Label(flags, GUILayout.ExpandWidth(true));
+                GUILayout.EndHorizontal();
+            }
+
+            GUILayout.EndScrollView();
+            GUI.DragWindow();
+        }
+
+        private static string Trim(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s)) return string.Empty;
+            return s.Length <= max ? s : s.Substring(0, max);
+        }
+    }
+}

@@ -2,3 +2,4 @@ bin/
 obj/
 dist/
 .game-ref/
+__pycache__/

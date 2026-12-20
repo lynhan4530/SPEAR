@@ -3,7 +3,7 @@
     "baseline":   {"standalone": ["RCS", "IR", "CEC", "EW"], "builtin": []},
     "disabled":   {"standalone": [], "builtin": []},
     "mixed":      {"standalone": [], "builtin": ["CEC", "EW"]},
-    "integrated": {"standalone": [], "builtin": ["RCS", "IR", "CEC", "EW", "Seeker"]}
+    "integrated": {"standalone": [], "builtin": ["RCS", "IR", "CEC", "EW", "Seeker", "Radar"]}
   },
   "cases": {
     "SPEAR-CEC-03": {

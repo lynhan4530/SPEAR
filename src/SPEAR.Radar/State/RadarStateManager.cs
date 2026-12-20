@@ -1,0 +1,516 @@
+#nullable disable
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using SeaPower;
+using SPEAR.Core;
+using SPEAR.Radar.Data;
+using SPEAR.Radar.UI;
+using UnityEngine;
+
+namespace SPEAR.Radar.State
+{
+    internal sealed class CachedRadarMeta
+    {
+        internal RadarProfile Profile;
+        internal float OriginalIniLookDownMult = 1f;
+        internal string SectionName = string.Empty;
+    }
+
+    internal struct FcrCoastEntry
+    {
+        internal bool IsCoasting;
+        internal double CoastStartSec;
+        internal double LastSeenMissionSec;
+        internal string TargetName;
+        internal string RadarName;
+    }
+
+    internal sealed class RadarContactRecord
+    {
+        internal string RadarName = string.Empty;
+        internal string TargetName = string.Empty;
+        internal int TargetUid;
+        internal int TargetAltFt;
+        internal RadarTargetDomain Domain;
+        internal float DistNm;
+        internal float R0Nm;
+        internal float RJamNm;
+        internal float ClutterMult = 1f;
+        internal float MultipathMult = 1f;
+        internal float WeatherMult = 1f;
+        internal float WaveFactor = 1f;
+        internal float RadialKt;
+        internal float FinalNm;
+        internal bool IsNotched;
+        internal bool IsWaveShadowed;
+        internal bool IsFcrCoasting;
+        internal double LastTime;
+    }
+
+    internal static class RadarStateManager
+    {
+        internal static readonly RadarProfileCatalog Catalog = new RadarProfileCatalog();
+
+        private static ConditionalWeakTable<RadarParameters, CachedRadarMeta> _metaCache =
+            new ConditionalWeakTable<RadarParameters, CachedRadarMeta>();
+
+        // Persists each radar's original INI _lookDownMultiplier across profile reloads so
+        // Reload Profiles never reclassifies neutralized (1.0f) radars as ModernDigitalPd.
+        private static ConditionalWeakTable<RadarParameters, StrongBox<float>> _originalIniLookDown =
+            new ConditionalWeakTable<RadarParameters, StrongBox<float>>();
+
+        private static readonly Dictionary<long, FcrCoastEntry> _fcrCoast =
+            new Dictionary<long, FcrCoastEntry>(64);
+
+        private static readonly Dictionary<long, RadarContactRecord> _selectedContacts =
+            new Dictionary<long, RadarContactRecord>(64);
+
+        private static readonly AccessTools.FieldRef<CloudsManager, CloudParameters> RefCloudParams =
+            AccessTools.FieldRefAccess<CloudsManager, CloudParameters>("_cloudParameters");
+
+        private static double _cachedEnvTime = double.NegativeInfinity;
+        private static EnvironmentSnapshot _cachedEnv;
+
+        internal static int RegisteredRadarCount;
+        internal static int LookdownEvents;
+        internal static int DopplerNotchEvents;
+        internal static int MultipathEvents;
+        internal static int WaveShadowEvents;
+        internal static int SurfaceSeaClutterEvents;
+        internal static int WeatherAttenEvents;
+        internal static int FcrCoastEvents;
+        internal static int FcrBreakEvents;
+
+        private static int _lastSelectedUnitUid;
+
+        internal static int ActiveFcrCoastCount => _fcrCoast.Count;
+        internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
+
+        internal static void ClearMissionState()
+        {
+            _fcrCoast.Clear();
+            _selectedContacts.Clear();
+            _lastSelectedUnitUid = 0;
+            _cachedEnvTime = double.NegativeInfinity;
+            LookdownEvents = 0;
+            DopplerNotchEvents = 0;
+            MultipathEvents = 0;
+            WaveShadowEvents = 0;
+            SurfaceSeaClutterEvents = 0;
+            WeatherAttenEvents = 0;
+            FcrCoastEvents = 0;
+            FcrBreakEvents = 0;
+        }
+
+        internal static void ClearRadarMetaCache()
+        {
+            _metaCache = new ConditionalWeakTable<RadarParameters, CachedRadarMeta>();
+            RegisteredRadarCount = 0;
+        }
+
+        internal static void ClearAllCaches()
+        {
+            _metaCache = new ConditionalWeakTable<RadarParameters, CachedRadarMeta>();
+            _originalIniLookDown = new ConditionalWeakTable<RadarParameters, StrongBox<float>>();
+            _fcrCoast.Clear();
+            _selectedContacts.Clear();
+            _lastSelectedUnitUid = 0;
+            RegisteredRadarCount = 0;
+        }
+
+        private static readonly List<long> _pruneKeys = new List<long>(16);
+
+        internal static void RemoveUnit(ObjectBase unit)
+        {
+            if (unit == null)
+                return;
+
+            RemoveTarget(unit.UniqueID);
+
+            if (unit.UniqueID == _lastSelectedUnitUid)
+            {
+                _selectedContacts.Clear();
+                _lastSelectedUnitUid = 0;
+            }
+
+            if (_fcrCoast.Count > 0 && unit._obp?._targetingRadarSystems != null)
+            {
+                var targetingRadars = unit._obp._targetingRadarSystems;
+                _pruneKeys.Clear();
+                for (int i = 0; i < targetingRadars.Count; i++)
+                {
+                    SensorSystemRadar radar = targetingRadars[i];
+                    if (radar == null)
+                        continue;
+                    int rId = radar.GetHashCode();
+                    foreach (var kv in _fcrCoast)
+                    {
+                        if ((int)(kv.Key >> 32) == rId)
+                            _pruneKeys.Add(kv.Key);
+                    }
+                }
+                for (int i = 0; i < _pruneKeys.Count; i++)
+                    _fcrCoast.Remove(_pruneKeys[i]);
+            }
+        }
+
+        internal static void RemoveTarget(int targetUid)
+        {
+            if (targetUid == 0)
+                return;
+
+            uint uid = (uint)targetUid;
+            if (_fcrCoast.Count > 0)
+            {
+                _pruneKeys.Clear();
+                foreach (var kv in _fcrCoast)
+                {
+                    if ((uint)kv.Key == uid)
+                        _pruneKeys.Add(kv.Key);
+                }
+                for (int i = 0; i < _pruneKeys.Count; i++)
+                    _fcrCoast.Remove(_pruneKeys[i]);
+            }
+
+            if (_selectedContacts.Count > 0)
+            {
+                _pruneKeys.Clear();
+                foreach (var kv in _selectedContacts)
+                {
+                    if ((uint)kv.Key == uid)
+                        _pruneKeys.Add(kv.Key);
+                }
+                for (int i = 0; i < _pruneKeys.Count; i++)
+                    _selectedContacts.Remove(_pruneKeys[i]);
+            }
+        }
+
+        internal static RfBand ConvertFrequency(Globals.Frequency freq)
+        {
+            switch (freq)
+            {
+                case Globals.Frequency.VHF_Band: return RfBand.Vhf;
+                case Globals.Frequency.UHF_Band: return RfBand.Uhf;
+                case Globals.Frequency.L_Band: return RfBand.L;
+                case Globals.Frequency.S_Band: return RfBand.S;
+                case Globals.Frequency.C_Band: return RfBand.C;
+                case Globals.Frequency.X_Band: return RfBand.X;
+                case Globals.Frequency.Ku_Band: return RfBand.Ku;
+                case Globals.Frequency.K_Band: return RfBand.K;
+                case Globals.Frequency.Ka_Band: return RfBand.Ka;
+                default: return RfBand.Unknown;
+            }
+        }
+
+        internal static CachedRadarMeta RegisterRadar(SensorSystemRadar ssr, float originalIniLookDownMult)
+        {
+            if (ssr?._radar?._rp == null)
+                return null;
+
+            RadarExternalProfileLoader.EnsureLoaded();
+            RadarParameters rp = ssr._radar._rp;
+            if (!_originalIniLookDown.TryGetValue(rp, out StrongBox<float> storedLookDown))
+            {
+                storedLookDown = new StrongBox<float>(originalIniLookDownMult);
+                _originalIniLookDown.Add(rp, storedLookDown);
+            }
+            float trueIniLookDown = storedLookDown.Value;
+
+            bool isTargeting = ssr._type == SensorSystemRadar.RadarType.Targeting;
+            bool isDirected = ssr._type == SensorSystemRadar.RadarType.DirectedSearch;
+            bool canDetectAir = rp._role != RadarParameters.Role.Surface;
+            bool isAirHost = ssr._baseObject != null && ssr._baseObject.IsAirUnit;
+            float maxRangeKm = rp._maxRange * SpearUnits.MetersPerUnity * 0.001f;
+
+            RadarProfile profile = Catalog.Classify(
+                rp._systemName,
+                ConvertFrequency(rp._frequency),
+                rp._waveLength,
+                isTargeting,
+                isDirected,
+                canDetectAir,
+                rp._canDetectPeriscope,
+                rp._jamResistance,
+                trueIniLookDown,
+                rp._beamWidth,
+                maxRangeKm,
+                isAirHost);
+
+            if (_metaCache.TryGetValue(rp, out CachedRadarMeta existing))
+            {
+                existing.Profile = profile;
+                existing.OriginalIniLookDownMult = trueIniLookDown;
+                existing.SectionName = rp._systemName ?? string.Empty;
+                return existing;
+            }
+
+            var meta = new CachedRadarMeta
+            {
+                Profile = profile,
+                OriginalIniLookDownMult = trueIniLookDown,
+                SectionName = rp._systemName ?? string.Empty
+            };
+            _metaCache.Add(rp, meta);
+            RegisteredRadarCount++;
+            return meta;
+        }
+
+        internal static RadarProfile ResolveProfile(SensorSystemRadar ssr)
+        {
+            if (ssr?._radar?._rp == null)
+                return RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.X);
+
+            RadarParameters rp = ssr._radar._rp;
+            if (_metaCache.TryGetValue(rp, out CachedRadarMeta meta))
+                return meta.Profile;
+
+            CachedRadarMeta created = RegisterRadar(ssr, ssr._lookDownMultiplier);
+            return created != null
+                ? created.Profile
+                : RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.X);
+        }
+
+        internal static EnvironmentSnapshot CaptureEnvironmentSnapshot(bool forceRefresh = false)
+        {
+            double now = GameTime.missionElapsedTime;
+            if (!double.IsNegativeInfinity(_cachedEnvTime))
+            {
+                if (now < _cachedEnvTime - 1e-4)
+                    ClearMissionState();
+                else if (!forceRefresh && Math.Abs(now - _cachedEnvTime) < 1e-6)
+                    return _cachedEnv;
+            }
+
+            SeaPower.Environment env = Singleton<SeaPower.Environment>.InstanceExists()
+                ? Singleton<SeaPower.Environment>.Instance
+                : null;
+            int seaState = env != null ? env.SeaState : 0;
+            bool isRaining = env != null && env.IsRaining;
+            bool isSnowing = env != null && env.IsSnowing;
+            bool isFog = env != null && env.IsFog;
+            CloudCoverKind clouds = env != null
+                ? EnvironmentSnapshot.ParseCloudsCoverage(env.CloudsCoverage)
+                : CloudCoverKind.Clear;
+
+            float sunlight = 1f;
+            if (Singleton<DynamicSky>.InstanceExists())
+                sunlight = Singleton<DynamicSky>.Instance.getSunlightIntensity();
+
+            float windKnots = 0f;
+            float windDirX = 1f;
+            float windDirZ = 0f;
+            float cloudBaseM = 914f;
+            float cloudTopM = 3000f;
+            if (Singleton<CloudsManager>.InstanceExists())
+            {
+                CloudsManager cm = Singleton<CloudsManager>.Instance;
+                windKnots = cm.GetWindSpeedInKnots();
+                Vector3 wd = cm.GetWindDirectionVector();
+                windDirX = wd.x;
+                windDirZ = wd.z;
+
+                // Pitfall #8: Read live CloudsManager._cloudParameters (Unity -> meters, default ~9000 ft / 2743 m).
+                CloudParameters cp = RefCloudParams != null ? RefCloudParams(cm) : null;
+                if (cp != null)
+                {
+                    if (cp._cloudLayerBaseHeight > 0f)
+                        cloudBaseM = cp._cloudLayerBaseHeight * SpearUnits.MetersPerUnity;
+                    float endM = cp._cloudLayerBlendEndHeight * SpearUnits.MetersPerUnity;
+                    if (endM > cloudBaseM)
+                        cloudTopM = endM;
+                }
+            }
+
+            _cachedEnv = EnvironmentSnapshot.FromSeaState(
+                seaState,
+                now,
+                isRaining,
+                isSnowing,
+                isFog,
+                clouds,
+                cloudBaseM,
+                cloudTopM,
+                sunlight,
+                windKnots,
+                windDirX,
+                windDirZ);
+            if (env != null)
+                _cachedEnvTime = now;
+            return _cachedEnv;
+        }
+
+        internal static RadarTargetDomain ClassifyTargetDomain(ObjectBase target)
+        {
+            if (target == null)
+                return RadarTargetDomain.NonCombat;
+            if (target._type == ObjectBase.ObjectType.Chaff ||
+                target._type == ObjectBase.ObjectType.Noisemaker ||
+                target is LaunchTransient)
+                return RadarTargetDomain.NonCombat;
+            if (target.isAirTarget())
+                return RadarTargetDomain.Airborne;
+            if (target is LandUnit)
+                return RadarTargetDomain.LandUnit;
+            if (target is Submarine sub)
+                return sub.isSubmerged() ? RadarTargetDomain.SubmarinePeriscope : RadarTargetDomain.SurfaceVessel;
+            if (target is Vessel)
+                return RadarTargetDomain.SurfaceVessel;
+            return RadarTargetDomain.NonCombat;
+        }
+
+        internal static bool IsFriendlyTarget(ObjectBase host, ObjectBase target)
+            => host != null && target != null && host._taskforce != null && target._taskforce == host._taskforce;
+
+        internal static bool EvaluateFcrCoast(
+            SensorSystemRadar radar,
+            ObjectBase target,
+            in RadarProfile profile,
+            bool currentlyDetected,
+            bool hardFailure,
+            out bool isCoasting)
+        {
+            long key = MakeKey(radar, target);
+            if (!_fcrCoast.TryGetValue(key, out FcrCoastEntry entry))
+            {
+                entry = new FcrCoastEntry
+                {
+                    TargetName = target.DisplayNameShort ?? string.Empty,
+                    RadarName = radar._systemName ?? string.Empty
+                };
+            }
+
+            bool wasCoasting = entry.IsCoasting;
+            double now = GameTime.missionElapsedTime;
+            bool keepAlive = RadarPropagationMath.EvaluateFcrCoastDecision(
+                currentlyDetected,
+                hardFailure,
+                now,
+                ref entry.IsCoasting,
+                ref entry.CoastStartSec,
+                profile.FcrCoastSeconds);
+            entry.LastSeenMissionSec = now;
+            _fcrCoast[key] = entry;
+
+            if (entry.IsCoasting && !wasCoasting)
+                FcrCoastEvents++;
+            else if (!keepAlive && wasCoasting)
+                FcrBreakEvents++;
+
+            isCoasting = entry.IsCoasting;
+            return keepAlive;
+        }
+
+        internal static void RecordTelemetry(
+            SensorSystemRadar radar,
+            ObjectBase target,
+            RadarTargetDomain domain,
+            float distNm,
+            float r0Meters,
+            float rJamMeters,
+            in RadarPropagationResult res,
+            bool isFcrCoasting)
+        {
+            if (res.InLookdown && res.ClutterMultiplier < 0.95f) LookdownEvents++;
+            if (res.IsNotched) DopplerNotchEvents++;
+            if (res.IsMultipathDegraded) MultipathEvents++;
+            if (res.IsWaveShadowed) WaveShadowEvents++;
+            if (res.IsSurfaceSeaClutter) SurfaceSeaClutterEvents++;
+            if (res.IsWeatherDegraded) WeatherAttenEvents++;
+
+            if (!RadarDebugOverlay.IsOpen || radar?._baseObject == null || target == null)
+                return;
+
+            ObjectBase selected = Singleton<RenderPosition>.InstanceExists()
+                ? Singleton<RenderPosition>.Instance.getSelectedObject()
+                : null;
+            if (selected == null || radar._baseObject != selected)
+                return;
+
+            if (selected.UniqueID != _lastSelectedUnitUid)
+            {
+                _selectedContacts.Clear();
+                _lastSelectedUnitUid = selected.UniqueID;
+            }
+
+            long key = MakeKey(radar, target);
+            if (!_selectedContacts.TryGetValue(key, out RadarContactRecord rec))
+            {
+                if (_selectedContacts.Count >= 96)
+                    return;
+                rec = new RadarContactRecord();
+                _selectedContacts[key] = rec;
+            }
+
+            rec.RadarName = radar._systemName ?? string.Empty;
+            rec.TargetName = target.DisplayNameShort ?? string.Empty;
+            rec.TargetUid = target.UniqueID;
+            rec.TargetAltFt = Mathf.RoundToInt(Mathf.Max(0f, target.transform.position.y * SpearUnits.MetersPerUnity * 3.28084f));
+            rec.Domain = domain;
+            rec.DistNm = distNm;
+            rec.R0Nm = r0Meters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
+            rec.RJamNm = rJamMeters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
+            rec.ClutterMult = res.ClutterMultiplier;
+            rec.MultipathMult = res.MultipathMultiplier;
+            rec.WeatherMult = res.WeatherMultiplier;
+            rec.WaveFactor = res.WaveShadowFactor;
+            rec.RadialKt = res.RadialVelocityKt;
+            rec.FinalNm = res.FinalRangeMeters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
+            rec.IsNotched = res.IsNotched;
+            rec.IsWaveShadowed = res.IsWaveShadowed;
+            rec.IsFcrCoasting = isFcrCoasting;
+            rec.LastTime = GameTime.missionElapsedTime;
+        }
+
+        internal static void CopySelectedContacts(int selectedUnitUid, List<RadarContactRecord> dest)
+        {
+            dest.Clear();
+            if (selectedUnitUid == 0)
+            {
+                if (_lastSelectedUnitUid != 0)
+                {
+                    _selectedContacts.Clear();
+                    _lastSelectedUnitUid = 0;
+                }
+                return;
+            }
+
+            if (selectedUnitUid != _lastSelectedUnitUid)
+            {
+                _selectedContacts.Clear();
+                _lastSelectedUnitUid = selectedUnitUid;
+                return;
+            }
+
+            double now = GameTime.missionElapsedTime;
+            foreach (var kv in _selectedContacts)
+            {
+                if (now - kv.Value.LastTime <= 12.0)
+                    dest.Add(kv.Value);
+            }
+        }
+
+        internal static bool IsFcrCoasting(SensorSystemRadar radar, ObjectBase target)
+        {
+            long key = MakeKey(radar, target);
+            return _fcrCoast.TryGetValue(key, out FcrCoastEntry entry) && entry.IsCoasting;
+        }
+
+        internal static void UpdateSelectedContactCoastFlag(SensorSystemRadar radar, ObjectBase target, bool isCoasting)
+        {
+            if (!RadarDebugOverlay.IsOpen || radar == null || target == null)
+                return;
+            long key = MakeKey(radar, target);
+            if (_selectedContacts.TryGetValue(key, out RadarContactRecord rec))
+                rec.IsFcrCoasting = isCoasting;
+        }
+
+        private static long MakeKey(SensorSystemRadar radar, ObjectBase target)
+        {
+            int rId = radar != null ? radar.GetHashCode() : 0;
+            int tId = target != null ? target.UniqueID : 0;
+            return ((long)rId << 32) | (uint)tId;
+        }
+    }
+}
