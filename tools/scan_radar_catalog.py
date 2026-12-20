@@ -49,6 +49,10 @@ class RadarEntry:
     is_maritime_periscope_optimized: bool = False
     antenna_kind: str = "Mechanical2D"
     signal_class: str = "NonCoherentPulse"
+    array_topology: str = "None"
+    face_azimuth_offset_deg: float = 0.0
+    face_cant_deg: float = 0.0
+    max_elevation_deg: float = 55.0
     source_mod: str = "Vanilla"
     is_vanilla: bool = False
 
@@ -224,22 +228,32 @@ AESA_TOKENS = (
     "aesa", "spy-3", "spy3", "spy-4", "spy4", "spy-6", "spy6", "spy-7", "spy7", "spy-1e",
     "type_346", "type346", "type 346", "ljg-346", "ljg-xx",
     "apg-77", "apg77", "apg-79", "apg79", "apg-81", "apg81", "apg-82", "apg82", "apg-83", "apg83", "apg-85", "apg85",
-    "apg-63(v)2", "apg-63(v)3", "apg-63(v)4", "sps-550",
-    "sampson", "smart-l", "s1850m", "apar", "ceafar", "ceamount", "klj-5", "klj-7a", "klj-10a", "klj-11a",
-    "klj-15", "klj-16", "klj-35", "klj-50", "klc-500", "klc-600", "kj-3000", "kj3000", "mesa", "n036",
+    "apg-63(v)2", "apg-63(v)3", "apg-63(v)4", "j/apg-2", "sps-550",
+    "sampson", "smart-l", "smart_l", "s1850m", "apar", "ceafar", "ceamount", "ceaops",
+    "klj-5", "klj-7a", "klj-10a", "klj-11a",
+    "klj-15", "klj-16", "klj-35", "klj-50", "klc-500", "klc-600", "klc-7", "kj-3000", "kj3000", "mesa", "n036",
     "rbe2-aa", "rbe2_aa", "rbe2aa", "caesar", "captor-e", "el/m-2052", "e/lm-2052", "elm-2052", "elm-2248",
-    "apy-9", "fcs-3", "fcs3", "ops-24", "opy-1", "opy-2", "kronos", "mfra", "seafire", "sea_fire", "997", "artisan",
-    "ns100", "ns200", "sm400", "trs-4d", "5p20k", "5p-20k", "seastar", "es-05", "raven",
-    "zhuk-ae", "zhuk-a", "erieye", "seaspray_7500e",
+    "apy-9", "fcs-3", "fcs3", "ops-24", "ops24", "ops-50", "ops50", "opy-1", "opy-2",
+    "kronos", "mfra", "seafire", "sea_fire", "sea-fire", "997", "artisan",
+    "ns100", "ns200", "sm400", "trs-4d", "5p20k", "5p-20k", "poliment", "seastar", "es-05", "raven",
+    "zhuk-ae", "zhuk-a", "erieye", "seaspray_7500e", "seaspray5000e", "searchmaster",
+    "fps-117", "fps117", "seagiraffe_4a", "seagiraffe_1x", "lanza-n", "gf300",
+    "1893", "apq-181", "spexer_2000",
 )
 
 PESA_TOKENS = (
     "pesa", "spy-1", "spy1", "sps-32", "sps-33", "fps-108",
-    "top_dome", "topdome", "30n6", "92n6", "big_bird", "bigbird",
-    "64n6", "5n64", "mpq-53", "mpq-65",
+    "top_dome", "topdome", "30n6", "92n6", "grave_stone", "big_bird", "bigbird",
+    "64n6", "5n64", "91n6e", "36h6", "96l6", "9s36", "1rs2-1",
+    "mpq-53", "mpq-65", "mpq-64", "mpq64",
     "zaslon", "n011m", "irbis", "ht-233", "ht233", "arabel", "empar", "herakles", "tomb_stone",
-    "tombstone", "flap_lid", "flaplid", "sky_watch", "skywatch", "apg-76", "bars",
-    "5p27", "rfn_mf_rlk", "slc-14", "h-200", "h200",
+    "tombstone", "flap_lid", "flaplid", "sky_watch", "skywatch", "mars_passat", "apg-76", "bars",
+    "5p27", "5p-27", "furke", "rfn_mf_rlk", "slc-14", "h-200", "h200",
+    "apq-164", "e-801", "trs-3d", "mrr3d", "mrr_3d", "sea_giraffe_amb", "seagiraffe_amb", "elm-2238",
+)
+
+CIWS_RADAR_TOKENS = (
+    "mk15_blk", "mk_15_blk", "phalanx", "goalkeeper", "searam", "sea_ram", "ciws",
 )
 
 SLAVED_ILLUMINATOR_TOKENS = (
@@ -249,14 +263,15 @@ SLAVED_ILLUMINATOR_TOKENS = (
 
 MPA_PERISCOPE_TOKENS = (
     "aps-115", "aps-116", "aps-124", "aps-134", "aps-137", "aps-143", "aps-147", "aps-153",
-    "aps-154", "apy-10", "apy_10", "sea_spray", "seaspray", "searchwater", "ocean_master", "iguane", "agrion",
+    "aps-154", "apy-10", "apy_10", "sea_spray", "seaspray", "seaspray5000e", "searchwater", "searchmaster",
+    "ocean_master", "iguane", "agrion",
     "rdr-1500", "ospray", "osprey", "telephonics", "osminog", "berkut", "novella",
     "morskoi_zmei", "korshun", "klc-1", "klc-3", "klc-4", "klc-11", "aps-504",
 )
 
 AWACS_TOKENS = (
     "aps-20", "aps-96", "aps-125", "aps-138", "aps-145", "apy-1", "apy_1", "apy-2", "apy_2", "apy-9", "apy_9",
-    "mesa", "erieye", "klc-500", "klc-600", "kj-200", "kj-500", "kj-600", "kj-2000", "kj-3000", "kj3000",
+    "mesa", "erieye", "klc-500", "klc-600", "klc-7", "kj-200", "kj-500", "kj-600", "kj-2000", "kj-3000", "kj3000",
     "shmel", "e-801", "aewc", "awacs", "searchwater_aew", "searchwater_asac",
 )
 
@@ -264,12 +279,13 @@ MODERN_DIG_PD_TOKENS = (
     "apg-63(v)", "apg-65", "apg-68", "apg-70", "apg-71", "apg-73", "apy-2", "apy_2", "apy-10", "apy_10",
     "aps-138", "aps-145",
     "n010", "zhuk", "rdy", "rdi", "captor", "blue_vixen", "bluevixen", "foxhunter", "ps-05",
-    "sea_giraffe", "seagiraffe", "smart-s", "smarts", "mw-08", "mw08", "trs-3d", "trs3d",
+    "sea_giraffe", "seagiraffe", "smart-s", "smarts", "mw-08", "mw08", "trs-3d", "trs3d", "mrr3d", "mrr_3d",
     "spq-9b", "sps-48e", "sps-48f", "sps-48g",
-    "type_997", "type997", "spy-1d", "spy-1f", "92n6", "30n6e2", "5p20k", "5p-20k", "irbis", "n011m",
+    "type_997", "type997", "spy-1d", "spy-1f", "92n6", "grave_stone", "30n6e2", "5p20k", "5p-20k", "poliment",
+    "irbis", "n011m",
     "zaslon-m", "empar", "arabel", "herakles", "ht-233", "klj-", "ljg-368", "ljq-368",
-    "ljq-382", "ljq-384", "5p27", "fregat_m2", "mr760", "fregat_ma", "1893",
-    "1493", "e-801", "36h6", "96l6", "slc-14", "shmel-m", "mpq-65",
+    "ljq-382", "ljq-384", "5p27", "5p-27", "furke", "fregat_m2", "mr760", "fregat_ma", "1893",
+    "1493", "e-801", "36h6", "96l6", "91n6e", "9s36", "slc-14", "shmel-m", "mpq-65",
 )
 
 EARLY_PD_TOKENS = (
@@ -405,6 +421,107 @@ def classify_entry(
         entry.signal_class = "Mti"
         entry.is_3d = True
 
+    # Point-defense CIWS radars (Phalanx Mk 15, Goalkeeper, SeaRAM) are 3D high-elevation trackers (+85 deg),
+    # even when Workshop packs author them with Type=Search.
+    is_ciws_radar = contains_any(n, CIWS_RADAR_TOKENS)
+    if is_ciws_radar and entry.antenna_kind in ("Mechanical2D", "Mechanical3D"):
+        entry.antenna_kind = "Mechanical3D"
+        entry.is_3d = True
+        if entry.signal_class == "NonCoherentPulse":
+            entry.signal_class = "Mti" if "blk0" in n else "EarlyPulseDoppler"
+
+    # ArrayTopology, FaceAzimuthOffsetDeg, FaceCantDeg (strict precedence order!)
+    if entry.antenna_kind in ("Mechanical2D", "Mechanical3D"):
+        entry.array_topology = "None"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0
+    elif contains_any(n, ("erieye",)):
+        entry.array_topology = "SideLookingDual"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0
+    elif contains_any(n, ("mesa",)):
+        entry.array_topology = "SideLookingEndfire"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0
+    elif contains_any(n, ("ceafar",)):
+        entry.array_topology = "SixFaceFixed"
+        entry.face_azimuth_offset_deg = 30.0
+        entry.face_cant_deg = 15.0
+    elif contains_any(n, ("klc-500", "kj-3000", "kj3000")):
+        entry.array_topology = "ThreeFaceFixed"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0
+    elif contains_any(n, ("spy-3", "spy3", "spy-4", "spy4", "spy-6(v)3", "spy-6(v3)")):
+        entry.array_topology = "ThreeFaceFixed"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 15.0
+    elif contains_any(n, ("sps-32", "sps-33")):
+        entry.array_topology = "FourFaceFixed"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0
+    elif contains_any(n, (
+        "spy-1", "spy1", "spy-6(v)1", "spy-6(v1)", "spy-6(v)4", "spy-6(v4)", "spy-7", "spy7",
+        "apar", "type_346", "type346", "type 346", "ljg-346",
+        "5p-20k", "5p20k", "poliment", "mf rlk", "rfn_mf_rlk",
+        "seafire", "sea_fire", "sea-fire", "ceamount",
+        "opy-1", "opy-2", "ops-50", "ops50", "fcs-3", "fcs3",
+        "elm-2248", "sm400", "seastar", "trs-4d_nr", "seagiraffe_4a_nr",
+        "mars_passat", "sky_watch", "skywatch",
+    )):
+        entry.array_topology = "FourFaceFixed"
+        entry.face_azimuth_offset_deg = 45.0
+        entry.face_cant_deg = 15.0
+    elif contains_any(n, ("captor-e", "irbis", "n011m", "ps-05", "es-05", "raven")):
+        entry.array_topology = "RepositionableFace"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0
+    elif contains_any(n, (
+        "spy-6(v)2", "spy-6(v2)", "seaspray", "searchmaster", "fps-117", "fps117",
+        "sampson", "herakles", "empar", "arabel", "trs-4d", "trs-3d",
+        "seagiraffe", "sea_giraffe", "smart-l", "smart_l", "s1850m",
+        "big_bird", "bigbird", "91n6e", "36h6", "9s36", "1rs2-1",
+        "top_dome", "topdome", "30n6", "92n6", "grave_stone", "96l6",
+        "mpq-64", "mpq64", "5p-27", "5p27", "furke", "ops-24", "ops24",
+        "lanza-n", "gf300", "ceaops", "mrr3d", "mrr_3d", "elm-2238",
+        "artisan", "997", "kronos", "apy-9", "apy_9", "klc-600", "klc-7", "e-801",
+        "tombstone", "tomb_stone", "flap_lid", "flaplid", "ns100", "ns200",
+        "mfra", "sps-550", "ljg-xx", "ht-233", "ht233", "h-200", "h200", "slc-14",
+        "mpq-53", "mpq-65",
+    )):
+        entry.array_topology = "RotatingPhasedArray"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0 if (entry.is_awacs or entry.is_maritime_periscope_optimized) else 15.0
+    elif entry.radar_type in ("DirectedSearch", "Targeting"):
+        entry.array_topology = "SingleFixedFace"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0
+    else:
+        entry.array_topology = "RotatingPhasedArray"
+        entry.face_azimuth_offset_deg = 0.0
+        entry.face_cant_deg = 0.0 if (entry.is_awacs or entry.is_maritime_periscope_optimized) else 15.0
+
+    # MaxElevationDeg
+    is_bmd = ("bmd" in n) or contains_any(n, ("spy-6(v)1", "spy-6(v1)", "spy-6(v)4", "spy-6(v4)", "spy-7", "spy7", "smart_l_mm"))
+    if entry.is_awacs and not entry.is_maritime_periscope_optimized:
+        entry.max_elevation_deg = 30.0
+    elif is_bmd:
+        entry.max_elevation_deg = 83.0
+    elif is_ciws_radar:
+        entry.max_elevation_deg = 85.0
+    elif entry.radar_type == "Targeting":
+        if entry.array_topology in ("FourFaceFixed", "SixFaceFixed", "ThreeFaceFixed"):
+            entry.max_elevation_deg = 80.0
+        else:
+            entry.max_elevation_deg = 85.0
+    elif entry.array_topology in ("FourFaceFixed", "SixFaceFixed", "ThreeFaceFixed", "SingleFixedFace", "RepositionableFace"):
+        entry.max_elevation_deg = 80.0
+    elif entry.array_topology == "RotatingPhasedArray":
+        entry.max_elevation_deg = 78.0
+    elif entry.antenna_kind == "Mechanical3D":
+        entry.max_elevation_deg = 70.0
+    else:
+        entry.max_elevation_deg = 55.0
+
     # Band fallback from EW table or heuristics if sensors.ini omitted/used alias
     if not entry.normalized_band and ew_row:
         entry.normalized_band = normalize_band(ew_row.get("NormalizedBand") or "")
@@ -474,6 +591,10 @@ def write_outputs(entries: Dict[str, RadarEntry], out_dir: Path) -> None:
         "MaxRangeKm",
         "BeamWidthDeg",
         "SourceMod",
+        "ArrayTopology",
+        "FaceAzimuthOffsetDeg",
+        "FaceCantDeg",
+        "MaxElevationDeg",
     ]
     with csv_path.open("w", encoding="utf-8", newline="\n") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
@@ -494,15 +615,21 @@ def write_outputs(entries: Dict[str, RadarEntry], out_dir: Path) -> None:
                 "MaxRangeKm": f"{e.max_range_km:.1f}",
                 "BeamWidthDeg": f"{e.beam_width_deg:.2f}",
                 "SourceMod": e.source_mod,
+                "ArrayTopology": e.array_topology,
+                "FaceAzimuthOffsetDeg": f"{e.face_azimuth_offset_deg:.1f}",
+                "FaceCantDeg": f"{e.face_cant_deg:.1f}",
+                "MaxElevationDeg": f"{e.max_elevation_deg:.1f}",
             })
 
     vanilla_count = sum(1 for e in sorted_entries if e.is_vanilla)
     workshop_count = len(sorted_entries) - vanilla_count
     ant_counts = Counter(e.antenna_kind for e in sorted_entries)
     sig_counts = Counter(e.signal_class for e in sorted_entries)
+    topo_counts = Counter(e.array_topology for e in sorted_entries)
     slaved_count = sum(1 for e in sorted_entries if e.is_slaved_illuminator)
     mpa_count = sum(1 for e in sorted_entries if e.is_maritime_periscope_optimized)
     awacs_count = sum(1 for e in sorted_entries if e.is_awacs)
+    topo_lines = "\n".join(f"  - `{k}`: {v}" for k, v in sorted(topo_counts.items()))
 
     readme = f"""# SPEAR.Radar Data Catalogs
 
@@ -521,6 +648,8 @@ Generated deterministically by `python tools/scan_radar_catalog.py` from Vanilla
   - `Mti`: {sig_counts['Mti']}
   - `EarlyPulseDoppler`: {sig_counts['EarlyPulseDoppler']}
   - `ModernDigitalPd`: {sig_counts['ModernDigitalPd']}
+- **By `ArrayTopology`:**
+{topo_lines}
 - **Capability flags:** `IsSlavedIlluminator` = {slaved_count}, `IsMaritimePeriscopeOptimized` = {mpa_count}, `IsAwacs` = {awacs_count}
 
 ## `01_Radar_Profiles.csv` Schema
@@ -541,6 +670,10 @@ Generated deterministically by `python tools/scan_radar_catalog.py` from Vanilla
 | `MaxRangeKm` | Nominal `MaxRange` from `sensors.ini`. |
 | `BeamWidthDeg` | Nominal azimuth `BeamWidth` from `sensors.ini`. |
 | `SourceMod` | `Vanilla` or originating Workshop mod name. |
+| `ArrayTopology` | Phased-array geometry (`None`, `SingleFixedFace`, `RepositionableFace`, `FourFaceFixed`, `SixFaceFixed`, `ThreeFaceFixed`, `SideLookingEndfire`, `SideLookingDual`, `RotatingPhasedArray`). |
+| `FaceAzimuthOffsetDeg` | Azimuth offset of first fixed array face relative to platform forward (`0`, `30`, or `45` deg). |
+| `FaceCantDeg` | Upward tilt angle of the array face normal (`0` or `15` deg). |
+| `MaxElevationDeg` | Hard elevation zenith cutoff angle in degrees (`30` AWACS, `55` 2D, `70` 3D, `78` rotating PA, `80`/`83` fixed PA/BMD, `85` independent FCR). |
 
 ## Regenerate
 
@@ -552,6 +685,7 @@ python tools/scan_radar_catalog.py
     print(f"Wrote {len(sorted_entries)} radar profiles ({vanilla_count} vanilla, {workshop_count} workshop) to {csv_path}")
     print(f"  AntennaKind: {dict(ant_counts)}")
     print(f"  SignalClass: {dict(sig_counts)}")
+    print(f"  ArrayTopology: {dict(topo_counts)}")
     print(f"  Slaved={slaved_count}, MPA={mpa_count}, AWACS={awacs_count}")
 
 

@@ -172,6 +172,35 @@ namespace SPEAR.Core
                     if (TryFloat(v, out var fc)) e.FcrCoastSeconds = fc;
                     else warnings.Add($"{file}:{line} invalid FcrCoastSeconds '{v}'");
                     break;
+                case "arraytopology":
+                    if (RadarProfileCatalog.TryParseArrayTopology(v, out var topo)) e.ArrayTopology = topo;
+                    else warnings.Add($"{file}:{line} invalid ArrayTopology '{v}'");
+                    break;
+                case "faceazimuthoffsetdeg":
+                    if (TryFloat(v, out var azOff)) e.FaceAzimuthOffsetDeg = azOff;
+                    else warnings.Add($"{file}:{line} invalid FaceAzimuthOffsetDeg '{v}'");
+                    break;
+                case "facecantdeg":
+                    if (TryFloat(v, out var cant)) e.FaceCantDeg = cant;
+                    else warnings.Add($"{file}:{line} invalid FaceCantDeg '{v}'");
+                    break;
+                case "elevationrolloffstartdeg":
+                    if (TryFloat(v, out var rollStart)) e.ElevationRollOffStartDeg = rollStart;
+                    else warnings.Add($"{file}:{line} invalid ElevationRollOffStartDeg '{v}'");
+                    break;
+                case "maxelevationdeg":
+                    if (TryFloat(v, out var maxEl)) e.MaxElevationDeg = maxEl;
+                    else warnings.Add($"{file}:{line} invalid MaxElevationDeg '{v}'");
+                    break;
+                case "nominalsweepperiodsec":
+                    if (TryFloat(v, out var sweepSec)) e.NominalSweepPeriodSec = sweepSec;
+                    else warnings.Add($"{file}:{line} invalid NominalSweepPeriodSec '{v}'");
+                    break;
+                case "usessinglesweepconfirm":
+                    if (RadarProfileCatalog.TryParseBool(v, out var single))
+                        e.ConfirmMode = single ? RadarConfirmMode.SingleSweep : RadarConfirmMode.TwoSweep;
+                    else warnings.Add($"{file}:{line} invalid UsesSingleSweepConfirm '{v}'");
+                    break;
             }
         }
 

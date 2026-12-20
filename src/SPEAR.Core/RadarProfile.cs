@@ -35,6 +35,26 @@ namespace SPEAR.Core
         LandUnit = 4
     }
 
+    public enum RadarArrayTopology
+    {
+        None = 0,
+        SingleFixedFace = 1,
+        RepositionableFace = 2,
+        FourFaceFixed = 3,
+        SixFaceFixed = 4,
+        ThreeFaceFixed = 5,
+        SideLookingEndfire = 6,
+        SideLookingDual = 7,
+        RotatingPhasedArray = 8
+    }
+
+    public enum RadarConfirmMode
+    {
+        Default = 0,
+        SingleSweep = 1,
+        TwoSweep = 2
+    }
+
     /// <summary>
     /// Immutable orthogonal radar profile shared across SearchRadar, FireControlRadar,
     /// and launch/firing-gate range checks. Antenna steering is decoupled from DSP class.
@@ -61,6 +81,13 @@ namespace SPEAR.Core
         public readonly float MultipathResistance;
         public readonly float SurfaceClutterRejection;
         public readonly float FcrCoastSeconds;
+        public readonly RadarArrayTopology ArrayTopology;
+        public readonly float FaceAzimuthOffsetDeg;
+        public readonly float FaceCantDeg;
+        public readonly float ElevationRollOffStartDeg;
+        public readonly float MaxElevationDeg;
+        public readonly float NominalSweepPeriodSec;
+        public readonly RadarConfirmMode ConfirmMode;
         public readonly RadarDataProvenance Provenance;
 
         public RadarProfile(
@@ -83,7 +110,14 @@ namespace SPEAR.Core
             float multipathResistance,
             float surfaceClutterRejection,
             float fcrCoastSeconds,
-            RadarDataProvenance provenance)
+            RadarDataProvenance provenance,
+            RadarArrayTopology arrayTopology = RadarArrayTopology.None,
+            float faceAzimuthOffsetDeg = 0f,
+            float faceCantDeg = 0f,
+            float elevationRollOffStartDeg = -1f,
+            float maxElevationDeg = -1f,
+            float nominalSweepPeriodSec = 0f,
+            RadarConfirmMode confirmMode = RadarConfirmMode.Default)
         {
             Antenna = antenna;
             SignalClass = signalClass;
@@ -106,7 +140,97 @@ namespace SPEAR.Core
             MultipathResistance = Clamp(multipathResistance, 0f, 0.95f);
             SurfaceClutterRejection = Clamp(surfaceClutterRejection, 0f, 0.95f);
             FcrCoastSeconds = Clamp(fcrCoastSeconds, 0.5f, 6.0f);
+            ArrayTopology = (antenna == RadarAntennaKind.Mechanical2D || antenna == RadarAntennaKind.Mechanical3D)
+                ? RadarArrayTopology.None
+                : arrayTopology;
+            FaceAzimuthOffsetDeg = float.IsFinite(faceAzimuthOffsetDeg) ? faceAzimuthOffsetDeg : 0f;
+            FaceCantDeg = Clamp(faceCantDeg, -30f, 45f);
+            DeriveDefaultElevationEnvelope(
+                antenna, ArrayTopology, isAwacs, isMaritimePeriscopeOptimized, isTargeting,
+                out float defRollStart, out float defMaxEl);
+            float effMaxEl = (float.IsFinite(maxElevationDeg) && maxElevationDeg > 1f)
+                ? Clamp(maxElevationDeg, 10f, 90f)
+                : defMaxEl;
+            float effRollStart = (float.IsFinite(elevationRollOffStartDeg) && elevationRollOffStartDeg >= 0f)
+                ? Clamp(elevationRollOffStartDeg, 0f, effMaxEl - 1f)
+                : DeriveRollOffStartForMaxEl(effMaxEl, defRollStart, defMaxEl);
+            MaxElevationDeg = effMaxEl;
+            ElevationRollOffStartDeg = MathF.Min(effRollStart, MathF.Max(0f, effMaxEl - 1f));
+            NominalSweepPeriodSec = (float.IsFinite(nominalSweepPeriodSec) && nominalSweepPeriodSec > 0.01f)
+                ? Clamp(nominalSweepPeriodSec, 0.5f, 30.0f)
+                : 0f;
+            ConfirmMode = confirmMode;
             Provenance = provenance;
+        }
+
+        public static void DeriveDefaultElevationEnvelope(
+            RadarAntennaKind antenna,
+            RadarArrayTopology topology,
+            bool isAwacs,
+            bool isMaritimePeriscopeOptimized,
+            bool isTargeting,
+            out float rollOffStartDeg,
+            out float maxElDeg)
+        {
+            if (isAwacs && !isMaritimePeriscopeOptimized)
+            {
+                rollOffStartDeg = 20f;
+                maxElDeg = 30f;
+                return;
+            }
+
+            if (isTargeting)
+            {
+                if (topology == RadarArrayTopology.FourFaceFixed ||
+                    topology == RadarArrayTopology.SixFaceFixed ||
+                    topology == RadarArrayTopology.ThreeFaceFixed)
+                {
+                    rollOffStartDeg = 72f;
+                    maxElDeg = 80f;
+                    return;
+                }
+                rollOffStartDeg = 78f;
+                maxElDeg = 85f;
+                return;
+            }
+
+            switch (topology)
+            {
+                case RadarArrayTopology.FourFaceFixed:
+                case RadarArrayTopology.SixFaceFixed:
+                case RadarArrayTopology.ThreeFaceFixed:
+                case RadarArrayTopology.SingleFixedFace:
+                case RadarArrayTopology.RepositionableFace:
+                    rollOffStartDeg = 72f;
+                    maxElDeg = 80f;
+                    return;
+                case RadarArrayTopology.RotatingPhasedArray:
+                    rollOffStartDeg = 65f;
+                    maxElDeg = 78f;
+                    return;
+            }
+
+            if (antenna == RadarAntennaKind.Mechanical3D)
+            {
+                rollOffStartDeg = 55f;
+                maxElDeg = 70f;
+            }
+            else
+            {
+                rollOffStartDeg = 40f;
+                maxElDeg = 55f;
+            }
+        }
+
+        private static float DeriveRollOffStartForMaxEl(float maxEl, float defRollStart, float defMaxEl)
+        {
+            if (MathF.Abs(maxEl - defMaxEl) < 0.01f)
+                return defRollStart;
+            if (MathF.Abs(maxEl - 83f) < 0.5f)
+                return 72f;
+            if (MathF.Abs(maxEl - 30f) < 0.5f)
+                return 20f;
+            return MathF.Max(0f, maxEl - 12f);
         }
 
         public static float GetNominalWavelengthMeters(RfBand band) => band switch
@@ -133,7 +257,14 @@ namespace SPEAR.Core
             bool isSlavedIlluminator = false,
             bool isMaritimePeriscopeOptimized = false,
             bool isTargeting = false,
-            RadarDataProvenance provenance = RadarDataProvenance.Fallback)
+            RadarDataProvenance provenance = RadarDataProvenance.Fallback,
+            RadarArrayTopology arrayTopology = RadarArrayTopology.None,
+            float faceAzimuthOffsetDeg = 0f,
+            float faceCantDeg = 0f,
+            float elevationRollOffStartDeg = -1f,
+            float maxElevationDeg = -1f,
+            float nominalSweepPeriodSec = 0f,
+            RadarConfirmMode confirmMode = RadarConfirmMode.Default)
         {
             bool hasDoppler = signalClass != RadarSignalClass.NonCoherentPulse;
             float notchKt;
@@ -227,7 +358,14 @@ namespace SPEAR.Core
                 mpRes,
                 surfRej,
                 fcrCoast,
-                provenance);
+                provenance,
+                arrayTopology,
+                faceAzimuthOffsetDeg,
+                faceCantDeg,
+                elevationRollOffStartDeg,
+                maxElevationDeg,
+                nominalSweepPeriodSec,
+                confirmMode);
         }
 
         public RadarProfile WithOverrides(
@@ -243,23 +381,59 @@ namespace SPEAR.Core
             float? lookdownLandScale = null,
             float? multipathResistance = null,
             float? fcrCoastSeconds = null,
-            RadarDataProvenance provenance = RadarDataProvenance.External)
+            RadarDataProvenance provenance = RadarDataProvenance.External,
+            RadarArrayTopology? arrayTopology = null,
+            float? faceAzimuthOffsetDeg = null,
+            float? faceCantDeg = null,
+            float? elevationRollOffStartDeg = null,
+            float? maxElevationDeg = null,
+            float? nominalSweepPeriodSec = null,
+            RadarConfirmMode? confirmMode = null)
         {
             RadarAntennaKind effAnt = antenna ?? Antenna;
             RadarSignalClass effSig = signalClass ?? SignalClass;
             RfBand effBand = band ?? Band;
             bool effMpa = isMaritimePeriscopeOptimized ?? IsMaritimePeriscopeOptimized;
+            bool effAwacs = isAwacs ?? IsAwacs;
+            bool effIsMech = effAnt == RadarAntennaKind.Mechanical2D || effAnt == RadarAntennaKind.Mechanical3D;
+            RadarArrayTopology effTopo = arrayTopology ?? (effIsMech
+                ? RadarArrayTopology.None
+                : (ArrayTopology != RadarArrayTopology.None ? ArrayTopology : RadarArrayTopology.RotatingPhasedArray));
 
-            RadarProfile b = (antenna.HasValue || signalClass.HasValue || band.HasValue || isMaritimePeriscopeOptimized.HasValue)
+            bool rederive = antenna.HasValue || signalClass.HasValue || band.HasValue ||
+                isMaritimePeriscopeOptimized.HasValue || isAwacs.HasValue || arrayTopology.HasValue;
+            bool topologyOrAwacsChanged = (effTopo != ArrayTopology) || (effAwacs != IsAwacs) || (effMpa != IsMaritimePeriscopeOptimized);
+
+            float effAzOffset = faceAzimuthOffsetDeg ?? (topologyOrAwacsChanged
+                ? (effTopo == RadarArrayTopology.FourFaceFixed ? 45f : (effTopo == RadarArrayTopology.SixFaceFixed ? 30f : 0f))
+                : FaceAzimuthOffsetDeg);
+            float effCant = faceCantDeg ?? (topologyOrAwacsChanged
+                ? (effTopo == RadarArrayTopology.FourFaceFixed || effTopo == RadarArrayTopology.SixFaceFixed || effTopo == RadarArrayTopology.ThreeFaceFixed
+                    ? (effAwacs ? 0f : 15f)
+                    : (effTopo == RadarArrayTopology.RotatingPhasedArray && !effAwacs && !effMpa ? 15f : 0f))
+                : FaceCantDeg);
+            float effRollOff = elevationRollOffStartDeg ?? (topologyOrAwacsChanged ? -1f : ElevationRollOffStartDeg);
+            float effMaxEl = maxElevationDeg ?? (topologyOrAwacsChanged ? -1f : MaxElevationDeg);
+            float effSweep = nominalSweepPeriodSec ?? NominalSweepPeriodSec;
+            RadarConfirmMode effConfirm = confirmMode ?? ConfirmMode;
+
+            RadarProfile b = rederive
                 ? Create(
                     effAnt, effSig, effBand,
                     band.HasValue ? GetNominalWavelengthMeters(effBand) : WavelengthMeters,
                     is3D ?? Is3D,
-                    isAwacs ?? IsAwacs,
+                    effAwacs,
                     isSlavedIlluminator ?? IsSlavedIlluminator,
                     effMpa,
                     IsTargeting,
-                    provenance)
+                    provenance,
+                    effTopo,
+                    effAzOffset,
+                    effCant,
+                    effRollOff,
+                    effMaxEl,
+                    effSweep,
+                    effConfirm)
                 : this;
 
             float seaScale = lookdownSeaScale.HasValue ? Clamp(lookdownSeaScale.Value, 0.25f, 1.5f) : 1f;
@@ -273,7 +447,7 @@ namespace SPEAR.Core
                 b.Band,
                 b.WavelengthMeters,
                 is3D ?? b.Is3D,
-                isAwacs ?? b.IsAwacs,
+                effAwacs,
                 isSlavedIlluminator ?? b.IsSlavedIlluminator,
                 effMpa,
                 b.IsTargeting,
@@ -287,8 +461,28 @@ namespace SPEAR.Core
                 multipathResistance ?? b.MultipathResistance,
                 b.SurfaceClutterRejection,
                 fcrCoastSeconds ?? b.FcrCoastSeconds,
-                provenance);
+                provenance,
+                effTopo,
+                effAzOffset,
+                effCant,
+                elevationRollOffStartDeg ?? (topologyOrAwacsChanged ? -1f : b.ElevationRollOffStartDeg),
+                maxElevationDeg ?? (topologyOrAwacsChanged ? -1f : b.MaxElevationDeg),
+                effSweep,
+                effConfirm);
         }
+
+        public string ToShortTopologyLabel() => ArrayTopology switch
+        {
+            RadarArrayTopology.FourFaceFixed => "4-Face",
+            RadarArrayTopology.SixFaceFixed => "6-Face",
+            RadarArrayTopology.ThreeFaceFixed => "3-Face",
+            RadarArrayTopology.SingleFixedFace => "1-Face",
+            RadarArrayTopology.RepositionableFace => "Swash",
+            RadarArrayTopology.SideLookingDual => "Side",
+            RadarArrayTopology.SideLookingEndfire => "MESA",
+            RadarArrayTopology.RotatingPhasedArray => "RotPA",
+            _ => "Dish"
+        };
 
         public string ToShortBadge()
         {

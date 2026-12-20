@@ -9,6 +9,7 @@ SPEAR integrates its realism systems into one unified package. Active subsystems
 | **CEC** | 4-tier datalink sharing, realistic horizons, 1-hop relay, and battle-damage degradation | [CEC Guide](cec.md) |
 | **DynamicEW** | Directional jamming, anti-jam comms relay, counter-ARM, Auto-EW Crew, passive ESM, and live ELINT | [DynamicEW Guide](ew.md) |
 | **Seeker** | RF look-down clutter, Doppler notch, multipath, blind 3D INS coast, and physical chaff & active RF decoys | [Seeker Guide](seeker.md) |
+| **Radar** | Look-down clutter, Doppler notch, multipath, weather, FCR coast memory, array scan loss, scan cadence, and cone of silence | [Radar Guide](radar.md) |
 
 ---
 

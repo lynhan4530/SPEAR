@@ -42,10 +42,17 @@ namespace SPEAR.Radar.State
         internal float WeatherMult = 1f;
         internal float WaveFactor = 1f;
         internal float RadialKt;
+        internal float ScanMult = 1f;
+        internal float ElevationMult = 1f;
+        internal float OffBoresightDeg;
+        internal float ElevationDeg;
         internal float FinalNm;
         internal bool IsNotched;
         internal bool IsWaveShadowed;
         internal bool IsFcrCoasting;
+        internal bool IsZenithBlind;
+        internal bool IsForeAftBlind;
+        internal bool IsScanLossDegraded;
         internal double LastTime;
     }
 
@@ -82,6 +89,8 @@ namespace SPEAR.Radar.State
         internal static int WeatherAttenEvents;
         internal static int FcrCoastEvents;
         internal static int FcrBreakEvents;
+        internal static int ScanLossEvents;
+        internal static int ZenithBlindEvents;
 
         private static int _lastSelectedUnitUid;
 
@@ -102,6 +111,8 @@ namespace SPEAR.Radar.State
             WeatherAttenEvents = 0;
             FcrCoastEvents = 0;
             FcrBreakEvents = 0;
+            ScanLossEvents = 0;
+            ZenithBlindEvents = 0;
         }
 
         internal static void ClearRadarMetaCache()
@@ -418,6 +429,8 @@ namespace SPEAR.Radar.State
             if (res.IsWaveShadowed) WaveShadowEvents++;
             if (res.IsSurfaceSeaClutter) SurfaceSeaClutterEvents++;
             if (res.IsWeatherDegraded) WeatherAttenEvents++;
+            if (res.AntennaScanMultiplier < 0.96f || res.IsInForeAftBlindZone) ScanLossEvents++;
+            if (res.IsInZenithBlindCone) ZenithBlindEvents++;
 
             if (!RadarDebugOverlay.IsOpen || radar?._baseObject == null || target == null)
                 return;
@@ -456,10 +469,17 @@ namespace SPEAR.Radar.State
             rec.WeatherMult = res.WeatherMultiplier;
             rec.WaveFactor = res.WaveShadowFactor;
             rec.RadialKt = res.RadialVelocityKt;
+            rec.ScanMult = res.AntennaScanMultiplier;
+            rec.ElevationMult = res.ElevationMultiplier;
+            rec.OffBoresightDeg = res.OffBoresightDeg;
+            rec.ElevationDeg = res.ElevationDeg;
             rec.FinalNm = res.FinalRangeMeters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
             rec.IsNotched = res.IsNotched;
             rec.IsWaveShadowed = res.IsWaveShadowed;
             rec.IsFcrCoasting = isFcrCoasting;
+            rec.IsZenithBlind = res.IsInZenithBlindCone;
+            rec.IsForeAftBlind = res.IsInForeAftBlindZone;
+            rec.IsScanLossDegraded = res.AntennaScanMultiplier < 0.96f || res.ElevationMultiplier < 0.96f;
             rec.LastTime = GameTime.missionElapsedTime;
         }
 

@@ -27,6 +27,12 @@ namespace SPEAR.Radar.Tests
             TestPowerSumCombiner();
             TestFcrCoastHysteresis();
             TestExternalProfileParser(catalog);
+            TestAntennaCatalogTopologies(catalog);
+            TestPlanarArrayScanLoss(catalog);
+            TestElevationEnvelopeAndZenith();
+            TestAntennaWeatherOrdering();
+            TestScanCadenceAndConfirm();
+            TestAntennaExternalOverrides(catalog);
             TestNaNAndZeroGc();
 
             Console.WriteLine($"SPEAR.Radar.Tests: ALL {_passed} checks passed.");
@@ -500,6 +506,395 @@ namespace SPEAR.Radar.Tests
             catalog.ResetExternalEntries();
         }
 
+        private static void TestAntennaCatalogTopologies(RadarProfileCatalog catalog)
+        {
+            var spy1a = catalog.Classify("SPY-1A", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.7f, 463f, false);
+            Assert(spy1a.ArrayTopology == RadarArrayTopology.FourFaceFixed && MathF.Abs(spy1a.FaceAzimuthOffsetDeg - 45f) < 0.1f &&
+                MathF.Abs(spy1a.FaceCantDeg - 15f) < 0.1f && MathF.Abs(spy1a.MaxElevationDeg - 80f) < 0.1f,
+                "SPY-1A must be FourFaceFixed (45 deg offset, +15 deg cant, 80 deg max el)");
+
+            var sps32 = catalog.Classify("SPS-32", RfBand.Uhf, 0.60f, false, true, true, false, 0f, 1f, 7f, 740f, false);
+            Assert(sps32.ArrayTopology == RadarArrayTopology.FourFaceFixed && MathF.Abs(sps32.FaceAzimuthOffsetDeg) < 0.1f &&
+                MathF.Abs(sps32.FaceCantDeg) < 0.1f,
+                "SPS-32 (Enterprise) must be FourFaceFixed (0 deg offset, 0 deg cant)");
+
+            var spy3 = catalog.Classify("SPY-3", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 1.5f, 320f, false);
+            var spy4 = catalog.Classify("AN/SPY-4", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.5f, 625f, false);
+            var spy6v3 = catalog.Classify("eu_SPY-6(V3)", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 2.0f, 594f, false);
+            Assert(spy3.ArrayTopology == RadarArrayTopology.ThreeFaceFixed &&
+                spy4.ArrayTopology == RadarArrayTopology.ThreeFaceFixed &&
+                spy6v3.ArrayTopology == RadarArrayTopology.ThreeFaceFixed,
+                "SPY-3, SPY-4, and SPY-6(V3) must be ThreeFaceFixed");
+
+            var spy6v1 = catalog.Classify("eu_SPY-6(V1)", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.3f, 1163f, false);
+            var spy6v2 = catalog.Classify("eu_SPY-6(V2)", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 2.0f, 594f, false);
+            Assert(spy6v1.ArrayTopology == RadarArrayTopology.FourFaceFixed && MathF.Abs(spy6v1.MaxElevationDeg - 83f) < 0.1f,
+                "SPY-6(V1) must be FourFaceFixed with BMD 83 deg ceiling");
+            Assert(spy6v2.ArrayTopology == RadarArrayTopology.RotatingPhasedArray,
+                "SPY-6(V2) (EASR Rotator) must be RotatingPhasedArray");
+
+            var ceafar = catalog.Classify("CEAFAR", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 3f, 200f, false);
+            var ceamount = catalog.Classify("CEAMOUNT", RfBand.X, 0.03f, true, false, true, false, 0f, 1f, 1f, 100f, false);
+            Assert(ceafar.ArrayTopology == RadarArrayTopology.SixFaceFixed, "CEAFAR must be SixFaceFixed");
+            Assert(ceamount.ArrayTopology == RadarArrayTopology.FourFaceFixed, "CEAMOUNT must be FourFaceFixed");
+
+            var seaFireHyphen = catalog.Classify("Sea-fire-500", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 1.5f, 500f, false);
+            var trs4dNr = catalog.Classify("eu_TRS-4D_NR", RfBand.C, 0.055f, false, true, true, false, 0f, 1f, 1.5f, 250f, false);
+            var trs4dRot = catalog.Classify("eu_TRS-4D_Rot", RfBand.C, 0.055f, false, false, true, false, 0f, 1f, 1.5f, 250f, false);
+            Assert(seaFireHyphen.Antenna == RadarAntennaKind.Aesa && seaFireHyphen.ArrayTopology == RadarArrayTopology.FourFaceFixed,
+                "Sea-fire-500 must be Aesa FourFaceFixed");
+            Assert(trs4dNr.ArrayTopology == RadarArrayTopology.FourFaceFixed && trs4dRot.ArrayTopology == RadarArrayTopology.RotatingPhasedArray,
+                "eu_TRS-4D_NR must be FourFaceFixed and eu_TRS-4D_Rot must be RotatingPhasedArray");
+
+            var erieye = catalog.Classify("Erieye_ER", RfBand.S, 0.10f, false, true, true, false, 0f, 0.8f, 1f, 550f, true);
+            var mesa = catalog.Classify("AEWC_MESA", RfBand.L, 0.23f, false, true, true, false, 0f, 1f, 2f, 1000f, true);
+            Assert(erieye.ArrayTopology == RadarArrayTopology.SideLookingDual, "Erieye_ER must be SideLookingDual");
+            Assert(mesa.ArrayTopology == RadarArrayTopology.SideLookingEndfire, "AEWC_MESA must be SideLookingEndfire");
+
+            var captorE = catalog.Classify("Captor-E", RfBand.X, 0.03f, false, true, true, false, 0f, 0.9f, 1f, 240f, true);
+            var irbis = catalog.Classify("Irbis-E", RfBand.X, 0.03f, false, true, true, false, 0f, 0.9f, 1f, 350f, true);
+            var n011m = catalog.Classify("N011M", RfBand.X, 0.03f, false, true, true, false, 0f, 0.9f, 1f, 180f, true);
+            var ps05 = catalog.Classify("PS-05/A Mk4 AESA", RfBand.X, 0.03f, false, true, true, false, 0f, 0.9f, 1f, 222f, true);
+            Assert(captorE.ArrayTopology == RadarArrayTopology.RepositionableFace &&
+                MathF.Abs(captorE.MaxElevationDeg - 80f) < 0.1f &&
+                irbis.ArrayTopology == RadarArrayTopology.RepositionableFace &&
+                n011m.ArrayTopology == RadarArrayTopology.RepositionableFace &&
+                ps05.ArrayTopology == RadarArrayTopology.RepositionableFace,
+                "Swashplate fighter arrays must be RepositionableFace with 80 deg MaxElevationDeg");
+
+            var zaslon = catalog.Classify("Zaslon", RfBand.X, 0.03f, false, true, true, false, 0f, 0.8f, 2f, 200f, true);
+            var mfRlk = catalog.Classify("MF RLK Zaslon (P2027)", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 1f, 200f, false);
+            Assert(zaslon.ArrayTopology == RadarArrayTopology.SingleFixedFace, "MiG-31 Zaslon must be SingleFixedFace");
+            Assert(mfRlk.ArrayTopology == RadarArrayTopology.FourFaceFixed, "Naval MF RLK Zaslon must be FourFaceFixed");
+
+            var seaspray = catalog.Classify("Seaspray_7500E", RfBand.X, 0.03f, false, true, false, true, 0f, 1f, 2f, 490f, true);
+            var fps117 = catalog.Classify("AN/FPS-117", RfBand.L, 0.23f, false, false, true, false, 0f, 1f, 3.4f, 460f, false);
+            var japg2 = catalog.Classify("J/APG-2", RfBand.X, 0.03f, false, true, true, false, 0f, 0.9f, 2f, 200f, true);
+            var poliment = catalog.Classify("Poliment", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 2f, 220f, false);
+            var marsPassat = catalog.Classify("Mars_Passat", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 2f, 400f, false);
+            var graveStone = catalog.Classify("Grave_Stone", RfBand.X, 0.03f, true, false, true, false, 0f, 1f, 0.5f, 400f, false);
+            var r96l6 = catalog.Classify("96L6", RfBand.C, 0.055f, false, false, true, false, 0f, 1f, 1.5f, 300f, false);
+            var mpq64 = catalog.Classify("scn_AN_MPQ64F1", RfBand.X, 0.03f, false, false, true, false, 0f, 1f, 2f, 75f, false);
+            Assert(seaspray.ArrayTopology == RadarArrayTopology.RotatingPhasedArray, "Seaspray_7500E must be RotatingPhasedArray");
+            Assert(fps117.Antenna == RadarAntennaKind.Aesa && fps117.ArrayTopology == RadarArrayTopology.RotatingPhasedArray, "AN/FPS-117 must be Aesa RotatingPhasedArray");
+            Assert(japg2.Antenna == RadarAntennaKind.Aesa && japg2.ArrayTopology == RadarArrayTopology.SingleFixedFace, "J/APG-2 must be Aesa SingleFixedFace");
+            Assert(poliment.Antenna == RadarAntennaKind.Aesa && poliment.ArrayTopology == RadarArrayTopology.FourFaceFixed, "Poliment must be Aesa FourFaceFixed");
+            Assert(marsPassat.Antenna == RadarAntennaKind.Pesa && marsPassat.ArrayTopology == RadarArrayTopology.FourFaceFixed, "Mars_Passat must be Pesa FourFaceFixed");
+            Assert(graveStone.Antenna == RadarAntennaKind.Pesa && graveStone.ArrayTopology == RadarArrayTopology.RotatingPhasedArray, "Grave_Stone must be Pesa RotatingPhasedArray");
+            Assert(r96l6.Antenna == RadarAntennaKind.Pesa && r96l6.ArrayTopology == RadarArrayTopology.RotatingPhasedArray, "96L6 must be Pesa RotatingPhasedArray");
+            Assert(mpq64.Antenna == RadarAntennaKind.Pesa && mpq64.ArrayTopology == RadarArrayTopology.RotatingPhasedArray, "scn_AN_MPQ64F1 must be Pesa RotatingPhasedArray");
+
+            var klc500 = catalog.Classify("KLC-500", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2f, 770f, true);
+            var klc600 = catalog.Classify("KLC-600", RfBand.Uhf, 0.60f, false, false, true, false, 0f, 1f, 2f, 750f, true);
+            var apy9 = catalog.Classify("AN/APY-9", RfBand.Uhf, 0.60f, false, false, true, false, 0f, 1f, 2f, 740f, true);
+            Assert(klc500.ArrayTopology == RadarArrayTopology.ThreeFaceFixed && klc500.IsAwacs, "KLC-500 must be ThreeFaceFixed AWACS");
+            Assert(klc600.ArrayTopology == RadarArrayTopology.RotatingPhasedArray && klc600.IsAwacs, "KLC-600 must be RotatingPhasedArray AWACS");
+            Assert(apy9.ArrayTopology == RadarArrayTopology.RotatingPhasedArray && apy9.IsAwacs, "AN/APY-9 must be RotatingPhasedArray AWACS");
+
+            var mk15 = catalog.Classify("eu_Mk15_blk0_radar", RfBand.Ku, 0.02f, false, false, true, false, 0f, 1f, 2f, 12f, false);
+            var goalkeeper = catalog.Classify("eu_goalkeeper_radar", RfBand.Ku, 0.02f, false, false, true, false, 0f, 1f, 2f, 12f, false);
+            Assert(mk15.Antenna == RadarAntennaKind.Mechanical3D && MathF.Abs(mk15.MaxElevationDeg - 85f) < 0.1f &&
+                goalkeeper.Antenna == RadarAntennaKind.Mechanical3D && MathF.Abs(goalkeeper.MaxElevationDeg - 85f) < 0.1f,
+                "CIWS radars (Phalanx/Goalkeeper) must be Mechanical3D with +85 deg zenith reach");
+
+            // Unlisted 400km fighter DirectedSearch must NOT be classified as AWACS.
+            var unlistedFighter = catalog.Classify("Future_Unlisted_Fighter_X", RfBand.X, 0.03f, false, true, true, false, 0f, 0.9f, 1.5f, 400f, true);
+            Assert(!unlistedFighter.IsAwacs, "Unlisted 400km fighter DirectedSearch must NOT be tagged IsAwacs");
+        }
+
+        private static Vec3 DirFromAzEl(float azDeg, float elDeg)
+        {
+            float az = azDeg * MathF.PI / 180f;
+            float el = elDeg * MathF.PI / 180f;
+            float ce = MathF.Cos(el);
+            return new Vec3(MathF.Sin(az) * ce, MathF.Sin(el), MathF.Cos(az) * ce);
+        }
+
+        private static void TestPlanarArrayScanLoss(RadarProfileCatalog catalog)
+        {
+            Vec3 origin = new Vec3(0f, 0f, 0f);
+            Vec3 fwd = new Vec3(0f, 0f, 1f);
+            Vec3 up = new Vec3(0f, 1f, 0f);
+            float distU = 10f * SpearUnits.UnityPerNmi;
+
+            // SingleFixedFace fighter AESA
+            var f22 = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.X,
+                arrayTopology: RadarArrayTopology.SingleFixedFace);
+            var e0 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in f22, origin, DirFromAzEl(0f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, false, true, true);
+            var e30 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in f22, origin, DirFromAzEl(30f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, false, true, true);
+            var e60 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in f22, origin, DirFromAzEl(60f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, false, true, true);
+            var e76 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in f22, origin, DirFromAzEl(76f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, false, true, true);
+            var eEst = RadarAntennaMath.EvaluateAntennaGainAndElevation(in f22, origin, DirFromAzEl(130f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, true, true, true);
+            Assert(MathF.Abs(e0.ScanLossMultiplier - 1f) < 0.01f, $"0 deg should be ~1.00, got {e0.ScanLossMultiplier:F3}");
+            Assert(MathF.Abs(e30.ScanLossMultiplier - 0.91f) < 0.02f, $"30 deg should be ~0.91, got {e30.ScanLossMultiplier:F3}");
+            Assert(MathF.Abs(e60.ScanLossMultiplier - 0.64f) < 0.02f, $"60 deg should be ~0.64, got {e60.ScanLossMultiplier:F3}");
+            Assert(e76.IsHardBlind && e76.IsInForeAftBlindZone && !e76.IsInZenithBlindCone,
+                "76 deg SingleFixedFace must be hard fore/aft blind, not zenith blind");
+            Assert(!eEst.IsHardBlind && MathF.Abs(eEst.ScanLossMultiplier - 1f) < 0.001f,
+                "IsRangeEstimate on aircraft SingleFixedFace must evaluate at boresight 1.0");
+
+            // RepositionableFace (Captor-E swashplate +/- 35 deg)
+            var captor = catalog.Classify("Captor-E", RfBand.X, 0.03f, false, true, true, false, 0f, 0.9f, 1f, 240f, true);
+            var c35 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in captor, origin, DirFromAzEl(35f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, false, true, true);
+            var c80 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in captor, origin, DirFromAzEl(80f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, false, true, true);
+            var c106 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in captor, origin, DirFromAzEl(106f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(MathF.Abs(c35.ScanLossMultiplier - 1f) < 0.01f, $"Captor-E at 35 deg should be ~1.00, got {c35.ScanLossMultiplier:F3}");
+            Assert(MathF.Abs(c80.ScanLossMultiplier - 0.80f) < 0.02f, $"Captor-E at 80 deg should be ~0.80, got {c80.ScanLossMultiplier:F3}");
+            Assert(c106.IsHardBlind, "Captor-E at 106 deg must be hard blind");
+
+            // FourFaceFixed Aegis (+45 deg offset, +15 deg cant) vs Enterprise SPS-32 (0 deg, 0 deg)
+            var spy1a = catalog.Classify("SPY-1A", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.7f, 463f, false);
+            var spyBow = RadarAntennaMath.EvaluateAntennaGainAndElevation(in spy1a, origin, DirFromAzEl(0f, 5f) * distU,
+                fwd, up, fwd, false, false, -181f, 181f, 91f, 1.7f, RadarTargetDomain.Airborne, false, true, true);
+            var spyQtr = RadarAntennaMath.EvaluateAntennaGainAndElevation(in spy1a, origin, DirFromAzEl(45f, 5f) * distU,
+                fwd, up, fwd, false, false, -181f, 181f, 91f, 1.7f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(spyQtr.ScanLossMultiplier > spyBow.ScanLossMultiplier + 0.15f,
+                $"SPY-1A quarter ({spyQtr.ScanLossMultiplier:F2}) must beat bow ({spyBow.ScanLossMultiplier:F2})");
+
+            var sps32 = catalog.Classify("SPS-32", RfBand.Uhf, 0.60f, false, true, true, false, 0f, 1f, 7f, 740f, false);
+            var entBow = RadarAntennaMath.EvaluateAntennaGainAndElevation(in sps32, origin, DirFromAzEl(0f, 0f) * distU,
+                fwd, up, fwd, false, false, -181f, 181f, 91f, 7f, RadarTargetDomain.Airborne, false, true, true);
+            var entQtr = RadarAntennaMath.EvaluateAntennaGainAndElevation(in sps32, origin, DirFromAzEl(45f, 0f) * distU,
+                fwd, up, fwd, false, false, -181f, 181f, 91f, 7f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(entBow.ScanLossMultiplier > entQtr.ScanLossMultiplier + 0.15f,
+                $"SPS-32 bow ({entBow.ScanLossMultiplier:F2}) must beat quarter ({entQtr.ScanLossMultiplier:F2})");
+
+            // SixFaceFixed (CEAFAR) & ThreeFaceFixed (SPY-3)
+            var ceafar = catalog.Classify("CEAFAR", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 3f, 200f, false);
+            var ceaMin = RadarAntennaMath.EvaluateAntennaGainAndElevation(in ceafar, origin, DirFromAzEl(0f, 15f) * distU,
+                fwd, up, fwd, false, false, -181f, 181f, 91f, 3f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(ceaMin.ScanLossMultiplier > 0.88f, $"CEAFAR worst azimuth should be >= 0.88, got {ceaMin.ScanLossMultiplier:F3}");
+
+            var spy3 = catalog.Classify("SPY-3", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 1.5f, 320f, false);
+            var s3Min = RadarAntennaMath.EvaluateAntennaGainAndElevation(in spy3, origin, DirFromAzEl(60f, 15f) * distU,
+                fwd, up, fwd, false, false, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(MathF.Abs(s3Min.ScanLossMultiplier - 0.64f) < 0.03f, $"SPY-3 worst azimuth (60 deg) should be ~0.64, got {s3Min.ScanLossMultiplier:F3}");
+
+            // SideLookingDual (Erieye) & pure-zenith NaN guard
+            var erieye = catalog.Classify("Erieye_ER", RfBand.S, 0.10f, false, true, true, false, 0f, 0.8f, 1f, 550f, true);
+            var eriBeam = RadarAntennaMath.EvaluateAntennaGainAndElevation(in erieye, origin, DirFromAzEl(90f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1f, RadarTargetDomain.Airborne, false, true, true);
+            var eriBlind = RadarAntennaMath.EvaluateAntennaGainAndElevation(in erieye, origin, DirFromAzEl(10f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1f, RadarTargetDomain.Airborne, false, true, true);
+            var eriZenith = RadarAntennaMath.EvaluateAntennaGainAndElevation(in erieye, origin, new Vec3(0f, 1000f * SpearUnits.UnityPerMeter, 0f),
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(MathF.Abs(eriBeam.ScanLossMultiplier - 1f) < 0.02f, "Erieye beam must be ~1.00");
+            Assert(eriBlind.IsHardBlind && eriBlind.IsInForeAftBlindZone, "Erieye 10 deg off nose must be fore/aft blind");
+            Assert(float.IsFinite(eriZenith.ScanLossMultiplier) && eriZenith.IsInZenithBlindCone, "Erieye straight overhead must be finite zenith blind");
+
+            // SideLookingEndfire (MESA)
+            var mesa = catalog.Classify("AEWC_MESA", RfBand.L, 0.23f, false, true, true, false, 0f, 1f, 2f, 1000f, true);
+            var mesaBeam = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mesa, origin, DirFromAzEl(90f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 2f, RadarTargetDomain.Airborne, false, true, true);
+            var mesaNose = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mesa, origin, DirFromAzEl(0f, 0f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 2f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(MathF.Abs(mesaBeam.ScanLossMultiplier - 1f) < 0.02f, "MESA beam must be ~1.00");
+            Assert(MathF.Abs(mesaNose.ScanLossMultiplier - 0.68f) < 0.02f && mesaNose.OffBoresightDeg < 60f,
+                $"MESA nose must be ~0.68 with consistent off-boresight angle, got {mesaNose.ScanLossMultiplier:F3} / {mesaNose.OffBoresightDeg:F1}");
+
+            // RotatingPhasedArray azimuth invariance
+            var rotPa = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+                arrayTopology: RadarArrayTopology.RotatingPhasedArray, faceCantDeg: 15f);
+            var r0 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in rotPa, origin, DirFromAzEl(0f, 15f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
+            var r135 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in rotPa, origin, DirFromAzEl(135f, 15f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(MathF.Abs(r0.ScanLossMultiplier - r135.ScanLossMultiplier) < 1e-4f, "RotatingPhasedArray must be azimuth-invariant");
+
+            // MountRotatable & 360-deg land SAM fallback + wrap-around stern ViewArcs
+            Assert(RadarAntennaMath.ResolveEffectiveTopology(in f22, false, true, 90f) == RadarArrayTopology.RotatingPhasedArray,
+                "Rotatable mount must never resolve to SingleFixedFace");
+            Assert(RadarAntennaMath.ResolveEffectiveTopology(in f22, false, false, 360f) == RadarArrayTopology.RotatingPhasedArray,
+                "360-deg land SAM must resolve to RotatingPhasedArray");
+            RadarAntennaMath.ComputeArcWidthAndCenter(135f, -135f, out float arcW, out float arcC);
+            Assert(MathF.Abs(arcW - 90f) < 0.01f && MathF.Abs(MathF.Abs(arcC) - 180f) < 0.01f,
+                $"Wrap-around 135,-135 must give width=90, center=180; got {arcW:F1}, {arcC:F1}");
+        }
+
+        private static void TestElevationEnvelopeAndZenith()
+        {
+            Vec3 origin = new Vec3(0f, 0f, 0f);
+            Vec3 fwd = new Vec3(0f, 0f, 1f);
+            Vec3 up = new Vec3(0f, 1f, 0f);
+            float distU = 5f * SpearUnits.UnityPerNmi;
+
+            var mech2D = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.Mti, RfBand.L);
+            var m40 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mech2D, origin, DirFromAzEl(0f, 40f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 91f, 2f, RadarTargetDomain.Airborne, false, true, true);
+            var m48 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mech2D, origin, DirFromAzEl(0f, 48f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 91f, 2f, RadarTargetDomain.Airborne, false, true, true);
+            var m56 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mech2D, origin, DirFromAzEl(0f, 56f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 91f, 2f, RadarTargetDomain.Airborne, false, true, true);
+            var mNeg = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mech2D, origin, DirFromAzEl(0f, -30f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 91f, 2f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(MathF.Abs(m40.ElevationMultiplier - 1f) < 0.01f, "2D dish at 40 deg should be 1.00");
+            Assert(m48.ElevationMultiplier < 0.70f && m48.ElevationMultiplier > 0.45f, $"2D dish at 48 deg should taper, got {m48.ElevationMultiplier:F3}");
+            Assert(m56.IsHardBlind && m56.IsInZenithBlindCone, "2D dish at 56 deg must be zenith blind");
+            Assert(MathF.Abs(mNeg.ElevationMultiplier - 1f) < 1e-4f && !mNeg.IsHardBlind, "Non-AWACS negative look-down must never be zenith-clipped");
+
+            // AWACS symmetric +/- 20..30 deg across ALL combat domains (incl. SurfaceVessel underneath) vs MPA exemption
+            var awacs = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.EarlyPulseDoppler, RfBand.Uhf, isAwacs: true);
+            var awNeg32 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in awacs, origin, DirFromAzEl(0f, -32f) * distU,
+                fwd, up, fwd, true, true, -181f, 181f, 91f, 5f, RadarTargetDomain.Airborne, false, true, true);
+            var awShipUnder = RadarAntennaMath.EvaluateAntennaGainAndElevation(in awacs, origin, DirFromAzEl(0f, -60f) * distU,
+                fwd, up, fwd, true, true, -181f, 181f, 91f, 5f, RadarTargetDomain.SurfaceVessel, false, true, true);
+            var shipNeg = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mech2D, origin, DirFromAzEl(0f, -30f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 91f, 2f, RadarTargetDomain.SurfaceVessel, false, true, true);
+            Assert(awNeg32.IsHardBlind && awNeg32.IsInZenithBlindCone, "AWACS at -32 deg underbelly must be zenith blind");
+            Assert(awShipUnder.IsHardBlind && awShipUnder.IsInZenithBlindCone, "AWACS looking straight down (-60 deg) at SurfaceVessel must be underbelly zenith blind");
+            Assert(!shipNeg.IsHardBlind && MathF.Abs(shipNeg.ElevationMultiplier - 1f) < 1e-4f, "Non-AWACS ship radar looking down at SurfaceVessel must stay 1.00");
+
+            var mpaAwacs = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.Mti, RfBand.X,
+                isAwacs: true, isMaritimePeriscopeOptimized: true);
+            var mpaNeg32 = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mpaAwacs, origin, DirFromAzEl(0f, -32f) * distU,
+                fwd, up, fwd, true, true, -181f, 181f, 91f, 3f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(!mpaNeg32.IsHardBlind, "MPA belly radome must be exempt from AWACS underbelly blind cone");
+
+            // Combined horizontal + zenith blind must still report IsInZenithBlindCone = true
+            var erieye = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+                isAwacs: true, arrayTopology: RadarArrayTopology.SideLookingDual);
+            var both = RadarAntennaMath.EvaluateAntennaGainAndElevation(in erieye, origin, DirFromAzEl(0f, 40f) * distU,
+                fwd, up, fwd, true, false, -181f, 181f, 91f, 1f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(both.IsHardBlind && both.IsInForeAftBlindZone && both.IsInZenithBlindCone,
+                "Combined horizontal + zenith blind must set BOTH flags");
+
+            // Tighter vertical ViewArc clamp must never produce NaN
+            var tightArc = RadarAntennaMath.EvaluateAntennaGainAndElevation(in mech2D, origin, DirFromAzEl(0f, 35f) * distU,
+                fwd, up, fwd, false, true, -181f, 181f, 30f, 2f, RadarTargetDomain.Airborne, false, true, true);
+            Assert(float.IsFinite(tightArc.ElevationMultiplier) && tightArc.IsInZenithBlindCone,
+                "Tighter vertical ViewArc (30 deg) must clamp cleanly without NaN");
+        }
+
+        private static void TestAntennaWeatherOrdering()
+        {
+            var p = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.Ku,
+                arrayTopology: RadarArrayTopology.SingleFixedFace);
+            var storm = EnvironmentSnapshot.FromSeaState(5, isRaining: true, clouds: CloudCoverKind.Overcast, cloudTopMeters: 3000f);
+            Vec3 sPos = new Vec3(0f, 50f * SpearUnits.UnityPerMeter, 0f);
+            Vec3 tPos = new Vec3(10f * SpearUnits.UnityPerNmi, 200f * SpearUnits.UnityPerMeter, 0f);
+            Vec3 tVel = new Vec3(-300f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+
+            var ant = new AntennaEval(0.64f, 1f, 60f, 0.5f, 2f, false, false, false, true);
+            var resBefore = RadarPropagationMath.Evaluate(in p, in storm, sPos, tPos, tVel, 200f, 10f, -1f, 10f, false,
+                RadarTargetDomain.Airborne, 1, 2, 120000f, 120000f, false, true, true, true, true, in ant);
+            var resPost = RadarPropagationMath.Evaluate(in p, in storm, sPos, tPos, tVel, 200f, 10f, -1f, 10f, false,
+                RadarTargetDomain.Airborne, 1, 2, 120000f, 120000f, false, true, true, true, true);
+            Assert(resBefore.WeatherMultiplier > resPost.WeatherMultiplier + 0.01f,
+                $"Applying scan loss before Lambert-W rain must give higher weather mult ({resBefore.WeatherMultiplier:F3} vs {resPost.WeatherMultiplier:F3})");
+
+            var blindAnt = new AntennaEval(0f, 0f, 80f, 80f, 4f, true, false, true, true);
+            var blindRes = RadarPropagationMath.Evaluate(in p, in storm, sPos, tPos, tVel, 200f, 10f, -1f, 10f, false,
+                RadarTargetDomain.Airborne, 1, 2, 120000f, 120000f, false, true, true, true, true, in blindAnt);
+            Assert(blindRes.FinalRangeMeters == 0f && blindRes.IsHardAntennaBlind && blindRes.IsInZenithBlindCone,
+                "Hard blind antenna eval must short-circuit FinalRangeMeters to 0");
+        }
+
+        private static void TestScanCadenceAndConfirm()
+        {
+            var mechSearch = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.Mti, RfBand.L);
+            Assert(MathF.Abs(RadarAntennaMath.ResolveEffectiveSweepPeriod(in mechSearch, false, 0f, false, 1f) - 4.0f) < 0.01f,
+                "RPM=0 mechanical Search must fall back to 4.0 s");
+            Assert(MathF.Abs(RadarAntennaMath.ResolveEffectiveSweepPeriod(in mechSearch, false, 12f, false, 1f) - 12.0f) < 0.01f,
+                "Mechanical Search with OODA OFF must keep physical 12 s period");
+            Assert(MathF.Abs(RadarAntennaMath.ResolveEffectiveSweepPeriod(in mechSearch, false, 20f, true, 2.0f) - 30.0f) < 0.01f,
+                "Sweep period must clamp at 30.0 s");
+            Assert(RadarAntennaMath.RequiresTwoSweepConfirm(in mechSearch, false, false),
+                "Mechanical rotating Search must require 2-sweep confirm");
+
+            var rotPa = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+                arrayTopology: RadarArrayTopology.RotatingPhasedArray);
+            var rotMpa = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.X,
+                isMaritimePeriscopeOptimized: true, arrayTopology: RadarArrayTopology.RotatingPhasedArray);
+            Assert(!RadarAntennaMath.RequiresTwoSweepConfirm(in rotPa, false, true),
+                "Rotating AESA must confirm on 1 sweep");
+            Assert(MathF.Abs(RadarAntennaMath.ResolveEffectiveSweepPeriod(in rotMpa, true, 0f, false, 1f) - 2.0f) < 0.01f,
+                "Seaspray/MPA RotatingPhasedArray DirectedSearch must fall back to 2.0 s");
+
+            var fourFaceAesa = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+                arrayTopology: RadarArrayTopology.FourFaceFixed);
+            var fourFacePesa = RadarProfile.Create(RadarAntennaKind.Pesa, RadarSignalClass.EarlyPulseDoppler, RfBand.S,
+                arrayTopology: RadarArrayTopology.FourFaceFixed);
+            Assert(MathF.Abs(RadarAntennaMath.ResolveEffectiveSweepPeriod(in fourFaceAesa, false, 10f, false, 1f) - 1.5f) < 0.01f,
+                "FourFaceFixed AESA authored as Search must use 1.5 s electronic revisit");
+            Assert(MathF.Abs(RadarAntennaMath.ResolveEffectiveSweepPeriod(in fourFacePesa, true, 0f, false, 1f) - 2.0f) < 0.01f,
+                "FourFaceFixed PESA must use 2.0 s electronic revisit");
+
+            var mechFighter = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.EarlyPulseDoppler, RfBand.X);
+            Assert(MathF.Abs(RadarAntennaMath.ResolveEffectiveSweepPeriod(in mechFighter, true, 0f, false, 1f) - 3.5f) < 0.01f,
+                "Mechanical fighter DirectedSearch must use 3.5 s bar-scan frame");
+            Assert(!RadarAntennaMath.RequiresTwoSweepConfirm(in mechFighter, true, false),
+                "Mechanical fighter DirectedSearch with OODA OFF uses 1-sweep raw paint");
+            Assert(RadarAntennaMath.RequiresTwoSweepConfirm(in mechFighter, true, true),
+                "Mechanical fighter DirectedSearch with OODA ON requires 2-sweep confirm");
+        }
+
+        private static void TestAntennaExternalOverrides(RadarProfileCatalog catalog)
+        {
+            string ini = "[Radar:Custom_Antenna_Upgrade]\n" +
+                "AntennaKind=Aesa\n" +
+                "ArrayTopology=FourFaceFixed\n" +
+                "FaceAzimuthOffsetDeg=45\n" +
+                "FaceCantDeg=15\n" +
+                "ElevationRollOffStartDeg=72\n" +
+                "MaxElevationDeg=83\n" +
+                "NominalSweepPeriodSec=1.2\n" +
+                "UsesSingleSweepConfirm=true\n";
+            var sum = RadarExternalProfileParser.ParseAndApply(
+                catalog,
+                new[] { new RadarExternalIniSource("testMod", "radar_profiles.ini", ini) },
+                allowOverrides: true,
+                modsScanned: 1);
+            Assert(sum.ProfilesApplied == 1 && sum.Warnings.Count == 0, $"Expected 1 clean antenna override, got {sum}");
+            var p = catalog.Classify("Custom_Antenna_Upgrade", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2f, 300f, false);
+            Assert(p.Antenna == RadarAntennaKind.Aesa && p.ArrayTopology == RadarArrayTopology.FourFaceFixed &&
+                MathF.Abs(p.FaceAzimuthOffsetDeg - 45f) < 0.1f && MathF.Abs(p.MaxElevationDeg - 83f) < 0.1f &&
+                MathF.Abs(p.NominalSweepPeriodSec - 1.2f) < 0.01f && p.ConfirmMode == RadarConfirmMode.SingleSweep,
+                "External antenna overrides must all apply cleanly");
+
+            // Changing AntennaKind alone must re-derive defaults (no Mechanical2D 55 deg cap left behind!).
+            string iniRederive = "[Radar:Custom_Rederive]\nAntennaKind=Aesa\n";
+            RadarExternalProfileParser.ParseAndApply(
+                catalog,
+                new[] { new RadarExternalIniSource("testMod", "r2.ini", iniRederive) },
+                allowOverrides: true,
+                modsScanned: 1);
+            var rd = catalog.Classify("Custom_Rederive", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 5f, 300f, false);
+            Assert(rd.ArrayTopology == RadarArrayTopology.RotatingPhasedArray && rd.MaxElevationDeg >= 78f,
+                $"Re-deriving Aesa override must upgrade topology and elevation cap, got {rd.ArrayTopology}/{rd.MaxElevationDeg:F0}");
+
+            // Signal/Band-only partial overrides must preserve existing FaceAzimuthOffsetDeg, FaceCantDeg, and BMD MaxElevationDeg!
+            string iniPartial = "[Radar:SPY-1A]\nSignalClass=ModernDigitalPd\n" +
+                "[Radar:eu_SPY-6(V1)]\nBand=S-Band\n" +
+                "[Radar:Custom_FourFace_Default]\nArrayTopology=FourFaceFixed\n";
+            RadarExternalProfileParser.ParseAndApply(
+                catalog,
+                new[] { new RadarExternalIniSource("testMod", "r3.ini", iniPartial) },
+                allowOverrides: true,
+                modsScanned: 1);
+            var spy1aMod = catalog.Classify("SPY-1A", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.7f, 463f, false);
+            Assert(spy1aMod.SignalClass == RadarSignalClass.ModernDigitalPd &&
+                MathF.Abs(spy1aMod.FaceAzimuthOffsetDeg - 45f) < 0.1f &&
+                MathF.Abs(spy1aMod.FaceCantDeg - 15f) < 0.1f &&
+                MathF.Abs(spy1aMod.MaxElevationDeg - 80f) < 0.1f,
+                $"SignalClass-only override on SPY-1A must preserve 45 deg/15 deg/80 deg, got {spy1aMod.FaceAzimuthOffsetDeg}/{spy1aMod.FaceCantDeg}/{spy1aMod.MaxElevationDeg}");
+            var spy6BmdMod = catalog.Classify("eu_SPY-6(V1)", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 1.3f, 1163f, false);
+            Assert(MathF.Abs(spy6BmdMod.MaxElevationDeg - 83f) < 0.1f && MathF.Abs(spy6BmdMod.FaceAzimuthOffsetDeg - 45f) < 0.1f,
+                $"Band-only override on SPY-6(V1) must preserve 83 deg BMD ceiling & 45 deg offset, got {spy6BmdMod.MaxElevationDeg}/{spy6BmdMod.FaceAzimuthOffsetDeg}");
+            var ffDefault = catalog.Classify("Custom_FourFace_Default", RfBand.S, 0.10f, false, true, true, false, 0f, 1f, 2f, 300f, false);
+            Assert(MathF.Abs(ffDefault.FaceAzimuthOffsetDeg - 45f) < 0.1f && MathF.Abs(ffDefault.FaceCantDeg - 15f) < 0.1f,
+                $"Topology override to FourFaceFixed without offset must default to 45 deg/15 deg, got {ffDefault.FaceAzimuthOffsetDeg}/{ffDefault.FaceCantDeg}");
+
+            catalog.ResetExternalEntries();
+        }
+
         private static void TestNaNAndZeroGc()
         {
             var p = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.X, float.NaN);
@@ -515,19 +910,26 @@ namespace SPEAR.Radar.Tests
             Assert(float.IsFinite(nanRes.FinalRangeMeters), "NaN/Inf inputs must yield finite range");
 
             // Warmup JIT
+            var benchAnt = RadarAntennaMath.EvaluateAntennaGainAndElevation(in p, sPos, tPos,
+                new Vec3(0f, 0f, 1f), new Vec3(0f, 1f, 0f), new Vec3(0f, 0f, 1f),
+                false, false, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
             for (int i = 0; i < 100; i++)
                 _ = RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, 10f, 10f, -1f, 1f, false,
-                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false);
+                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false, true, true, true, true, in benchAnt);
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             float sink = 0f;
+            Vec3 fwd = new Vec3(0f, 0f, 1f);
+            Vec3 up = new Vec3(0f, 1f, 0f);
             for (int i = 0; i < 100_000; i++)
             {
+                AntennaEval ae = RadarAntennaMath.EvaluateAntennaGainAndElevation(in p, sPos, tPos,
+                    fwd, up, fwd, false, false, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
                 sink += RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, 10f, 10f, -1f, 1f, false,
-                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false).FinalRangeMeters;
+                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false, true, true, true, true, in ae).FinalRangeMeters;
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k evaluations, got {allocated} bytes");
+            Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k antenna+propagation evaluations, got {allocated} bytes");
         }
     }
 }

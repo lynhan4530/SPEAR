@@ -15,11 +15,14 @@ namespace SPEAR.Radar.State
         public EnvironmentSnapshot CurrentEnv;
         public bool VanillaSeaStateApplied;
         public bool UseInstantWaveShadow;
+        public bool IsRangeEstimate;
         public bool SkipTargetPropagation;
         public float UnadjustedFreeSpaceRangeMeters;
         public bool HadLastEval;
         public float LastLookdownMult;
         public bool LastIsNotched;
+        public bool LastIsHardAntennaBlind;
+        public bool LastIsZenithBlind;
     }
 
     /// <summary>
@@ -35,11 +38,14 @@ namespace SPEAR.Radar.State
         [ThreadStatic] internal static EnvironmentSnapshot CurrentEnv;
         [ThreadStatic] internal static bool VanillaSeaStateApplied;
         [ThreadStatic] internal static bool UseInstantWaveShadow;
+        [ThreadStatic] internal static bool IsRangeEstimate;
         [ThreadStatic] internal static bool SkipTargetPropagation;
         [ThreadStatic] internal static float UnadjustedFreeSpaceRangeMeters;
         [ThreadStatic] internal static bool HadLastEval;
         [ThreadStatic] internal static float LastLookdownMult;
         [ThreadStatic] internal static bool LastIsNotched;
+        [ThreadStatic] internal static bool LastIsHardAntennaBlind;
+        [ThreadStatic] internal static bool LastIsZenithBlind;
 
         internal static RadarEvalSnapshot Capture()
         {
@@ -52,11 +58,14 @@ namespace SPEAR.Radar.State
                 CurrentEnv = CurrentEnv,
                 VanillaSeaStateApplied = VanillaSeaStateApplied,
                 UseInstantWaveShadow = UseInstantWaveShadow,
+                IsRangeEstimate = IsRangeEstimate,
                 SkipTargetPropagation = SkipTargetPropagation,
                 UnadjustedFreeSpaceRangeMeters = UnadjustedFreeSpaceRangeMeters,
                 HadLastEval = HadLastEval,
                 LastLookdownMult = LastLookdownMult,
-                LastIsNotched = LastIsNotched
+                LastIsNotched = LastIsNotched,
+                LastIsHardAntennaBlind = LastIsHardAntennaBlind,
+                LastIsZenithBlind = LastIsZenithBlind
             };
         }
 
@@ -68,7 +77,8 @@ namespace SPEAR.Radar.State
             in EnvironmentSnapshot env,
             bool useInstantWaveShadow,
             bool skipTargetPropagation,
-            bool vanillaSeaStateApplied = false)
+            bool vanillaSeaStateApplied = false,
+            bool isRangeEstimate = false)
         {
             RadarEvalSnapshot prev = Capture();
             CurrentRadar = radar;
@@ -78,11 +88,14 @@ namespace SPEAR.Radar.State
             CurrentEnv = env;
             VanillaSeaStateApplied = vanillaSeaStateApplied;
             UseInstantWaveShadow = useInstantWaveShadow;
+            IsRangeEstimate = isRangeEstimate;
             SkipTargetPropagation = skipTargetPropagation;
             UnadjustedFreeSpaceRangeMeters = 0f;
             HadLastEval = false;
             LastLookdownMult = 1f;
             LastIsNotched = false;
+            LastIsHardAntennaBlind = false;
+            LastIsZenithBlind = false;
             return prev;
         }
 
@@ -95,11 +108,14 @@ namespace SPEAR.Radar.State
             CurrentEnv = prev.CurrentEnv;
             VanillaSeaStateApplied = prev.VanillaSeaStateApplied;
             UseInstantWaveShadow = prev.UseInstantWaveShadow;
+            IsRangeEstimate = prev.IsRangeEstimate;
             SkipTargetPropagation = prev.SkipTargetPropagation;
             UnadjustedFreeSpaceRangeMeters = prev.UnadjustedFreeSpaceRangeMeters;
             HadLastEval = prev.HadLastEval;
             LastLookdownMult = prev.LastLookdownMult;
             LastIsNotched = prev.LastIsNotched;
+            LastIsHardAntennaBlind = prev.LastIsHardAntennaBlind;
+            LastIsZenithBlind = prev.LastIsZenithBlind;
         }
     }
 }

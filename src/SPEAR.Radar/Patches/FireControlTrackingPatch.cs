@@ -93,6 +93,7 @@ namespace SPEAR.Radar.Patches
                         skipTargetPropagation: false,
                         vanillaSeaStateApplied: false);
                     float maxRangeUnity;
+                    bool hardAntennaBlind;
                     try
                     {
                         maxRangeUnity = RadarCalculator.GetFCRDetectionRange(
@@ -100,6 +101,8 @@ namespace SPEAR.Radar.Patches
                             target._sensorData._maxRCS,
                             ssr,
                             target);
+                        // Capture hard antenna blind flag BEFORE Pop restores the outer scope!
+                        hardAntennaBlind = RadarEvalScope.HadLastEval && RadarEvalScope.LastIsHardAntennaBlind;
                     }
                     finally
                     {
@@ -107,9 +110,9 @@ namespace SPEAR.Radar.Patches
                     }
 
                     float distUnity = (target.transform.position - sensorPos).magnitude;
-                    bool detected = distUnity <= maxRangeUnity;
+                    bool detected = !hardAntennaBlind && distUnity <= maxRangeUnity;
                     bool keepAlive = RadarStateManager.EvaluateFcrCoast(
-                        ssr, target, in profile, detected, hardFailure: false, out bool isCoasting);
+                        ssr, target, in profile, detected, hardFailure: hardAntennaBlind, out bool isCoasting);
                     RadarStateManager.UpdateSelectedContactCoastFlag(ssr, target, isCoasting);
 
                     if (!keepAlive)

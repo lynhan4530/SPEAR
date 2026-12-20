@@ -19,6 +19,13 @@ namespace SPEAR.Core
         public float? LookdownLandScale;
         public float? MultipathResistance;
         public float? FcrCoastSeconds;
+        public RadarArrayTopology? ArrayTopology;
+        public float? FaceAzimuthOffsetDeg;
+        public float? FaceCantDeg;
+        public float? ElevationRollOffStartDeg;
+        public float? MaxElevationDeg;
+        public float? NominalSweepPeriodSec;
+        public RadarConfirmMode? ConfirmMode;
         public RadarDataProvenance Provenance;
 
         public bool HasAnyOverride =>
@@ -33,7 +40,14 @@ namespace SPEAR.Core
             LookdownSeaScale.HasValue ||
             LookdownLandScale.HasValue ||
             MultipathResistance.HasValue ||
-            FcrCoastSeconds.HasValue;
+            FcrCoastSeconds.HasValue ||
+            ArrayTopology.HasValue ||
+            FaceAzimuthOffsetDeg.HasValue ||
+            FaceCantDeg.HasValue ||
+            ElevationRollOffStartDeg.HasValue ||
+            MaxElevationDeg.HasValue ||
+            NominalSweepPeriodSec.HasValue ||
+            ConfirmMode.HasValue;
     }
 
     /// <summary>
@@ -85,6 +99,13 @@ namespace SPEAR.Core
                 if (entry.LookdownLandScale.HasValue) merged.LookdownLandScale = entry.LookdownLandScale;
                 if (entry.MultipathResistance.HasValue) merged.MultipathResistance = entry.MultipathResistance;
                 if (entry.FcrCoastSeconds.HasValue) merged.FcrCoastSeconds = entry.FcrCoastSeconds;
+                if (entry.ArrayTopology.HasValue) merged.ArrayTopology = entry.ArrayTopology;
+                if (entry.FaceAzimuthOffsetDeg.HasValue) merged.FaceAzimuthOffsetDeg = entry.FaceAzimuthOffsetDeg;
+                if (entry.FaceCantDeg.HasValue) merged.FaceCantDeg = entry.FaceCantDeg;
+                if (entry.ElevationRollOffStartDeg.HasValue) merged.ElevationRollOffStartDeg = entry.ElevationRollOffStartDeg;
+                if (entry.MaxElevationDeg.HasValue) merged.MaxElevationDeg = entry.MaxElevationDeg;
+                if (entry.NominalSweepPeriodSec.HasValue) merged.NominalSweepPeriodSec = entry.NominalSweepPeriodSec;
+                if (entry.ConfirmMode.HasValue) merged.ConfirmMode = entry.ConfirmMode;
                 merged.Provenance = RadarDataProvenance.External;
                 _externalEntries[key] = merged;
             }
@@ -115,6 +136,10 @@ namespace SPEAR.Core
             int idxAwacs = FindColumn(cols, "IsAwacs");
             int idxSlaved = FindColumn(cols, "IsSlavedIlluminator");
             int idxMpa = FindColumn(cols, "IsMaritimePeriscopeOptimized");
+            int idxTopo = FindColumn(cols, "ArrayTopology");
+            int idxAzOff = FindColumn(cols, "FaceAzimuthOffsetDeg");
+            int idxCant = FindColumn(cols, "FaceCantDeg");
+            int idxMaxEl = FindColumn(cols, "MaxElevationDeg");
             if (idxName < 0)
                 return 0;
 
@@ -149,6 +174,20 @@ namespace SPEAR.Core
                     entry.IsSlavedIlluminator = isSlaved;
                 if (idxMpa >= 0 && idxMpa < parts.Length && TryParseBool(parts[idxMpa], out var isMpa))
                     entry.IsMaritimePeriscopeOptimized = isMpa;
+                if (idxTopo >= 0 && idxTopo < parts.Length && TryParseArrayTopology(parts[idxTopo], out var topo))
+                    entry.ArrayTopology = topo;
+                if (idxAzOff >= 0 && idxAzOff < parts.Length &&
+                    float.TryParse(parts[idxAzOff].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var azOff) &&
+                    float.IsFinite(azOff))
+                    entry.FaceAzimuthOffsetDeg = azOff;
+                if (idxCant >= 0 && idxCant < parts.Length &&
+                    float.TryParse(parts[idxCant].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var cant) &&
+                    float.IsFinite(cant))
+                    entry.FaceCantDeg = cant;
+                if (idxMaxEl >= 0 && idxMaxEl < parts.Length &&
+                    float.TryParse(parts[idxMaxEl].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var maxEl) &&
+                    float.IsFinite(maxEl))
+                    entry.MaxElevationDeg = maxEl;
 
                 _baseEntries[name] = entry;
                 loaded++;
@@ -182,9 +221,15 @@ namespace SPEAR.Core
             RadarSignalClass sig = InferSignalClass(key, ant, isTargeting, isDirectedSearch, canDetectAir, jamResistance, iniLookDownMult, isAirborneHost);
             RfBand resolvedBand = band != RfBand.Unknown ? band : (isTargeting ? RfBand.X : (canDetectAir ? RfBand.S : RfBand.X));
             bool is3D = isTargeting || isDirectedSearch || ant == RadarAntennaKind.Pesa || ant == RadarAntennaKind.Aesa;
-            bool isAwacs = isAirborneHost && canDetectAir && maxRangeKm >= 250f && !isTargeting;
+            // Never misclassify unlisted MaxRange >= 250 km fighters (DirectedSearch) as AWACS.
+            bool isAwacs = isAirborneHost && canDetectAir && !isTargeting &&
+                ((!isDirectedSearch && maxRangeKm >= 250f) ||
+                 ContainsToken(key, "awacs") || ContainsToken(key, "aew") ||
+                 ContainsToken(key, "mesa") || ContainsToken(key, "erieye"));
             bool isSlaved = ContainsToken(key, "spg-62") || ContainsToken(key, "spg62");
             bool isMpa = canDetectPeriscope && isAirborneHost && !isTargeting;
+            RadarArrayTopology topo = InferTopology(ant, isDirectedSearch, isTargeting, isAirborneHost, isAwacs, isMpa, out float azOffset, out float cantDeg);
+            float maxElDeg = -1f;
             RadarDataProvenance prov = RadarDataProvenance.Fallback;
 
             if (hasBase)
@@ -196,6 +241,13 @@ namespace SPEAR.Core
                 if (baseEntry.IsAwacs.HasValue) isAwacs = baseEntry.IsAwacs.Value;
                 if (baseEntry.IsSlavedIlluminator.HasValue) isSlaved = baseEntry.IsSlavedIlluminator.Value;
                 if (baseEntry.IsMaritimePeriscopeOptimized.HasValue) isMpa = baseEntry.IsMaritimePeriscopeOptimized.Value;
+                if (baseEntry.ArrayTopology.HasValue)
+                    topo = baseEntry.ArrayTopology.Value;
+                else
+                    topo = InferTopology(ant, isDirectedSearch, isTargeting, isAirborneHost, isAwacs, isMpa, out azOffset, out cantDeg);
+                if (baseEntry.FaceAzimuthOffsetDeg.HasValue) azOffset = baseEntry.FaceAzimuthOffsetDeg.Value;
+                if (baseEntry.FaceCantDeg.HasValue) cantDeg = baseEntry.FaceCantDeg.Value;
+                if (baseEntry.MaxElevationDeg.HasValue) maxElDeg = baseEntry.MaxElevationDeg.Value;
                 prov = RadarDataProvenance.Catalog;
             }
 
@@ -204,7 +256,8 @@ namespace SPEAR.Core
                 : RadarProfile.GetNominalWavelengthMeters(resolvedBand);
 
             RadarProfile profile = RadarProfile.Create(
-                ant, sig, resolvedBand, effWl, is3D, isAwacs, isSlaved, isMpa, isTargeting, prov);
+                ant, sig, resolvedBand, effWl, is3D, isAwacs, isSlaved, isMpa, isTargeting, prov,
+                topo, azOffset, cantDeg, -1f, maxElDeg, 0f, RadarConfirmMode.Default);
 
             if (hasExt)
             {
@@ -221,10 +274,47 @@ namespace SPEAR.Core
                     extEntry.LookdownLandScale,
                     extEntry.MultipathResistance,
                     extEntry.FcrCoastSeconds,
-                    RadarDataProvenance.External);
+                    RadarDataProvenance.External,
+                    extEntry.ArrayTopology,
+                    extEntry.FaceAzimuthOffsetDeg,
+                    extEntry.FaceCantDeg,
+                    extEntry.ElevationRollOffStartDeg,
+                    extEntry.MaxElevationDeg,
+                    extEntry.NominalSweepPeriodSec,
+                    extEntry.ConfirmMode);
             }
 
             return profile;
+        }
+
+        private static RadarArrayTopology InferTopology(
+            RadarAntennaKind ant,
+            bool isDirectedSearch,
+            bool isTargeting,
+            bool isAirborneHost,
+            bool isAwacs,
+            bool isMpa,
+            out float azOffsetDeg,
+            out float cantDeg)
+        {
+            azOffsetDeg = 0f;
+            cantDeg = 0f;
+            if (ant == RadarAntennaKind.Mechanical2D || ant == RadarAntennaKind.Mechanical3D)
+                return RadarArrayTopology.None;
+
+            if (isAirborneHost && !isAwacs && !isMpa)
+                return RadarArrayTopology.SingleFixedFace;
+
+            if (isMpa || (!isDirectedSearch && !isTargeting))
+            {
+                cantDeg = (isAwacs || isMpa) ? 0f : 15f;
+                return RadarArrayTopology.RotatingPhasedArray;
+            }
+
+            // Non-aircraft DirectedSearch/Targeting falls back to RotatingPhasedArray;
+            // upgraded to SingleFixedFace at eval time only if !rp._mountRotatable && arcWidth < 200 deg.
+            cantDeg = isAwacs ? 0f : 15f;
+            return RadarArrayTopology.RotatingPhasedArray;
         }
 
         private static RadarAntennaKind InferAntenna(string name, bool isTargeting, bool isDirectedSearch, float beamWidthDeg)
@@ -355,6 +445,47 @@ namespace SPEAR.Core
             if (s == "false" || s == "0" || s == "no") { val = false; return true; }
             val = false;
             return false;
+        }
+
+        public static bool TryParseArrayTopology(string raw, out RadarArrayTopology topo)
+        {
+            switch ((raw ?? string.Empty).Trim().ToLowerInvariant().Replace("_", "").Replace("-", ""))
+            {
+                case "none":
+                case "dish":
+                case "mechanical":
+                    topo = RadarArrayTopology.None; return true;
+                case "singlefixedface":
+                case "singleface":
+                    topo = RadarArrayTopology.SingleFixedFace; return true;
+                case "repositionableface":
+                case "swashplate":
+                    topo = RadarArrayTopology.RepositionableFace; return true;
+                case "fourfacefixed":
+                case "fourface":
+                case "4face":
+                    topo = RadarArrayTopology.FourFaceFixed; return true;
+                case "sixfacefixed":
+                case "sixface":
+                case "6face":
+                    topo = RadarArrayTopology.SixFaceFixed; return true;
+                case "threefacefixed":
+                case "threeface":
+                case "3face":
+                    topo = RadarArrayTopology.ThreeFaceFixed; return true;
+                case "sidelookingendfire":
+                case "mesa":
+                    topo = RadarArrayTopology.SideLookingEndfire; return true;
+                case "sidelookingdual":
+                case "erieye":
+                    topo = RadarArrayTopology.SideLookingDual; return true;
+                case "rotatingphasedarray":
+                case "rotatingpa":
+                case "rotpa":
+                    topo = RadarArrayTopology.RotatingPhasedArray; return true;
+                default:
+                    topo = RadarArrayTopology.None; return false;
+            }
         }
 
         private static bool ContainsToken(string haystack, string token)

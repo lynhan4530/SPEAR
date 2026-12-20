@@ -2,7 +2,7 @@
 
 > **Date:** 2026-12-20  
 > **Game Reference:** `.game-ref/Seapower-Scripts/` (`Seapower-Scripts.dll`)  
-> **Catalog:** [data/radar_tables/01_Radar_Profiles.csv](../../../data/radar_tables/01_Radar_Profiles.csv) (`1,253` radars: `278` Vanilla, `975` Workshop)  
+> **Catalog:** [data/radar_tables/01_Radar_Profiles.csv](../../../data/radar_tables/01_Radar_Profiles.csv) (`1,254` radars: `278` Vanilla, `976` Workshop)  
 > **Compatibility Policy:** Zero cross-mod compatibility with *ExtendedGuidance*.
 
 ## 1. Live Engine Audit Summary
@@ -26,10 +26,11 @@ Inspected files in `.game-ref/Seapower-Scripts/Seapower/` and `SeapowerUI/`:
 ## 2. Radar Catalog Summary
 
 Scanned via `python tools/scan_radar_catalog.py`:
-- **Total:** `1,253` radar profiles (`278` Vanilla, `975` Workshop; `Kind=Radar` strictly filtered)
-- **By `AntennaKind`:** `Mechanical2D`: `506`, `Mechanical3D`: `531`, `Pesa`: `78`, `Aesa`: `138`
-- **By `SignalClass`:** `NonCoherentPulse`: `503`, `Mti`: `395`, `EarlyPulseDoppler`: `77`, `ModernDigitalPd`: `278`
-- **Capability flags:** `IsSlavedIlluminator`: `3` (`AN/SPG-62` family), `IsMaritimePeriscopeOptimized`: `28`, `IsAwacs`: `38`
+- **Total:** `1,254` radar profiles (`278` Vanilla, `976` Workshop; `Kind=Radar` strictly filtered)
+- **By `AntennaKind`:** `Mechanical2D`: `470`, `Mechanical3D`: `513`, `Pesa`: `106`, `Aesa`: `165`
+- **By `SignalClass`:** `NonCoherentPulse`: `477`, `Mti`: `380`, `EarlyPulseDoppler`: `87`, `ModernDigitalPd`: `310`
+- **By `ArrayTopology`:** `None`: `983`, `RotatingPhasedArray`: `108`, `FourFaceFixed`: `83`, `SingleFixedFace`: `55`, `ThreeFaceFixed`: `14`, `RepositionableFace`: `4`, `SideLookingEndfire`: `3`, `SideLookingDual`: `2`, `SixFaceFixed`: `2`
+- **Capability flags:** `IsSlavedIlluminator`: `3` (`AN/SPG-62` family), `IsMaritimePeriscopeOptimized`: `29`, `IsAwacs`: `39`
 
 ## 3. Approved Rollout Roadmap
 
@@ -41,7 +42,9 @@ Scanned via `python tools/scan_radar_catalog.py`:
    - Exact range-dependent ITU-R P.838-3 two-way rain/snow/fog attenuation below live cloud top + Pulse rain volume clutter.
    - Class-scaled FCR coast memory (`1.5 / 2.5 / 3.5 s`) on independent FCRs (slaved illuminators follow primary tracker).
    - Diagnostics only (`F10 → SPEAR → Radar` + `Ctrl+Shift+F6` `RadarDebugOverlay`).
-2. **Phase 2 — Antenna / Scan-Loss & Advanced Tracking** *(Planned)*
-   - Fixed-face PESA/AESA off-boresight scan-angle aperture loss, sector vs. rotating dish behavior, optional tail-chase SLC/HERM/ducting refinements if desired.
+2. **Phase 2 — Antenna Scan Loss, Scan Cadence & Elevation Envelope** *(Complete — live player sign-off 2026-12-21)*
+   - Fixed planar array off-boresight $\cos^{0.65}\theta$ scan loss across 9 `RadarArrayTopology` classes (with `MountRotatable` and 360° land SAM guards, modular wrap-around `ViewArcs`, and swashplate `RepositionableFace` azimuth limits).
+   - Physical sweep cadence (`SearchRadar.SweepPeriod` / `CalculateRawSensorContacts` / `MaxAge` / `PlotHoldWindow` sync) and 1-sweep electronic confirmation (`createRadarEchoes` for PESA/AESA vs. 2-sweep mechanical dishes + EMCON off-transition paint reset).
+   - Curved-earth elevation envelope & zenith cone-of-silence (including symmetric ±30° AWACS cone across all combat domains, `+85°` CIWS & FCR tracking, and hard-blind propagation into FCR coast break and `SensorIssue.MaxAlt`).
 3. **Phase 3 — Track Uncertainty & Native Stat Cards UI** *(Planned)*
    - Beamwidth/range-resolution angular & range error on `TrackBearing`/`TrackRangeInMeters`, 2D vs. 3D altitude error on `TrackAltitude`, and native sensor panel class badges/cards.

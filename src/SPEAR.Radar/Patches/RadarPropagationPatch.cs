@@ -13,6 +13,29 @@ namespace SPEAR.Radar.Patches
     [HarmonyPatch]
     internal static class RadarPropagationPatch
     {
+        private static readonly string[] SyntheticBypassSubstrings =
+        {
+            "datalink",
+            "strikelink",
+            "airlink",
+            "weaponlink",
+            "groundlink",
+            "famm_link",
+            "brahmos_link",
+            "rapiddragon_bms",
+            "beidou",
+            "aww_13",
+            "aww-13",
+            "arw-77",
+            "arw_77",
+            "uyk-43",
+            "uyk-44",
+            "iff_",
+            "transponder",
+            "spaam-4",
+            "spamraam"
+        };
+
         internal static bool ShouldBypassRadar(SensorSystemRadar ssr, in RadarProfile profile)
         {
             if (profile.IsSlavedIlluminator
@@ -22,8 +45,16 @@ namespace SPEAR.Radar.Patches
                 return true;
             }
             string sys = ssr?._systemName;
-            return !string.IsNullOrEmpty(sys) &&
-                sys.IndexOf("ARW-77", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            if (string.IsNullOrEmpty(sys))
+                return false;
+            if (string.Equals(sys, "GPS", System.StringComparison.OrdinalIgnoreCase))
+                return true;
+            for (int i = 0; i < SyntheticBypassSubstrings.Length; i++)
+            {
+                if (sys.IndexOf(SyntheticBypassSubstrings[i], System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         [HarmonyPatch(typeof(SearchRadar), "createRadarEchoes")]
@@ -92,7 +123,9 @@ namespace SPEAR.Radar.Patches
                 __instance.SensorPosition,
                 in env,
                 useInstantWaveShadow: false,
-                skipTargetPropagation: skip);
+                skipTargetPropagation: skip,
+                vanillaSeaStateApplied: false,
+                isRangeEstimate: true);
         }
 
         [HarmonyPatch(typeof(SensorSystemRadar), "GetRangeInternal")]
@@ -103,6 +136,12 @@ namespace SPEAR.Radar.Patches
         {
             if (!RadarPlugin.IsActive || boundOnly)
                 return;
+
+            if (RadarEvalScope.HadLastEval && RadarEvalScope.LastIsZenithBlind && __result.Distance <= 1e-3f)
+            {
+                __result.Issue = SensorSystem.SensorIssue.MaxAlt;
+                return;
+            }
 
             // Clear vanilla's spurious LookDown issue flag when modern PD/AESA has minimal loss.
             if (__result.Issue == SensorSystem.SensorIssue.LookDown &&
@@ -235,12 +274,16 @@ namespace SPEAR.Radar.Patches
                 bool hadEval = RadarEvalScope.HadLastEval;
                 float lastMult = RadarEvalScope.LastLookdownMult;
                 bool lastNotch = RadarEvalScope.LastIsNotched;
+                bool lastHardBlind = RadarEvalScope.LastIsHardAntennaBlind;
+                bool lastZenithBlind = RadarEvalScope.LastIsZenithBlind;
                 RadarEvalScope.Pop(in __state);
                 if (hadEval)
                 {
                     RadarEvalScope.HadLastEval = true;
                     RadarEvalScope.LastLookdownMult = lastMult;
                     RadarEvalScope.LastIsNotched = lastNotch;
+                    RadarEvalScope.LastIsHardAntennaBlind = lastHardBlind;
+                    RadarEvalScope.LastIsZenithBlind = lastZenithBlind;
                 }
             }
         }
@@ -287,12 +330,16 @@ namespace SPEAR.Radar.Patches
                 bool hadEval = RadarEvalScope.HadLastEval;
                 float lastMult = RadarEvalScope.LastLookdownMult;
                 bool lastNotch = RadarEvalScope.LastIsNotched;
+                bool lastHardBlind = RadarEvalScope.LastIsHardAntennaBlind;
+                bool lastZenithBlind = RadarEvalScope.LastIsZenithBlind;
                 RadarEvalScope.Pop(in __state);
                 if (hadEval)
                 {
                     RadarEvalScope.HadLastEval = true;
                     RadarEvalScope.LastLookdownMult = lastMult;
                     RadarEvalScope.LastIsNotched = lastNotch;
+                    RadarEvalScope.LastIsHardAntennaBlind = lastHardBlind;
+                    RadarEvalScope.LastIsZenithBlind = lastZenithBlind;
                 }
             }
         }
@@ -335,6 +382,7 @@ namespace SPEAR.Radar.Patches
                 }
 
                 bool preserveInstant = RadarEvalScope.CurrentRadar == radarSystem && RadarEvalScope.UseInstantWaveShadow;
+                bool preserveRangeEst = RadarEvalScope.CurrentRadar == radarSystem && RadarEvalScope.IsRangeEstimate;
                 RadarProfile profile = RadarStateManager.ResolveProfile(radarSystem);
                 EnvironmentSnapshot env = RadarStateManager.CaptureEnvironmentSnapshot();
                 bool skip = options.IgnoreLookdownPenalty
@@ -354,7 +402,8 @@ namespace SPEAR.Radar.Patches
                     in env,
                     useInstantWaveShadow: preserveInstant,
                     skipTargetPropagation: skip,
-                    vanillaSeaStateApplied: false);
+                    vanillaSeaStateApplied: false,
+                    isRangeEstimate: preserveRangeEst);
             }
 
             [HarmonyFinalizer]
@@ -363,12 +412,16 @@ namespace SPEAR.Radar.Patches
                 bool hadEval = RadarEvalScope.HadLastEval;
                 float lastMult = RadarEvalScope.LastLookdownMult;
                 bool lastNotch = RadarEvalScope.LastIsNotched;
+                bool lastHardBlind = RadarEvalScope.LastIsHardAntennaBlind;
+                bool lastZenithBlind = RadarEvalScope.LastIsZenithBlind;
                 RadarEvalScope.Pop(in __state);
                 if (hadEval)
                 {
                     RadarEvalScope.HadLastEval = true;
                     RadarEvalScope.LastLookdownMult = lastMult;
                     RadarEvalScope.LastIsNotched = lastNotch;
+                    RadarEvalScope.LastIsHardAntennaBlind = lastHardBlind;
+                    RadarEvalScope.LastIsZenithBlind = lastZenithBlind;
                 }
             }
         }
@@ -447,6 +500,33 @@ namespace SPEAR.Radar.Patches
                     targetMastM = 3.0f;
 
                 int hostUid = ssr._baseObject != null ? ssr._baseObject.UniqueID : 0;
+                bool isAirborneHost = ssr._baseObject != null && ssr._baseObject.IsAirUnit;
+                Transform hostTf = ssr._baseObject != null ? ssr._baseObject.transform : null;
+                Transform mountTf = ssr._mountObject != null ? ssr._mountObject.transform : hostTf;
+                Vector3 hostFwd = hostTf != null ? hostTf.forward : Vector3.forward;
+                Vector3 hostUp = hostTf != null ? hostTf.up : Vector3.up;
+                Vector3 mountFwd = mountTf != null ? mountTf.forward : hostFwd;
+                bool isMountRotatable = ssr._radar?._rp != null && ssr._radar._rp._mountRotatable;
+                float nomBw = ssr._radar?._rp != null ? ssr._radar._rp._beamWidth : 1.5f;
+
+                AntennaEval antennaEval = RadarAntennaMath.EvaluateAntennaGainAndElevation(
+                    in RadarEvalScope.CurrentProfile,
+                    new Vec3(sPos.x, sPos.y, sPos.z),
+                    new Vec3(tPos.x, tPos.y, tPos.z),
+                    new Vec3(hostFwd.x, hostFwd.y, hostFwd.z),
+                    new Vec3(hostUp.x, hostUp.y, hostUp.z),
+                    new Vec3(mountFwd.x, mountFwd.y, mountFwd.z),
+                    isAirborneHost,
+                    isMountRotatable,
+                    ssr._horizontalViewArc.x,
+                    ssr._horizontalViewArc.y,
+                    ssr._verticalViewArc.y,
+                    nomBw,
+                    domain,
+                    RadarEvalScope.IsRangeEstimate,
+                    RadarConfig.EnableArrayScanLoss,
+                    RadarConfig.EnableElevationEnvelope);
+
                 RadarPropagationResult res = RadarPropagationMath.Evaluate(
                     in RadarEvalScope.CurrentProfile,
                     in RadarEvalScope.CurrentEnv,
@@ -467,11 +547,14 @@ namespace SPEAR.Radar.Patches
                     RadarConfig.EnableLookdownAndDoppler,
                     RadarConfig.EnableMultipathAndWaveShadow,
                     RadarConfig.EnableSurfaceSeaClutter,
-                    RadarConfig.EnableWeatherAttenuation);
+                    RadarConfig.EnableWeatherAttenuation,
+                    in antennaEval);
 
                 RadarEvalScope.HadLastEval = true;
                 RadarEvalScope.LastLookdownMult = res.ClutterMultiplier;
                 RadarEvalScope.LastIsNotched = res.IsNotched;
+                RadarEvalScope.LastIsHardAntennaBlind = res.IsHardAntennaBlind;
+                RadarEvalScope.LastIsZenithBlind = res.IsInZenithBlindCone;
 
                 __result = res.FinalRangeMeters;
 

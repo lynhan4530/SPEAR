@@ -4,18 +4,28 @@ Generated deterministically by `python tools/scan_radar_catalog.py` from Vanilla
 
 ## Summary
 
-- **Total radar profiles:** 1253 (278 Vanilla, 975 Workshop)
+- **Total radar profiles:** 1254 (278 Vanilla, 976 Workshop)
 - **By `AntennaKind`:**
-  - `Mechanical2D`: 506
-  - `Mechanical3D`: 531
-  - `Pesa`: 78
-  - `Aesa`: 138
+  - `Mechanical2D`: 470
+  - `Mechanical3D`: 513
+  - `Pesa`: 106
+  - `Aesa`: 165
 - **By `SignalClass`:**
-  - `NonCoherentPulse`: 503
-  - `Mti`: 395
-  - `EarlyPulseDoppler`: 77
-  - `ModernDigitalPd`: 278
-- **Capability flags:** `IsSlavedIlluminator` = 3, `IsMaritimePeriscopeOptimized` = 28, `IsAwacs` = 38
+  - `NonCoherentPulse`: 477
+  - `Mti`: 380
+  - `EarlyPulseDoppler`: 87
+  - `ModernDigitalPd`: 310
+- **By `ArrayTopology`:**
+  - `FourFaceFixed`: 83
+  - `None`: 983
+  - `RepositionableFace`: 4
+  - `RotatingPhasedArray`: 108
+  - `SideLookingDual`: 2
+  - `SideLookingEndfire`: 3
+  - `SingleFixedFace`: 55
+  - `SixFaceFixed`: 2
+  - `ThreeFaceFixed`: 14
+- **Capability flags:** `IsSlavedIlluminator` = 3, `IsMaritimePeriscopeOptimized` = 29, `IsAwacs` = 39
 
 ## `01_Radar_Profiles.csv` Schema
 
@@ -35,6 +45,10 @@ Generated deterministically by `python tools/scan_radar_catalog.py` from Vanilla
 | `MaxRangeKm` | Nominal `MaxRange` from `sensors.ini`. |
 | `BeamWidthDeg` | Nominal azimuth `BeamWidth` from `sensors.ini`. |
 | `SourceMod` | `Vanilla` or originating Workshop mod name. |
+| `ArrayTopology` | Phased-array geometry (`None`, `SingleFixedFace`, `RepositionableFace`, `FourFaceFixed`, `SixFaceFixed`, `ThreeFaceFixed`, `SideLookingEndfire`, `SideLookingDual`, `RotatingPhasedArray`). |
+| `FaceAzimuthOffsetDeg` | Azimuth offset of first fixed array face relative to platform forward (`0`, `30`, or `45` deg). |
+| `FaceCantDeg` | Upward tilt angle of the array face normal (`0` or `15` deg). |
+| `MaxElevationDeg` | Hard elevation zenith cutoff angle in degrees (`30` AWACS, `55` 2D, `70` 3D, `78` rotating PA, `80`/`83` fixed PA/BMD, `85` independent FCR). |
 
 ## Regenerate
 

@@ -13,7 +13,7 @@ namespace SPEAR.Radar.UI
         private const int WindowId = 8949;
         internal static bool IsOpen;
 
-        private Rect _windowRect = new Rect(60f, 100f, 1140f, 540f);
+        private Rect _windowRect = new Rect(30f, 90f, 1280f, 560f);
         private Vector2 _scrollPos;
         private readonly List<RadarContactRecord> _contactBuffer = new List<RadarContactRecord>(64);
 
@@ -43,7 +43,7 @@ namespace SPEAR.Radar.UI
                 $"Status: {(RadarPlugin.IsActive ? "Active" : "Inactive")} | " +
                 $"SeaState {env.SeaState} (Hs={env.SignificantWaveHeightMeters:F2}m, Tp={env.WavePeriodSeconds:F1}s) | " +
                 $"Rain={env.IsRaining} Snow={env.IsSnowing} Fog={env.IsFog} Clouds={env.Clouds} Top={env.CloudTopMeters:F0}m | " +
-                $"Registered: {RadarStateManager.RegisteredRadarCount}");
+                $"Catalog: {RadarStateManager.Catalog.BaseCount} | Registered: {RadarStateManager.RegisteredRadarCount}");
 
             GUILayout.Label(
                 $"Look-Down: {RadarStateManager.LookdownEvents} | " +
@@ -52,6 +52,8 @@ namespace SPEAR.Radar.UI
                 $"Wave Shadow: {RadarStateManager.WaveShadowEvents} | " +
                 $"Surface Clutter: {RadarStateManager.SurfaceSeaClutterEvents} | " +
                 $"Weather: {RadarStateManager.WeatherAttenEvents} | " +
+                $"Scan Loss: {RadarStateManager.ScanLossEvents} | " +
+                $"Zenith Blind: {RadarStateManager.ZenithBlindEvents} | " +
                 $"FCR Coast: {RadarStateManager.FcrCoastEvents} | Break: {RadarStateManager.FcrBreakEvents}");
 
             GUILayout.BeginHorizontal();
@@ -76,14 +78,21 @@ namespace SPEAR.Radar.UI
                     if (selected._obp._sensorSystems[i] is SensorSystemRadar ssr && ssr._radar?._rp != null)
                     {
                         RadarProfile p = RadarStateManager.ResolveProfile(ssr);
+                        bool isDir = ssr._type == SensorSystemRadar.RadarType.DirectedSearch;
+                        bool obs = ReactionTime.ObserveActive(selected);
+                        float scale = obs ? ReactionTime.ScaleFor(selected) : 1f;
+                        float sweepSec = RadarAntennaMath.ResolveEffectiveSweepPeriod(in p, isDir, ssr.ScanPeriodSeconds, obs, scale);
+                        bool twoSweep = RadarAntennaMath.RequiresTwoSweepConfirm(in p, isDir, obs);
                         GUILayout.BeginHorizontal();
                         GUILayout.Label($"  {Trim(ssr._systemName, 22)}", GUILayout.Width(175f));
-                        GUILayout.Label(p.ToShortBadge(), GUILayout.Width(165f));
-                        GUILayout.Label($"Band={p.Band}", GUILayout.Width(85f));
-                        GUILayout.Label($"wl={p.WavelengthMeters:F3}m", GUILayout.Width(90f));
-                        GUILayout.Label($"Notch={p.NotchHalfWidthKt:F0}kt", GUILayout.Width(95f));
-                        GUILayout.Label($"Coast={p.FcrCoastSeconds:F1}s", GUILayout.Width(85f));
-                        GUILayout.Label($"On={ssr.IsOn.Value}", GUILayout.Width(75f));
+                        GUILayout.Label(p.ToShortBadge(), GUILayout.Width(160f));
+                        GUILayout.Label($"Topo={p.ToShortTopologyLabel()}", GUILayout.Width(90f));
+                        GUILayout.Label(ssr._type == SensorSystemRadar.RadarType.Targeting ? "FCR" : $"Sweep={sweepSec:F1}s/{(twoSweep ? "2h" : "1h")}", GUILayout.Width(115f));
+                        GUILayout.Label($"Band={p.Band}", GUILayout.Width(82f));
+                        GUILayout.Label($"wl={p.WavelengthMeters:F3}m", GUILayout.Width(86f));
+                        GUILayout.Label($"Notch={p.NotchHalfWidthKt:F0}kt", GUILayout.Width(90f));
+                        GUILayout.Label($"Coast={p.FcrCoastSeconds:F1}s", GUILayout.Width(80f));
+                        GUILayout.Label($"On={ssr.IsOn.Value}", GUILayout.Width(68f));
                         GUILayout.Label($"Src={p.Provenance}", GUILayout.ExpandWidth(true));
                         GUILayout.EndHorizontal();
                     }
@@ -100,18 +109,20 @@ namespace SPEAR.Radar.UI
             GUILayout.Label($"Recent Contact Evaluations ({_contactBuffer.Count}):");
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Radar", GUILayout.Width(120f));
-            GUILayout.Label("Target", GUILayout.Width(175f));
-            GUILayout.Label("Domain", GUILayout.Width(95f));
-            GUILayout.Label("Dist", GUILayout.Width(50f));
-            GUILayout.Label("R0", GUILayout.Width(54f));
-            GUILayout.Label("Rjam", GUILayout.Width(54f));
-            GUILayout.Label("Clut", GUILayout.Width(48f));
-            GUILayout.Label("MP", GUILayout.Width(46f));
-            GUILayout.Label("Rain", GUILayout.Width(48f));
-            GUILayout.Label("Wave", GUILayout.Width(48f));
-            GUILayout.Label("Vr(kt)", GUILayout.Width(52f));
-            GUILayout.Label("Final", GUILayout.Width(56f));
+            GUILayout.Label("Radar", GUILayout.Width(140f));
+            GUILayout.Label("Target", GUILayout.Width(165f));
+            GUILayout.Label("Domain", GUILayout.Width(76f));
+            GUILayout.Label("Dist", GUILayout.Width(48f));
+            GUILayout.Label("R0", GUILayout.Width(52f));
+            GUILayout.Label("Rjam", GUILayout.Width(52f));
+            GUILayout.Label("Clut", GUILayout.Width(44f));
+            GUILayout.Label("MP", GUILayout.Width(42f));
+            GUILayout.Label("Rain", GUILayout.Width(44f));
+            GUILayout.Label("Wave", GUILayout.Width(44f));
+            GUILayout.Label("Scan", GUILayout.Width(54f));
+            GUILayout.Label("El°", GUILayout.Width(48f));
+            GUILayout.Label("Vr(kt)", GUILayout.Width(50f));
+            GUILayout.Label("Final", GUILayout.Width(54f));
             GUILayout.Label("Flags", GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
@@ -122,23 +133,36 @@ namespace SPEAR.Radar.UI
                 if (r.IsNotched) flags += "[NOTCH]";
                 if (r.IsWaveShadowed) flags += "[WAVE]";
                 if (r.IsFcrCoasting) flags += "[COAST]";
+                if (r.IsZenithBlind) flags += "[ZENITH]";
+                else if (r.IsForeAftBlind) flags += "[BLIND]";
+                else if (r.IsScanLossDegraded) flags += "[SCAN]";
                 string targetLabel = r.Domain == RadarTargetDomain.Airborne
-                    ? $"{Trim(r.TargetName, 14)} ({r.TargetAltFt}ft)"
-                    : $"{Trim(r.TargetName, 14)} #{r.TargetUid}";
+                    ? $"{Trim(r.TargetName, 12)} ({r.TargetAltFt}ft)"
+                    : $"{Trim(r.TargetName, 12)} #{r.TargetUid}";
+                string domainLabel = r.Domain switch
+                {
+                    RadarTargetDomain.SurfaceVessel => "Surface",
+                    RadarTargetDomain.SubmarinePeriscope => "Periscope",
+                    RadarTargetDomain.LandUnit => "Land",
+                    _ => "Airborne"
+                };
+                string scanLabel = (r.IsZenithBlind || r.IsForeAftBlind) ? "BLIND" : $"{r.ScanMult:F2}";
 
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(Trim(r.RadarName, 18), GUILayout.Width(120f));
-                GUILayout.Label(targetLabel, GUILayout.Width(175f));
-                GUILayout.Label(r.Domain.ToString(), GUILayout.Width(95f));
-                GUILayout.Label($"{r.DistNm:F1}", GUILayout.Width(50f));
-                GUILayout.Label($"{r.R0Nm:F1}", GUILayout.Width(54f));
-                GUILayout.Label($"{r.RJamNm:F1}", GUILayout.Width(54f));
-                GUILayout.Label($"{r.ClutterMult:F2}", GUILayout.Width(48f));
-                GUILayout.Label($"{r.MultipathMult:F2}", GUILayout.Width(46f));
-                GUILayout.Label($"{r.WeatherMult:F2}", GUILayout.Width(48f));
-                GUILayout.Label($"{r.WaveFactor:F2}", GUILayout.Width(48f));
-                GUILayout.Label($"{r.RadialKt:F0}", GUILayout.Width(52f));
-                GUILayout.Label($"{r.FinalNm:F1}", GUILayout.Width(56f));
+                GUILayout.Label(Trim(r.RadarName, 18), GUILayout.Width(140f));
+                GUILayout.Label(targetLabel, GUILayout.Width(165f));
+                GUILayout.Label(domainLabel, GUILayout.Width(76f));
+                GUILayout.Label($"{r.DistNm:F1}", GUILayout.Width(48f));
+                GUILayout.Label($"{r.R0Nm:F1}", GUILayout.Width(52f));
+                GUILayout.Label($"{r.RJamNm:F1}", GUILayout.Width(52f));
+                GUILayout.Label($"{r.ClutterMult:F2}", GUILayout.Width(44f));
+                GUILayout.Label($"{r.MultipathMult:F2}", GUILayout.Width(42f));
+                GUILayout.Label($"{r.WeatherMult:F2}", GUILayout.Width(44f));
+                GUILayout.Label($"{r.WaveFactor:F2}", GUILayout.Width(44f));
+                GUILayout.Label(scanLabel, GUILayout.Width(54f));
+                GUILayout.Label($"{r.ElevationDeg:+0;-0;0}°", GUILayout.Width(48f));
+                GUILayout.Label($"{r.RadialKt:F0}", GUILayout.Width(50f));
+                GUILayout.Label($"{r.FinalNm:F1}", GUILayout.Width(54f));
                 GUILayout.Label(flags, GUILayout.ExpandWidth(true));
                 GUILayout.EndHorizontal();
             }

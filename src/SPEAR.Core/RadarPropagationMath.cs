@@ -62,6 +62,13 @@ namespace SPEAR.Core
         public readonly bool IsWaveShadowed;
         public readonly bool IsSurfaceSeaClutter;
         public readonly bool IsWeatherDegraded;
+        public readonly float AntennaScanMultiplier;
+        public readonly float ElevationMultiplier;
+        public readonly float OffBoresightDeg;
+        public readonly float ElevationDeg;
+        public readonly bool IsInZenithBlindCone;
+        public readonly bool IsInForeAftBlindZone;
+        public readonly bool IsHardAntennaBlind;
 
         public RadarPropagationResult(
             float finalRangeMeters,
@@ -76,7 +83,14 @@ namespace SPEAR.Core
             bool isMultipathDegraded,
             bool isWaveShadowed,
             bool isSurfaceSeaClutter,
-            bool isWeatherDegraded)
+            bool isWeatherDegraded,
+            float antennaScanMultiplier = 1f,
+            float elevationMultiplier = 1f,
+            float offBoresightDeg = 0f,
+            float elevationDeg = 0f,
+            bool isInZenithBlindCone = false,
+            bool isInForeAftBlindZone = false,
+            bool isHardAntennaBlind = false)
         {
             FinalRangeMeters = finalRangeMeters;
             ClutterMultiplier = clutterMultiplier;
@@ -91,6 +105,13 @@ namespace SPEAR.Core
             IsWaveShadowed = isWaveShadowed;
             IsSurfaceSeaClutter = isSurfaceSeaClutter;
             IsWeatherDegraded = isWeatherDegraded;
+            AntennaScanMultiplier = antennaScanMultiplier;
+            ElevationMultiplier = elevationMultiplier;
+            OffBoresightDeg = offBoresightDeg;
+            ElevationDeg = elevationDeg;
+            IsInZenithBlindCone = isInZenithBlindCone;
+            IsInForeAftBlindZone = isInForeAftBlindZone;
+            IsHardAntennaBlind = isHardAntennaBlind;
         }
     }
 
@@ -497,6 +518,37 @@ namespace SPEAR.Core
             bool enableMultipathAndWaveShadow = true,
             bool enableSurfaceSeaClutter = true,
             bool enableWeatherAttenuation = true)
+            => Evaluate(
+                in profile, in env, sensorPosU, targetPosU, targetVelU,
+                targetAslMeters, targetMastHeightMeters, terrainAltU,
+                targetRcsM2, isOverLand, domain, radarHostUid, targetUid,
+                r0Meters, rJamMeters, useInstantWaveShadow,
+                enableLookdownAndDoppler, enableMultipathAndWaveShadow,
+                enableSurfaceSeaClutter, enableWeatherAttenuation,
+                AntennaEval.Neutral());
+
+        public static RadarPropagationResult Evaluate(
+            in RadarProfile profile,
+            in EnvironmentSnapshot env,
+            Vec3 sensorPosU,
+            Vec3 targetPosU,
+            Vec3 targetVelU,
+            float targetAslMeters,
+            float targetMastHeightMeters,
+            float terrainAltU,
+            float targetRcsM2,
+            bool isOverLand,
+            RadarTargetDomain domain,
+            int radarHostUid,
+            int targetUid,
+            float r0Meters,
+            float rJamMeters,
+            bool useInstantWaveShadow,
+            bool enableLookdownAndDoppler,
+            bool enableMultipathAndWaveShadow,
+            bool enableSurfaceSeaClutter,
+            bool enableWeatherAttenuation,
+            in AntennaEval antennaEval)
         {
             if (domain == RadarTargetDomain.NonCombat || r0Meters <= 1e-3f || rJamMeters <= 1e-3f)
             {
@@ -567,15 +619,42 @@ namespace SPEAR.Core
                 }
             }
 
+            if (antennaEval.IsHardBlind)
+            {
+                return new RadarPropagationResult(
+                    0f,
+                    clutterMult,
+                    mpMult,
+                    1f,
+                    waveFactor,
+                    waveDuty,
+                    radialKt,
+                    inLookdown,
+                    isNotched,
+                    isMpDegraded,
+                    isWaveShadowed,
+                    isSurfaceClutter,
+                    false,
+                    antennaEval.ScanLossMultiplier,
+                    antennaEval.ElevationMultiplier,
+                    antennaEval.OffBoresightDeg,
+                    antennaEval.ElevationDeg,
+                    antennaEval.IsInZenithBlindCone,
+                    antennaEval.IsInForeAftBlindZone,
+                    true);
+            }
+
             float rNcj = CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult);
-            float rMp = rNcj * mpMult;
+            // Apply antenna scan loss and elevation taper BEFORE Lambert-W weather attenuation
+            // so off-boresight range reduction traverses correspondingly less rain column.
+            float rAntenna = rNcj * mpMult * antennaEval.ScanLossMultiplier * antennaEval.ElevationMultiplier;
 
             float weatherMult = 1f;
             bool isWeatherDegraded = false;
-            float rWeather = rMp;
+            float rWeather = rAntenna;
             if (enableWeatherAttenuation)
             {
-                WeatherAttenEval w = EvaluateWeatherAttenuation(in profile, in env, rMp, sensorAltM, targetTrueAltM);
+                WeatherAttenEval w = EvaluateWeatherAttenuation(in profile, in env, rAntenna, sensorAltM, targetTrueAltM);
                 rWeather = w.RangeAfterWeatherMeters;
                 weatherMult = w.EffectiveMultiplier;
                 isWeatherDegraded = w.IsDegraded;
@@ -595,7 +674,14 @@ namespace SPEAR.Core
                 isMpDegraded,
                 isWaveShadowed,
                 isSurfaceClutter,
-                isWeatherDegraded);
+                isWeatherDegraded,
+                antennaEval.ScanLossMultiplier,
+                antennaEval.ElevationMultiplier,
+                antennaEval.OffBoresightDeg,
+                antennaEval.ElevationDeg,
+                antennaEval.IsInZenithBlindCone,
+                antennaEval.IsInForeAftBlindZone,
+                false);
         }
 
         /// <summary>
