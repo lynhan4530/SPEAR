@@ -8,7 +8,7 @@ Covers **1,254** pre-classified Vanilla and Workshop radars out of the box, with
 
 - **[Propagation, Clutter, Weather & FCR Memory](radar/propagation-and-weather.md)** — Sea and land look-down clutter, clutter-gated Doppler notching, sea-skimmer multipath and wave-crest shadowing, size-aware ship and submarine periscope sea clutter, band-specific rain/snow/fog attenuation, and realistic fire-control coast memory.
 - **[Planar Array Scan Loss, Scan Cadence & Cone of Silence](radar/antenna-and-scan.md)** — Off-boresight aperture loss on fixed-face PESA/AESA fighters, Aegis cruisers, and side-looking AWACS; physical sweep speeds with 1-sweep electronic confirmation; and overhead plus AWACS underbelly cones of silence.
-- **Track Uncertainty & Native Sensor Cards** — Beamwidth-based angular and range error, 2D vs. 3D altitude accuracy, and native sensor card class badges. *(Coming in the next Radar update.)*
+- **[Track Uncertainty, 2D/3D Altitude & Live Sensor Info](radar/tracking-and-sensor-info.md)** — Beamwidth- and SNR/EW-driven track uncertainty rings, FCR lock tightening and coast expansion, true 2D altitude blindness (bottom panel and map label) vs. 3D precision, live `[DL CUE]` uplink coupling, and an upgraded in-mission **Sensor Info** panel with a real SPEAR detection-range graph. *(Full Unit Reference encyclopedia cards unified in Stage 4.)*
 
 ## Quick Controls
 

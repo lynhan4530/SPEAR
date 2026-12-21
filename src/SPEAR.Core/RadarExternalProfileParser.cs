@@ -82,7 +82,10 @@ namespace SPEAR.Core
                 string[] lines = src.Content.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None);
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    string raw = StripComment(lines[i]).Trim();
+                    string srcLine = (i == 0 && lines[i].Length > 0 && lines[i][0] == '\uFEFF')
+                        ? lines[i].Substring(1)
+                        : lines[i];
+                    string raw = StripComment(srcLine).Trim();
                     if (raw.Length == 0)
                         continue;
 
@@ -210,9 +213,11 @@ namespace SPEAR.Core
         private static string StripComment(string line)
         {
             int semi = line.IndexOf(';');
+            int hash = line.IndexOf('#');
             int slash = line.IndexOf("//", StringComparison.Ordinal);
             int cut = line.Length;
             if (semi >= 0 && semi < cut) cut = semi;
+            if (hash >= 0 && hash < cut) cut = hash;
             if (slash >= 0 && slash < cut) cut = slash;
             return cut < line.Length ? line.Substring(0, cut) : line;
         }

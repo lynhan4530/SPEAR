@@ -23,8 +23,22 @@ namespace SPEAR.Radar.State
         internal bool IsCoasting;
         internal double CoastStartSec;
         internal double LastSeenMissionSec;
+        internal int HostTaskforceHash;
         internal string TargetName;
         internal string RadarName;
+    }
+
+    internal struct RadarTrackEvalEntry
+    {
+        internal float R0Meters;
+        internal float RFinalMeters;
+        internal float DistMeters;
+        internal float BroadenedBeamWidthDeg;
+        internal bool IsJammed;
+        internal float SigmaThetaDeg;
+        internal float SigmaRangeMeters;
+        internal bool Has3DAltitude;
+        internal double EvalMissionSec;
     }
 
     internal sealed class RadarContactRecord
@@ -47,6 +61,9 @@ namespace SPEAR.Radar.State
         internal float OffBoresightDeg;
         internal float ElevationDeg;
         internal float FinalNm;
+        internal float SigmaBrgDeg;
+        internal float SigmaRngM;
+        internal bool Has3DAltitude = true;
         internal bool IsNotched;
         internal bool IsWaveShadowed;
         internal bool IsFcrCoasting;
@@ -71,6 +88,12 @@ namespace SPEAR.Radar.State
         private static readonly Dictionary<long, FcrCoastEntry> _fcrCoast =
             new Dictionary<long, FcrCoastEntry>(64);
 
+        private static readonly Dictionary<long, RadarTrackEvalEntry> _trackEvals =
+            new Dictionary<long, RadarTrackEvalEntry>(128);
+
+        private static readonly Dictionary<long, double> _tmaSeedLastSec =
+            new Dictionary<long, double>(64);
+
         private static readonly Dictionary<long, RadarContactRecord> _selectedContacts =
             new Dictionary<long, RadarContactRecord>(64);
 
@@ -91,6 +114,9 @@ namespace SPEAR.Radar.State
         internal static int FcrBreakEvents;
         internal static int ScanLossEvents;
         internal static int ZenithBlindEvents;
+        internal static int Altitude2DMaskedEvents;
+        internal static int FcrTightLockEvents;
+        internal static int DatalinkCueUncertaintyEvents;
 
         private static int _lastSelectedUnitUid;
 
@@ -100,6 +126,8 @@ namespace SPEAR.Radar.State
         internal static void ClearMissionState()
         {
             _fcrCoast.Clear();
+            _trackEvals.Clear();
+            _tmaSeedLastSec.Clear();
             _selectedContacts.Clear();
             _lastSelectedUnitUid = 0;
             _cachedEnvTime = double.NegativeInfinity;
@@ -113,6 +141,9 @@ namespace SPEAR.Radar.State
             FcrBreakEvents = 0;
             ScanLossEvents = 0;
             ZenithBlindEvents = 0;
+            Altitude2DMaskedEvents = 0;
+            FcrTightLockEvents = 0;
+            DatalinkCueUncertaintyEvents = 0;
         }
 
         internal static void ClearRadarMetaCache()
@@ -126,6 +157,8 @@ namespace SPEAR.Radar.State
             _metaCache = new ConditionalWeakTable<RadarParameters, CachedRadarMeta>();
             _originalIniLookDown = new ConditionalWeakTable<RadarParameters, StrongBox<float>>();
             _fcrCoast.Clear();
+            _trackEvals.Clear();
+            _tmaSeedLastSec.Clear();
             _selectedContacts.Clear();
             _lastSelectedUnitUid = 0;
             RegisteredRadarCount = 0;
@@ -165,6 +198,33 @@ namespace SPEAR.Radar.State
                 for (int i = 0; i < _pruneKeys.Count; i++)
                     _fcrCoast.Remove(_pruneKeys[i]);
             }
+
+            if (_trackEvals.Count > 0 && unit._obp != null)
+            {
+                _pruneKeys.Clear();
+                PruneTrackEvalRadars(unit._obp._targetingRadarSystems);
+                PruneTrackEvalRadars(unit._obp._searchRadarSystems);
+                for (int i = 0; i < _pruneKeys.Count; i++)
+                    _trackEvals.Remove(_pruneKeys[i]);
+            }
+        }
+
+        private static void PruneTrackEvalRadars(List<SensorSystemRadar> radars)
+        {
+            if (radars == null)
+                return;
+            for (int i = 0; i < radars.Count; i++)
+            {
+                SensorSystemRadar radar = radars[i];
+                if (radar == null)
+                    continue;
+                int rId = radar.GetHashCode();
+                foreach (var kv in _trackEvals)
+                {
+                    if ((int)(kv.Key >> 32) == rId)
+                        _pruneKeys.Add(kv.Key);
+                }
+            }
         }
 
         internal static void RemoveTarget(int targetUid)
@@ -195,6 +255,30 @@ namespace SPEAR.Radar.State
                 }
                 for (int i = 0; i < _pruneKeys.Count; i++)
                     _selectedContacts.Remove(_pruneKeys[i]);
+            }
+
+            if (_trackEvals.Count > 0)
+            {
+                _pruneKeys.Clear();
+                foreach (var kv in _trackEvals)
+                {
+                    if ((uint)kv.Key == uid)
+                        _pruneKeys.Add(kv.Key);
+                }
+                for (int i = 0; i < _pruneKeys.Count; i++)
+                    _trackEvals.Remove(_pruneKeys[i]);
+            }
+
+            if (_tmaSeedLastSec.Count > 0)
+            {
+                _pruneKeys.Clear();
+                foreach (var kv in _tmaSeedLastSec)
+                {
+                    if ((uint)kv.Key == uid)
+                        _pruneKeys.Add(kv.Key);
+                }
+                for (int i = 0; i < _pruneKeys.Count; i++)
+                    _tmaSeedLastSec.Remove(_pruneKeys[i]);
             }
         }
 
@@ -387,6 +471,7 @@ namespace SPEAR.Radar.State
             {
                 entry = new FcrCoastEntry
                 {
+                    HostTaskforceHash = radar._baseObject?._taskforce != null ? radar._baseObject._taskforce.GetHashCode() : 0,
                     TargetName = target.DisplayNameShort ?? string.Empty,
                     RadarName = radar._systemName ?? string.Empty
                 };
@@ -461,6 +546,8 @@ namespace SPEAR.Radar.State
             rec.TargetUid = target.UniqueID;
             rec.TargetAltFt = Mathf.RoundToInt(Mathf.Max(0f, target.transform.position.y * SpearUnits.MetersPerUnity * 3.28084f));
             rec.Domain = domain;
+            if (rec.SigmaBrgDeg <= 0f)
+                rec.Has3DAltitude = (radar._type == SensorSystemRadar.RadarType.Targeting) || RadarEvalScope.CurrentProfile.Is3D;
             rec.DistNm = distNm;
             rec.R0Nm = r0Meters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
             rec.RJamNm = rJamMeters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
@@ -515,6 +602,197 @@ namespace SPEAR.Radar.State
         {
             long key = MakeKey(radar, target);
             return _fcrCoast.TryGetValue(key, out FcrCoastEntry entry) && entry.IsCoasting;
+        }
+
+        internal static void TryGetFcrCoastState(
+            SensorSystemRadar radar,
+            ObjectBase target,
+            in RadarProfile profile,
+            out bool isCoasting,
+            out float coastFrac)
+        {
+            isCoasting = false;
+            coastFrac = 0f;
+            if (profile.IsSlavedIlluminator || radar == null || target == null)
+                return;
+
+            long key = MakeKey(radar, target);
+            if (!_fcrCoast.TryGetValue(key, out FcrCoastEntry entry) || !entry.IsCoasting)
+                return;
+
+            isCoasting = true;
+            double now = GameTime.missionElapsedTime;
+            float maxCoast = profile.FcrCoastSeconds > 0.1f ? profile.FcrCoastSeconds : 1.5f;
+            float elapsed = (float)(now - entry.CoastStartSec);
+            if (elapsed < 0f) elapsed = 0f;
+            coastFrac = elapsed >= maxCoast ? 1f : elapsed / maxCoast;
+        }
+
+        internal static bool IsAnyFcrCoastingOnTarget(Taskforce reportingSide, ObjectBase target)
+        {
+            if (target == null || _fcrCoast.Count == 0)
+                return false;
+
+            uint uid = (uint)target.UniqueID;
+            int tfHash = reportingSide != null ? reportingSide.GetHashCode() : 0;
+            bool filterByTf = reportingSide != null;
+            double now = GameTime.missionElapsedTime;
+            foreach (var kv in _fcrCoast)
+            {
+                if ((uint)kv.Key == uid && kv.Value.IsCoasting &&
+                    (!filterByTf || kv.Value.HostTaskforceHash == tfHash) &&
+                    (now - kv.Value.LastSeenMissionSec) <= 4.5)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal static void RecordTrackEval(
+            SensorSystemRadar radar,
+            ObjectBase target,
+            float r0Meters,
+            float rFinalMeters,
+            float distMeters,
+            float broadenedBeamWidthDeg,
+            bool isJammed)
+        {
+            if (radar == null || target == null)
+                return;
+
+            long key = MakeKey(radar, target);
+            if (!_trackEvals.TryGetValue(key, out RadarTrackEvalEntry entry))
+                entry = default;
+
+            entry.R0Meters = r0Meters;
+            entry.RFinalMeters = rFinalMeters;
+            entry.DistMeters = distMeters;
+            entry.BroadenedBeamWidthDeg = broadenedBeamWidthDeg;
+            entry.IsJammed = isJammed;
+            entry.EvalMissionSec = GameTime.missionElapsedTime;
+            _trackEvals[key] = entry;
+        }
+
+        internal static bool TryGetTrackEval(
+            SensorSystemRadar radar,
+            ObjectBase target,
+            out RadarTrackEvalEntry entry)
+        {
+            entry = default;
+            if (radar == null || target == null)
+                return false;
+            return _trackEvals.TryGetValue(MakeKey(radar, target), out entry);
+        }
+
+        internal static void ClearTrackEval(SensorSystemRadar radar, ObjectBase target)
+        {
+            if (radar == null || target == null)
+                return;
+            _trackEvals.Remove(MakeKey(radar, target));
+        }
+
+        internal static void UpdateTrackEvalUncertainty(
+            SensorSystemRadar radar,
+            ObjectBase target,
+            in RadarTrackingResult tr)
+        {
+            if (radar == null || target == null)
+                return;
+
+            long key = MakeKey(radar, target);
+            if (!_trackEvals.TryGetValue(key, out RadarTrackEvalEntry entry))
+            {
+                // Upsert so propagation-bypassed slaved illuminators (e.g. AN/SPG-62) still feed [DL CUE].
+                entry = default;
+            }
+            // Always refresh timestamp so active slaved CW illuminators never expire after 15 s.
+            entry.EvalMissionSec = GameTime.missionElapsedTime;
+            entry.SigmaThetaDeg = tr.SigmaThetaDeg;
+            entry.SigmaRangeMeters = tr.SigmaRangeMeters;
+            entry.Has3DAltitude = tr.Has3DAltitude;
+            _trackEvals[key] = entry;
+
+            if (RadarDebugOverlay.IsOpen && _selectedContacts.TryGetValue(key, out RadarContactRecord rec))
+            {
+                rec.SigmaBrgDeg = tr.SigmaThetaDeg;
+                rec.SigmaRngM = tr.SigmaRangeMeters;
+                rec.Has3DAltitude = tr.Has3DAltitude;
+            }
+        }
+
+        internal static bool TryMarkTmaSeeded(Taskforce tf, int targetUid)
+        {
+            int tfHash = tf != null ? tf.GetHashCode() : 0;
+            long key = ((long)tfHash << 32) | (uint)targetUid;
+            double now = GameTime.missionElapsedTime;
+            if (_tmaSeedLastSec.TryGetValue(key, out double lastSec) && (now - lastSec) >= 0.0 && (now - lastSec) < 1.0)
+                return false;
+            _tmaSeedLastSec[key] = now;
+            return true;
+        }
+
+        /// <summary>
+        /// Zero-GC query used directly in C# by SPEAR.Seeker post-pitbull [DL CUE] uplinks.
+        /// Returns the tightest recent (&lt;= 15 s) physical bearing/range uncertainty from guidingUnit's radars.
+        /// </summary>
+        internal static bool TryGetBestTrackUncertainty(
+            ObjectBase guidingUnit,
+            ObjectBase target,
+            double nowSec,
+            out float sigmaThetaDeg,
+            out float sigmaRangeMeters)
+        {
+            sigmaThetaDeg = 0f;
+            sigmaRangeMeters = 0f;
+            if (guidingUnit?._obp == null || target == null || _trackEvals.Count == 0)
+                return false;
+
+            bool found = false;
+            float bestTheta = float.MaxValue;
+            float bestRange = float.MaxValue;
+
+            ScanRadarsForUncertainty(guidingUnit._obp._targetingRadarSystems, target, nowSec, isTargeting: true, ref found, ref bestTheta, ref bestRange);
+            ScanRadarsForUncertainty(guidingUnit._obp._searchRadarSystems, target, nowSec, isTargeting: false, ref found, ref bestTheta, ref bestRange);
+
+            if (!found)
+                return false;
+
+            sigmaThetaDeg = bestTheta;
+            sigmaRangeMeters = bestRange;
+            return true;
+        }
+
+        private static void ScanRadarsForUncertainty(
+            List<SensorSystemRadar> radars,
+            ObjectBase target,
+            double nowSec,
+            bool isTargeting,
+            ref bool found,
+            ref float bestTheta,
+            ref float bestRange)
+        {
+            if (radars == null)
+                return;
+            // Dropped FCR tracks must expire rapidly (2.5 s) so stale crisp floors never outrank live search radars.
+            double maxAgeSec = isTargeting ? 2.5 : 15.0;
+            for (int i = 0; i < radars.Count; i++)
+            {
+                SensorSystemRadar r = radars[i];
+                if (r == null || !r.IsOn.Value || r.Inoperable.Value)
+                    continue;
+                if (_trackEvals.TryGetValue(MakeKey(r, target), out RadarTrackEvalEntry entry) &&
+                    entry.SigmaThetaDeg > 0f &&
+                    (nowSec - entry.EvalMissionSec) <= maxAgeSec)
+                {
+                    if (!found || entry.SigmaThetaDeg < bestTheta)
+                    {
+                        found = true;
+                        bestTheta = entry.SigmaThetaDeg;
+                        bestRange = entry.SigmaRangeMeters;
+                    }
+                }
+            }
         }
 
         internal static void UpdateSelectedContactCoastFlag(SensorSystemRadar radar, ObjectBase target, bool isCoasting)

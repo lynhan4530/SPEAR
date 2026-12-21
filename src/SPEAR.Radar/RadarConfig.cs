@@ -14,6 +14,10 @@ namespace SPEAR.Radar
         private static ConfigEntry<bool> _enableArrayScanLoss;
         private static ConfigEntry<bool> _enableAntennaScanCadence;
         private static ConfigEntry<bool> _enableElevationEnvelope;
+        private static ConfigEntry<bool> _enableTrackUncertainty;
+        private static ConfigEntry<bool> _enable2DAltitudeMasking;
+        private static ConfigEntry<bool> _enableSensorInfoPanel;
+        private static ConfigEntry<bool> _enableSensorInfoGraph;
         private static ConfigEntry<bool> _enableExternalProfiles;
         private static ConfigEntry<bool> _allowExternalOverrides;
         private static ConfigEntry<bool> _verboseLogging;
@@ -26,6 +30,10 @@ namespace SPEAR.Radar
         internal static bool EnableArrayScanLoss => _enableArrayScanLoss?.Value ?? true;
         internal static bool EnableAntennaScanCadence => _enableAntennaScanCadence?.Value ?? true;
         internal static bool EnableElevationEnvelope => _enableElevationEnvelope?.Value ?? true;
+        internal static bool EnableTrackUncertainty => _enableTrackUncertainty?.Value ?? true;
+        internal static bool Enable2DAltitudeMasking => _enable2DAltitudeMasking?.Value ?? true;
+        internal static bool EnableSensorInfoPanel => _enableSensorInfoPanel?.Value ?? true;
+        internal static bool EnableSensorInfoGraph => _enableSensorInfoGraph?.Value ?? true;
         internal static bool EnableExternalProfiles => _enableExternalProfiles?.Value ?? true;
         internal static bool AllowExternalOverrides => _allowExternalOverrides?.Value ?? true;
         internal static bool VerboseLogging => _verboseLogging?.Value ?? false;
@@ -49,6 +57,14 @@ namespace SPEAR.Radar
                 "Enforce physical antenna scan periods, electronic single-sweep confirmation, and track-hold synchronization.");
             _enableElevationEnvelope = settings.Bind("Antenna", "EnableElevationEnvelope", true,
                 "Apply elevation beam roll-off and overhead/AWACS zenith blind cones (cone of silence).");
+            _enableTrackUncertainty = settings.Bind("Tracking", "EnableTrackUncertainty", true,
+                "Apply beamwidth-, range-resolution-, and SNR/EW-driven bearing and range uncertainty to radar tracks, including FCR lock tightening and coast expansion.");
+            _enable2DAltitudeMasking = settings.Bind("Tracking", "Enable2DAltitudeMasking", true,
+                "Hide altitude on airborne contacts tracked exclusively by 2D search radars until a 3D radar, FCR, visual/IRST, or CEC-shared 3D track measures it.");
+            _enableSensorInfoPanel = settings.Bind("UI", "EnableSensorInfoPanel", true,
+                "Show SPEAR radar class, array topology, scan cadence, elevation ceiling, and capability traits in the live Sensor Info window.");
+            _enableSensorInfoGraph = settings.Bind("UI", "EnableSensorInfoGraph", true,
+                "Drive the live Sensor Info radar detection-range graph with SPEAR weather, sea clutter, look-down, multipath, and zenith blind-cone physics.");
             _enableExternalProfiles = settings.Bind("External", "EnableExternalProfiles", true,
                 "Load [Radar:<SectionName>] overrides from <ModRoot>/radar_profiles.ini and <ModRoot>/radar/*.ini.");
             _allowExternalOverrides = settings.Bind("External", "AllowExternalOverrides", true,

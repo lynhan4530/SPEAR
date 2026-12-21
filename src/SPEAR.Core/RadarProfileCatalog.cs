@@ -220,12 +220,14 @@ namespace SPEAR.Core
             RadarAntennaKind ant = InferAntenna(key, isTargeting, isDirectedSearch, beamWidthDeg);
             RadarSignalClass sig = InferSignalClass(key, ant, isTargeting, isDirectedSearch, canDetectAir, jamResistance, iniLookDownMult, isAirborneHost);
             RfBand resolvedBand = band != RfBand.Unknown ? band : (isTargeting ? RfBand.X : (canDetectAir ? RfBand.S : RfBand.X));
-            bool is3D = isTargeting || isDirectedSearch || ant == RadarAntennaKind.Pesa || ant == RadarAntennaKind.Aesa;
+            bool is3D = isTargeting || isDirectedSearch ||
+                ant == RadarAntennaKind.Mechanical3D || ant == RadarAntennaKind.Pesa || ant == RadarAntennaKind.Aesa;
             // Never misclassify unlisted MaxRange >= 250 km fighters (DirectedSearch) as AWACS.
             bool isAwacs = isAirborneHost && canDetectAir && !isTargeting &&
                 ((!isDirectedSearch && maxRangeKm >= 250f) ||
                  ContainsToken(key, "awacs") || ContainsToken(key, "aew") ||
-                 ContainsToken(key, "mesa") || ContainsToken(key, "erieye"));
+                 ContainsToken(key, "mesa") || ContainsToken(key, "erieye") ||
+                 ContainsToken(key, "klc-5"));
             bool isSlaved = ContainsToken(key, "spg-62") || ContainsToken(key, "spg62");
             bool isMpa = canDetectPeriscope && isAirborneHost && !isTargeting;
             RadarArrayTopology topo = InferTopology(ant, isDirectedSearch, isTargeting, isAirborneHost, isAwacs, isMpa, out float azOffset, out float cantDeg);
@@ -321,7 +323,7 @@ namespace SPEAR.Core
         {
             if (ContainsToken(name, "aesa") || ContainsToken(name, "spy-6") || ContainsToken(name, "346") ||
                 ContainsToken(name, "apg-77") || ContainsToken(name, "apg-79") || ContainsToken(name, "apg-81") ||
-                ContainsToken(name, "sampson") || ContainsToken(name, "ceafar"))
+                ContainsToken(name, "sampson") || ContainsToken(name, "ceafar") || ContainsToken(name, "klc-5"))
                 return RadarAntennaKind.Aesa;
 
             if (ContainsToken(name, "pesa") || ContainsToken(name, "spy-1") || ContainsToken(name, "top_dome") ||
@@ -330,7 +332,13 @@ namespace SPEAR.Core
                 ContainsToken(name, "herakles"))
                 return RadarAntennaKind.Pesa;
 
-            if (isTargeting || isDirectedSearch || (beamWidthDeg > 0.1f && beamWidthDeg <= 4.0f))
+            if (isTargeting || isDirectedSearch ||
+                ContainsToken(name, "3d") || ContainsToken(name, "top_steer") ||
+                ContainsToken(name, "top_plate") || ContainsToken(name, "top_sail") ||
+                ContainsToken(name, "head_net_c") || ContainsToken(name, "type_382") ||
+                ContainsToken(name, "type 382") || ContainsToken(name, "sps-48") ||
+                ContainsToken(name, "sps-52") || ContainsToken(name, "smart-s") ||
+                ContainsToken(name, "mw-08"))
                 return RadarAntennaKind.Mechanical3D;
 
             return RadarAntennaKind.Mechanical2D;
@@ -422,15 +430,19 @@ namespace SPEAR.Core
 
         public static bool TryParseBand(string raw, out RfBand band)
         {
-            string s = (raw ?? string.Empty).Trim().ToLowerInvariant().Replace("_", "-");
+            string s = (raw ?? string.Empty).Trim();
+            int comma = s.IndexOf(',');
+            if (comma >= 0)
+                s = s.Substring(0, comma).Trim();
+            s = s.ToLowerInvariant().Replace("_", "-").Replace(" ", string.Empty);
             switch (s)
             {
-                case "vhf-band": case "vhf": case "a-band": case "b-band": band = RfBand.Vhf; return true;
-                case "uhf-band": case "uhf": band = RfBand.Uhf; return true;
+                case "vhf-band": case "vhf": case "a-band": case "b-band": case "a/b-band": band = RfBand.Vhf; return true;
+                case "uhf-band": case "uhf": case "c-band-nato": band = RfBand.Uhf; return true;
                 case "l-band": case "l": case "d-band": band = RfBand.L; return true;
-                case "s-band": case "s": case "e-band": case "f-band": band = RfBand.S; return true;
-                case "c-band": case "c": case "g-band": case "h-band": band = RfBand.C; return true;
-                case "x-band": case "x": case "i-band": case "j-band": band = RfBand.X; return true;
+                case "s-band": case "s": case "e-band": case "f-band": case "e/f-band": band = RfBand.S; return true;
+                case "c-band": case "c": case "g-band": case "h-band": case "g/h-band": band = RfBand.C; return true;
+                case "x-band": case "x": case "i-band": case "j-band": case "i/j-band": band = RfBand.X; return true;
                 case "ku-band": case "ku": band = RfBand.Ku; return true;
                 case "k-band": case "k": band = RfBand.K; return true;
                 case "ka-band": case "ka": case "mmw": band = RfBand.Ka; return true;
@@ -519,6 +531,66 @@ namespace SPEAR.Core
             }
             result.Add(Unquote(line.Substring(start)));
             return result.ToArray();
+        }
+
+        private static readonly string[] SyntheticOrNonRadarSubstrings =
+        {
+            "datalink",
+            "strikelink",
+            "airlink",
+            "weaponlink",
+            "groundlink",
+            "famm_link",
+            "famm_groundlink",
+            "brahmos_link",
+            "rapiddragon_bms",
+            "aegis_bl",
+            "link-16",
+            "link16",
+            "link_16",
+            "gps_receiver",
+            "gps_link",
+            "gpslink",
+            "glonass",
+            "beidou",
+            "cmrc_radio",
+            "guidancepod",
+            "aww_13",
+            "aww-13",
+            "arw-77",
+            "arw_77",
+            "uyk-43",
+            "uyk-44",
+            "iff_",
+            "mssr_2000",
+            "type1010",
+            "upa-43",
+            "transponder",
+            "spaam-4",
+            "spamraam",
+            "irst",
+            "paseo-xlr",
+            "leonardo_dss",
+            "eoms"
+        };
+
+        /// <summary>
+        /// True when a sensor mounted as SensorSystemRadar is actually a synthetic datalink, GPS/command
+        /// receiver, weapon guidance pod, IFF transponder, or fake-radar IRST/electro-optical sight
+        /// (e.g. eu_IRST, eu_AEGIS_BL10, GuidancePodNoAlignment, Link-16_Receiver, GPS_Receiver, FAMM_Link).
+        /// </summary>
+        public static bool IsSyntheticOrNonRadarHelper(string systemName)
+        {
+            if (string.IsNullOrEmpty(systemName))
+                return false;
+            if (string.Equals(systemName, "GPS", StringComparison.OrdinalIgnoreCase))
+                return true;
+            for (int i = 0; i < SyntheticOrNonRadarSubstrings.Length; i++)
+            {
+                if (systemName.IndexOf(SyntheticOrNonRadarSubstrings[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         private static string Unquote(string s)

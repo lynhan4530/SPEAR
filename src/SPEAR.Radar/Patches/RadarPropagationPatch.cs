@@ -13,29 +13,6 @@ namespace SPEAR.Radar.Patches
     [HarmonyPatch]
     internal static class RadarPropagationPatch
     {
-        private static readonly string[] SyntheticBypassSubstrings =
-        {
-            "datalink",
-            "strikelink",
-            "airlink",
-            "weaponlink",
-            "groundlink",
-            "famm_link",
-            "brahmos_link",
-            "rapiddragon_bms",
-            "beidou",
-            "aww_13",
-            "aww-13",
-            "arw-77",
-            "arw_77",
-            "uyk-43",
-            "uyk-44",
-            "iff_",
-            "transponder",
-            "spaam-4",
-            "spamraam"
-        };
-
         internal static bool ShouldBypassRadar(SensorSystemRadar ssr, in RadarProfile profile)
         {
             if (profile.IsSlavedIlluminator
@@ -44,17 +21,10 @@ namespace SPEAR.Radar.Patches
             {
                 return true;
             }
-            string sys = ssr?._systemName;
-            if (string.IsNullOrEmpty(sys))
-                return false;
-            if (string.Equals(sys, "GPS", System.StringComparison.OrdinalIgnoreCase))
+            RadarParameters rp = ssr?._radar?._rp;
+            if (rp != null && (rp._peakPower <= 0f || rp._maxRange <= 0f))
                 return true;
-            for (int i = 0; i < SyntheticBypassSubstrings.Length; i++)
-            {
-                if (sys.IndexOf(SyntheticBypassSubstrings[i], System.StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
-            }
-            return false;
+            return RadarProfileCatalog.IsSyntheticOrNonRadarHelper(ssr?._systemName);
         }
 
         [HarmonyPatch(typeof(SearchRadar), "createRadarEchoes")]
@@ -559,6 +529,20 @@ namespace SPEAR.Radar.Patches
                 __result = res.FinalRangeMeters;
 
                 float distNm = (tPos - sPos).magnitude * SpearUnits.NmiPerUnity;
+                // Pitfall #60: Only live SearchRadar/FireControlRadar sweeps populate the track-eval cache
+                // (isolates GetRangeInternal AND WeaponSystem.CheckTargetIsDetectableByRadar).
+                if (RadarEvalScope.UseInstantWaveShadow && !RadarEvalScope.IsRangeEstimate)
+                {
+                    RadarStateManager.RecordTrackEval(
+                        ssr,
+                        target,
+                        r0,
+                        res.FinalRangeMeters,
+                        distNm * 1852f,
+                        antennaEval.BroadenedBeamWidthDeg,
+                        rJam < r0 * 0.98f);
+                }
+
                 bool isCoasting = RadarStateManager.IsFcrCoasting(ssr, target);
                 RadarStateManager.RecordTelemetry(ssr, target, domain, distNm, r0, rJam, in res, isCoasting);
             }

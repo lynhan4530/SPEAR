@@ -69,8 +69,8 @@ def parse_float(raw: str, default: float = 0.0) -> float:
     cleaned = clean_value(raw)
     if not cleaned:
         return default
-    # Handle commas or trailing units
-    m = re.match(r"[-+]?\d+(?:\.\d+)?", cleaned)
+    # Handle commas or trailing units, including leading-dot floats like ".9"
+    m = re.match(r"[-+]?(?:\d+(?:\.\d+)?|\.\d+)", cleaned)
     if not m:
         return default
     try:
@@ -89,7 +89,12 @@ def parse_bool(raw: str, default: bool = False) -> bool:
 
 
 def normalize_band(raw: str) -> str:
-    s = clean_value(raw).lower().replace("_", "-").replace(" ", "")
+    s = clean_value(raw)
+    if "#" in s:
+        s = s.split("#", 1)[0]
+    if "," in s:
+        s = s.split(",", 1)[0]
+    s = s.strip().lower().replace("_", "-").replace(" ", "")
     if not s:
         return ""
     # Handle common NATO/IEEE band aliases
@@ -231,14 +236,16 @@ AESA_TOKENS = (
     "apg-63(v)2", "apg-63(v)3", "apg-63(v)4", "j/apg-2", "sps-550",
     "sampson", "smart-l", "smart_l", "s1850m", "apar", "ceafar", "ceamount", "ceaops",
     "klj-5", "klj-7a", "klj-10a", "klj-11a",
-    "klj-15", "klj-16", "klj-35", "klj-50", "klc-500", "klc-600", "klc-7", "kj-3000", "kj3000", "mesa", "n036",
+    "klj-15", "klj-16", "klj-35", "klj-50", "klc-5", "klc-500", "klc-600", "klc-7", "kj-3000", "kj3000", "type88", "ljq-368", "ljg-368", "ljq-384", "mesa", "n036",
     "rbe2-aa", "rbe2_aa", "rbe2aa", "caesar", "captor-e", "el/m-2052", "e/lm-2052", "elm-2052", "elm-2248",
     "apy-9", "fcs-3", "fcs3", "ops-24", "ops24", "ops-50", "ops50", "opy-1", "opy-2",
     "kronos", "mfra", "seafire", "sea_fire", "sea-fire", "997", "artisan",
     "ns100", "ns200", "sm400", "trs-4d", "5p20k", "5p-20k", "poliment", "seastar", "es-05", "raven",
     "zhuk-ae", "zhuk-a", "erieye", "seaspray_7500e", "seaspray5000e", "searchmaster",
     "fps-117", "fps117", "seagiraffe_4a", "seagiraffe_1x", "lanza-n", "gf300",
-    "1893", "apq-181", "spexer_2000",
+    "1893", "apq-181", "spexer_2000", "1l122", "seabee_search", "hq-11_radar",
+    "jz-8_pod_sar", "y-9dz_sar", "klc-3c", "ljg-316a", "ljq-36x",
+    "sas_f-15ex", "sas_f-35", "sas_fa-18", "prisma_25x", "apg-87", "type_1493",
 )
 
 PESA_TOKENS = (
@@ -250,6 +257,7 @@ PESA_TOKENS = (
     "tombstone", "flap_lid", "flaplid", "sky_watch", "skywatch", "mars_passat", "apg-76", "bars",
     "5p27", "5p-27", "furke", "rfn_mf_rlk", "slc-14", "h-200", "h200",
     "apq-164", "e-801", "trs-3d", "mrr3d", "mrr_3d", "sea_giraffe_amb", "seagiraffe_amb", "elm-2238",
+    "klc-3b", "hq-17_search", "scrum_half2_search",
 )
 
 CIWS_RADAR_TOKENS = (
@@ -266,13 +274,14 @@ MPA_PERISCOPE_TOKENS = (
     "aps-154", "apy-10", "apy_10", "sea_spray", "seaspray", "seaspray5000e", "searchwater", "searchmaster",
     "ocean_master", "iguane", "agrion",
     "rdr-1500", "ospray", "osprey", "telephonics", "osminog", "berkut", "novella",
-    "morskoi_zmei", "korshun", "klc-1", "klc-3", "klc-4", "klc-11", "aps-504",
+    "morskoi_zmei", "korshun", "klc-1", "klc-3", "klc-11", "aps-504",
 )
 
 AWACS_TOKENS = (
     "aps-20", "aps-96", "aps-125", "aps-138", "aps-145", "apy-1", "apy_1", "apy-2", "apy_2", "apy-9", "apy_9",
-    "mesa", "erieye", "klc-500", "klc-600", "klc-7", "kj-200", "kj-500", "kj-600", "kj-2000", "kj-3000", "kj3000",
+    "mesa", "erieye", "klc-5", "klc-500", "klc-600", "klc-7", "kj-200", "kj-500", "kj-600", "kj-2000", "kj-3000", "kj3000", "type88",
     "shmel", "e-801", "aewc", "awacs", "searchwater_aew", "searchwater_asac",
+    "e-700", "klc-4", "skymaster",
 )
 
 MODERN_DIG_PD_TOKENS = (
@@ -284,8 +293,9 @@ MODERN_DIG_PD_TOKENS = (
     "type_997", "type997", "spy-1d", "spy-1f", "92n6", "grave_stone", "30n6e2", "5p20k", "5p-20k", "poliment",
     "irbis", "n011m",
     "zaslon-m", "empar", "arabel", "herakles", "ht-233", "klj-", "ljg-368", "ljq-368",
-    "ljq-382", "ljq-384", "5p27", "5p-27", "furke", "fregat_m2", "mr760", "fregat_ma", "1893",
+    "ljq-382", "type_382", "type 382", "ljq-384", "5p27", "5p-27", "furke", "fregat_m2", "mr760", "fregat_ma", "1893",
     "1493", "e-801", "36h6", "96l6", "91n6e", "9s36", "slc-14", "shmel-m", "mpq-65",
+    "columbus_mk3", "klc-3b", "hq-17_search", "scrum_half2_search",
 )
 
 EARLY_PD_TOKENS = (
@@ -296,7 +306,7 @@ EARLY_PD_TOKENS = (
     "apy-1", "apy_1", "aps-125", "shmel", "cross_sword", "crosssword",
     "flap_lid", "flaplid", "tin_shield", "tinshield", "pat_hand", "pathand",
     "fcs-2", "sky_watch", "fps-117", "mk-23_tas", "mk23_tas",
-    "type967", "type_967", "type996", "type_996", "aws-9",
+    "type967", "type_967", "type996", "type_996", "aws-9", "clam_shell", "3r95", "scrum_half_search",
 )
 
 MTI_TOKENS = (
@@ -304,12 +314,12 @@ MTI_TOKENS = (
     "tps-43", "tps-63", "aps-96", "apq-161", "blindfire",
     "lw-08", "lw08", "da-05", "da05", "da-08", "da08",
     "type_992", "type992", "type_1022", "type1022", "drbv-15", "drbv-26", "drbv-51",
-    "top_steer", "top_pair", "top_sail", "top_plate", "topplate",
+    "top_steer", "top_pair", "top_sail", "top_plate", "topplate", "pozitiv", "5p26", "5p-26", "mr-352", "sps-50", "spn-46", "aries_par",
     "long_track", "straight_flush", "spg-51", "spg-55", "spg-60", "spg-62",
     "mk-92", "mk92", "mk-95", "mk95", "mk-115", "mk115", "front_dome",
     "peel_group", "head_lights", "pop_group", "fan_song", "low_blow", "stir", "wm-25", "wm25",
     "kite_screech", "bass_tilt", "spq-9", "ops-14", "ops-12", "ljq-364", "type_364",
-    "type_382", "type_909", "type909", "ljp-341", "ljp-342", "ljp-343", "eye_bowl", "band_stand",
+    "type_382", "type_909", "type909", "ljq-381", "mr650", "mr750", "mr850", "ylc-18", "ljp-341", "ljp-342", "ljp-343", "eye_bowl", "band_stand",
     "scoop_pair", "plinth_net", "front_door", "square_pair", "snap_shot", "round_top",
     "four_eyes", "top_bow", "rtn-10", "drbc-32", "cyrano_iv", "fcs-1", "searchwater",
 )
@@ -322,7 +332,7 @@ PULSE_TOKENS = (
     "blue_fox", "bluefox", "smerch-a", "rp-15", "rp-21", "rp-22", "jl-7", "jay_bird", "aida-2",
     "cyrano_i", "cyrano_ii", "type965", "type_965",
     "lw-01", "lw-02", "da-01", "da-02", "zw-01", "ops-11", "ops-17", "ops-18", "ljq-515",
-    "ljq-517", "ljq-354", "ljq-381", "ljq-351", "ljq-353", "ljq-358", "ljq-752", "muff_cob",
+    "ljq-517", "ljq-354", "ljq-351", "ljq-353", "ljq-358", "ljq-752", "muff_cob",
     "hawk_screech", "owl_screech", "drum_tilt", "peel_pair", "pot_head", "zps-", "gmsr",
 )
 
@@ -345,7 +355,7 @@ def classify_entry(
     entry.is_awacs = cec_awacs or contains_any(n, AWACS_TOKENS)
     if "searchwater" in n and not contains_any(n, ("aew", "asac")):
         entry.is_awacs = False
-    if contains_any(n, ("apy-10", "apy_10", "klc-4")):
+    if contains_any(n, ("apy-10", "apy_10")):
         entry.is_awacs = False
     entry.is_slaved_illuminator = contains_any(n, SLAVED_ILLUMINATOR_TOKENS)
     entry.is_maritime_periscope_optimized = contains_any(n, MPA_PERISCOPE_TOKENS)
@@ -366,8 +376,12 @@ def classify_entry(
     # - Mechanically scanned slotted arrays & Cassegrain dishes stay Mechanical3D.
     if contains_any(n, ("awg-9", "awg-10", "awg-11", "awg-12", "apg-71", "apg-73", "apg-65", "apg-68", "apg-70", "apg-66",
                         "apy-1", "apy_1", "apy-2", "apy_2", "apy-10", "apy_10",
-                        "n001", "n019", "sps-48", "sps-52", "sps-39", "sps-30", "top_plate", "top_sail",
-                        "fregat", "ljq-382", "mw-08", "mw08", "smart-s", "smarts", "thomson-rd", "shmel",
+                        "n001", "n019", "sps-48", "sps-52", "sps-39", "sps-30", "head_net_c", "top_steer", "top_plate", "top_sail",
+                        "fregat", "ljq-381", "ljq-382", "type_382", "type 382", "tin_shield", "tinshield", "tps-27", "fps-6", "fps-49",
+                        "mr650", "mr750", "mr760", "mr850", "type 984", "type_984", "drbi-10", "ylc-18",
+                        "clam_shell", "cross_sword_search", "3r95", "type277q", "type_277q",
+                        "pozitiv", "5p26", "5p-26", "mr-352", "sps-50", "columbus_mk3", "scrum_half_search", "spn-46", "aries_par",
+                        "mw-08", "mw08", "smart-s", "smarts", "thomson-rd", "shmel",
                         "type996", "type_996", "aws-9", "blindfire")):
         if not contains_any(n, ("aesa", "(v)2", "(v)3", "(v)4")):
             entry.antenna_kind = "Mechanical3D"
@@ -447,7 +461,7 @@ def classify_entry(
         entry.array_topology = "SixFaceFixed"
         entry.face_azimuth_offset_deg = 30.0
         entry.face_cant_deg = 15.0
-    elif contains_any(n, ("klc-500", "kj-3000", "kj3000")):
+    elif contains_any(n, ("klc-5", "klc-500", "kj-3000", "kj3000", "type88")):
         entry.array_topology = "ThreeFaceFixed"
         entry.face_azimuth_offset_deg = 0.0
         entry.face_cant_deg = 0.0
@@ -466,7 +480,7 @@ def classify_entry(
         "seafire", "sea_fire", "sea-fire", "ceamount",
         "opy-1", "opy-2", "ops-50", "ops50", "fcs-3", "fcs3",
         "elm-2248", "sm400", "seastar", "trs-4d_nr", "seagiraffe_4a_nr",
-        "mars_passat", "sky_watch", "skywatch",
+        "mars_passat", "sky_watch", "skywatch", "ljq-36x", "prisma_25x", "spexer_2000",
     )):
         entry.array_topology = "FourFaceFixed"
         entry.face_azimuth_offset_deg = 45.0
@@ -485,7 +499,8 @@ def classify_entry(
         "lanza-n", "gf300", "ceaops", "mrr3d", "mrr_3d", "elm-2238",
         "artisan", "997", "kronos", "apy-9", "apy_9", "klc-600", "klc-7", "e-801",
         "tombstone", "tomb_stone", "flap_lid", "flaplid", "ns100", "ns200",
-        "mfra", "sps-550", "ljg-xx", "ht-233", "ht233", "h-200", "h200", "slc-14",
+        "mfra", "sps-550", "ljg-xx", "ljq-368", "ljg-368", "ljq-384", "1l122", "seabee_search", "hq-11_radar",
+        "klc-3b", "klc-3c", "ljg-316a", "hq-17_search", "scrum_half2_search", "ht-233", "ht233", "h-200", "h200", "slc-14",
         "mpq-53", "mpq-65",
     )):
         entry.array_topology = "RotatingPhasedArray"

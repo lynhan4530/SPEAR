@@ -73,6 +73,7 @@ namespace SPEAR.Radar.Patches
                 if (hardFail)
                 {
                     RadarStateManager.EvaluateFcrCoast(ssr, target, in profile, false, hardFailure: true, out _);
+                    RadarStateManager.ClearTrackEval(ssr, target);
                     RadarStateManager.UpdateSelectedContactCoastFlag(ssr, target, false);
                     continue;
                 }
@@ -116,7 +117,10 @@ namespace SPEAR.Radar.Patches
                     RadarStateManager.UpdateSelectedContactCoastFlag(ssr, target, isCoasting);
 
                     if (!keepAlive)
+                    {
+                        RadarStateManager.ClearTrackEval(ssr, target);
                         continue;
+                    }
                 }
 
                 float rangeError = 0f;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using SeaPower;
 using SPEAR.Core;
 using SPEAR.Radar.Data;
+using SPEAR.Radar.Patches;
 using SPEAR.Radar.State;
 using UnityEngine;
 
@@ -13,7 +14,7 @@ namespace SPEAR.Radar.UI
         private const int WindowId = 8949;
         internal static bool IsOpen;
 
-        private Rect _windowRect = new Rect(30f, 90f, 1280f, 560f);
+        private Rect _windowRect = new Rect(30f, 90f, 1360f, 560f);
         private Vector2 _scrollPos;
         private readonly List<RadarContactRecord> _contactBuffer = new List<RadarContactRecord>(64);
 
@@ -54,7 +55,8 @@ namespace SPEAR.Radar.UI
                 $"Weather: {RadarStateManager.WeatherAttenEvents} | " +
                 $"Scan Loss: {RadarStateManager.ScanLossEvents} | " +
                 $"Zenith Blind: {RadarStateManager.ZenithBlindEvents} | " +
-                $"FCR Coast: {RadarStateManager.FcrCoastEvents} | Break: {RadarStateManager.FcrBreakEvents}");
+                $"FCR Coast: {RadarStateManager.FcrCoastEvents} | Break: {RadarStateManager.FcrBreakEvents} | " +
+                $"2D Alt: {RadarStateManager.Altitude2DMaskedEvents} | Tight: {RadarStateManager.FcrTightLockEvents} | DL Cue: {RadarStateManager.DatalinkCueUncertaintyEvents}");
 
             GUILayout.BeginHorizontal();
             GUILayout.Label($"External Profiles: {RadarExternalProfileLoader.Status}", GUILayout.ExpandWidth(true));
@@ -78,6 +80,8 @@ namespace SPEAR.Radar.UI
                     if (selected._obp._sensorSystems[i] is SensorSystemRadar ssr && ssr._radar?._rp != null)
                     {
                         RadarProfile p = RadarStateManager.ResolveProfile(ssr);
+                        if (!p.IsSlavedIlluminator && RadarPropagationPatch.ShouldBypassRadar(ssr, in p))
+                            continue;
                         bool isDir = ssr._type == SensorSystemRadar.RadarType.DirectedSearch;
                         bool obs = ReactionTime.ObserveActive(selected);
                         float scale = obs ? ReactionTime.ScaleFor(selected) : 1f;
@@ -121,8 +125,10 @@ namespace SPEAR.Radar.UI
             GUILayout.Label("Wave", GUILayout.Width(44f));
             GUILayout.Label("Scan", GUILayout.Width(54f));
             GUILayout.Label("El°", GUILayout.Width(48f));
-            GUILayout.Label("Vr(kt)", GUILayout.Width(50f));
-            GUILayout.Label("Final", GUILayout.Width(54f));
+            GUILayout.Label("Vr(kt)", GUILayout.Width(48f));
+            GUILayout.Label("σBrg/Rng", GUILayout.Width(86f));
+            GUILayout.Label("Alt", GUILayout.Width(32f));
+            GUILayout.Label("Final", GUILayout.Width(52f));
             GUILayout.Label("Flags", GUILayout.ExpandWidth(true));
             GUILayout.EndHorizontal();
 
@@ -161,8 +167,10 @@ namespace SPEAR.Radar.UI
                 GUILayout.Label($"{r.WaveFactor:F2}", GUILayout.Width(44f));
                 GUILayout.Label(scanLabel, GUILayout.Width(54f));
                 GUILayout.Label($"{r.ElevationDeg:+0;-0;0}°", GUILayout.Width(48f));
-                GUILayout.Label($"{r.RadialKt:F0}", GUILayout.Width(50f));
-                GUILayout.Label($"{r.FinalNm:F1}", GUILayout.Width(54f));
+                GUILayout.Label($"{r.RadialKt:F0}", GUILayout.Width(48f));
+                GUILayout.Label(r.SigmaBrgDeg > 0f ? $"{r.SigmaBrgDeg:F2}°/{r.SigmaRngM:F0}m" : "—", GUILayout.Width(86f));
+                GUILayout.Label(r.Domain == RadarTargetDomain.Airborne ? (r.Has3DAltitude ? "3D" : "2D") : "—", GUILayout.Width(32f));
+                GUILayout.Label($"{r.FinalNm:F1}", GUILayout.Width(52f));
                 GUILayout.Label(flags, GUILayout.ExpandWidth(true));
                 GUILayout.EndHorizontal();
             }

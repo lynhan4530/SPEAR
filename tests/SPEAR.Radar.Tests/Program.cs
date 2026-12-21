@@ -33,6 +33,8 @@ namespace SPEAR.Radar.Tests
             TestAntennaWeatherOrdering();
             TestScanCadenceAndConfirm();
             TestAntennaExternalOverrides(catalog);
+            TestTrackUncertaintyAnd2DAltitude();
+            TestWorkshopCatalogAndHeuristics(catalog);
             TestNaNAndZeroGc();
 
             Console.WriteLine($"SPEAR.Radar.Tests: ALL {_passed} checks passed.");
@@ -895,6 +897,375 @@ namespace SPEAR.Radar.Tests
             catalog.ResetExternalEntries();
         }
 
+        private static void TestTrackUncertaintyAnd2DAltitude()
+        {
+            var aesa = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.S, is3D: true);
+            var pesa = RadarProfile.Create(RadarAntennaKind.Pesa, RadarSignalClass.ModernDigitalPd, RfBand.S, is3D: true);
+            var mech3D = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.EarlyPulseDoppler, RfBand.S, is3D: true);
+            var mech2D = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.Mti, RfBand.L, is3D: false);
+            var fcr = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.ModernDigitalPd, RfBand.X, is3D: true);
+
+            float d100 = 100f * 1852f;
+            float rClear = 180f * 1852f;
+            float rJammed = 110f * 1852f;
+
+            var rAesa = RadarTrackingMath.EvaluateTrackUncertainty(in aesa, false, false, 0f, true, d100, rClear, rClear, 1.5f, 1.5f, 60f, false, 0f, 0f);
+            var rPesa = RadarTrackingMath.EvaluateTrackUncertainty(in pesa, false, false, 0f, true, d100, rClear, rClear, 1.8f, 1.8f, 60f, false, 0f, 0f);
+            var rM3 = RadarTrackingMath.EvaluateTrackUncertainty(in mech3D, false, false, 0f, true, d100, rClear, rClear, 2.0f, 2.0f, 120f, false, 0f, 0f);
+            var rM2 = RadarTrackingMath.EvaluateTrackUncertainty(in mech2D, false, false, 0f, true, d100, rClear, rClear, 3.3f, 3.3f, 200f, false, 0f, 0f);
+
+            // Monotonic accuracy hierarchy: AESA < PESA < Mechanical3D < Mechanical2D
+            Assert(rAesa.SigmaThetaDeg < rPesa.SigmaThetaDeg && rPesa.SigmaThetaDeg < rM3.SigmaThetaDeg && rM3.SigmaThetaDeg < rM2.SigmaThetaDeg,
+                $"Expected AESA < PESA < Mech3D < Mech2D bearing sigma; got {rAesa.SigmaThetaDeg:F3}, {rPesa.SigmaThetaDeg:F3}, {rM3.SigmaThetaDeg:F3}, {rM2.SigmaThetaDeg:F3}");
+
+            // Linear 1-sigma direct ECS output (no squaring)
+            Assert(MathF.Abs(rM2.EcsBearingErrorDeg - rM2.SigmaThetaDeg) < 1e-5f && MathF.Abs(rM2.EcsRangeErrorMeters - rM2.SigmaRangeMeters) < 1e-3f,
+                "Search track ECS outputs must be linear 1-sigma values");
+
+            // EW noise jamming widens both bearing and range uncertainty
+            var rM2Jam = RadarTrackingMath.EvaluateTrackUncertainty(in mech2D, false, false, 0f, true, d100, rClear, rJammed, 3.3f, 3.3f, 200f, true, 0f, 0f);
+            Assert(rM2Jam.SigmaThetaDeg > rM2.SigmaThetaDeg && rM2Jam.SigmaRangeMeters > rM2.SigmaRangeMeters && rM2Jam.SnrEff < rM2.SnrEff,
+                "EW noise jamming must reduce SNR and widen bearing & range uncertainty");
+
+            // Active FCR non-singular crisp lock vs coasting expansion
+            float d25 = 25f * 1852f;
+            var fcrLock = RadarTrackingMath.EvaluateTrackUncertainty(in fcr, true, false, 0f, true, d25, 45f * 1852f, 45f * 1852f, 1.0f, 1.0f, 30f, false, 0f, 0f);
+            var fcrCoastMid = RadarTrackingMath.EvaluateTrackUncertainty(in fcr, true, true, 0.5f, true, d25, 45f * 1852f, 45f * 1852f, 1.0f, 1.0f, 30f, false, 0f, 0f);
+            var fcrCoastEnd = RadarTrackingMath.EvaluateTrackUncertainty(in fcr, true, true, 1.0f, true, d25, 45f * 1852f, 45f * 1852f, 1.0f, 1.0f, 30f, false, 0f, 0f);
+            Assert(fcrLock.IsCrispLock && fcrLock.EcsBearingErrorDeg > 0f && fcrLock.EcsBearingErrorDeg <= 1e-3f && fcrLock.EcsRangeErrorMeters == 2.0f,
+                "Active undamaged FCR lock must emit non-singular crisp floors");
+            Assert(!fcrCoastMid.IsCrispLock && fcrCoastEnd.SigmaThetaDeg > fcrCoastMid.SigmaThetaDeg && fcrCoastEnd.SigmaRangeMeters > fcrCoastMid.SigmaRangeMeters,
+                "FCR coast must expand uncertainty progressively across coast window");
+
+            // Close-range crisp-pin guard (6 nmi jammed/coasting stays > 100 m VPU variance threshold)
+            float d6 = 6f * 1852f;
+            var fcrCloseCoast = RadarTrackingMath.EvaluateTrackUncertainty(in fcr, true, true, 0.8f, true, d6, 20f * 1852f, 20f * 1852f, 1.0f, 1.0f, 30f, false, 0f, 0f);
+            float vpuCross = d6 * MathF.Sqrt(fcrCloseCoast.EcsBearingErrorDeg) * (MathF.PI / 180f) / 3.464f;
+            Assert(vpuCross * vpuCross > 10000f || fcrCloseCoast.EcsRangeErrorMeters > 10000f,
+                $"Close-range coasting FCR must break VehiclePositionUpdate 100m crisp pin; got crossVpu={vpuCross:F1}m");
+
+            // Fire-safe ceilings (unjammed <= 4500m cross / 1500m range; jammed <= 9000m cross / 3500m range)
+            float d200 = 200f * 1852f;
+            var extremeUnjam = RadarTrackingMath.EvaluateTrackUncertainty(in mech2D, false, false, 0f, true, d200, d200, d200, 12f, 12f, 1200f, false, 0f, 0f);
+            float unjamCross = d200 * extremeUnjam.SigmaThetaDeg * (MathF.PI / 180f);
+            Assert(unjamCross <= RadarTrackingMath.UnjammedMaxCrossMeters + 1f && extremeUnjam.SigmaRangeMeters <= RadarTrackingMath.UnjammedMaxRangeMeters + 0.1f,
+                $"Unjammed fire-safe ceiling exceeded: cross={unjamCross:F0}m rng={extremeUnjam.SigmaRangeMeters:F0}m");
+
+            // Vanilla damage floor preservation
+            var damaged = RadarTrackingMath.EvaluateTrackUncertainty(in aesa, true, false, 0f, true, d25, 60f * 1852f, 60f * 1852f, 1.0f, 1.0f, 30f, false, 10f, 10f * 1851.9999f);
+            Assert(!damaged.IsCrispLock && damaged.EcsBearingErrorDeg >= 10f && damaged.EcsRangeErrorMeters >= 18500f,
+                "Damaged radar must preserve vanilla damage linear floors");
+
+            // True 2D vs 3D altitude hierarchy
+            Assert(!rM2.Has3DAltitude && rM2.AltitudeSigmaMeters == 0f, "2D airborne search track must omit 3D altitude");
+            var rM2Ship = RadarTrackingMath.EvaluateTrackUncertainty(in mech2D, false, false, 0f, false, d25, rClear, rClear, 3.3f, 3.3f, 200f, false, 0f, 0f);
+            Assert(rM2Ship.Has3DAltitude && rM2Ship.AltitudeSigmaMeters == 0f, "Surface vessel target must never be 2D altitude-masked");
+            var fcrAlt = RadarTrackingMath.EvaluateTrackUncertainty(in fcr, true, false, 0f, true, d25, 45f * 1852f, 45f * 1852f, 1.0f, 1.0f, 30f, false, 0f, 0f);
+            var aesaAlt = RadarTrackingMath.EvaluateTrackUncertainty(in aesa, false, false, 0f, true, d25, rClear, rClear, 1.5f, 1.5f, 60f, false, 0f, 0f);
+            var m3Alt = RadarTrackingMath.EvaluateTrackUncertainty(in mech3D, false, false, 0f, true, d25, rClear, rClear, 2.0f, 2.0f, 120f, false, 0f, 0f);
+            Assert(fcrAlt.AltitudeSigmaMeters < aesaAlt.AltitudeSigmaMeters && aesaAlt.AltitudeSigmaMeters < m3Alt.AltitudeSigmaMeters,
+                $"Expected 3D alt sigma FCR < AESA < Mech3D; got {fcrAlt.AltitudeSigmaMeters:F1}, {aesaAlt.AltitudeSigmaMeters:F1}, {m3Alt.AltitudeSigmaMeters:F1}");
+
+            // Deterministic sweep-bucketed altitude offset: stable within bucket, bounded to +/- 0.7 * sigma
+            float o1 = RadarTrackingMath.ComputeDeterministicAltitudeOffsetMeters(42, 7, 10.1, 4.0f, 200f);
+            float o2 = RadarTrackingMath.ComputeDeterministicAltitudeOffsetMeters(42, 7, 11.9, 4.0f, 200f);
+            Assert(o1 == o2 && MathF.Abs(o1) <= 140.01f, "Altitude offset must be deterministic within sweep bucket and bounded");
+
+            // NaN/Infinity safety
+            var nanTr = RadarTrackingMath.EvaluateTrackUncertainty(in aesa, false, false, float.NaN, true, float.NaN, float.PositiveInfinity, float.NaN, float.NaN, float.NaN, float.NaN, false, float.NaN, float.NaN);
+            Assert(float.IsFinite(nanTr.SigmaThetaDeg) && float.IsFinite(nanTr.SigmaRangeMeters) && float.IsFinite(nanTr.AltitudeSigmaMeters),
+                "RadarTrackingMath must sanitize NaN/Inf inputs cleanly");
+
+            // Regression (Pitfall #75): PlotRadar evaluates boresight-azimuth peak range (enableArrayScanLoss=false)
+            // while keeping AWACS +/- 30 deg zenith/nadir cone active on SideLookingDual (Erieye_ER).
+            var erieye = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+                isAwacs: true, is3D: true, arrayTopology: RadarArrayTopology.SideLookingDual);
+            var eriGraphFlat = RadarAntennaMath.EvaluateAntennaGainAndElevation(in erieye,
+                new Vec3(0f, 0f, 0f), DirFromAzEl(0f, 0f) * (10f * SpearUnits.UnityPerNmi),
+                new Vec3(0f, 0f, 1f), new Vec3(0f, 1f, 0f), new Vec3(0f, 0f, 1f),
+                true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne,
+                isRangeEstimate: true, enableArrayScanLoss: false, enableElevationEnvelope: true);
+            var eriGraphNadir = RadarAntennaMath.EvaluateAntennaGainAndElevation(in erieye,
+                new Vec3(0f, 0f, 0f), DirFromAzEl(0f, -35f) * (10f * SpearUnits.UnityPerNmi),
+                new Vec3(0f, 0f, 1f), new Vec3(0f, 1f, 0f), new Vec3(0f, 0f, 1f),
+                true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne,
+                isRangeEstimate: true, enableArrayScanLoss: false, enableElevationEnvelope: true);
+            var eriGraphZenith = RadarAntennaMath.EvaluateAntennaGainAndElevation(in erieye,
+                new Vec3(0f, 0f, 0f), DirFromAzEl(0f, 35f) * (10f * SpearUnits.UnityPerNmi),
+                new Vec3(0f, 0f, 1f), new Vec3(0f, 1f, 0f), new Vec3(0f, 0f, 1f),
+                true, false, -181f, 181f, 91f, 1.0f, RadarTargetDomain.Airborne,
+                isRangeEstimate: true, enableArrayScanLoss: false, enableElevationEnvelope: true);
+            Assert(MathF.Abs(eriGraphFlat.ScanLossMultiplier - 1f) < 1e-4f && !eriGraphFlat.IsInForeAftBlindZone,
+                "PlotRadar boresight-azimuth eval must not blind Erieye_ER at 0 deg az/el");
+            Assert(eriGraphNadir.IsInZenithBlindCone && eriGraphZenith.IsInZenithBlindCone,
+                "PlotRadar must still enforce Erieye_ER +/-30 deg AWACS zenith/nadir cones");
+
+            // Regression (Pitfall #77/#78): Slaved illuminator (AN/SPG-62) emits crisp 3D [DL CUE]-ready uncertainty.
+            var spg62 = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.ModernDigitalPd, RfBand.X,
+                isSlavedIlluminator: true, is3D: true);
+            var slavedTr = RadarTrackingMath.EvaluateTrackUncertainty(in spg62, true, false, 0f, true, d25, d25 * 1.5f, d25 * 1.5f, 1.0f, 1.0f, 30f, false, 0f, 0f);
+            Assert(slavedTr.IsCrispLock && slavedTr.Has3DAltitude && float.IsFinite(slavedTr.SigmaThetaDeg) && slavedTr.SigmaThetaDeg > 0f && slavedTr.SigmaThetaDeg <= 0.1f,
+                $"Slaved illuminator must emit crisp 3D uncertainty <= 0.1 deg, got {slavedTr.SigmaThetaDeg:F3}");
+
+            // Regression (Pitfall #96): Visual-backup launch guidance penalty isolation guard.
+            Assert(!RadarTrackingMath.ShouldIsolateGuidancePenalty(0f, 0f),
+                "Normal radar-cued launch (0 -> 0) must not allocate a cloned AmmunitionParameters");
+            Assert(RadarTrackingMath.ShouldIsolateGuidancePenalty(0f, 0.2f),
+                "Visual-backup launch (0 -> 0.2) must isolate guidance penalty onto per-missile clone");
+            Assert(RadarTrackingMath.ShouldIsolateGuidancePenalty(0.15f, 0f),
+                "Tuned magazine baseline (0.15) with radar-cued launch (0) must isolate so magazine keeps baseline");
+            Assert(!RadarTrackingMath.ShouldIsolateGuidancePenalty(0.2f, 0.2f),
+                "Matching non-zero penalty (0.2 -> 0.2) needs no redundant clone");
+            Assert(!RadarTrackingMath.ShouldIsolateGuidancePenalty(0f, float.NaN),
+                "NaN launch penalty must not trigger clone");
+            Assert(!RadarTrackingMath.ShouldIsolateGuidancePenalty(0f, float.PositiveInfinity),
+                "Infinite launch penalty must not trigger clone");
+            Assert(RadarTrackingMath.ShouldIsolateGuidancePenalty(float.NaN, 0.2f),
+                "NaN magazine penalty must sanitize to 0 baseline and isolate finite 0.2 launch penalty");
+
+            // Regression (Pitfall #97): MapUnitViewModel 2D altitude line stripping (localized + trailing mod lines + zero-GC no-op).
+            Assert(RadarTrackingMath.TryStripMapAltitudeLine("35.00 nm (R)\nAlt: 0 ft", "Alt:", out string s1) && s1 == "35.00 nm (R)",
+                $"Expected '35.00 nm (R)', got '{s1}'");
+            Assert(RadarTrackingMath.TryStripMapAltitudeLine("35.00 nm (R)\nAlt: 0 ft\nCPA: 0.0 nm in 30s", "Alt:", out string s2) && s2 == "35.00 nm (R)\nCPA: 0.0 nm in 30s",
+                $"Must preserve trailing mod lines after stripped Alt line, got '{s2}'");
+            Assert(RadarTrackingMath.TryStripMapAltitudeLine("\nAlt: 0 ft", "Alt:", out string s3) && s3 == string.Empty,
+                $"Leading-newline-only Alt line must strip to empty string, got '{s3}'");
+            Assert(RadarTrackingMath.TryStripMapAltitudeLine("\nAlt: 0 ft\nCPA: 1.2 nm", "Alt:", out string s4) && s4 == "CPA: 1.2 nm",
+                $"Leading-newline Alt line before CPA must strip without stray leading newline, got '{s4}'");
+            Assert(RadarTrackingMath.TryStripMapAltitudeLine("Alt: 0 ft\nCPA: 1.2 nm", "Alt:", out string s5) && s5 == "CPA: 1.2 nm",
+                $"Index-0 Alt line before CPA must strip cleanly, got '{s5}'");
+            Assert(RadarTrackingMath.TryStripMapAltitudeLine("12.40 nm \nВысота: 0 фт", "Высота:", out string s6) && s6 == "12.40 nm ",
+                $"Localized altitude prefix must strip cleanly, got '{s6}'");
+            Assert(!RadarTrackingMath.TryStripMapAltitudeLine("35.00 nm (R)\nCPA: 0.0 nm in 30s", "Alt:", out string s7) && s7 == "35.00 nm (R)\nCPA: 0.0 nm in 30s",
+                "String without Alt line must return false untouched");
+            Assert(!RadarTrackingMath.TryStripMapAltitudeLine(string.Empty, null, out _),
+                "Empty string with null prefix must return false safely");
+
+            // Regression (Pitfall #98): Workshop fake-radar IRST and synthetic datalink/GPS/pod helper bypasses.
+            string[] expectedBypassed =
+            {
+                "eu_IRST", "IRST", "J-15_IRST", "PASEO-XLR", "EOMS", "eu_leonardo_dss",
+                "eu_AEGIS_BL5", "eu_AEGIS_BL9", "eu_AEGIS_BL10",
+                "GuidancePod", "GuidancePodNoAlignment", "Su-57GuidancePodNoAlignment", "GuidancePodKh-59",
+                "Link-16_Receiver", "GPS", "GPS_Receiver", "eu_GPS_Receiver", "GPS_Link", "ROC_F16V_GPSLink",
+                "GLONASS", "BeiDou", "CMRC_Radio", "FAMM_Link", "FAMM_GroundLink",
+                "DD115_TacticalDatalink", "FFM_Missile_Datalink_Proxy", "IFF_Transponder_NATO"
+            };
+            for (int i = 0; i < expectedBypassed.Length; i++)
+            {
+                Assert(RadarProfileCatalog.IsSyntheticOrNonRadarHelper(expectedBypassed[i]),
+                    $"Workshop helper '{expectedBypassed[i]}' must be bypassed as synthetic/non-radar");
+            }
+            string[] expectedRealRadars =
+            {
+                "SPS-40", "SPS-49", "SPS-48E", "SPY-1A", "SPG-62", "eu_SPY-6(V1)", "eu_SAMPSON",
+                "eu_smart_l_S1850M", "AN/APG-81", "Captor-E", "Erieye_ER", "AEWC_MESA", "Head_Net_C",
+                "Top_Steer", "Type_382", "LJG-346A", "LJQ-368", "Seaspray_7500E"
+            };
+            for (int i = 0; i < expectedRealRadars.Length; i++)
+            {
+                Assert(!RadarProfileCatalog.IsSyntheticOrNonRadarHelper(expectedRealRadars[i]),
+                    $"Real radar '{expectedRealRadars[i]}' must NOT be falsely bypassed");
+            }
+        }
+
+        private static void TestWorkshopCatalogAndHeuristics(RadarProfileCatalog catalog)
+        {
+            // Real-world 3D ship search radars previously misclassified as Mechanical2D (Is3D=False).
+            var headNetC = catalog.Classify("Head_Net_C", RfBand.L, 0.20f, false, false, true, false, 0f, 1f, 0.8f, 300f, false);
+            Assert(headNetC.Antenna == RadarAntennaKind.Mechanical3D && headNetC.Is3D,
+                $"Head_Net_C must be Mechanical3D/Is3D=true, got {headNetC.ToShortBadge()} is3D={headNetC.Is3D}");
+
+            var topSteer = catalog.Classify("Top_Steer", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 4.1f, 300f, false);
+            Assert(topSteer.Antenna == RadarAntennaKind.Mechanical3D && topSteer.Is3D,
+                $"Top_Steer (MR-710 Fregat) must be Mechanical3D/Is3D=true, got {topSteer.ToShortBadge()} is3D={topSteer.Is3D}");
+
+            var type382 = catalog.Classify("Type_382", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 0.25f, 300f, false);
+            Assert(type382.Antenna == RadarAntennaKind.Mechanical3D && type382.Is3D && type382.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"Type_382 must be Mechanical3D/ModernDigitalPd/Is3D=true, got {type382.ToShortBadge()} is3D={type382.Is3D}");
+
+            var type382P = catalog.Classify("Type 382 (P2027)", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 0.25f, 300f, false);
+            Assert(type382P.Antenna == RadarAntennaKind.Mechanical3D && type382P.Is3D && type382P.SignalClass == RadarSignalClass.ModernDigitalPd,
+                $"Type 382 (P2027) must be Mechanical3D/ModernDigitalPd/Is3D=true, got {type382P.ToShortBadge()} is3D={type382P.Is3D}");
+
+            var headNetA = catalog.Classify("Head_Net_A", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 10.0f, 200f, false);
+            Assert(headNetA.Antenna == RadarAntennaKind.Mechanical2D && !headNetA.Is3D,
+                $"Head_Net_A must remain Mechanical2D/Is3D=false, got {headNetA.ToShortBadge()} is3D={headNetA.Is3D}");
+
+            var klc5 = catalog.Classify("KLC-5", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 1.0f, 650f, true);
+            Assert(klc5.Antenna == RadarAntennaKind.Aesa && klc5.SignalClass == RadarSignalClass.ModernDigitalPd &&
+                klc5.Is3D && klc5.IsAwacs && klc5.ArrayTopology == RadarArrayTopology.ThreeFaceFixed &&
+                MathF.Abs(klc5.MaxElevationDeg - 30f) < 0.01f,
+                $"KLC-5 (KJ-500A) must be Aesa/ModernDigitalPd/3D/AWACS/ThreeFaceFixed/30deg, got {klc5.ToShortBadge()} topo={klc5.ArrayTopology} maxEl={klc5.MaxElevationDeg}");
+
+            // Verify leading-dot float parsing in embedded 01_Radar_Profiles.csv (ROC_TJ_STIR_FCR BeamWidth=.9 -> 0.90).
+            using Stream? stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SPEAR.Radar.Data.01_Radar_Profiles.csv");
+            Assert(stream != null, "Embedded 01_Radar_Profiles.csv must exist for BeamWidth regression check");
+            bool foundStir = false;
+            using (var reader = new StreamReader(stream!))
+            {
+                string? line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    if (line.StartsWith("ROC_TJ_STIR_FCR,", StringComparison.Ordinal))
+                    {
+                        foundStir = line.Contains(",0.90,", StringComparison.Ordinal);
+                        break;
+                    }
+                }
+            }
+            Assert(foundStir, "ROC_TJ_STIR_FCR must parse leading-dot BeamWidth=.9 as 0.90 in 01_Radar_Profiles.csv");
+
+            // Unlisted Workshop heuristic consistency: never infer 3D solely from narrow beamwidth, and never pair Mechanical3D with Is3D=false.
+            var unlistedNav = catalog.Classify("Workshop_XBand_Nav", RfBand.X, 0.03f, false, false, false, false, 0f, 1f, 1.2f, 40f, false);
+            Assert(unlistedNav.Antenna == RadarAntennaKind.Mechanical2D && !unlistedNav.Is3D,
+                $"Unlisted narrow-beam surface radar must stay Mechanical2D/Is3D=false, got {unlistedNav.ToShortBadge()} is3D={unlistedNav.Is3D}");
+
+            var unlisted3D = catalog.Classify("Workshop_New_3D_Search", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2.0f, 250f, false);
+            Assert(unlisted3D.Antenna == RadarAntennaKind.Mechanical3D && unlisted3D.Is3D,
+                $"Unlisted 3D search radar must be Mechanical3D/Is3D=true, got {unlisted3D.ToShortBadge()} is3D={unlisted3D.Is3D}");
+
+            // Workshop extreme RangeResolution (AN/APQ-173 = 13000 m) & BeamWidth (eu_SC = 30 deg) safe clamping.
+            var extremeTr = RadarTrackingMath.EvaluateTrackUncertainty(in headNetA, false, false, 0f, true, 180f * 1852f, 200f * 1852f, 200f * 1852f, 30f, 30f, 13000f, false, 0f, 0f);
+            Assert(float.IsFinite(extremeTr.SigmaThetaDeg) && extremeTr.SigmaThetaDeg > 0f &&
+                float.IsFinite(extremeTr.SigmaRangeMeters) && extremeTr.SigmaRangeMeters > 0f &&
+                extremeTr.SigmaRangeMeters <= RadarTrackingMath.JammedMaxRangeMeters,
+                $"Extreme Workshop RangeResolution/BeamWidth must clamp cleanly; got brg={extremeTr.SigmaThetaDeg:F3} rng={extremeTr.SigmaRangeMeters:F1}");
+
+            // Pass 4 audit across all 160 long-range Mechanical2D air-search rows: 3D, AESA, and genuine 2D checks.
+            string[] mech3DNames =
+            {
+                "LJQ-381", "LJQ-381A", "Tin_Shield", "AN/TPS-27", "AN/FPS-6",
+                "rfn_mr750", "rfn_mr760", "MR650", "k2_MR650", "MR850",
+                "Type 984", "DRBI-10", "YLC-18"
+            };
+            foreach (string nm in mech3DNames)
+            {
+                var rp = catalog.Classify(nm, RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 1.5f, 300f, false);
+                Assert(rp.Antenna == RadarAntennaKind.Mechanical3D && rp.Is3D,
+                    $"{nm} must be Mechanical3D/Is3D=true, got {rp.ToShortBadge()} is3D={rp.Is3D}");
+            }
+
+            string[] rotAesaNames = { "LJQ-368", "LJQ-368 054B (P2027)", "LJQ-384" };
+            foreach (string nm in rotAesaNames)
+            {
+                var rp = catalog.Classify(nm, RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 0.2f, 200f, false);
+                Assert(rp.Antenna == RadarAntennaKind.Aesa && rp.SignalClass == RadarSignalClass.ModernDigitalPd &&
+                    rp.Is3D && rp.ArrayTopology == RadarArrayTopology.RotatingPhasedArray,
+                    $"{nm} must be Aesa/ModernDigitalPd/3D/RotatingPhasedArray, got {rp.ToShortBadge()} topo={rp.ArrayTopology}");
+            }
+
+            var type88 = catalog.Classify("Type88", RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 0.8f, 600f, true);
+            Assert(type88.Antenna == RadarAntennaKind.Aesa && type88.SignalClass == RadarSignalClass.ModernDigitalPd &&
+                type88.Is3D && type88.IsAwacs && type88.ArrayTopology == RadarArrayTopology.ThreeFaceFixed &&
+                MathF.Abs(type88.MaxElevationDeg - 30f) < 0.01f,
+                $"Type88 must be Aesa/ModernDigitalPd/3D/AWACS/ThreeFaceFixed/30deg, got {type88.ToShortBadge()} topo={type88.ArrayTopology} maxEl={type88.MaxElevationDeg}");
+
+            string[] genuine2DNames = { "SPS-49", "AN/APS-145", "LW-08", "eu_ELM-2228S", "Straight_Flush_Search", "Pop_Group_Search", "MK-23_TAS" };
+            foreach (string nm in genuine2DNames)
+            {
+                var rp = catalog.Classify(nm, RfBand.Uhf, 0.30f, false, false, true, false, 0f, 1f, 3.0f, 400f, nm.Contains("APS"));
+                Assert(rp.Antenna == RadarAntennaKind.Mechanical2D && !rp.Is3D,
+                    $"{nm} must remain Mechanical2D/Is3D=false, got {rp.ToShortBadge()} is3D={rp.Is3D}");
+            }
+
+            // Pass 5 audit across all 105 mid-range (40-150 km) Mechanical2D air-search rows.
+            string[] midRange3DNames =
+            {
+                "Clam_Shell", "Cross_Sword_Search", "3R95M Yozh search (P2027)", "rfn_3r95m_SR", "Type277Q", "eu_Type_277Q"
+            };
+            foreach (string nm in midRange3DNames)
+            {
+                var rp = catalog.Classify(nm, RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 1.5f, 80f, false);
+                Assert(rp.Antenna == RadarAntennaKind.Mechanical3D && rp.Is3D,
+                    $"{nm} must be Mechanical3D/Is3D=true, got {rp.ToShortBadge()} is3D={rp.Is3D}");
+            }
+
+            string[] midRangeAesaNames = { "rfn_1l122", "ROC_TJ_SeaBee_Search", "HQ-11_Radar" };
+            foreach (string nm in midRangeAesaNames)
+            {
+                var rp = catalog.Classify(nm, RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 1.5f, 60f, false);
+                Assert(rp.Antenna == RadarAntennaKind.Aesa && rp.SignalClass == RadarSignalClass.ModernDigitalPd &&
+                    rp.Is3D && rp.ArrayTopology == RadarArrayTopology.RotatingPhasedArray,
+                    $"{nm} must be Aesa/ModernDigitalPd/3D/RotatingPhasedArray, got {rp.ToShortBadge()} topo={rp.ArrayTopology}");
+            }
+
+            // Pass 6 Core profile Is3D sync (Mechanical3D <-> Is3D).
+            var m3Created = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.Mti, RfBand.S);
+            Assert(m3Created.Is3D, "RadarProfile.Create(Mechanical3D) must set Is3D=true");
+            var m2Override = m3Created.WithOverrides(antenna: RadarAntennaKind.Mechanical2D);
+            Assert(!m2Override.Is3D, "WithOverrides(antenna: Mechanical2D) on non-targeting radar must clear Is3D");
+            var m3Override = m2Override.WithOverrides(antenna: RadarAntennaKind.Mechanical3D);
+            Assert(m3Override.Is3D, "WithOverrides(antenna: Mechanical3D) must set Is3D=true");
+
+            // Pass 6 external profile parser: UTF-8 BOM, '#' comments, NATO & dual-band primary extraction.
+            var parseCat = new RadarProfileCatalog();
+            string bomIni = "\uFEFF[Radar:TestBom1] # inline hash\r\nBand = I/J-Band # comment\r\n[Radar:TestBom2]\nBand = E/F-Band\n[Radar:TestDual]\nBand = X-Band,Ku-Band\n";
+            var parseSummary = RadarExternalProfileParser.ParseAndApply(parseCat, new[] { new RadarExternalIniSource("mod", "test.ini", bomIni) }, true);
+            Assert(parseSummary.ProfilesApplied == 3 && parseSummary.Warnings.Count == 0,
+                $"BOM/hash/NATO/dual-band external profile parse failed: applied={parseSummary.ProfilesApplied} warn={parseSummary.Warnings.Count}");
+            Assert(parseCat.Classify("TestBom1", RfBand.Unknown, 0f, false, false, true, false, 0f, 1f, 2f, 100f, false).Band == RfBand.X &&
+                parseCat.Classify("TestBom2", RfBand.Unknown, 0f, false, false, true, false, 0f, 1f, 2f, 100f, false).Band == RfBand.S &&
+                parseCat.Classify("TestDual", RfBand.Unknown, 0f, false, false, true, false, 0f, 1f, 2f, 100f, false).Band == RfBand.X,
+                "External parser NATO/dual-band normalization mismatch");
+
+            // Pass 6 close-range crisp-pin guard (3.5 nmi = 6482 m coasting FCR must route to TMA while keeping SigmaThetaDeg <= 4.5 deg).
+            float d35 = 3.5f * 1852f;
+            var fcr35 = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.ModernDigitalPd, RfBand.X, is3D: true);
+            var coast35 = RadarTrackingMath.EvaluateTrackUncertainty(in fcr35, true, true, 0.8f, true, d35, 20f * 1852f, 20f * 1852f, 1.0f, 1.0f, 30f, false, 0f, 0f);
+            float vpuCross35 = d35 * MathF.Sqrt(coast35.EcsBearingErrorDeg) * (MathF.PI / 180f) / 3.464f;
+            Assert(vpuCross35 * vpuCross35 > 10000f && coast35.SigmaThetaDeg <= RadarTrackingMath.JammedMaxThetaDeg + 1e-4f,
+                $"Coasting FCR at 3.5 nmi must break VPU 100m crisp pin while capping physical sigma <= 4.5 deg; vpu={vpuCross35:F1}m sigma={coast35.SigmaThetaDeg:F2} ecs={coast35.EcsBearingErrorDeg:F2}");
+
+            // Pass 6 catalog assertions: dual-band primary, 3D, AESA, topology, MPA, and AWACS.
+            foreach (string nm in new[] { "AN/APG-66NZ", "M44", "M45", "eu_M44", "eu_M45" })
+            {
+                var rp = catalog.Classify(nm, RfBand.Unknown, 0f, false, false, true, false, 0f, 1f, 2f, 80f, true);
+                Assert(rp.Band == RfBand.X, $"{nm} dual-band must normalize to primary X-Band, got {rp.Band}");
+            }
+            foreach (string nm in new[] { "5P-26 Pozitiv-M1 (P2027)", "MR-352 Pozitiv-M1.2 (P2027)", "rfn_5p26", "rfn_5p26m", "AN/SPS-50", "eu_columbus_mk3", "Scrum_Half_Search", "SPN-46", "spa_ARIES_PAR" })
+            {
+                var rp = catalog.Classify(nm, RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 1.5f, 80f, false);
+                Assert(rp.Antenna == RadarAntennaKind.Mechanical3D && rp.Is3D, $"{nm} must be Mechanical3D/Is3D=true, got {rp.ToShortBadge()}");
+            }
+            foreach (string nm in new[] { "JZ-8_Pod_SAR_L", "Y-9DZ_SAR_L", "SAS_F-15EX", "SAS_F-35", "SAS_FA-18", "AN/APG-87", "Type_1493" })
+            {
+                var rp = catalog.Classify(nm, RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 1.5f, 200f, true);
+                Assert(rp.Antenna == RadarAntennaKind.Aesa && rp.ArrayTopology == RadarArrayTopology.SingleFixedFace,
+                    $"{nm} must be Aesa/SingleFixedFace, got {rp.ToShortBadge()} topo={rp.ArrayTopology}");
+            }
+            foreach (string nm in new[] { "LJQ-36X", "spa_PRISMA_25X", "eu_SPEXER_2000_3D_MkIII_Naval" })
+            {
+                var rp = catalog.Classify(nm, RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 1.5f, 100f, false);
+                Assert(rp.Antenna == RadarAntennaKind.Aesa && rp.ArrayTopology == RadarArrayTopology.FourFaceFixed,
+                    $"{nm} must be Aesa/FourFaceFixed, got {rp.ToShortBadge()} topo={rp.ArrayTopology}");
+            }
+            var klc3b = catalog.Classify("KLC-3B", RfBand.X, 0.03f, false, true, true, true, 0f, 1f, 1.5f, 120f, true);
+            var klc3c = catalog.Classify("KLC-3C", RfBand.X, 0.03f, false, true, true, true, 0f, 1f, 1.5f, 120f, true);
+            Assert(klc3b.Antenna == RadarAntennaKind.Pesa && klc3b.ArrayTopology == RadarArrayTopology.RotatingPhasedArray && klc3b.IsMaritimePeriscopeOptimized,
+                $"KLC-3B must be Pesa/RotatingPhasedArray/MPA, got {klc3b.ToShortBadge()} topo={klc3b.ArrayTopology}");
+            Assert(klc3c.Antenna == RadarAntennaKind.Aesa && klc3c.ArrayTopology == RadarArrayTopology.RotatingPhasedArray && klc3c.IsMaritimePeriscopeOptimized,
+                $"KLC-3C must be Aesa/RotatingPhasedArray/MPA, got {klc3c.ToShortBadge()} topo={klc3c.ArrayTopology}");
+
+            var ljg316a = catalog.Classify("LJG-316A", RfBand.X, 0.03f, false, true, true, false, 0f, 1f, 1.5f, 150f, false);
+            Assert(ljg316a.Antenna == RadarAntennaKind.Aesa && ljg316a.ArrayTopology == RadarArrayTopology.RotatingPhasedArray,
+                $"LJG-316A must be Aesa/RotatingPhasedArray, got {ljg316a.ToShortBadge()} topo={ljg316a.ArrayTopology}");
+            foreach (string nm in new[] { "HQ-17_Search", "Scrum_Half2_Search" })
+            {
+                var rp = catalog.Classify(nm, RfBand.C, 0.055f, false, false, true, false, 0f, 1f, 1.0f, 30f, false);
+                Assert(rp.Antenna == RadarAntennaKind.Pesa && rp.SignalClass == RadarSignalClass.ModernDigitalPd && rp.ArrayTopology == RadarArrayTopology.RotatingPhasedArray,
+                    $"{nm} must be Pesa/ModernDigitalPd/RotatingPhasedArray, got {rp.ToShortBadge()} topo={rp.ArrayTopology}");
+            }
+            foreach (string nm in new[] { "E-700", "E-700M", "KLC-4", "Thorn EMI Skymaster" })
+            {
+                var rp = catalog.Classify(nm, RfBand.S, 0.10f, false, false, true, false, 0f, 1f, 2.0f, 400f, true);
+                Assert(rp.IsAwacs && MathF.Abs(rp.MaxElevationDeg - 30f) < 0.01f,
+                    $"{nm} must be AWACS with 30 deg zenith cone, got awacs={rp.IsAwacs} maxEl={rp.MaxElevationDeg}");
+                if (nm == "KLC-4")
+                    Assert(!rp.IsMaritimePeriscopeOptimized, "KLC-4 (Z-18JA AEW) must not be flagged IsMaritimePeriscopeOptimized");
+            }
+        }
+
         private static void TestNaNAndZeroGc()
         {
             var p = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.X, float.NaN);
@@ -927,9 +1298,10 @@ namespace SPEAR.Radar.Tests
                     fwd, up, fwd, false, false, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
                 sink += RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, 10f, 10f, -1f, 1f, false,
                     RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false, true, true, true, true, in ae).FinalRangeMeters;
+                sink += RadarTrackingMath.EvaluateTrackUncertainty(in p, false, false, 0f, true, 22000f, 50000f, 40000f, 1.5f, ae.BroadenedBeamWidthDeg, 60f, true, 0f, 0f).SigmaThetaDeg;
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k antenna+propagation evaluations, got {allocated} bytes");
+            Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k antenna+propagation+tracking evaluations, got {allocated} bytes");
         }
     }
 }

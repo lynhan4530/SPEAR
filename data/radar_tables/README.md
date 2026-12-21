@@ -6,26 +6,26 @@ Generated deterministically by `python tools/scan_radar_catalog.py` from Vanilla
 
 - **Total radar profiles:** 1254 (278 Vanilla, 976 Workshop)
 - **By `AntennaKind`:**
-  - `Mechanical2D`: 470
-  - `Mechanical3D`: 513
-  - `Pesa`: 106
-  - `Aesa`: 165
+  - `Mechanical2D`: 427
+  - `Mechanical3D`: 530
+  - `Pesa`: 110
+  - `Aesa`: 187
 - **By `SignalClass`:**
-  - `NonCoherentPulse`: 477
-  - `Mti`: 380
-  - `EarlyPulseDoppler`: 87
-  - `ModernDigitalPd`: 310
+  - `NonCoherentPulse`: 440
+  - `Mti`: 390
+  - `EarlyPulseDoppler`: 93
+  - `ModernDigitalPd`: 331
 - **By `ArrayTopology`:**
-  - `FourFaceFixed`: 83
-  - `None`: 983
+  - `FourFaceFixed`: 86
+  - `None`: 957
   - `RepositionableFace`: 4
-  - `RotatingPhasedArray`: 108
+  - `RotatingPhasedArray`: 121
   - `SideLookingDual`: 2
   - `SideLookingEndfire`: 3
-  - `SingleFixedFace`: 55
+  - `SingleFixedFace`: 63
   - `SixFaceFixed`: 2
-  - `ThreeFaceFixed`: 14
-- **Capability flags:** `IsSlavedIlluminator` = 3, `IsMaritimePeriscopeOptimized` = 29, `IsAwacs` = 39
+  - `ThreeFaceFixed`: 16
+- **Capability flags:** `IsSlavedIlluminator` = 3, `IsMaritimePeriscopeOptimized` = 28, `IsAwacs` = 44
 
 ## `01_Radar_Profiles.csv` Schema
 

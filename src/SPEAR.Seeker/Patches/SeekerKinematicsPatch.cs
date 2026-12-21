@@ -187,9 +187,11 @@ namespace SPEAR.Seeker.Patches
             Missile missile,
             ObjectBase target,
             in RfSeekerProfile profile,
-            out float supportRangeU)
+            out float supportRangeU,
+            out ObjectBase supportingUnit)
         {
             supportRangeU = 0f;
+            supportingUnit = null;
             if (missile == null || target == null || target.IsDestroyed)
                 return false;
 
@@ -206,7 +208,10 @@ namespace SPEAR.Seeker.Patches
 
             // 1. Launching platform's own radar (valid for both 1-way AIM-120C and 2-way AIM-120D/SM-6/PL-15/Meteor).
             if (CanPlatformSupportDatalink(missile._launchPlatform, missile._guidingRadarSystem, target, out supportRangeU))
+            {
+                supportingUnit = missile._launchPlatform;
                 return true;
+            }
 
             // 2. 1-way datalink missiles (AIM-120A/B/C, R-77, PL-12, MICA-EM) CANNOT receive third-party handoff
             //    once the launching aircraft turns cold, goes EMCON, or is destroyed.
@@ -219,7 +224,10 @@ namespace SPEAR.Seeker.Patches
             if (guiding != null && !ReferenceEquals(guiding._baseObject, missile._launchPlatform))
             {
                 if (CanPlatformSupportDatalink(guiding._baseObject, guiding, target, out supportRangeU))
+                {
+                    supportingUnit = guiding._baseObject;
                     return true;
+                }
             }
 
             return false;
@@ -557,9 +565,22 @@ namespace SPEAR.Seeker.Patches
                 }
 
                 bool hasDlCue = SeekerKinematicsHelpers.TryResolvePostPitbullDatalink(
-                    missile, intended, in profile, out float supportRangeU);
+                    missile, intended, in profile, out float supportRangeU, out ObjectBase supportingUnit);
                 Vec3 dlPos = hasDlCue ? SeekerStateManager.ToVec3(intended.transform.position) : default;
                 Vec3 dlVel = hasDlCue ? SeekerStateManager.ToVec3(intended.UnityVelocityVector) : default;
+
+                // Direct C# cross-pillar coupling: query live guiding-radar track uncertainty (Pitfall #72).
+                float liveDlSigmaDeg = 0f;
+                float liveDlRangeM = 0f;
+                if (hasDlCue && supportingUnit != null &&
+                    SPEAR.Radar.RadarPlugin.IsActive && SPEAR.Radar.RadarConfig.EnableTrackUncertainty)
+                {
+                    if (SPEAR.Radar.State.RadarStateManager.TryGetBestTrackUncertainty(
+                        supportingUnit, intended, now, out liveDlSigmaDeg, out liveDlRangeM))
+                    {
+                        // Track active live cue uncertainty usage below when pulse fires.
+                    }
+                }
 
                 float driftVal = SeekerKinematicsHelpers.RefInsDriftValue != null
                     ? SeekerKinematicsHelpers.RefInsDriftValue(missile)
@@ -585,12 +606,16 @@ namespace SPEAR.Seeker.Patches
                     profile.PostPitbullDatalink,
                     supportRangeU,
                     Mathf.Min(profile.EffectiveGimbalHalfDeg + 15f, 75f),
-                    missile.UniqueID);
+                    missile.UniqueID,
+                    liveDlSigmaDeg,
+                    liveDlRangeM);
 
                 if (stillCoasting)
                 {
                     if (rec.Coast.LastDatalinkPulseJustFired)
                     {
+                        if (liveDlSigmaDeg > 0f)
+                            SPEAR.Radar.State.RadarStateManager.DatalinkCueUncertaintyEvents++;
                         rec.TerminalCoastFrozenGeoPos = new GeoPosition(SeekerStateManager.ToVector3(in rec.Coast.FrozenPosU));
                         rec.HasTerminalCoastFrozenGeoPos = true;
                     }

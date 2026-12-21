@@ -252,7 +252,9 @@ namespace SPEAR.Core
             PostPitbullDatalinkKind datalinkKind = PostPitbullDatalinkKind.OneWayLauncher,
             float supportRadarRangeU = 0f,
             float maxCueOffVelDeg = 70f,
-            int missileSeed = 0)
+            int missileSeed = 0,
+            float overrideDatalinkSigmaDeg = 0f,
+            float overrideDatalinkMinErrMeters = 0f)
         {
             justEnteredCoast = false;
             LastDatalinkPulseJustFired = false;
@@ -324,12 +326,19 @@ namespace SPEAR.Core
                     DatalinkPulseCount++;
                     LastDatalinkPulseJustFired = true;
 
-                    float sigmaRad = (isTwoWay
+                    float baseSigmaDeg = isTwoWay
                         ? SeekerKinematicsMath.TwoWayDatalinkSigmaDeg
-                        : SeekerKinematicsMath.OneWayDatalinkSigmaDeg) * (float)(Math.PI / 180.0);
-                    float minErrU = (isTwoWay
+                        : SeekerKinematicsMath.OneWayDatalinkSigmaDeg;
+                    if (overrideDatalinkSigmaDeg > baseSigmaDeg && float.IsFinite(overrideDatalinkSigmaDeg))
+                        baseSigmaDeg = overrideDatalinkSigmaDeg;
+                    float sigmaRad = baseSigmaDeg * (float)(Math.PI / 180.0);
+
+                    float baseMinErrM = isTwoWay
                         ? SeekerKinematicsMath.TwoWayDatalinkMinErrMeters
-                        : SeekerKinematicsMath.OneWayDatalinkMinErrMeters) * SpearUnits.UnityPerMeter;
+                        : SeekerKinematicsMath.OneWayDatalinkMinErrMeters;
+                    if (overrideDatalinkMinErrMeters > baseMinErrM && float.IsFinite(overrideDatalinkMinErrMeters))
+                        baseMinErrM = overrideDatalinkMinErrMeters;
+                    float minErrU = baseMinErrM * SpearUnits.UnityPerMeter;
                     float rangeU = supportRadarRangeU > 0f
                         ? supportRadarRangeU
                         : MathF.Sqrt((dlCuePosU - launchPosU).LengthSq);

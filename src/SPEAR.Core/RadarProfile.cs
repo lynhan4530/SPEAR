@@ -343,7 +343,7 @@ namespace SPEAR.Core
                 signalClass,
                 band,
                 wl,
-                is3D || antenna == RadarAntennaKind.Pesa || antenna == RadarAntennaKind.Aesa || isTargeting,
+                is3D || antenna == RadarAntennaKind.Mechanical3D || antenna == RadarAntennaKind.Pesa || antenna == RadarAntennaKind.Aesa || isTargeting,
                 isAwacs,
                 isSlavedIlluminator,
                 isMaritimePeriscopeOptimized,
@@ -417,11 +417,15 @@ namespace SPEAR.Core
             float effSweep = nominalSweepPeriodSec ?? NominalSweepPeriodSec;
             RadarConfirmMode effConfirm = confirmMode ?? ConfirmMode;
 
+            bool effIs3D = is3D ?? (antenna.HasValue
+                ? (effAnt != RadarAntennaKind.Mechanical2D || IsTargeting)
+                : Is3D);
+
             RadarProfile b = rederive
                 ? Create(
                     effAnt, effSig, effBand,
                     band.HasValue ? GetNominalWavelengthMeters(effBand) : WavelengthMeters,
-                    is3D ?? Is3D,
+                    effIs3D,
                     effAwacs,
                     isSlavedIlluminator ?? IsSlavedIlluminator,
                     effMpa,
@@ -446,7 +450,7 @@ namespace SPEAR.Core
                 b.SignalClass,
                 b.Band,
                 b.WavelengthMeters,
-                is3D ?? b.Is3D,
+                effIs3D,
                 effAwacs,
                 isSlavedIlluminator ?? b.IsSlavedIlluminator,
                 effMpa,

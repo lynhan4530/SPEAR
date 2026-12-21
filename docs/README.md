@@ -24,7 +24,7 @@ Documentation is split into **Player & GitHub Guides** (quick to read) and **Int
 | DynamicIR | [docs/internal/IR/](internal/IR/) |
 | CEC | [docs/internal/CEC/](internal/CEC/) |
 | DynamicEW | [docs/internal/EW/](internal/EW/) |
-| Radar (Stage 2) | [docs/internal/Radar/](internal/Radar/) ([Discovery](internal/Radar/RADAR_DISCOVERY_AND_ANALYSIS.md) · [Phase 1 Spec](internal/Radar/PHASE_1_RADAR_PROPAGATION.md) · [Phase 1 Test](internal/Radar/PHASE_1_MANUAL_TEST.md) · [Phase 2 Spec](internal/Radar/PHASE_2_ANTENNA_AND_SCAN.md) · [Phase 2 Test](internal/Radar/PHASE_2_MANUAL_TEST.md) · [Catalog](../data/radar_tables/README.md)) |
+| Radar (Stage 2) | [docs/internal/Radar/](internal/Radar/) ([Discovery](internal/Radar/RADAR_DISCOVERY_AND_ANALYSIS.md) · [Phase 1 Spec](internal/Radar/PHASE_1_RADAR_PROPAGATION.md) · [Phase 1 Test](internal/Radar/PHASE_1_MANUAL_TEST.md) · [Phase 2 Spec](internal/Radar/PHASE_2_ANTENNA_AND_SCAN.md) · [Phase 2 Test](internal/Radar/PHASE_2_MANUAL_TEST.md) · [Phase 3 Spec](internal/Radar/PHASE_3_TRACKING_AND_UI.md) · [Phase 3 Test](internal/Radar/PHASE_3_MANUAL_TEST.md) · [Catalog](../data/radar_tables/README.md)) |
 | Seeker (Stage 2) | [docs/internal/Seeker/](internal/Seeker/) |
 | Guns (Stage 3) | [docs/internal/Guns/](internal/Guns/) |
 | CIC (Stage 3) | [docs/internal/CIC/](internal/CIC/) |
