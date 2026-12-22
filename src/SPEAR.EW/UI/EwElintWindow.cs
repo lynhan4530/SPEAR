@@ -25,6 +25,7 @@ namespace DynamicEwMod.UI
         private int _resizeControl;
         private Vector2 _scroll;
         private readonly List<(Report Contact, bool Live)> _reports = new(64);
+        private readonly List<RadarWarningSnapshot> _radarWarnings = new(32);
         private readonly List<TracklessWarningSnapshot> _trackless = new(16);
         private readonly List<string[]> _rows = new(64);
         private static readonly int[] Columns = { 12, 182, 260, 330, 429, 514, 618 };
@@ -52,9 +53,9 @@ namespace DynamicEwMod.UI
         private static bool Alert(string state) => ElintJournalStore.Alert(state);
 
         internal static string Summary(ObjectBase unit, ReceiverTier tier, float reception, List<(Report Contact, bool Live)> reports,
-            int extraPitbulls = 0, int extraMaws = 0)
+            int extraPitbulls = 0, int extraMaws = 0, int extraRadars = 0, int extraLocks = 0, int extraLaunches = 0)
         {
-            int count = extraPitbulls + extraMaws, locks = 0, launches = 0, pitbulls = extraPitbulls, maws = extraMaws;
+            int count = extraPitbulls + extraMaws + extraRadars, locks = extraLocks, launches = extraLaunches, pitbulls = extraPitbulls, maws = extraMaws;
             foreach (var report in reports)
             {
                 if (!report.Live) continue;
@@ -109,6 +110,18 @@ namespace DynamicEwMod.UI
             bool active = receiver && EwPassiveIntercepts.GetForUnit(_unit, _reports);
             if (!receiver) _reports.Clear();
 
+            EwWarningManager.CopyLiveRadarWarnings(_unit, _radarWarnings);
+            int extraRadars = 0, extraLocks = 0, extraLaunches = 0;
+            for (int i = 0; i < _radarWarnings.Count; i++)
+            {
+                var rw = _radarWarnings[i];
+                if (HasLiveReportForRadar(rw.SourceRadar))
+                    continue;
+                extraRadars++;
+                if (rw.State == WarningThreatState.Lock) extraLocks++;
+                else if (rw.State == WarningThreatState.Launch) extraLaunches++;
+            }
+
             EwWarningManager.CopyLiveTracklessWarnings(_unit, _trackless);
             int pitbulls = 0, maws = 0;
             for (int i = 0; i < _trackless.Count; i++)
@@ -124,7 +137,7 @@ namespace DynamicEwMod.UI
             }
             else
             {
-                _summary = !receiver ? "No receiver" : active ? Summary(_unit, tier, reception, _reports, pitbulls, maws) : "Receiver inactive";
+                _summary = !receiver ? "No receiver" : active ? Summary(_unit, tier, reception, _reports, pitbulls, maws, extraRadars, extraLocks, extraLaunches) : "Receiver inactive";
             }
 
             if ((receiver || hasMaws) && _view != JournalView.History) AddLiveRows();
@@ -151,6 +164,17 @@ namespace DynamicEwMod.UI
             }
         }
 
+        private bool HasLiveReportForRadar(SensorSystemRadar radar)
+        {
+            if (radar == null) return false;
+            for (int i = 0; i < _reports.Count; i++)
+            {
+                if (_reports[i].Live && ReferenceEquals(_reports[i].Contact.Emitter, radar))
+                    return true;
+            }
+            return false;
+        }
+
         private void AddLiveRows()
         {
             _reports.Sort(static (a, b) =>
@@ -163,11 +187,35 @@ namespace DynamicEwMod.UI
                 Report c = report.Contact;
                 if (!report.Live || (_alertsOnly && !Alert(c.State))) continue;
                 bool fix = !c.WarningOnly && EwTriangulationManager.HasFix(_unit, c.Host);
+                string bearingText = $"{(int)Math.Round(c.Bearing) % 360:000}°";
+                if (c.WarningOnly && c.Emitter is SensorSystemRadar wr &&
+                    EwWarningManager.TryGetRadarWarning(_unit, wr, out float qBrg, out float qRes, out _))
+                {
+                    bearingText = WarningPhysicsMath.FormatSectorBearing(qBrg, qRes);
+                }
                 AddRow(c.EmitterKey, false, new[] {
                     c.Label, c.WarningOnly ? "RWR" : c.Classified ? "Known" : $"{(int)(100 * c.Progress)}%",
-                    $"{(int)Math.Round(c.Bearing) % 360:000}°",
+                    bearingText,
                     EwElintJournal.Band(c.Band), c.State, EwElintJournal.Strength(c.Signal),
                     fix ? "Shared fix" : "Bearing only"
+                });
+            }
+
+            // Show live RWR/normalized radar warnings not already reported by passive ESM (e.g. S-Band SPY-1A on SPO-15/AircraftRWR).
+            for (int i = 0; i < _radarWarnings.Count; i++)
+            {
+                var rw = _radarWarnings[i];
+                if (HasLiveReportForRadar(rw.SourceRadar))
+                    continue;
+                string stateLabel = WarningPhysicsMath.StateLabel(rw.State);
+                if (_alertsOnly && !Alert(stateLabel)) continue;
+                int key = EwElintJournal.ObserveWarningRadar(_unit, in rw, GameTime.missionElapsedTime);
+                string strengthLabel = rw.Strength >= 0.66f ? "Strong" : rw.Strength >= 0.33f ? "Medium" : "Weak";
+                AddRow(key, false, new[] {
+                    "Unknown radar", "RWR",
+                    WarningPhysicsMath.FormatSectorBearing(rw.TrueDisplayBearingDeg, rw.AngularResolutionDeg),
+                    EwElintJournal.Band(rw.Band), stateLabel, strengthLabel,
+                    "Bearing only"
                 });
             }
 
@@ -232,6 +280,7 @@ namespace DynamicEwMod.UI
             _rowInfo.Clear();
             _history.Clear();
             _reports.Clear();
+            _radarWarnings.Clear();
             _trackless.Clear();
             if (resetView) _view = JournalView.Live;
         }

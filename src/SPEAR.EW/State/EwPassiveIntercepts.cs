@@ -469,6 +469,7 @@ namespace DynamicEwMod.State
         }
 
         private static readonly List<TracklessWarningSnapshot> TracklessSyncScratch = new(16);
+        private static readonly List<RadarWarningSnapshot> RadarWarningSyncScratch = new(32);
 
         // A missed scan on one receiver must not silence another receiver's fresh report.
         internal static ElintJournalStore SyncJournal(ObjectBase unit, double now)
@@ -499,6 +500,13 @@ namespace DynamicEwMod.State
                         }
                     }
                 }
+            }
+
+            EwWarningManager.CopyLiveRadarWarnings(unit, RadarWarningSyncScratch);
+            for (int i = 0; i < RadarWarningSyncScratch.Count; i++)
+            {
+                var rw = RadarWarningSyncScratch[i];
+                EwElintJournal.ObserveWarningRadar(unit, in rw, now);
             }
 
             EwWarningManager.CopyLiveTracklessWarnings(unit, TracklessSyncScratch);

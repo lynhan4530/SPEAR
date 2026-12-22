@@ -72,6 +72,15 @@ namespace EwCalibrationTest
                    WarningPhysicsMath.ClassifyRadarWarningState(false, true, true, true, false, false, true, true, ReceiverTier.Wideband, RadarEccmTier.Monopulse, false) == WarningThreatState.Launch,
                 "Warning.Classify", "Datalink uplink silent as Search/Track; HATW/RadioCommand/terminal SARH fire Launch");
 
+            // 4b. DirectedSearch radar (e.g. APG-65 140 deg FOV, 3.3 deg beam) guiding 1 HATW SARH missile:
+            // Victim inside target cone gets LAUNCH; bystander 15 deg off-axis inside FOV stays SEARCH (no false LAUNCH/LOCK).
+            bool bystanderInBeam = WarningPhysicsMath.EvaluateRadarIlluminationAngle(false, 15.0f, 3.3f, 20.0f);
+            bool targetInBeam = WarningPhysicsMath.EvaluateRadarIlluminationAngle(true, 2.0f, 3.3f, 20.0f);
+            Assert(targetInBeam && !bystanderInBeam &&
+                   WarningPhysicsMath.ClassifyRadarWarningState(false, false, bystanderInBeam, bystanderInBeam, false, bystanderInBeam, false, false, ReceiverTier.EarlyDigital, RadarEccmTier.Monopulse, false) == WarningThreatState.Search &&
+                   WarningPhysicsMath.ClassifyRadarWarningState(false, false, targetInBeam, targetInBeam, false, targetInBeam, false, true, ReceiverTier.EarlyDigital, RadarEccmTier.Monopulse, false) == WarningThreatState.Launch,
+                "Warning.GuidedBeamIsolation", "DirectedSearch guiding 1 SARH gives LAUNCH to target cone and SEARCH to off-axis bystander");
+
             // 5. Analog TWS/LPI detection suppression.
             Assert(!WarningPhysicsMath.CanAnalogDetectTws(RadarEccmTier.AESA, false) &&
                    !WarningPhysicsMath.CanAnalogDetectTws(RadarEccmTier.Monopulse, true) &&
