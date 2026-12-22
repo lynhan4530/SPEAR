@@ -189,6 +189,15 @@ namespace SPEAR.Seeker.Patches
                     forcedDriftDir = rec.DircmDriftDir;
                     return true;
                 }
+                // If target is already past the seeker's 90° beam after break-lock expires, keep drifting out
+                // so the missile cannot trigger a phantom post-DIRCM intercept roll behind itself.
+                if (target != null && !target.IsDestroyed
+                    && Vector3.Dot(target.transform.position - missile.transform.position, missile.transform.forward) <= 0f)
+                {
+                    rec.DircmBreakEndTime = now + 2.0;
+                    forcedDriftDir = rec.DircmDriftDir;
+                    return true;
+                }
                 rec.IsDircmBroken = false;
                 rec.DircmProgress = 0f;
             }
@@ -267,11 +276,14 @@ namespace SPEAR.Seeker.Patches
                     rec.LoggedDircmBreak = true;
                     SeekerStateManager.DircmBreakEvents++;
                     missile._wasSpoofed = true;
+                    missile._targetLost = true;
+                    if (missile._targetLostTime <= 0.0)
+                        missile._targetLostTime = now;
                     try
                     {
                         string tgtName = target.Name != null ? target.Name.Value : target.name;
                         DM.Log(
-                            $"<color=yellow>DIRCM</color>: {suiteName} on {tgtName} broke lock on {missile.FullIDData()}",
+                            $"DIRCM: {suiteName} on {tgtName} broke lock on {missile.FullIDData()}",
                             DM.EventLogFilters.Interception,
                             "yellow");
                     }

@@ -18,6 +18,7 @@ namespace SPEAR.Core
         {
             // ASW torpedo-carrying boosters
             "jmsdf_type07_vlasroc",
+            "jmsdf_ffm_type07_asroc_proxy",
             "usn_rum-139a",
             "usn_rum-139c",
             "usn_rum_139a",
@@ -48,9 +49,13 @@ namespace SPEAR.Core
             "dts_gbu-75",
             "Shahed_136_black",
             "usn_adm-160b",
+            "usn_adm-160n",
+            "usaf_x-68a",
+            "usaf_x-68a_terminal",
             // Tri-mode MMW+IIR+SALH bomb (excluded from flare-only IR spoofing)
             "dts_gbu-53",
             "f16_gbu-53",
+            "usn_gbu-53",
             // INS/TERCOM/DSMAC land-attack cruise missiles
             "KH-101",
             "plan_cj_10a",

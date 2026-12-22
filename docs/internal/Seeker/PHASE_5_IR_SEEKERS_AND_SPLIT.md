@@ -1,6 +1,6 @@
 # SPEAR.Seeker Phase 5 — Zero-Dice Physical `IR / IIR` Seekers & Clean `SPEAR.IR` Split
 
-> **Status:** Draft Spec — Awaiting Review (2026-12-21)  
+> **Status:** Implemented & Live QA Verified (2026-12-22) — see [PHASE_5_MANUAL_TEST.md](PHASE_5_MANUAL_TEST.md)  
 > **Pillar:** `SPEAR.Seeker` (Stage 2 Pillar #6) + `SPEAR.Core` + clean boundary with `SPEAR.IR`  
 > **CSV Catalog:** `data/seeker_tables/03_IR_IIR_Seekers.csv` (`247` rows: `139` AAW, `5` Dual, `93` ASuW/Land, `10` Bombs) & `data/seeker_tables/07_Countermeasures.csv` (`27` rows)  
 > **Non-Goals:** No new *ExtendedGuidance* support (existing Stage 1 `EgIrSeekerBridge` stays untouched and calls moved helpers directly in C#), no `WeaponSystemChaff` auto-launch rewrites, no `TV`/`Laser` optical seekers (Phase 4), no Phase/Stage identifiers in C# symbols, config keys, log tags, or UI labels, and no per-milestone config toggles.
@@ -217,6 +217,7 @@ These entries are tagged `IRHoming` in vanilla or Workshop `.ini`s but are **not
 | **Tri-Mode MMW+IIR+SALH Bomb** | `dts_gbu-53`, `f16_gbu-53` (StormBreaker) | Primary MMW radar + laser + IIR; excluded from flare-only IR spoofing |
 | **INS/TERCOM/DSMAC Land-Attack Cruise** | `KH-101`, `plan_cj_10a`, `usn_rgm-109e5`, `usn_rgm-109e5b`, `usn_rgm_109e`, `usn_rgm_109e5`, `usn_rgm_109e_tactical`, `usn_ugm_109c3`, `usn_ugm_109e_tactical`, `wp_ss_n_30a` | INS/GPS/TERCOM/DSMAC (not flare-spoofable IR) |
 | **Workshop ARH Missiles Mis-Tagged as IR** | `swe_rbs15_mk4` (J-band ARH *Gungnir*), `plan_yj-83a`, `plan_yj83a` (ARH *YJ-83A*) | Real-world active radar seekers mis-tagged in Workshop `.ini` |
+| **Live-Observed Additional Workshop Exclusions** *(outside `03_IR_IIR_Seekers.csv` snapshot)* | `usn_gbu-53`, `jmsdf_ffm_type07_asroc_proxy`, `usn_adm-160n`, `usaf_x-68a`, `usaf_x-68a_terminal` | Tri-mode bomb, ASW rocket proxy, MALD decoy, and drone munition added to `IrSeekerClassifier.ExcludedNonThermalIds` |
 
 *(Confirmed **real** IIR kept active: `usaf_gbu-15`, `usn_agm-154c*`/`f16_agm-154c`/`raaf_agm-154c*`/`b-2_jsow`, `fr_sbu-54`, `idaf_spice-1000/2000`, `ger_cal_127mm_vulcano_glr_ir`, `plaaf_kd-63c/88a`, `plan_yj-83kh`/`plan_yj83kh`, `ru_kh-38mt`, `knm_penguin_mk2/3`, `wp_ss-n-2c`, `wp_ss-n-14b`, `knm_nsm_1a`, `usn_rgm_184a`, `usn_jsm*`, `spa_jsm-sl`, `*_agm-65d/f/g*`, `*_jassm`/`agm-158a/b-2`, `*_scalp-eg`, `*_kepd_350`, `uae_black_shaheen`, `tuaf_som-j`, `fr_akeron`, `pla_hj-10a`.)*
 
