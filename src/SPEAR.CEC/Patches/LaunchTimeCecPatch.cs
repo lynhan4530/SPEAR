@@ -806,6 +806,7 @@ namespace SPEAR.CEC.Patches
                 {
                     if (associatedSensor is SensorSystemRadar radar
                         && !(isAirTarget && CecCapability.IsNonAirSearchHelperSensor(radar))
+                        && (!isAirTarget || radar.CanSeeAirTargets)
                         && !(isAirTarget && !hasLocalAirSight && radar._baseObject == __instance._baseObject && CecCapability.IsSyntheticDatalinkSensor(radar))
                         && (ap == null || radar.CanGuideAmmo(ap))
                         && radar.HasFreeTargetChannels(__instance._targetObject)
@@ -962,7 +963,7 @@ namespace SPEAR.CEC.Patches
                         continue;
                     if ((launcherInEmcon || localGuiderDisallowed) && candidate._baseObject == launcher)
                         continue;
-                    if (!CecCapability.CanRadarGuideWeapon(candidate))
+                    if (!CecCapability.CanRadarGuideWeapon(candidate, m._ap))
                         continue;
 
                     int priority = 1;

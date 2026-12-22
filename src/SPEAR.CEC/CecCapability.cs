@@ -681,11 +681,79 @@ namespace SPEAR.CEC
             return horizontalDist <= horizon;
         }
 
+        /// <summary>
+        /// Checks whether a radar's domain role can physically guide or update a missile of the given
+        /// <see cref="Ammunition.Target"/> domain. Surface-only radars cannot guide AAW missiles and
+        /// air-only radars cannot guide ASuW missiles.
+        /// </summary>
+        public static bool CanRadarRoleGuideTargetType(RadarParameters.Role role, Ammunition.Target targetType)
+        {
+            if (targetType == Ammunition.Target.AAW && role == RadarParameters.Role.Surface)
+                return false;
+            if (targetType == Ammunition.Target.ASuW && role == RadarParameters.Role.Air)
+                return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Returns true when an airborne target's altitude satisfies a radar's Unity-unit
+        /// <c>_minAltitude</c> / <c>_maxAltitude</c> bounds. Non-positive values mean unset
+        /// (matching vanilla <see cref="SensorSystemRadar"/> sentinel behavior).
+        /// </summary>
+        public static bool IsWithinRadarAltitudeBounds(
+            float minAltitudeUnity,
+            float maxAltitudeUnity,
+            float targetAltitudeOverClutterUnity,
+            float targetWorldYUnity)
+        {
+            if (minAltitudeUnity > 0f && targetAltitudeOverClutterUnity < minAltitudeUnity)
+                return false;
+            if (maxAltitudeUnity > 0f && targetWorldYUnity > maxAltitudeUnity)
+                return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Ranks eligible mid-course handoff radars so purpose-built MFR/datalink nodes and AWACS
+        /// are preferred over fighter/FCR directed-search dishes, which in turn beat plain rotating
+        /// search radars. Distance to target breaks ties within the same priority tier.
+        /// </summary>
+        public static int GetHandoffRadarPriority(
+            SensorSystemRadar.RadarType radarType,
+            bool isMfr,
+            bool isSyntheticDatalink,
+            bool isAwacs)
+        {
+            if (isMfr || isSyntheticDatalink)
+                return 4;
+            if (isAwacs)
+                return 3;
+            if (radarType == SensorSystemRadar.RadarType.DirectedSearch
+                || radarType == SensorSystemRadar.RadarType.Targeting)
+                return 2;
+            return 1;
+        }
+
         public static bool RadarCanSee(SensorSystemRadar r, ObjectBase obj)
         {
             var mount = r?._mountObject;
-            if (mount == null || obj == null || obj.IsDestroyed) return false;
-            float range = r._radar._rp._maxRange;
+            var rp = r?._radar?._rp;
+            if (mount == null || rp == null || obj == null || obj.IsDestroyed) return false;
+
+            bool isAirTarget = obj.isAirTarget();
+            if (isAirTarget && !CanRadarRoleGuideTargetType(rp._role, Ammunition.Target.AAW))
+                return false;
+            if (!isAirTarget && !CanRadarRoleGuideTargetType(rp._role, Ammunition.Target.ASuW))
+                return false;
+
+            if (isAirTarget
+                && r._type != SensorSystemRadar.RadarType.Targeting
+                && !IsWithinRadarAltitudeBounds(rp._minAltitude, rp._maxAltitude, obj.AltitudeOverClutter, obj.transform.position.y))
+            {
+                return false;
+            }
+
+            float range = rp._maxRange;
             float horizon = RadarCalculator.getRadarHorizon(
                 mount.transform.position.y, obj.VisibleAltitude, visual: false,
                 Utils.TerrainAltForHorizon(r._baseObject, obj));
@@ -1227,11 +1295,19 @@ namespace SPEAR.CEC
 
         public static bool CanRadarGuideWeapon(SensorSystemRadar r)
         {
+            return CanRadarGuideWeapon(r, null);
+        }
+
+        public static bool CanRadarGuideWeapon(SensorSystemRadar r, AmmunitionParameters ap)
+        {
             if (r == null || r._baseObject == null || r._baseObject.IsDestroyed)
                 return false;
-            if (r.Inoperable.Value || r._radar?._rp == null)
+            var rp = r._radar?._rp;
+            if (r.Inoperable.Value || rp == null)
                 return false;
             if (IsPlatformInAirRadarEmcon(r._baseObject))
+                return false;
+            if (ap != null && !CanRadarRoleGuideTargetType(rp._role, ap._targetType))
                 return false;
             return true;
         }
@@ -1314,6 +1390,8 @@ namespace SPEAR.CEC
                 return false;
             if (IsAwacsRadar(r) || IsSyntheticDatalinkSensor(r) || IsNonAirSearchHelperSensor(r))
                 return false;
+            if (!CanRadarRoleGuideTargetType(r._radar._rp._role, Ammunition.Target.AAW))
+                return false;
 
             SarhIllumFamily rFam = GetSarhFamily(r);
             bool isOwnLauncher = launcher != null && r._baseObject == launcher;
@@ -1383,7 +1461,7 @@ namespace SPEAR.CEC
                 }
             }
 
-            if (!CanRadarGuideWeapon(candidateRadar))
+            if (!CanRadarGuideWeapon(candidateRadar, m._ap))
                 return false;
 
             if (IsAwacsRadar(candidateRadar) || GetRadarProfile(candidateRadar).IsMfr)
@@ -1479,6 +1557,7 @@ namespace SPEAR.CEC
                 return null;
 
             SensorSystemRadar best = null;
+            int bestPriority = -1;
             float bestDistSq = float.MaxValue;
 
             void CheckCooperator(ObjectBase cooperator)
@@ -1495,9 +1574,16 @@ namespace SPEAR.CEC
                     if (!CanPerformMidCourseHandoff(missile, r))
                         continue;
 
+                    var rProf = GetRadarProfile(r);
+                    int priority = GetHandoffRadarPriority(
+                        r._type,
+                        rProf.IsMfr,
+                        rProf.IsSyntheticDatalink,
+                        rProf.IsAwacs);
                     float distSq = (r._mountObject.transform.position - target.transform.position).sqrMagnitude;
-                    if (distSq < bestDistSq)
+                    if (priority > bestPriority || (priority == bestPriority && distSq < bestDistSq))
                     {
+                        bestPriority = priority;
                         bestDistSq = distSq;
                         best = r;
                     }
@@ -1547,7 +1633,7 @@ namespace SPEAR.CEC
             var tf = launcher._taskforce;
             if (tf == null) return;
 
-            GetLauncherGuidanceNeeds(ws, out bool needsSarh, out bool needsMidCourse);
+            GetLauncherGuidanceNeeds(ws, out bool needsSarh, out bool needsMidCourse, out bool needsAawMidCourse, out bool needsSurfaceMidCourse);
             if (!needsSarh && !needsMidCourse) return;
 
             SarhIllumFamily launcherSarhFamily = GetRequiredSarhFamily(launcher, ws);
@@ -1588,6 +1674,7 @@ namespace SPEAR.CEC
                         || s._baseObject == null
                         || s._baseObject.IsDestroyed
                         || s.Inoperable.Value
+                        || (s is SensorSystemRadar injectedRadar && injectedRadar._radar?._rp == null)
                         || IsPlatformInAirRadarEmcon(s._baseObject);
 
                     if (!remove)
@@ -1642,10 +1729,12 @@ namespace SPEAR.CEC
                     if (!(systems[j] is SensorSystemRadar r)) continue;
                     if (r.Inoperable.Value || r._radar?._rp == null) continue;
 
+                    var role = r._radar._rp._role;
+                    bool canSupportAaw = CanRadarRoleGuideTargetType(role, Ammunition.Target.AAW);
                     string rKey = NormalizeRadarKey(r._systemName);
                     if (!r.IsOn.Value)
                     {
-                        if (!needsSarh || r._type != SensorSystemRadar.RadarType.Targeting) continue;
+                        if (!needsSarh || !canSupportAaw || r._type != SensorSystemRadar.RadarType.Targeting) continue;
                         if (IsSyntheticDatalinkSensor(r) || IsAwacsRadar(r)) continue;
 
                         SarhIllumFamily idleFam = GetSarhFamily(r);
@@ -1658,7 +1747,7 @@ namespace SPEAR.CEC
                         continue;
                     }
 
-                    if (needsSarh && !IsSyntheticDatalinkSensor(r) && !IsAwacsRadar(r))
+                    if (needsSarh && canSupportAaw && !IsSyntheticDatalinkSensor(r) && !IsAwacsRadar(r))
                     {
                         SarhIllumFamily rFam = GetSarhFamily(r);
                         bool familyMatch = (launcherSarhFamily != SarhIllumFamily.None && rFam == launcherSarhFamily) ||
@@ -1684,6 +1773,9 @@ namespace SPEAR.CEC
                     if (needsMidCourse && !IsPureCwDishIlluminator(r._systemName))
                     {
                         if (IsNonAirSearchHelperSensor(r)) continue;
+                        bool roleOk = (needsAawMidCourse && canSupportAaw)
+                                      || (needsSurfaceMidCourse && CanRadarRoleGuideTargetType(role, Ammunition.Target.ASuW));
+                        if (!roleOk) continue;
                         if (IsAwacsRadar(r) || GetRadarProfile(r).IsMfr)
                             EnsureMidCourseChannels(r);
 
@@ -1810,8 +1902,9 @@ namespace SPEAR.CEC
                     foreach (var s in injected)
                     {
                         if (s is not SensorSystemRadar r) continue;
-                        if (r._baseObject == null || r._baseObject.IsDestroyed || r.Inoperable.Value) continue;
+                        if (r._baseObject == null || r._baseObject.IsDestroyed || r.Inoperable.Value || r._radar?._rp == null) continue;
                         if (IsSyntheticDatalinkSensor(r) || IsAwacsRadar(r)) continue;
+                        if (!CanRadarRoleGuideTargetType(r._radar._rp._role, Ammunition.Target.AAW)) continue;
 
                         SarhIllumFamily rFam = GetSarhFamily(r);
                         if (r._type != SensorSystemRadar.RadarType.Targeting && rFam == SarhIllumFamily.None) continue;
@@ -1845,21 +1938,28 @@ namespace SPEAR.CEC
             }
         }
 
-        private static void GetLauncherGuidanceNeeds(WeaponSystem ws, out bool needsSarh, out bool needsMidCourse)
+        private static void GetLauncherGuidanceNeeds(
+            WeaponSystem ws,
+            out bool needsSarh,
+            out bool needsMidCourse,
+            out bool needsAawMidCourse,
+            out bool needsSurfaceMidCourse)
         {
             needsSarh = false;
             needsMidCourse = false;
+            needsAawMidCourse = false;
+            needsSurfaceMidCourse = false;
             if (ws?._vwp == null) return;
 
-            InspectAmmoGuidanceNeeds(ws._ammoForEngage?._ap, ref needsSarh, ref needsMidCourse);
-            InspectAmmoGuidanceNeeds(ws._ammunitionOnWeapon?._ap, ref needsSarh, ref needsMidCourse);
+            InspectAmmoGuidanceNeeds(ws._ammoForEngage?._ap, ref needsSarh, ref needsMidCourse, ref needsAawMidCourse, ref needsSurfaceMidCourse);
+            InspectAmmoGuidanceNeeds(ws._ammunitionOnWeapon?._ap, ref needsSarh, ref needsMidCourse, ref needsAawMidCourse, ref needsSurfaceMidCourse);
 
             var magList = ws._vwp._associatedMagazine?._ammunitionList;
             if (magList != null)
             {
                 for (int i = 0; i < magList.Count; i++)
                 {
-                    InspectAmmoGuidanceNeeds(magList[i]?._ap, ref needsSarh, ref needsMidCourse);
+                    InspectAmmoGuidanceNeeds(magList[i]?._ap, ref needsSarh, ref needsMidCourse, ref needsAawMidCourse, ref needsSurfaceMidCourse);
                 }
             }
 
@@ -1867,19 +1967,35 @@ namespace SPEAR.CEC
             {
                 for (int i = 0; i < hp._weapons.Count; i++)
                 {
-                    InspectAmmoGuidanceNeeds(hp._weapons[i]?._ap, ref needsSarh, ref needsMidCourse);
+                    InspectAmmoGuidanceNeeds(hp._weapons[i]?._ap, ref needsSarh, ref needsMidCourse, ref needsAawMidCourse, ref needsSurfaceMidCourse);
                 }
             }
         }
 
-        private static void InspectAmmoGuidanceNeeds(AmmunitionParameters ap, ref bool needsSarh, ref bool needsMidCourse)
+        private static void InspectAmmoGuidanceNeeds(
+            AmmunitionParameters ap,
+            ref bool needsSarh,
+            ref bool needsMidCourse,
+            ref bool needsAawMidCourse,
+            ref bool needsSurfaceMidCourse)
         {
             if (ap == null) return;
             if (IsSarhMissile(ap))
                 needsSarh = true;
 
             if (ap._midCourseCorrection != null && ap._midCourseCorrection.AllowsLauncherGuidance)
+            {
                 needsMidCourse = true;
+                if (ap._targetType == Ammunition.Target.AAW)
+                    needsAawMidCourse = true;
+                else if (ap._targetType == Ammunition.Target.ASuW)
+                    needsSurfaceMidCourse = true;
+                else
+                {
+                    needsAawMidCourse = true;
+                    needsSurfaceMidCourse = true;
+                }
+            }
         }
 
         public static bool IsCecMultifunctionRadar(SensorSystemRadar r)
@@ -2094,6 +2210,13 @@ namespace SPEAR.CEC
                 // missiles on own-ship synthetic guidance nodes regardless of ExtendedGuidance presence
                 // or Tier 3 local-only classification.
                 return ap._midCourseCorrection != null && ap._midCourseCorrection.AllowsLauncherGuidance;
+            }
+
+            if (sensor is SensorSystemRadar roleRadar)
+            {
+                var rp = roleRadar._radar?._rp;
+                if (rp == null || !CanRadarRoleGuideTargetType(rp._role, ap._targetType))
+                    return false;
             }
 
             if (IsPureCwDishIlluminator(sensor._systemName))
