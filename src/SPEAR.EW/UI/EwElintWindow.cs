@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using DynamicEwMod.Config;
 using DynamicEwMod.Data;
+using DynamicEwMod.Physics;
 using DynamicEwMod.State;
 using SeaPower;
 using UnityEngine;
@@ -24,6 +25,7 @@ namespace DynamicEwMod.UI
         private int _resizeControl;
         private Vector2 _scroll;
         private readonly List<(Report Contact, bool Live)> _reports = new(64);
+        private readonly List<TracklessWarningSnapshot> _trackless = new(16);
         private readonly List<string[]> _rows = new(64);
         private static readonly int[] Columns = { 12, 182, 260, 330, 429, 514, 618 };
         private static readonly string[] Header = { "Emitter", "ID", "Bearing", "Band", "State", "Strength", "Position" };
@@ -49,20 +51,27 @@ namespace DynamicEwMod.UI
 
         private static bool Alert(string state) => ElintJournalStore.Alert(state);
 
-        internal static string Summary(ObjectBase unit, ReceiverTier tier, float reception, List<(Report Contact, bool Live)> reports)
+        internal static string Summary(ObjectBase unit, ReceiverTier tier, float reception, List<(Report Contact, bool Live)> reports,
+            int extraPitbulls = 0, int extraMaws = 0)
         {
-            int count = 0, locks = 0, launches = 0;
+            int count = extraPitbulls + extraMaws, locks = 0, launches = 0, pitbulls = extraPitbulls, maws = extraMaws;
             foreach (var report in reports)
             {
                 if (!report.Live) continue;
                 count++;
                 if (report.Contact.State == "LOCK") locks++;
                 if (report.Contact.State == "LAUNCH") launches++;
+                if (report.Contact.State == "PITBULL") pitbulls++;
+                if (report.Contact.State == "MAWS") maws++;
             }
-            // Native alerts can exist without an associated emitter. Never invent a source.
-            string warning = launches == 0 && unit.ThreateningMissile != null ? " · Native warning" : "";
+            bool hasTrackless = pitbulls > 0 || maws > 0 || EwWarningManager.HasLiveTracklessWarnings(unit);
+            string extra = "";
+            if (pitbulls > 0) extra += $" · {pitbulls} PITBULL";
+            if (maws > 0) extra += $" · {maws} MAWS";
+            // Suppress misleading "Native warning" once EwWarningManager owns live trackless rows.
+            string warning = launches == 0 && !hasTrackless && unit.ThreateningMissile != null ? " · Native warning" : "";
             string label = tier == ReceiverTier.EarlyDigital ? "Early digital" : tier.ToString();
-            return $"{label} · Look-through {reception:0%} · {count} live · {locks} LOCK · {launches} LAUNCH{warning}";
+            return $"{label} · Look-through {reception:0%} · {count} live · {locks} LOCK · {launches} LAUNCH{extra}{warning}";
         }
 
         private static string Clock(double seconds)
@@ -96,9 +105,29 @@ namespace DynamicEwMod.UI
             double now = GameTime.missionElapsedTime;
             _journal = EwPassiveIntercepts.SyncJournal(_unit, now);
             bool receiver = EwPassiveIntercepts.HasReceiver(_unit, out var tier, out float reception);
-            bool active = EwPassiveIntercepts.GetForUnit(_unit, _reports);
-            _summary = !receiver ? "No receiver" : active ? Summary(_unit, tier, reception, _reports) : "Receiver inactive";
-            if (receiver && _view != JournalView.History) AddLiveRows();
+            bool hasMaws = MawsEquipmentResolver.HasMaws(_unit);
+            bool active = receiver && EwPassiveIntercepts.GetForUnit(_unit, _reports);
+            if (!receiver) _reports.Clear();
+
+            EwWarningManager.CopyLiveTracklessWarnings(_unit, _trackless);
+            int pitbulls = 0, maws = 0;
+            for (int i = 0; i < _trackless.Count; i++)
+            {
+                if (_trackless[i].State == WarningThreatState.Pitbull) pitbulls++;
+                else if (_trackless[i].State == WarningThreatState.MawsPlume) maws++;
+            }
+
+            if (!receiver && hasMaws)
+            {
+                string mawsSummary = maws > 0 ? $"MAWS active · {maws} MAWS" : "MAWS active · No plume";
+                _summary = mawsSummary;
+            }
+            else
+            {
+                _summary = !receiver ? "No receiver" : active ? Summary(_unit, tier, reception, _reports, pitbulls, maws) : "Receiver inactive";
+            }
+
+            if ((receiver || hasMaws) && _view != JournalView.History) AddLiveRows();
             if (_journal != null && _view != JournalView.Live)
             {
                 _journal.Query(JournalView.History, _alertsOnly, _history);
@@ -139,6 +168,24 @@ namespace DynamicEwMod.UI
                     $"{(int)Math.Round(c.Bearing) % 360:000}°",
                     EwElintJournal.Band(c.Band), c.State, EwElintJournal.Strength(c.Signal),
                     fix ? "Shared fix" : "Bearing only"
+                });
+            }
+
+            for (int i = 0; i < _trackless.Count; i++)
+            {
+                var w = _trackless[i];
+                string stateLabel = WarningPhysicsMath.StateLabel(w.State);
+                if (_alertsOnly && !Alert(stateLabel)) continue;
+                int key = EwElintJournal.GetOrAllocateTracklessKey(w.SourceObject);
+                string emitterName = w.SourceKind == WarningSourceKind.ActiveSeeker ? "Unknown seeker" : "IR/UV plume";
+                string idLabel = w.SourceKind == WarningSourceKind.ActiveSeeker ? "RWR" : "MAWS";
+                string bandLabel = w.SourceKind == WarningSourceKind.MawsPlume ? "IR/UV" : EwElintJournal.Band(w.Band);
+                string strengthLabel = w.Strength >= 0.66f ? "Strong" : w.Strength >= 0.33f ? "Medium" : "Weak";
+                AddRow(key, false, new[] {
+                    emitterName, idLabel,
+                    $"{(int)Math.Round(w.TrueDisplayBearingDeg) % 360:000}°",
+                    bandLabel, stateLabel, strengthLabel,
+                    "Bearing only"
                 });
             }
         }
@@ -185,6 +232,7 @@ namespace DynamicEwMod.UI
             _rowInfo.Clear();
             _history.Clear();
             _reports.Clear();
+            _trackless.Clear();
             if (resetView) _view = JournalView.Live;
         }
 

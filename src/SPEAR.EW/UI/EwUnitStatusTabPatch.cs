@@ -2913,17 +2913,31 @@ namespace DynamicEwMod.UI
 
         private void RefreshPassiveIntercepts()
         {
-            bool available = EwPassiveIntercepts.HasReceiver(_unit, out var tier, out float reception);
+            bool hasRf = EwPassiveIntercepts.HasReceiver(_unit, out var tier, out float reception);
+            bool hasMaws = MawsEquipmentResolver.HasMaws(_unit);
+            bool available = hasRf || hasMaws;
             _elint.Visibility = _passiveInterceptCard.Visibility = EwConfig.EnableMod && available && _unit.IsPlayerObject
                 ? Visibility.Visible : Visibility.Collapsed;
             if (_passiveInterceptCard.Visibility == Visibility.Collapsed) return;
 
-            bool passive = EwPassiveIntercepts.HasPassiveReceiver(_unit);
-            bool receiverActive = EwPassiveIntercepts.GetForUnit(_unit, _passiveIntercepts);
-            bool listening = EwPassiveIntercepts.ListeningOnUnit(_unit);
-            _receiverSummary.Text = receiverActive
-                ? EwElintWindow.Summary(_unit, tier, reception, _passiveIntercepts)
-                : "Receiver inactive";
+            bool passive = hasRf && EwPassiveIntercepts.HasPassiveReceiver(_unit);
+            bool receiverActive = hasRf && EwPassiveIntercepts.GetForUnit(_unit, _passiveIntercepts);
+            if (!hasRf) _passiveIntercepts.Clear();
+            bool listening = hasRf && EwPassiveIntercepts.ListeningOnUnit(_unit);
+            if (!hasRf && hasMaws)
+            {
+                EwWarningManager.CountLiveTracklessWarnings(_unit, out _, out int mawsOnly);
+                _receiverSummary.Text = mawsOnly > 0
+                    ? $"MAWS active · {mawsOnly} MAWS"
+                    : "MAWS equipped";
+            }
+            else
+            {
+                EwWarningManager.CountLiveTracklessWarnings(_unit, out int pitbulls, out int maws);
+                _receiverSummary.Text = receiverActive
+                    ? EwElintWindow.Summary(_unit, tier, reception, _passiveIntercepts, pitbulls, maws)
+                    : "Receiver inactive";
+            }
             _lookThrough.Visibility = passive && (tier != ReceiverTier.Wideband || EwPassiveIntercepts.NeedsListeningPause(_unit)) && (_unit._obp?._ecmSystems?.Count ?? 0) > 0
                 ? Visibility.Visible : Visibility.Collapsed;
             bool auto = EwReceiverModel.Auto(_unit);

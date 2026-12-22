@@ -6,6 +6,7 @@ Add EW design notes, reference files, and test reports directly to this folder.
 
 - [SPEAR source](../../../src/SPEAR.EW/)
 - [EW audit and regression checklist](EW_AUDIT.md)
+- [RWR & missile launch warning overhaul](RWR_AND_MISSILE_WARNINGS.md) — strict RF physics, MAWS, AI parity, 2D map wedges, and alert cadence (radial RWR scope deferred)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
 - [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
 - [Compass Call C2 Attack, conformal arrays and external EW profiles](COMPASS_CALL_C2_ATTACK.md) ([manual test sheet](COMPASS_CALL_MANUAL_TEST.md))

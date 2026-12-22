@@ -82,6 +82,10 @@ namespace DynamicEwMod.Config
         private static ConfigEntry<bool> _enableCounterArmDoctrine;
         private static ConfigEntry<bool> _enableThreeGenArmSeeker;
         private static ConfigEntry<bool> _enableAiCounterArm;
+        private static ConfigEntry<bool> _enableMapWarningWedges;
+        private static ConfigEntry<bool> _enableRwrAudioTones;
+        private static ConfigEntry<float> _rwrAudioVolume;
+        private static ConfigEntry<bool> _enableNativeWarningVoice;
 
         private static bool _fallbackEnableMod = true;
         private static bool _fallbackDirectional = true;
@@ -126,6 +130,10 @@ namespace DynamicEwMod.Config
         private static bool _fallbackCounterArmDoctrine = true;
         private static bool _fallbackThreeGenArmSeeker = true;
         private static bool _fallbackAiCounterArm = true;
+        private static bool _fallbackEnableMapWarningWedges = true;
+        private static bool _fallbackEnableRwrAudioTones = true;
+        private static float _fallbackRwrAudioVolume = 0.35f;
+        private static bool _fallbackEnableNativeWarningVoice = true;
 
         internal static bool EnableMod
         {
@@ -408,6 +416,40 @@ namespace DynamicEwMod.Config
             set { if (_enableAiCounterArm != null) _enableAiCounterArm.Value = value; else _fallbackAiCounterArm = value; }
         }
 
+        internal static bool EnableMapWarningWedges
+        {
+            get => _enableMapWarningWedges != null ? _enableMapWarningWedges.Value : _fallbackEnableMapWarningWedges;
+            set { if (_enableMapWarningWedges != null) _enableMapWarningWedges.Value = value; else _fallbackEnableMapWarningWedges = value; }
+        }
+
+        internal static bool EnableRwrAudioTones
+        {
+            get => _enableRwrAudioTones != null ? _enableRwrAudioTones.Value : _fallbackEnableRwrAudioTones;
+            set { if (_enableRwrAudioTones != null) _enableRwrAudioTones.Value = value; else _fallbackEnableRwrAudioTones = value; }
+        }
+
+        internal static float RwrAudioVolume
+        {
+            get
+            {
+                float v = _rwrAudioVolume != null ? _rwrAudioVolume.Value : _fallbackRwrAudioVolume;
+                if (float.IsNaN(v) || float.IsInfinity(v)) return 0.35f;
+                return v < 0f ? 0f : (v > 1f ? 1f : v);
+            }
+            set
+            {
+                float clamped = float.IsNaN(value) || float.IsInfinity(value) ? 0.35f : (value < 0f ? 0f : (value > 1f ? 1f : value));
+                if (_rwrAudioVolume != null) _rwrAudioVolume.Value = clamped;
+                else _fallbackRwrAudioVolume = clamped;
+            }
+        }
+
+        internal static bool EnableNativeWarningVoice
+        {
+            get => _enableNativeWarningVoice != null ? _enableNativeWarningVoice.Value : _fallbackEnableNativeWarningVoice;
+            set { if (_enableNativeWarningVoice != null) _enableNativeWarningVoice.Value = value; else _fallbackEnableNativeWarningVoice = value; }
+        }
+
         internal static void Bind(ConfigFile config)
         {
             if (config == null)
@@ -466,6 +508,10 @@ namespace DynamicEwMod.Config
             _enableCounterArmDoctrine = settings.Bind("CounterARM", "EnableCounterArmDoctrine", true, "Enable crew-delayed Counter-ARM radar shutoff, 2-site blinking, and SAM self-defense triage for land SAM sites and ground radars.");
             _enableThreeGenArmSeeker = settings.Bind("CounterARM", "EnableThreeGenArmSeeker", true, "Enable 3-generation ARM seeker physics (Gen 1 no-memory/blinking, Gen 2 INS coast, Gen 3 terminal MMW radar).");
             _enableAiCounterArm = settings.Bind("CounterARM", "EnableAiCounterArm", true, "Allow AI land SAM batteries and ground radars to use symmetrical crew-delayed Counter-ARM shutoff and blinking.");
+            _enableMapWarningWedges = settings.Bind("Warnings", "EnableMapWarningWedges", true, "Show RWR/MAWS bearing warning wedges on the 2D tactical map for friendly units (independent of Alt+E overlay).");
+            _enableRwrAudioTones = settings.Bind("Warnings", "EnableRwrAudioTones", true, "Play subtle procedural RWR/MAWS audio tones for the currently selected friendly unit.");
+            _rwrAudioVolume = settings.Bind("Warnings", "RwrAudioVolume", 0.35f, "Volume multiplier for procedural selected-unit RWR/MAWS tones (0..1).");
+            _enableNativeWarningVoice = settings.Bind("Warnings", "EnableNativeWarningVoice", true, "Allow native Sea Power spoken voice callouts for lock, launch, Pitbull, and MAWS warnings.");
             _verboseLogging = settings.Bind("Debug", "VerboseLogging", false, "Log detailed EW diagnostics.");
         }
     }

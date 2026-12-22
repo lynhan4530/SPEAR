@@ -1148,7 +1148,7 @@ namespace DynamicEwMod.State
                     bool identifiedIsArm = isIdentified && m._ap != null && EwTerminalState.IsAntiRadiationOrDualModeArm(m._ap);
                     float speedKnots = m._velocityInKnots;
                     float altitudeFeet = m.transform.position.y * CounterArmMath.UnityToFeet;
-                    bool activeSeekerEmitting = m._seeker != null && m.IsGivingRWRWarning(unit);
+                    bool activeSeekerEmitting = m._seeker != null && EwWarningManager.IsActiveSeekerDetectedByUnit(unit, m);
 
                     ObservedMissileThreatKind kind = CounterArmMath.ClassifyObservedMissileThreat(
                         isIdentified,
@@ -1257,7 +1257,7 @@ namespace DynamicEwMod.State
                             angleDeg,
                             tm._velocityInKnots,
                             tm.transform.position.y * CounterArmMath.UnityToFeet,
-                            tm._seeker != null && tm.IsGivingRWRWarning(unit));
+                            tm._seeker != null && EwWarningManager.IsActiveSeekerDetectedByUnit(unit, tm));
                         if (kind == ObservedMissileThreatKind.ProbableArm)
                             isGuidingAgainstArm = true;
                     }

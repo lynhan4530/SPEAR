@@ -155,6 +155,7 @@ namespace EwCalibrationTest
             Check58_AutoEwCrew();
             Check59_AutoEwZeroGc();
             CheckEwAudit();
+            CheckWarningOverhaul();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;

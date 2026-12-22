@@ -82,5 +82,28 @@ namespace DynamicEwMod.Patches
 
             EwUnitStateManager.GetOrCreateEcmMeta(__instance);
         }
+
+        [HarmonyPatch(typeof(ESMParameters), MethodType.Constructor, new[] { typeof(string) })]
+        [HarmonyPostfix]
+        private static void EsmParametersCtorPostfix(ESMParameters __instance, string systemName)
+        {
+            if (!EwConfig.EnableBandNormalization || __instance?._frequencies == null)
+                return;
+
+            EsmRecord rec = SystemLibraries.Sensor<EsmRecord>(systemName);
+            if (rec == null || string.IsNullOrWhiteSpace(rec.Frequencies))
+                return;
+
+            string[] tokens = rec.Frequencies.Split(',');
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (EwTableDatabase.TryNormalizeBandString(tokens[i], out string canonical) &&
+                    TryMapCanonicalBand(canonical, out Globals.Frequency freq) &&
+                    !__instance._frequencies.Contains(freq))
+                {
+                    __instance._frequencies.Add(freq);
+                }
+            }
+        }
     }
 }
