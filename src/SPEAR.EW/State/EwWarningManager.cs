@@ -136,9 +136,9 @@ namespace DynamicEwMod.State
             internal Vector3 Position;
             internal GeoPosition GeoPos;
             internal Vector3 Forward;
+            internal ObjectBase LockedTarget;
             internal bool FlattenPitch;
             internal bool IsArhActive;
-            internal bool IsArhLocked;
             internal bool IsMotorBurning;
             internal float ActiveRangeUnity;
             internal float NarrowFovDeg;
@@ -292,6 +292,7 @@ namespace DynamicEwMod.State
                     // Include all alive non-lost missiles so dual-band EODAS/IRST can detect post-burnout glide
                     // as well as boosting plumes and active ARH seekers (including BOL / null CurrentIntendedTargetObject).
                     bool flattenPitch = m._poppingUp || m._hasPoppedUp;
+                    ObjectBase lockedTarget = isArhActive ? seeker._lockedOnTarget : null;
                     _activeMissiles.Add(new ActiveMissileEmitter
                     {
                         Missile = m,
@@ -299,9 +300,9 @@ namespace DynamicEwMod.State
                         Position = m.transform.position,
                         GeoPos = m._geoPosition,
                         Forward = m.transform.forward,
+                        LockedTarget = lockedTarget,
                         FlattenPitch = flattenPitch,
                         IsArhActive = isArhActive,
-                        IsArhLocked = isArhActive && seeker._lockedOnTarget != null,
                         IsMotorBurning = motorBurning,
                         ActiveRangeUnity = Math.Max(m._ap._seekerActiveRange, 10f),
                         NarrowFovDeg = m._ap._narrowSeekerFOV,
@@ -629,18 +630,49 @@ namespace DynamicEwMod.State
                     if (AnyReceiverCoversBand(me.Band, out float rxRes, out ReceiverTier rxTier, out float rxHorizon) &&
                         TryGetReception(unit, rxTier, me.Band, out float reception) && reception > 0.08f)
                     {
-                        Vector3 seekerFwd = me.Forward;
-                        Vector3 toUnit = delta / distUnity;
-                        if (me.FlattenPitch)
+                        // When locked, an AESA/gimbaled ARH seeker steers its beam at LockedTarget — not the fuselage forward axis
+                        // (e.g. AIM-260 tracking 30+ deg off-boresight during lead pursuit or high-G turn).
+                        bool inSeekerBeam = false;
+                        if (me.LockedTarget != null && !me.LockedTarget.IsDestroyed)
                         {
-                            seekerFwd.y = 0f;
-                            toUnit.y = 0f;
-                        }
-                        if (seekerFwd.sqrMagnitude > 1e-5f && toUnit.sqrMagnitude > 1e-5f)
-                        {
-                            float offAxis = Vector3.Angle(seekerFwd, toUnit);
-                            if (WarningPhysicsMath.EvaluateActiveSeekerBeamAngle(me.IsArhLocked, me.NarrowFovDeg, me.WideFovDeg, offAxis))
+                            if (me.LockedTarget == unit)
                             {
+                                inSeekerBeam = true;
+                            }
+                            else
+                            {
+                                Vector3 beamDir = me.LockedTarget.transform.position - me.Position;
+                                Vector3 toUnit = delta / distUnity;
+                                if (me.FlattenPitch)
+                                {
+                                    beamDir.y = 0f;
+                                    toUnit.y = 0f;
+                                }
+                                if (beamDir.sqrMagnitude > 1e-5f && toUnit.sqrMagnitude > 1e-5f)
+                                {
+                                    float offAxis = Vector3.Angle(beamDir, toUnit);
+                                    inSeekerBeam = WarningPhysicsMath.EvaluateActiveSeekerBeamAngle(true, me.NarrowFovDeg, me.WideFovDeg, offAxis);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            Vector3 seekerFwd = me.Forward;
+                            Vector3 toUnit = delta / distUnity;
+                            if (me.FlattenPitch)
+                            {
+                                seekerFwd.y = 0f;
+                                toUnit.y = 0f;
+                            }
+                            if (seekerFwd.sqrMagnitude > 1e-5f && toUnit.sqrMagnitude > 1e-5f)
+                            {
+                                float offAxis = Vector3.Angle(seekerFwd, toUnit);
+                                inSeekerBeam = WarningPhysicsMath.EvaluateActiveSeekerBeamAngle(false, me.NarrowFovDeg, me.WideFovDeg, offAxis);
+                            }
+                        }
+
+                        if (inSeekerBeam)
+                        {
                                 if (losCache != null)
                                 {
                                     LineOfSightResult los = losCache.UnitsHaveRadarlLOS(unit, me.Missile, sensorHeight, distUnity, rxHorizon);
@@ -668,7 +700,6 @@ namespace DynamicEwMod.State
                                         dispatchAlert: unit.IsPlayerObject);
                                     continue;
                                 }
-                            }
                         }
                     }
                 }
