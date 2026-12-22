@@ -71,6 +71,11 @@ namespace DynamicEwMod.Patches
 
                     EwPhysicsMath.ComputeRadarModeFactors(rMode, in profile, targetInJamCorridor: false, out _, out _, out float esmPowerMult);
                     double sig = (rp._peakPower * esmPowerMult) * 1000.0 * rp._gainFactor * gainFactor * (rp._waveLength * rp._waveLength) / fourPiDistSq / 1000.0;
+                    if (EsmReadingPatch.FilteringPassiveEcho && !(sig >= Globals.RcsValues._minDetectableReturnPowerESM))
+                    {
+                        detectedEmittingSensorSystems.RemoveAt(i);
+                        continue;
+                    }
                     if (sig > maxSignal)
                         maxSignal = sig;
                 }
@@ -131,7 +136,7 @@ namespace DynamicEwMod.Patches
                             bestBandWlSq = weightedWlSq;
                     }
 
-                    if (!anyOverlap)
+                    if (!anyOverlap || !(bestBandWlSq > 0))
                     {
                         detectedEmittingSensorSystems.RemoveAt(i);
                         continue;
@@ -141,6 +146,11 @@ namespace DynamicEwMod.Patches
                         face, targetObject, in esmEcmProfile, out float clampedPeakKw);
                     float effKw = isOff ? clampedPeakKw : powerKw;
                     double sig = (effKw * esmScale) * 1000.0 * ep._gainFactor * gainFactor * bestBandWlSq / fourPiDistSq / 1000.0;
+                    if (EsmReadingPatch.FilteringPassiveEcho && !(sig >= Globals.RcsValues._minDetectableReturnPowerESM))
+                    {
+                        detectedEmittingSensorSystems.RemoveAt(i);
+                        continue;
+                    }
                     if (sig > maxSignal)
                         maxSignal = sig;
                 }

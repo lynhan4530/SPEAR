@@ -420,6 +420,9 @@ namespace DynamicEwMod.State
 
         internal static void ClearAll()
         {
+            _groupSites.Clear();
+            TotalCounterArmShutoffs = TotalBlinkHandoffs = TotalTriageHolds = TotalUmbrellaHolds = 0;
+            TotalGen1LockLossMisses = TotalBlinkSeductions = TotalGen3MmwAcquisitions = 0;
             _unitStates.Clear();
             foreach (KeyValuePair<int, ArmFlightState> kv in _armStates)
             {

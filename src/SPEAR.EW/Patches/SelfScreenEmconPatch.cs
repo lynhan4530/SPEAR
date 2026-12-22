@@ -47,7 +47,7 @@ namespace DynamicEwMod.Patches
             for (int i = 0; i < ecmSystems.Count; i++)
             {
                 SensorSystemECM sEcm = ecmSystems[i];
-                if (!EwUnitStateManager.IsJammerRadiatingNoise(sEcm))
+                if (!EwUnitStateManager.IsJammerRadiatingNoise(sEcm) || EwReceiverModel.InPause(sEcm))
                     continue;
 
                 Vector3 victimPos = radarHost != null ? radarHost.transform.position : sEcm.SensorPosition;
@@ -100,7 +100,8 @@ namespace DynamicEwMod.Patches
     {
         private static bool Prefix(ObjectBase __instance, List<Globals.Frequency> frequencies, bool requireRadiating, ref bool __result)
         {
-            if (!EwConfig.EnableMod)
+            // Equipment queries include operational but silent hardware.
+            if (!EwConfig.EnableMod || !requireRadiating)
                 return true;
 
             __result = false;
@@ -111,7 +112,7 @@ namespace DynamicEwMod.Patches
             for (int i = 0; i < ecms.Count; i++)
             {
                 SensorSystemECM ecm = ecms[i];
-                if (!EwUnitStateManager.IsJammerRadiatingNoise(ecm))
+                if (!EwUnitStateManager.IsJammerRadiatingNoise(ecm) || EwReceiverModel.InPause(ecm))
                     continue;
 
                 if (frequencies == null)

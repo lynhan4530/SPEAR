@@ -1516,11 +1516,11 @@ namespace DynamicEwMod.UI
 
                     bool hasAutoState = EwMultiPodAndSurgeManager.GetPodAndEscortSummary(_unit, out UnitPodAndSurgeState pSt);
                     bool autoSearch = fb == JammerFocusBand.Auto && hasAutoState &&
-                        ((pSt.FocusedBandMask & ((1u << (int)Globals.Frequency.VHF_Band) | (1u << (int)Globals.Frequency.UHF_Band) | (1u << (int)Globals.Frequency.L_Band) | (1u << (int)Globals.Frequency.S_Band))) != 0u);
+                        ((pSt.FocusedBandMask & (EwBands.Mask(Globals.Frequency.VHF_Band) | EwBands.Mask(Globals.Frequency.UHF_Band) | EwBands.Mask(Globals.Frequency.L_Band) | EwBands.Mask(Globals.Frequency.S_Band))) != 0u);
                     bool autoFc = fb == JammerFocusBand.Auto && hasAutoState &&
-                        ((pSt.FocusedBandMask & ((1u << (int)Globals.Frequency.C_Band) | (1u << (int)Globals.Frequency.X_Band))) != 0u);
+                        ((pSt.FocusedBandMask & (EwBands.Mask(Globals.Frequency.C_Band) | EwBands.Mask(Globals.Frequency.X_Band))) != 0u);
                     bool autoSeeker = fb == JammerFocusBand.Auto && hasAutoState &&
-                        ((pSt.FocusedBandMask & ((1u << (int)Globals.Frequency.X_Band) | (1u << (int)Globals.Frequency.Ku_Band) | (1u << (int)Globals.Frequency.K_Band) | (1u << (int)Globals.Frequency.Ka_Band))) != 0u);
+                        ((pSt.FocusedBandMask & (EwBands.Mask(Globals.Frequency.X_Band) | EwBands.Mask(Globals.Frequency.Ku_Band) | EwBands.Mask(Globals.Frequency.K_Band) | EwBands.Mask(Globals.Frequency.Ka_Band))) != 0u);
 
                     int simBands = hasAutoState ? Math.Max(ecmProfile.SimultaneousBands, pSt.CombinedSimultaneousBands) : ecmProfile.SimultaneousBands;
                     int corrPods = hasAutoState ? Math.Max(1, pSt.CorridorPodCount) : 1;
@@ -2924,7 +2924,7 @@ namespace DynamicEwMod.UI
             _receiverSummary.Text = receiverActive
                 ? EwElintWindow.Summary(_unit, tier, reception, _passiveIntercepts)
                 : "Receiver inactive";
-            _lookThrough.Visibility = passive && tier != ReceiverTier.Wideband && (_unit._obp?._ecmSystems?.Count ?? 0) > 0
+            _lookThrough.Visibility = passive && (tier != ReceiverTier.Wideband || EwPassiveIntercepts.NeedsListeningPause(_unit)) && (_unit._obp?._ecmSystems?.Count ?? 0) > 0
                 ? Visibility.Visible : Visibility.Collapsed;
             bool auto = EwReceiverModel.Auto(_unit);
             _lookThrough.Content = auto ? "Look-through · Auto" : "Look-through · Continuous";
@@ -3070,7 +3070,7 @@ namespace DynamicEwMod.UI
                         : "Escort Bubble: Inactive";
                     _escortBubbleText.Foreground = st.ScreenedFriendlyCount > 0 ? BrushGreen : BrushCyan;
 
-                    string bands = FormatBandMask(st.FocusedBandMask);
+                    string bands = EwBands.Format(st.FocusedBandMask);
                     _threatBandsText.Text = string.IsNullOrEmpty(bands)
                         ? "Active Threat Bands: None detected"
                         : $"Active Threat Bands: {bands}";
@@ -3164,22 +3164,6 @@ namespace DynamicEwMod.UI
                     _decmSalvoStatusText.Foreground = activeM > 0 ? BrushGreen : BrushTextMuted;
                 }
             }
-        }
-
-        private static string FormatBandMask(uint mask)
-        {
-            if (mask == 0u) return string.Empty;
-            var list = new List<string>(9);
-            if ((mask & (1u << (int)Globals.Frequency.VHF_Band)) != 0u) list.Add("VHF");
-            if ((mask & (1u << (int)Globals.Frequency.UHF_Band)) != 0u) list.Add("UHF");
-            if ((mask & (1u << (int)Globals.Frequency.L_Band)) != 0u) list.Add("L");
-            if ((mask & (1u << (int)Globals.Frequency.S_Band)) != 0u) list.Add("S");
-            if ((mask & (1u << (int)Globals.Frequency.C_Band)) != 0u) list.Add("C");
-            if ((mask & (1u << (int)Globals.Frequency.X_Band)) != 0u) list.Add("X");
-            if ((mask & (1u << (int)Globals.Frequency.Ku_Band)) != 0u) list.Add("Ku");
-            if ((mask & (1u << (int)Globals.Frequency.K_Band)) != 0u) list.Add("K");
-            if ((mask & (1u << (int)Globals.Frequency.Ka_Band)) != 0u) list.Add("Ka");
-            return string.Join(", ", list);
         }
 
         private Button MakePostureButton(string label, RadarEnergyMode mode, Brush activeBrush, string tipTitle, string tipBody, string tipStats)

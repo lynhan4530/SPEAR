@@ -9,6 +9,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../src/SPEAR.EW/State/EwCoordinationRules.cs" Link="State/EwCoordinationRules.cs" />
+    <Compile Include="../../src/SPEAR.EW/Data/EwBands.cs" Link="Data/EwBands.cs" />
     <Compile Include="../../src/SPEAR.EW/Physics/DatalinkRelayMath.cs" Link="Physics/DatalinkRelayMath.cs" />
     <Compile Include="../../src/SPEAR.EW/Physics/AutoEwMath.cs" Link="Physics/AutoEwMath.cs" />
     <Compile Include="../../src/SPEAR.EW/Physics/C2AttackMath.cs" Link="Physics/C2AttackMath.cs" />

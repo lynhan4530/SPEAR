@@ -27,7 +27,7 @@ namespace DynamicEwMod.Data
         {
             if (!EwExternalProfileParser.TryEnum(tierName, out ReceiverTier tier) ||
                 !EwTableDatabase.RegisterExternalReceiver(systemName, tier, allowOverride)) return false;
-            Receivers[systemName] = (tier, allowOverride);
+            Receivers[EwTableDatabase.ReceiverKey(systemName)] = (tier, allowOverride);
             Invalidate?.Invoke();
             return true;
         }

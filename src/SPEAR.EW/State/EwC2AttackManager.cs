@@ -147,6 +147,7 @@ namespace DynamicEwMod.State
                 {
                     var unit = all[i];
                     if (unit == null || unit.IsDestroyed || unit is Missile || unit._obp == null ||
+                        unit is Aircraft { _isInFlight: false } || unit is Helicopter { _isInFlight: false } ||
                         unit._taskforce == null || unit.isSubmerged() || unit._type == ObjectBase.ObjectType.Decoy ||
                         unit._type == ObjectBase.ObjectType.Chaff ||
                         unit._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Deco) ||
@@ -420,7 +421,7 @@ namespace DynamicEwMod.State
             {
                 var unit = pair.Value;
                 if (unit == null || unit.IsDestroyed || now >= _pendingAlertSensorUntil[pair.Key] ||
-                    GetLoad(pair.Key) < C2AttackMath.SevereThreshold || unit.HasObservedIdentifiedInboundWeapon())
+                    !TryGetVictimState(unit, out var snapshot) || !snapshot.LocalPlotOnly || unit.HasObservedIdentifiedInboundWeapon())
                     _expired.Add(pair.Key);
             }
             for (int i = 0; i < _expired.Count; i++)

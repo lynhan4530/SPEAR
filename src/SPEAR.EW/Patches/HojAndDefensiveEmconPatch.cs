@@ -163,6 +163,8 @@ namespace DynamicEwMod.Patches
         [HarmonyPostfix]
         private static void SetEmconPostfix(ObjectBase __instance, bool emcon)
         {
+            // Native orders and the EW panel both pass through setEMCON.
+            EwDatalinkRelayManager.OnEmconChanged(__instance, emcon);
             EwCounterArmManager.OnEmconChanged(__instance, emcon);
             if (emcon) EwAutoCrewManager.OnEmconEnabled(__instance);
             if (!emcon)

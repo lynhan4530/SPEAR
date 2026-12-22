@@ -15,23 +15,15 @@ namespace DynamicEwMod.State
         private sealed class Settings
         {
             internal bool Auto;
-            internal bool Wideband;
-            internal int Generation;
         }
 
         private static readonly ConditionalWeakTable<ObjectBase, Settings> Units = new();
 
-        internal static void Register(ESM esm, ReceiverTier tier)
+        internal static void Register(ESM esm)
         {
             if (!EwPassiveIntercepts.IsPassiveReceiver(esm) || esm._homeObject == null)
                 return;
-            Settings settings = Units.GetValue(esm._homeObject, static _ => new Settings());
-            if (settings.Generation != EwUnitStateManager.ProfileGeneration)
-            {
-                settings.Generation = EwUnitStateManager.ProfileGeneration;
-                settings.Wideband = false;
-            }
-            settings.Wideband |= tier == ReceiverTier.Wideband;
+            Units.GetValue(esm._homeObject, static _ => new Settings());
         }
 
         internal static bool Auto(ObjectBase unit) =>
@@ -47,10 +39,10 @@ namespace DynamicEwMod.State
         {
             var unit = jammer?._baseObject;
             if (!EwConfig.EnableMod || unit == null || !Units.TryGetValue(unit, out var mode) ||
-                !mode.Auto || mode.Wideband || !unit.IsPlayerObject)
+                !mode.Auto || !unit.IsPlayerObject)
                 return false;
-            if (!EwPassiveIntercepts.ListeningOnUnit(unit)) return false;
-            return (GameTime.missionElapsedTime + unit.UniqueID % 12 + 12) % 12 < 1.5;
+            return (GameTime.missionElapsedTime + unit.UniqueID % 12 + 12) % 12 < 1.5 &&
+                EwPassiveIntercepts.NeedsListeningPause(unit);
         }
 
         internal static float ReadingRate(ReceiverTier tier, SensorSystemRadar radar)

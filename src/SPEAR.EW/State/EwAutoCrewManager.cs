@@ -50,11 +50,12 @@ namespace DynamicEwMod.State
 
         private static bool EligiblePlatform(ObjectBase unit) =>
             unit != null && !unit.IsDestroyed && unit._obp != null &&
-            (unit is Vessel || unit is Aircraft || unit is Helicopter || unit is LandUnit);
+            (unit is Vessel || unit is Aircraft { _isInFlight: true } ||
+             unit is Helicopter { _isInFlight: true } || unit is LandUnit);
 
         private static CachedRadarMeta Steerable(SensorSystemRadar radar)
         {
-            if (radar == null || radar.IsDestroyed || radar._radar?._rp == null) return null;
+            if (radar == null || radar.IsDestroyed || radar.Inoperable.Value || radar._radar?._rp == null) return null;
             var meta = EwUnitStateManager.GetOrCreateRadarMeta(radar._radar._rp,
                 radar._type == SensorSystemRadar.RadarType.Targeting);
             return meta?.Profile.CanElectronicSteer == true ? meta : null;
@@ -76,7 +77,7 @@ namespace DynamicEwMod.State
                 for (int i = 0; i < systems.Count; i++)
                 {
                     var e = systems[i];
-                    if (e == null || e.IsDestroyed || e._ecm?._ep == null) continue;
+                    if (e == null || e.IsDestroyed || e.Inoperable.Value || e._ecm?._ep == null) continue;
                     var type = e._ecm._ep._type;
                     if (type == ECMParameters.ECMType.Offensive || type == ECMParameters.ECMType.Universal)
                         count++;
@@ -92,7 +93,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < systems.Count; i++)
             {
                 var e = systems[i];
-                if (e == null || e.IsDestroyed || e._ecm?._ep == null) continue;
+                if (e == null || e.IsDestroyed || e.Inoperable.Value || e._ecm?._ep == null) continue;
                 if (e._ecm._ep._noiseJamPower > 0f) return true;
             }
             return false;
@@ -149,6 +150,7 @@ namespace DynamicEwMod.State
             st.NormalDue = now + AutoEwMath.ComputeDecisionIntervalSec(tier, unit.UniqueID, 0, st.Orient);
             st.UrgentDue = now + AutoEwMath.ComputeUrgentIntervalSec(tier, st.Orient);
             Crews[unit.UniqueID] = st;
+            if (st.Player) PlayerRevision++;
             if (EwConfig.VerboseLogging)
                 EwPlugin.Log?.LogInfo(
                     $"[DynamicEW][AutoEW] t={now:0.0}s Start {unit.DisplayNameShort} (UID {unit.UniqueID}, Player={st.Player}, Tier={tier}, Next={st.NormalDue - now:0.0}s, Orient=x{st.Orient:0.00})");
@@ -167,6 +169,7 @@ namespace DynamicEwMod.State
             {
                 Release(st);
                 Crews.Remove(unit.UniqueID);
+                PlayerRevision++;
             }
         }
 
@@ -280,6 +283,7 @@ namespace DynamicEwMod.State
                     continue;
                 Release(st);
                 Retired.Add(pair.Key);
+                if (st.Player) PlayerRevision++;
             }
             for (int i = 0; i < Retired.Count; i++) Crews.Remove(Retired[i]);
             TotalActiveAutoCrewUnits = 0;

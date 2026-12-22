@@ -22,6 +22,10 @@ namespace DynamicEwMod.Patches
             return fi != null ? AccessTools.FieldRefAccess<object, ObjectBase>(fi) : null;
         }
 
+        [HarmonyPatch(typeof(ObjectsManager), nameof(ObjectsManager.Awake))]
+        [HarmonyPostfix]
+        private static void BeginMission() => EwPlugin.ResetMission();
+
         [HarmonyPatch(typeof(SensorSystemECM), "OnUpdate")]
         [HarmonyPostfix]
         private static void SensorSystemEcmOnUpdatePostfix(SensorSystemECM __instance)
@@ -64,7 +68,8 @@ namespace DynamicEwMod.Patches
             for (int i = 0; i < allObjs.Count; i++)
             {
                 ObjectBase obj = allObjs[i];
-                if (obj == null || obj == owner || obj._taskforce == owner._taskforce || obj.isSubmerged())
+                if (obj == null || obj.IsDestroyed || obj == owner || obj._taskforce == owner._taskforce ||
+                    obj.isSubmerged() || (obj is Aircraft ac && !ac._isInFlight) || (obj is Helicopter helo && !helo._isInFlight))
                     continue;
 
                 if (obj._obp != null &&

@@ -111,6 +111,16 @@ namespace DynamicEwMod.State
         public static bool IsAwaitingAimPointClick => IsAwaitingMapClick;
         public static int AimPointGroupKey { get; private set; }
 
+        internal static void ResetMission()
+        {
+            ActiveMapPickMode = RacetrackMapPickMode.None;
+            AimPointGroupKey = 0;
+            _groupConfigs.Clear();
+            _runtimes.Clear();
+            _scratchMembers.Clear();
+            _scratchKeysToRemove.Clear();
+        }
+
         public static int GetGroupKey(Aircraft ac)
         {
             if (ac == null)
@@ -208,7 +218,8 @@ namespace DynamicEwMod.State
                 for (int i = 0; i < ac.Formation.Stations.Count; i++)
                 {
                     Station st = ac.Formation.Stations[i];
-                    if (st != null && st.UnitObject is Aircraft member && !member.IsDestroyed && member._isInFlight)
+                    if (st != null && st.UnitObject is Aircraft member && !member.IsDestroyed && member._isInFlight &&
+                        member.Formation == ac.Formation && member._taskforce == ac._taskforce)
                     {
                         results.Add(member);
                     }
@@ -226,7 +237,7 @@ namespace DynamicEwMod.State
             if (members.Count == 0)
                 return fallback;
 
-            if (fallback?.Formation?.LeaderStation?.UnitObject is Aircraft leader && !leader.IsDestroyed && leader._isInFlight)
+            if (fallback?.Formation?.LeaderStation?.UnitObject is Aircraft leader && members.Contains(leader))
                 return leader;
 
             return members[0];
@@ -1468,6 +1479,10 @@ namespace DynamicEwMod.State
                 _groupConfigs.Remove(_scratchKeysToRemove[i]);
             }
 
+            if (IsAwaitingMapClick && (AimPointGroupKey == uid ||
+                (unit is Aircraft plane && AimPointGroupKey == GetGroupKey(plane) && FindGroupRepresentative(AimPointGroupKey) == null)))
+                CancelMapClickSelection();
+
             if (groupKey != 0)
                 RefreshGroupActiveFlag(groupKey);
         }
@@ -1877,10 +1892,9 @@ namespace DynamicEwMod.State
                 Vehicle v = kv.Value;
                 if (target == null || target.IsDestroyed || target._taskforce == rep._taskforce || v == null || !v.HasLiveTrack)
                     continue;
-                if (target.isSubmerged())
-                    continue;
+                if (target.isSubmerged() || v.CurrentRelationship() != RelationsState.Hostile ||
+                    v.KnownUnityPosition is not Vector3 vPos) continue;
 
-                Vector3 vPos = target.transform.position;
                 float dx = vPos.x - center.x;
                 float dz = vPos.z - center.z;
                 float dSq = dx * dx + dz * dz;
@@ -1909,7 +1923,7 @@ namespace DynamicEwMod.State
                 return null;
             for (int i = 0; i < all.Count; i++)
             {
-                if (all[i] is Aircraft ac && !ac.IsDestroyed && GetGroupKey(ac) == groupKey)
+                if (all[i] is Aircraft ac && ac._isInFlight && !ac.IsDestroyed && GetGroupKey(ac) == groupKey)
                     return ac;
             }
             return null;

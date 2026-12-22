@@ -56,6 +56,7 @@ namespace DynamicEwMod.State
             _manualDisabledByUnitId.Clear();
             _covertRelayAllowedByUnitId.Clear();
             EwDatalinkManager.ResetMission();
+            SyncUnits.Clear();
             Links.Clear();
             Hubs.Clear();
             HubIndex.Clear();
@@ -213,9 +214,9 @@ namespace DynamicEwMod.State
         internal static void OnEmconChanged(ObjectBase unit, bool emconOn)
         {
             if (unit == null) return;
+            _covertRelayAllowedByUnitId.Remove(unit.UniqueID);
             if (emconOn)
             {
-                _covertRelayAllowedByUnitId.Remove(unit.UniqueID);
                 for (int i = Links.Count - 1; i >= 0; i--)
                     if (Links[i].Hub == unit) Links.RemoveAt(i);
             }
@@ -276,7 +277,7 @@ namespace DynamicEwMod.State
                 for (int j = 0; j < ep._frequencies.Count; j++)
                 {
                     var band = ep._frequencies[j];
-                    bool active = (requiredBandMask & (1u << (int)band)) != 0 &&
+                    bool active = (requiredBandMask & EwBands.Mask(band)) != 0 &&
                         (!EwConfig.EnableFiniteBandPower || EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(jammer, unit, band, in profile) > 0);
                     if (DatalinkRelayMath.IsCoBandSelfJammingBlocked(active, profile.Architecture))
                     {

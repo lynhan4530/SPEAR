@@ -350,7 +350,7 @@ namespace DynamicEwMod.UI
             {
                 _isPlayerUnit = true;
                 _badgeText = "No Unit Selected";
-                _cell1Lbl = "Status"; _cell1Val = "Select any ship or EW aircraft"; _cell1Col = ColTextMuted;
+                _cell1Lbl = "Status"; _cell1Val = "Select a friendly ship or EW aircraft"; _cell1Col = ColTextMuted;
                 _cell2Lbl = "Coverage"; _cell2Val = "—"; _cell2Col = ColTextMuted;
                 _cell3Lbl = "3D Geometry"; _cell3Val = "—"; _cell3Col = ColTextMuted;
                 _tex.SetPixels32(_pixels);
@@ -379,7 +379,7 @@ namespace DynamicEwMod.UI
 
         private void BuildAircraftPlot(ObjectBase unit)
         {
-            float ownAltFt = unit is Aircraft ac ? Mathf.Max(0f, ac.getHeightInFeet()) : 0f;
+            float ownAltFt = Mathf.Max(0f, unit.getHeightInFeet());
             EwMultiPodAndSurgeManager.GetPodAndEscortSummary(unit, out UnitPodAndSurgeState st);
 
             _pointCount = 0;
@@ -398,12 +398,12 @@ namespace DynamicEwMod.UI
                 }
                 else if (st.ActiveVirtualBeamCount >= 2 && st.VirtualBeam2Target != null && !st.VirtualBeam2Target.IsDestroyed)
                 {
-                    AddObjectTargetPoint(st.VirtualBeam2Target, ownPos, ownGeo, "B2", 1, ref maxTargetNm, ref maxAlt);
+                    AddObjectTargetPoint(unit, st.VirtualBeam2Target, ownPos, ownGeo, "B2", 1, ref maxTargetNm, ref maxAlt);
                 }
 
                 if (st.ActiveVirtualBeamCount >= 3 && st.VirtualBeam3Target != null && !st.VirtualBeam3Target.IsDestroyed)
                 {
-                    AddObjectTargetPoint(st.VirtualBeam3Target, ownPos, ownGeo, "B3", 2, ref maxTargetNm, ref maxAlt);
+                    AddObjectTargetPoint(unit, st.VirtualBeam3Target, ownPos, ownGeo, "B3", 2, ref maxTargetNm, ref maxAlt);
                 }
             }
 
@@ -749,8 +749,8 @@ namespace DynamicEwMod.UI
             string tgtName;
             if (ecm._associatedTarget != null && !ecm._associatedTarget.IsDestroyed)
             {
-                tgtPos = ecm._associatedTarget.transform.position;
-                tgtName = ecm._associatedTarget.DisplayNameShort ?? "Target";
+                if (!EwShotCallerManager.TryTrackPosition(ecm._baseObject, ecm._associatedTarget, out tgtPos)) return;
+                tgtName = EwShotCallerManager.ContactLabel(ecm._baseObject, ecm._associatedTarget);
             }
             else if (ecm._geoPositionTargeted)
             {
@@ -765,11 +765,12 @@ namespace DynamicEwMod.UI
             AddWorldPoint(ownPos, ownGeo, tgtPos, tgtName, prefix, styleKind, ref maxNm, ref maxAlt);
         }
 
-        private void AddObjectTargetPoint(ObjectBase tgt, Vector3 ownPos, GeoPosition ownGeo, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
+        private void AddObjectTargetPoint(ObjectBase observer, ObjectBase tgt, Vector3 ownPos, GeoPosition ownGeo, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
         {
             if (tgt == null || tgt.IsDestroyed)
                 return;
-            AddWorldPoint(ownPos, ownGeo, tgt.transform.position, tgt.DisplayNameShort ?? "Target", prefix, styleKind, ref maxNm, ref maxAlt);
+            if (!EwShotCallerManager.TryTrackPosition(observer, tgt, out var position)) return;
+            AddWorldPoint(ownPos, ownGeo, position, EwShotCallerManager.ContactLabel(observer, tgt), prefix, styleKind, ref maxNm, ref maxAlt);
         }
 
         private void AddWorldPoint(Vector3 ownPos, GeoPosition ownGeo, Vector3 tgtPos, string name, string prefix, int styleKind, ref float maxNm, ref float maxAlt)
@@ -1018,7 +1019,8 @@ namespace DynamicEwMod.UI
         private static ObjectBase GetSelectedUnit()
         {
             var sel = Globals._mainGameViewModel?.SelectedObject?.Value;
-            return (sel as ObjectBase) ?? (sel as Vehicle)?.Object;
+            var unit = (sel as ObjectBase) ?? (sel as Vehicle)?.Object;
+            return unit != null && unit.IsPlayerObject ? unit : null;
         }
 
         // =========================================================================
