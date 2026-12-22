@@ -231,7 +231,7 @@ namespace DynamicEwMod.UI
                 string strengthLabel = w.Strength >= 0.66f ? "Strong" : w.Strength >= 0.33f ? "Medium" : "Weak";
                 AddRow(key, false, new[] {
                     emitterName, idLabel,
-                    $"{(int)Math.Round(w.TrueDisplayBearingDeg) % 360:000}°",
+                    WarningPhysicsMath.FormatSectorBearing(w.TrueDisplayBearingDeg, w.HalfErrorDeg * 2f),
                     bandLabel, stateLabel, strengthLabel,
                     "Bearing only"
                 });

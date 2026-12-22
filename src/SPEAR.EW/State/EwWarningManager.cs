@@ -1238,6 +1238,11 @@ namespace DynamicEwMod.State
             unit.ThreateningMissile = best;
         }
 
+        internal static bool IsEligibleAutonomousThreat(Missile m)
+        {
+            return m != null && !m.IsDestroyed && m.ConnectionLostForever.Value && IsEligibleThreat(m);
+        }
+
         private static bool IsEligibleThreat(Missile m)
         {
             SeekerBase seeker = m._seeker;
