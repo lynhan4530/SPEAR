@@ -92,7 +92,8 @@ namespace DynamicEwMod.Data
         {
             BusClass = busClass;
             Capabilities = capabilities;
-            DefaultEaMode = defaultEaMode;
+            DefaultEaMode = (capabilities & EcmCapabilities.C2Attack) != 0 && (uint)defaultEaMode <= 2
+                ? defaultEaMode : AirborneEaMode.RadarEa;
         }
     }
 
@@ -318,15 +319,16 @@ namespace DynamicEwMod.Data
             float sectorMinDeg = -180f, float sectorMaxDeg = 180f)
         {
             Capabilities = capabilities;
-            DefaultEaMode = defaultEaMode;
+            DefaultEaMode = (capabilities & EcmCapabilities.C2Attack) != 0 && (uint)defaultEaMode <= 2
+                ? defaultEaMode : AirborneEaMode.RadarEa;
             C2PowerScale = c2PowerScale > 0 ? Math.Min(1.5f, Math.Max(.5f, c2PowerScale)) : 1f;
             ArrayGroup = arrayGroup ?? string.Empty;
             HasBodySector = hasBodySector;
             SectorMinDeg = sectorMinDeg;
             SectorMaxDeg = sectorMaxDeg;
             Architecture = architecture;
-            SimultaneousBands = simultaneousBands < 1 ? 1 : simultaneousBands;
-            DefaultCoverRangeNm = defaultCoverRangeNm > 0f ? defaultCoverRangeNm : 0f;
+            SimultaneousBands = Math.Clamp(simultaneousBands, 1, 4);
+            DefaultCoverRangeNm = defaultCoverRangeNm > 0f ? Math.Min(defaultCoverRangeNm, 20f) : 0f;
             PowerSource = powerSource;
         }
 

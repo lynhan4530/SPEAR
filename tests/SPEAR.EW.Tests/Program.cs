@@ -4,7 +4,7 @@ using DynamicEwMod.Physics;
 
 namespace EwCalibrationTest
 {
-    internal static class Program
+    internal static partial class Program
     {
         private static int _failures;
 
@@ -154,6 +154,7 @@ namespace EwCalibrationTest
             Check57_ExternalEwProfileParserAndBridge();
             Check58_AutoEwCrew();
             Check59_AutoEwZeroGc();
+            CheckEwAudit();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;

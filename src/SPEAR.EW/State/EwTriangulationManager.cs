@@ -71,6 +71,22 @@ namespace DynamicEwMod.State
 
         internal static int TotalTriangulatedFixesEmitted { get; private set; }
 
+        internal static void ResetMission()
+        {
+            _lastTickTime = -10;
+            TotalTriangulatedFixesEmitted = 0;
+            PlayerFixes.Clear();
+            _playerFixes.Clear();
+            _playerStrobes.Clear();
+            _uniqueJamHosts.Clear();
+            _tfUnitsScratch.Clear();
+            RadarHeads.Clear();
+            RadarReports.Clear();
+            Array.Clear(_rxScratch, 0, _rxScratch.Length);
+            Array.Clear(_rxEsmScratch, 0, _rxEsmScratch.Length);
+            Array.Clear(_clusterRx, 0, _clusterRx.Length);
+        }
+
         internal static void Tick(double missionTime)
         {
             EwElintJournal.Advance(missionTime);
@@ -106,7 +122,8 @@ namespace DynamicEwMod.State
             {
                 SensorSystemECM ecm = activeJammers[i];
                 ObjectBase host = ecm?._baseObject;
-                if (host == null || host.IsDestroyed || EwReceiverModel.InPause(ecm) || _uniqueJamHosts.Contains(host))
+                if (host == null || host.IsDestroyed || !EwUnitStateManager.IsJammerRadiatingNoise(ecm) ||
+                    EwReceiverModel.InPause(ecm) || _uniqueJamHosts.Contains(host))
                     continue;
                 _uniqueJamHosts.Add(host);
             }
@@ -207,7 +224,7 @@ namespace DynamicEwMod.State
                 for (int i = 0; i < tf._taskforceAircraft.Count; i++)
                 {
                     ObjectBase u = tf._taskforceAircraft[i];
-                    if (u != null && !u.IsDestroyed)
+                    if (u is Aircraft ac && !ac.IsDestroyed && ac._isInFlight)
                         into.Add(u);
                 }
             }
@@ -216,7 +233,7 @@ namespace DynamicEwMod.State
                 for (int i = 0; i < tf._taskforceHelicopters.Count; i++)
                 {
                     ObjectBase u = tf._taskforceHelicopters[i];
-                    if (u != null && !u.IsDestroyed)
+                    if (u is Helicopter helo && !helo.IsDestroyed && helo._isInFlight)
                         into.Add(u);
                 }
             }
@@ -316,7 +333,8 @@ namespace DynamicEwMod.State
                 if (CounterRotate(peer, _rxEsmScratch[b]))
                 {
                     if (formationLead == null) formationLead = peer;
-                    else if (Vector3.Dot(formationLead.transform.forward, peer.transform.forward) < -0.5f &&
+                    else if (formationLead.Formation != null && formationLead.Formation == peer.Formation &&
+                        Vector3.Dot(formationLead.transform.forward, peer.transform.forward) < -0.5f &&
                         (formationLead.transform.position - peer.transform.position).sqrMagnitude >
                             100f * EscortAndSurgeMath.UnityPerNmi * EscortAndSurgeMath.UnityPerNmi)
                         paired = true;
@@ -385,15 +403,12 @@ namespace DynamicEwMod.State
                 }
             });
 
-            if (anyHostileJammed && jamHost._taskforce != null)
-            {
-                em.AddComponentData(trackEntity, new DetectedSide(jamHost._taskforce.Entity));
-            }
-
             // A position fix carries only knowledge the anchor has already earned.
-            bool relay = EwPassiveIntercepts.TryGetRelayReport(anchorEsm, jamHost, out bool relayClassified);
+            bool relayClassified = false;
+            bool relay = EwPassiveIntercepts.Tier(anchorEsm?._esm) == ReceiverTier.Wideband &&
+                EwPassiveIntercepts.TryGetRelayReport(anchorEsm, jamHost, out relayClassified);
             bool classified = EwPassiveIntercepts.HasClassification(anchor, jamHost.Entity);
-            bool jammerLabel = anyHostileJammed || classified ||
+            bool jammerLabel = anyHostileJammed ||
                 (anchorEsm?._esm != null && EwPassiveIntercepts.TryGetCurrent(anchorEsm._esm, jamHost.Entity, out _));
             em.AddComponentData(trackEntity, new IncomingSignalData
             {
@@ -452,45 +467,19 @@ namespace DynamicEwMod.State
             if (unit == null || unit.IsDestroyed || unit._obp == null)
                 return false;
 
-            var jammingMe = unit._ECMSystemsTryingToJamMe;
-            if (jammingMe != null)
+            // A jammer footprint alone gives no bearing. Radar and relay
+            // observations have already been collected separately.
+            var sensors = unit._obp._esmSystems;
+            for (int i = 0; sensors != null && i < sensors.Count; i++)
             {
-                for (int i = 0; i < jammingMe.Count; i++)
-                {
-                    SensorSystemECM e = jammingMe[i];
-                    if (e != null && e._baseObject == jamHost && !EwReceiverModel.InPause(e) && EwUnitStateManager.IsJammerRadiatingNoise(e))
-                    {
-                        isJammedByHost = true;
-                        break;
-                    }
-                }
+                var sensor = sensors[i];
+                if (!EwPassiveIntercepts.IsPassiveReceiver(sensor?._esm) ||
+                    !EwPassiveIntercepts.TryGetCurrent(sensor._esm, jamHost.Entity, out _)) continue;
+                esmSystem = sensor;
+                isJammedByHost = true;
+                return true;
             }
-
-            var esms = unit._obp._esmSystems;
-            bool esmDetectsHost = false;
-            if (esms != null)
-            {
-                for (int i = 0; i < esms.Count; i++)
-                {
-                    SensorSystemESM s = esms[i];
-                    if (s == null || s.IsDestroyed || s.Inoperable.Value || !EwUnitStateManager.IsSensorEffectivelyOn(s))
-                        continue;
-                    if (!EwPassiveIntercepts.IsPassiveReceiver(s._esm))
-                        continue;
-
-                    if (esmSystem == null)
-                        esmSystem = s;
-
-                    if (s._detectedObjects != null && s._detectedObjects.Contains(jamHost))
-                    {
-                        esmSystem = s;
-                        esmDetectsHost = true;
-                        break;
-                    }
-                }
-            }
-
-            return isJammedByHost || esmDetectsHost;
+            return false;
         }
 
         private static StrobeObservation BuildStrobeObservation(

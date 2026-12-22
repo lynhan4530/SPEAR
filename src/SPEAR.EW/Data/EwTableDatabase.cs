@@ -14,7 +14,7 @@ namespace DynamicEwMod.Data
         private static readonly Dictionary<string, ReceiverTier> Receivers =
             new Dictionary<string, ReceiverTier>(StringComparer.OrdinalIgnoreCase);
 
-        private static string ReceiverKey(string name) =>
+        internal static string ReceiverKey(string name) =>
             (name ?? "").Replace("AN/", "", StringComparison.OrdinalIgnoreCase)
                 .Replace("_", "").Replace("-", "").Replace(" ", "").Replace("(", "").Replace(")", "");
 
@@ -30,10 +30,16 @@ namespace DynamicEwMod.Data
                 key.Equals("ESM", StringComparison.OrdinalIgnoreCase))
             {
                 string unit = ReceiverKey(platform);
+                int best = 0;
+                ReceiverTier match = default;
                 foreach (var pair in Receivers)
-                    if (pair.Key.StartsWith("@", StringComparison.Ordinal) &&
-                        unit.IndexOf(pair.Key.Substring(1), StringComparison.OrdinalIgnoreCase) >= 0)
-                        return pair.Value;
+                {
+                    if (pair.Key.Length <= best || pair.Key[0] != '@' ||
+                        unit.IndexOf(pair.Key.Substring(1), StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    best = pair.Key.Length;
+                    match = pair.Value;
+                }
+                if (best != 0) return match;
             }
             if (Receivers.TryGetValue(key, out var tier)) return tier;
             int longest = 0;
@@ -298,12 +304,13 @@ namespace DynamicEwMod.Data
                 float iniJr = 0f;
                 float.TryParse(cols[3].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out iniJr);
 
+                if (float.IsNaN(iniJr) || float.IsInfinity(iniJr)) iniJr = 0;
                 bool is3D = tier >= RadarEccmTier.PESA;
                 if (cols.Length >= 6 && bool.TryParse(cols[5].Trim(), out bool parsedIs3D))
                     is3D = parsedIs3D;
 
                 float vbw = is3D ? (tier >= RadarEccmTier.AESA ? 3.0f : 3.5f) : 30.0f;
-                if (cols.Length >= 7 && float.TryParse(cols[6].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float parsedVbw) && parsedVbw > 0.1f)
+                if (cols.Length >= 7 && float.TryParse(cols[6].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float parsedVbw) && parsedVbw > 0.1f && parsedVbw <= 360f)
                     vbw = parsedVbw;
 
                 _radars[section] = new RadarTableEntry(tier, normBand, iniJr, is3D, vbw);
@@ -462,6 +469,7 @@ namespace DynamicEwMod.Data
 
         public static RadarEwProfile GetRadarProfile(string systemName, float iniJamResistance, bool isTargetingRadar)
         {
+            if (float.IsNaN(iniJamResistance) || float.IsInfinity(iniJamResistance)) iniJamResistance = 0;
             if (!string.IsNullOrEmpty(systemName))
             {
                 if (_radars.TryGetValue(systemName, out RadarTableEntry entry))
@@ -523,7 +531,7 @@ namespace DynamicEwMod.Data
         internal static bool RegisterExternalReceiver(string name, ReceiverTier tier, bool allowOverride)
         {
             string key = ReceiverKey(name);
-            if (key.Length == 0 || (!allowOverride && _builtInReceivers.ContainsKey(key))) return false;
+            if (key.Length == 0 || key == "@" || (!allowOverride && _builtInReceivers.ContainsKey(key))) return false;
             Receivers[key] = tier;
             return true;
         }

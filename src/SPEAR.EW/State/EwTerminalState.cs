@@ -492,6 +492,20 @@ namespace DynamicEwMod.State
             return false;
         }
 
+        internal static void ResetMission()
+        {
+            _missileRecords.Clear();
+            _recordPool.Clear();
+            _autoEcmStates.Clear();
+            _salvoStatesByTargetUid.Clear();
+            _ecmCleanupScratch.Clear();
+            ActiveSeekerMissile = null;
+            ActiveSeekerProfile = default;
+            ActiveSeekerAntiJammerBonus = 0;
+            TotalSoftKillsWideMiss = TotalEgHybridSoftKills = TotalChaffSynergySpoofs = 0;
+            TotalHojFallbackTicks = TotalDefensiveAutoShutoffs = 0;
+        }
+
         internal static void OnUnitDestroyed(ObjectBase unit)
         {
             if (unit == null)

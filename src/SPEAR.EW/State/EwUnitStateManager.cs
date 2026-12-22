@@ -281,6 +281,19 @@ namespace DynamicEwMod.State
         internal static bool HasManualEaModeOverride(ObjectBase unit) =>
             unit != null && _manualEaModeUnits.Contains(unit.UniqueID);
 
+        internal static void ResetMission()
+        {
+            ClearEaModes();
+            UiFocusedUnit = null;
+            _perRadarOverrides.Clear();
+            _perUnitJammerOverrides.Clear();
+            _perUnitJammerFocusBands.Clear();
+            _perUnitPodStrategies.Clear();
+            _airframeBusCache.Clear();
+            _telemetryByUnitId.Clear();
+            _liveJammerScratch.Clear();
+        }
+
         internal static void ClearEaModes()
         {
             _manualEaModeUnits.Clear();
@@ -577,6 +590,8 @@ namespace DynamicEwMod.State
 
             int uid = unit.UniqueID;
             bool changed = _perUnitJammerOverrides.Remove(uid);
+            changed |= _manualEaModeUnits.Remove(uid);
+            changed |= _perUnitEaModes.Remove(uid);
             changed |= _perUnitJammerFocusBands.Remove(uid);
             changed |= _perUnitPodStrategies.Remove(uid);
 
@@ -603,7 +618,7 @@ namespace DynamicEwMod.State
                 return false;
 
             int uid = unit.UniqueID;
-            if (_perUnitJammerOverrides.ContainsKey(uid) || _perUnitJammerFocusBands.ContainsKey(uid) || _perUnitPodStrategies.ContainsKey(uid))
+            if (_manualEaModeUnits.Contains(uid) || _perUnitJammerOverrides.ContainsKey(uid) || _perUnitJammerFocusBands.ContainsKey(uid) || _perUnitPodStrategies.ContainsKey(uid))
                 return true;
 
             foreach (long key in _perRadarOverrides.Keys)
@@ -657,7 +672,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < stations.Count; i++)
             {
                 ObjectBase u = stations[i]?.UnitObject;
-                if (u is Vessel && !u.IsDestroyed && u.IsPlayerObject && !into.Contains(u))
+                if (u is Vessel && u.Formation == unit.Formation && !u.IsDestroyed && u.IsPlayerObject && !into.Contains(u))
                     into.Add(u);
             }
 
@@ -697,7 +712,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < stations.Count; i++)
             {
                 ObjectBase u = stations[i]?.UnitObject;
-                if (u != null && !u.IsDestroyed && u.IsPlayerObject && (u is Aircraft || u is Helicopter) && !into.Contains(u))
+                if (u != null && !u.IsDestroyed && u.IsPlayerObject && u.Formation == unit.Formation && (u is Aircraft || u is Helicopter) && !into.Contains(u))
                     into.Add(u);
             }
         }
@@ -911,7 +926,6 @@ namespace DynamicEwMod.State
                 }
             }
 
-            EwDatalinkRelayManager.OnEmconChanged(unit, enableEmcon);
         }
 
         internal static void SetFormationEmcon(ObjectBase referenceShip, bool enableEmcon)
@@ -1409,21 +1423,7 @@ namespace DynamicEwMod.State
                 }
             }
 
-            if (TryGetTelemetry(unit.UniqueID, out UnitEwTelemetry tel) && tel.IsCurrentlyJammed(GameTime.missionElapsedTime))
-            {
-                if (activeJammerCount == 0)
-                {
-                    activeJammerCount = tel.ActiveJammerCount > 0 ? tel.ActiveJammerCount : 1;
-                    dominantBearingDeg = tel.DominantJammerBearingDeg;
-                    dominantSourceName = "Active Jammer";
-                }
-                if (tel.WorstRangeLossPct > corridorLossPct &&
-                    GetEffectiveRadarMode(unit, radar, in profile) != RadarEnergyMode.BurnThrough)
-                {
-                    corridorLossPct = tel.WorstRangeLossPct;
-                }
-            }
-
+            // Keep the crew's recent scan history separate from this radar's live spectrum.
             _liveJammerScratch.Clear();
             return activeJammerCount > 0;
         }
@@ -2001,8 +2001,7 @@ namespace DynamicEwMod.State
         private static bool IsValidIncomingJammer(SensorSystemECM j, ObjectBase victim)
         {
             return j != null && !EwReceiverModel.InPause(j) &&
-                   EwUnitStateManager.IsSensorEffectivelyOn(j) &&
-                   j._ecm?._ep != null &&
+                   IsJammerRadiatingNoise(j) && j.Jams.Value &&
                    j._baseObject != null &&
                    !j._baseObject.IsDestroyed &&
                 j._baseObject._taskforce != victim._taskforce &&
@@ -2038,6 +2037,7 @@ namespace DynamicEwMod.State
                 return;
 
             int uid = unit.UniqueID;
+            if (UiFocusedUnit == unit) UiFocusedUnit = null;
             _defaultEaModes.Remove(uid);
             _perUnitEaModes.Remove(uid);
             _manualEaModeUnits.Remove(uid);

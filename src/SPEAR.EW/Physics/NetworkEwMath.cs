@@ -119,6 +119,8 @@ namespace DynamicEwMod.Physics
             return cyclePos < dropFraction;
         }
 
+        private static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+
         public static TriangulationSolution SolveStrobeTriangulation(
             StrobeObservation[] obs,
             int count,
@@ -126,14 +128,16 @@ namespace DynamicEwMod.Physics
             double anchorZ)
         {
             TriangulationSolution empty = default;
-            if (obs == null || count < 2)
+            if (obs == null || count < 2 || count > obs.Length || !Finite(anchorX) || !Finite(anchorZ))
                 return empty;
 
-            int n = count > obs.Length ? obs.Length : count;
+            int n = count;
 
             double maxCrossRad = 0.0;
             for (int i = 0; i < n; i++)
             {
+                if (!Finite(obs[i].BearingRad) || !Finite(obs[i].BearingStdDevRad) ||
+                    obs[i].BearingStdDevRad < 0 || !Finite(obs[i].RxX) || !Finite(obs[i].RxZ)) return empty;
                 double dx1 = Math.Sin(obs[i].BearingRad);
                 double dz1 = Math.Cos(obs[i].BearingRad);
                 for (int j = i + 1; j < n; j++)
@@ -197,7 +201,8 @@ namespace DynamicEwMod.Physics
                     forwardCount++;
             }
 
-            if (forwardCount * 2 < n)
+            // A tie includes the two-bearing case with one intersection behind its receiver.
+            if (forwardCount * 2 <= n)
                 return empty;
 
             double anchorDx = fixX - anchorX;

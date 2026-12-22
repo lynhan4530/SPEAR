@@ -15,20 +15,6 @@ namespace DynamicEwMod.State
         public bool CoordinationEnabled = true;
     }
 
-    internal sealed class ShotCallerUnitState
-    {
-        public int UnitId;
-        internal float BandOrderTime = float.NegativeInfinity;
-        public ShotCallerRole Role = ShotCallerRole.None;
-        public JammerFocusBand AssignedBand = JammerFocusBand.Auto;
-        public ShotCallerBacklobeStatus BacklobeStatus = ShotCallerBacklobeStatus.NotApplicable;
-        public float EstimatedEmiPenaltyPct;
-        public bool IsManualOverride;
-        public bool IsManagedJamming;
-        public string StatusNote = string.Empty;
-        public string TargetName = string.Empty;
-    }
-
     internal struct ShotCallerMemberView
     {
         public int UnitId;
@@ -183,11 +169,8 @@ namespace DynamicEwMod.State
                 {
                     if (_units.TryGetValue(_scratchMembers[i].UniqueID, out ShotCallerUnitState ust))
                     {
-                        ust.Role = ShotCallerRole.None;
-                        ust.BacklobeStatus = ShotCallerBacklobeStatus.NotApplicable;
-                        ust.EstimatedEmiPenaltyPct = 0f;
-                        ust.StatusNote = "Coord OFF";
-                        ust.TargetName = string.Empty;
+                        StopManagedWing(_scratchMembers[i], ust);
+                        ust.ClearAssignment("Coord OFF");
                     }
                 }
             }
@@ -201,8 +184,9 @@ namespace DynamicEwMod.State
 
             if (_units.TryGetValue(unit.UniqueID, out ShotCallerUnitState ust))
             {
-                ust.IsManualOverride = false;
-                ust.StatusNote = "Auto";
+                ust.ManualTask = false;
+                ust.EmconHold = unit.Emcon.Value;
+                ust.ClearAssignment(ust.EmconHold ? "EMCON" : "Auto");
             }
             EwUnitStateManager.NotifyStateChanged();
         }
@@ -228,10 +212,10 @@ namespace DynamicEwMod.State
                 return;
 
             ShotCallerUnitState ust = GetOrCreateUnitState(unit);
-            ust.IsManualOverride = true;
+            ust.ManualTask = true;
+            ust.ClearAssignment("MANUAL");
             ust.Role = ShotCallerRole.ManualOverride;
             ust.IsManagedJamming = false;
-            ust.StatusNote = "MANUAL";
             EwUnitStateManager.NotifyStateChanged();
         }
 
@@ -249,20 +233,17 @@ namespace DynamicEwMod.State
                     ObjectBase lead = FindGroupLead(_scratchMembers);
                     if (lead != null && lead != unit)
                     {
-                        st.IsManualOverride = true;
+                        st.EmconHold = true;
                         st.IsManagedJamming = false;
-                        st.Role = ShotCallerRole.None;
-                        st.StatusNote = "EMCON";
-                        st.TargetName = string.Empty;
+                        st.ClearAssignment("EMCON");
                         EwUnitStateManager.NotifyStateChanged();
                     }
                 }
             }
-            else if (st.IsManualOverride && st.StatusNote == "EMCON")
+            else if (st.EmconHold)
             {
-                st.IsManualOverride = false;
-                st.Role = ShotCallerRole.None;
-                st.StatusNote = "Auto";
+                st.EmconHold = false;
+                st.ClearAssignment(st.ManualTask ? "MANUAL" : "Auto");
                 EwUnitStateManager.NotifyStateChanged();
             }
         }
@@ -339,7 +320,7 @@ namespace DynamicEwMod.State
                 {
                     if (_units.TryGetValue(_scratchMembers[m].UniqueID, out ShotCallerUnitState ust))
                     {
-                        if (ust.Role != ShotCallerRole.None)
+                        if (FindRadiatingJammer(_scratchMembers[m]) != null)
                             activeJammers++;
                         if (ust.BacklobeStatus == ShotCallerBacklobeStatus.TightFormationWarning)
                             hasTight = true;
@@ -374,6 +355,8 @@ namespace DynamicEwMod.State
                 return;
             }
 
+            if (missionTime < _lastTickTime) ResetOnMissionLoad();
+            if (GameTime.IsPaused()) return;
             if (missionTime - _lastTickTime < 1.0f && missionTime >= _lastTickTime)
                 return;
             _lastTickTime = missionTime;
@@ -446,6 +429,10 @@ namespace DynamicEwMod.State
 
         public static void ResetOnMissionLoad()
         {
+            _scratchMembers.Clear();
+            _scratchThreats.Clear();
+            _scratchCovered.Clear();
+            _scratchProcessedGroups.Clear();
             _groups.Clear();
             _units.Clear();
             _lastVoiceWarnTime.Clear();
@@ -457,6 +444,33 @@ namespace DynamicEwMod.State
             PrimaryTightEmiLossPct = 0f;
         }
 
+        private static void StopManagedWing(ObjectBase wing, ShotCallerUnitState wSt)
+        {
+            if (!wSt.IsManagedJamming || wSt.IsManualOverride) return;
+            var wingEcms = wing._obp?._ecmSystems;
+            if (wingEcms != null)
+            {
+                IsShotCallerInternalOrder = true;
+                try
+                {
+                    for (int p = 0; p < wingEcms.Count; p++)
+                    {
+                        SensorSystemECM pod = wingEcms[p];
+                        if (pod == null || pod.IsDestroyed || pod._ecm?._ep == null)
+                            continue;
+                        var t = pod._ecm._ep._type;
+                        if (t == ECMParameters.ECMType.Offensive || t == ECMParameters.ECMType.Universal)
+                            pod._ecm.ceaseOffensiveJam();
+                    }
+                }
+                finally
+                {
+                    IsShotCallerInternalOrder = false;
+                }
+            }
+            wSt.IsManagedJamming = false;
+        }
+
         private static void EvaluateAirFlightGroup(List<ObjectBase> members)
         {
             ObjectBase lead = FindGroupLead(members);
@@ -464,21 +478,20 @@ namespace DynamicEwMod.State
                 return;
 
             SensorSystemECM leadEcm = FindPrimaryOffensiveEcm(lead);
-            if (leadEcm == null)
-                return;
-
-            bool leadJamming = leadEcm.IsOn.Value && (leadEcm.Jams.Value || leadEcm._associatedTarget != null || leadEcm._geoPositionTargeted);
+            if (HasUnitManualOverride(lead)) return;
+            bool available = leadEcm != null && !lead.Emcon.Value;
+            bool leadJamming = available && EwUnitStateManager.IsSensorEffectivelyOn(leadEcm) &&
+                ((leadEcm._associatedTarget != null && !leadEcm._associatedTarget.IsDestroyed) || leadEcm._geoPositionTargeted);
 
             CollectPrioritizedThreats(lead, _scratchThreats);
             int threatCount = _scratchThreats.Count;
 
             // Also auto-engage when Flight Lead is on Weapons Free with a live threat in jammer range (and not in EMCON)
-            if (!leadJamming && !lead.Emcon.Value && !CarrierLaunchStandby.IsSilent(leadEcm) &&
+            if (available && !leadJamming && !CarrierLaunchStandby.IsSilent(leadEcm) &&
                 lead._weaponStatus == ObjectBase.WeaponStatus.Free && threatCount > 0)
             {
                 ObjectBase bestThreat = _scratchThreats[0];
-                float maxRangeUnity = leadEcm._ecm._ep._maxRange;
-                if (Vector3.Distance(lead.transform.position, bestThreat.transform.position) <= maxRangeUnity * 1.05f)
+                if (InRange(lead, leadEcm, bestThreat))
                 {
                     EngageConsortJammer(lead, leadEcm, bestThreat, false, default);
                     leadJamming = true;
@@ -488,10 +501,7 @@ namespace DynamicEwMod.State
             ShotCallerUnitState leadSt = GetOrCreateUnitState(lead);
             if (!leadJamming)
             {
-                leadSt.Role = ShotCallerRole.None;
-                leadSt.BacklobeStatus = ShotCallerBacklobeStatus.NotApplicable;
-                leadSt.StatusNote = "Standby";
-                leadSt.TargetName = string.Empty;
+                leadSt.ClearAssignment("Standby");
 
                 for (int i = 0; i < members.Count; i++)
                 {
@@ -501,31 +511,8 @@ namespace DynamicEwMod.State
 
                     if (_units.TryGetValue(m.UniqueID, out ShotCallerUnitState wSt) && wSt.IsManagedJamming && !wSt.IsManualOverride)
                     {
-                        var wingEcms = m._obp?._ecmSystems;
-                        if (wingEcms != null)
-                        {
-                            IsShotCallerInternalOrder = true;
-                            try
-                            {
-                                for (int p = 0; p < wingEcms.Count; p++)
-                                {
-                                    SensorSystemECM pod = wingEcms[p];
-                                    if (pod == null || pod.IsDestroyed || pod._ecm?._ep == null)
-                                        continue;
-                                    var t = pod._ecm._ep._type;
-                                    if (t == ECMParameters.ECMType.Offensive || t == ECMParameters.ECMType.Universal)
-                                        pod._ecm.ceaseOffensiveJam();
-                                }
-                            }
-                            finally
-                            {
-                                IsShotCallerInternalOrder = false;
-                            }
-                        }
-                        wSt.IsManagedJamming = false;
-                        wSt.Role = ShotCallerRole.None;
-                        wSt.StatusNote = "Standby";
-                        wSt.TargetName = string.Empty;
+                        StopManagedWing(m, wSt);
+                        wSt.ClearAssignment("Standby");
                     }
                 }
                 return;
@@ -555,7 +542,7 @@ namespace DynamicEwMod.State
             leadSt.Role = ShotCallerRole.FlightLead;
             leadSt.AssignedBand = leadBand;
             leadSt.BacklobeStatus = ShotCallerBacklobeStatus.NotApplicable;
-            leadSt.TargetName = primaryTarget != null ? (primaryTarget.DisplayNameShort ?? string.Empty) : "Sector";
+            leadSt.TargetName = primaryTarget != null ? (ContactLabel(lead, primaryTarget)) : "Sector";
 
             if (!c2Lead && !multiThreatDeconflict && ewWingCount >= 1)
             {
@@ -583,16 +570,14 @@ namespace DynamicEwMod.State
                 if (wSt.IsManualOverride)
                 {
                     wSt.Role = ShotCallerRole.ManualOverride;
-                    wSt.StatusNote = "MANUAL";
+                    wSt.StatusNote = wSt.EmconHold ? "EMCON" : "MANUAL";
                     wingSlot++;
                     continue;
                 }
 
                 if (CarrierLaunchStandby.IsSilent(wingEcm) || wing.Emcon.Value)
                 {
-                    wSt.Role = ShotCallerRole.None;
-                    wSt.StatusNote = "EMCON";
-                    wSt.TargetName = string.Empty;
+                    wSt.ClearAssignment("EMCON");
                     wingSlot++;
                     continue;
                 }
@@ -610,10 +595,17 @@ namespace DynamicEwMod.State
                     wSt.Role = ShotCallerRole.FlankCover;
                     wSt.AssignedBand = JammerFocusBand.Auto;
                     wSt.StatusNote = "Deconflicted Threat";
-                    wSt.TargetName = secondaryThreat.DisplayNameShort ?? string.Empty;
+                    wSt.TargetName = ContactLabel(lead, secondaryThreat);
                 }
                 else
                 {
+                    if (primaryTarget != null && !InRange(wing, wingEcm, primaryTarget))
+                    {
+                        StopManagedWing(wing, wSt);
+                        wSt.ClearAssignment("Out of range");
+                        wingSlot++;
+                        continue;
+                    }
                     JammerFocusBand wingBand = RacetrackAndShotCallerMath.SelectSingleThreatBandSplit(wingSlot, inboundMissiles, leadBand);
                     EngageConsortJammer(wing, wingEcm, primaryTarget, primaryUseGeo, primaryGeo);
                     bool c2Wing = EwUnitStateManager.GetEffectiveEaMode(wing) == AirborneEaMode.C2Attack;
@@ -622,7 +614,7 @@ namespace DynamicEwMod.State
                     wSt.Role = c2Wing ? ShotCallerRole.FlankCover : ShotCallerRole.BandSplitStack;
                     wSt.AssignedBand = c2Wing ? JammerFocusBand.Auto : wingBand;
                     wSt.StatusNote = c2Wing ? "C2 Attack" : FormatBandSplitNote(wingBand);
-                    wSt.TargetName = primaryTarget != null ? (primaryTarget.DisplayNameShort ?? string.Empty) : "Sector";
+                    wSt.TargetName = primaryTarget != null ? (ContactLabel(lead, primaryTarget)) : "Sector";
                 }
 
                 wingSlot++;
@@ -651,7 +643,7 @@ namespace DynamicEwMod.State
             {
                 ObjectBase ship = members[i];
                 SensorSystemECM offEcm = FindPrimaryOffensiveEcm(ship);
-                if (offEcm != null && offEcm.IsOn.Value && (offEcm.Jams.Value || offEcm._associatedTarget != null || offEcm._geoPositionTargeted))
+                if (EwUnitStateManager.IsJammerRadiatingNoise(offEcm) && !EwReceiverModel.InPause(offEcm) && (offEcm.Jams.Value || offEcm._associatedTarget != null || offEcm._geoPositionTargeted))
                 {
                     activeJamShip = ship;
                     activeJamEcm = offEcm;
@@ -665,7 +657,7 @@ namespace DynamicEwMod.State
                 for (int i = 0; i < members.Count; i++)
                 {
                     ObjectBase ship = members[i];
-                    SensorSystemECM ssj = FindActiveShipNoiseJammer(ship);
+                    SensorSystemECM ssj = FindRadiatingJammer(ship);
                     if (ssj != null)
                     {
                         activeJamShip = ship;
@@ -679,36 +671,24 @@ namespace DynamicEwMod.State
             // Also check Weapons Free auto-engagement for Workshop Offensive/Universal jammer ships
             CollectPrioritizedThreats(lead, _scratchThreats);
             bool anyWeaponsFreeTrigger = !anyOffensiveJamming && !anySsjActive && _scratchThreats.Count > 0;
-            ObjectBase bestFreeShip = null;
-            SensorSystemECM bestFreeEcm = null;
+            bool canAutoAssign = false;
             if (anyWeaponsFreeTrigger)
             {
                 for (int i = 0; i < members.Count; i++)
                 {
-                    ObjectBase ship = members[i];
-                    if (ship.Emcon.Value || ship._weaponStatus != ObjectBase.WeaponStatus.Free)
-                        continue;
-                    SensorSystemECM offEcm = FindPrimaryOffensiveEcm(ship);
-                    if (offEcm != null && Vector3.Distance(ship.transform.position, _scratchThreats[0].transform.position) <= offEcm._ecm._ep._maxRange * 1.05f)
-                    {
-                        bestFreeShip = ship;
-                        bestFreeEcm = offEcm;
-                        break;
-                    }
+                    if (!CanAutoAssign(members[i], _scratchThreats[0])) continue;
+                    canAutoAssign = true;
+                    break;
                 }
             }
 
-            if (!anyOffensiveJamming && !anySsjActive && bestFreeShip == null)
+            if (!anyOffensiveJamming && !anySsjActive && !canAutoAssign)
             {
                 for (int i = 0; i < members.Count; i++)
                 {
                     if (_units.TryGetValue(members[i].UniqueID, out ShotCallerUnitState ust) && !ust.IsManualOverride)
                     {
-                        ust.Role = ShotCallerRole.None;
-                        ust.BacklobeStatus = ShotCallerBacklobeStatus.NotApplicable;
-                        ust.EstimatedEmiPenaltyPct = 0f;
-                        ust.StatusNote = "Standby";
-                        ust.TargetName = string.Empty;
+                        ust.ClearAssignment("Standby");
                     }
                 }
                 return;
@@ -744,7 +724,8 @@ namespace DynamicEwMod.State
             {
                 ObjectBase ship = members[i];
                 SensorSystemECM ecm = FindAnyShipNoiseJammer(ship);
-                if (ecm == null || ship.Emcon.Value)
+                if (ecm == null || ship.Emcon.Value || HasUnitManualOverride(ship) ||
+                    (canAutoAssign ? !CanAutoAssign(ship, _scratchThreats[0]) : FindRadiatingJammer(ship) == null))
                     continue;
 
                 Vector3 rel = ship.transform.position - centroid;
@@ -781,7 +762,7 @@ namespace DynamicEwMod.State
             }
 
             // If Weapons Free triggered, activate the chosen outer picket ship against the top threat
-            if (bestFreeShip != null && bestPicketIdx >= 0)
+            if (canAutoAssign && bestPicketIdx >= 0)
             {
                 ObjectBase chosen = members[bestPicketIdx];
                 SensorSystemECM chosenOff = FindPrimaryOffensiveEcm(chosen);
@@ -817,13 +798,14 @@ namespace DynamicEwMod.State
                 if (st.IsManualOverride)
                 {
                     st.Role = ShotCallerRole.ManualOverride;
-                    st.StatusNote = "MANUAL";
+                    st.StatusNote = st.EmconHold ? "EMCON" : "MANUAL";
                     continue;
                 }
 
                 SensorSystemECM ecm = FindAnyShipNoiseJammer(ship);
-                bool shipIsJamming = ecm != null && ecm.IsOn.Value &&
-                    (ecm._ecm._ep._type != ECMParameters.ECMType.Defensive || ecm._ecm._ep.CanNoiseJam);
+                bool shipIsJamming = FindRadiatingJammer(ship) != null;
+                st.TargetName = string.Empty;
+                st.AssignedBand = JammerFocusBand.Auto;
 
                 if (ecm == null)
                 {
@@ -861,12 +843,12 @@ namespace DynamicEwMod.State
                 {
                     st.Role = ShotCallerRole.OuterPicket;
                     st.AssignedBand = recBand;
-                    st.TargetName = activeJamEcm?._associatedTarget != null
-                        ? (activeJamEcm._associatedTarget.DisplayNameShort ?? string.Empty)
+                    st.TargetName = activeJamShip == ship && activeJamEcm?._associatedTarget != null
+                        ? (ContactLabel(ship, activeJamEcm._associatedTarget))
                         : (anySsjActive ? "SSJ Active" : string.Empty);
 
                     // Apply true Focused Band (Spot) mitigation whenever backlobe band-split is requested
-                    if (EwConfig.EnableShipBacklobeEmiMitigation && recBand != JammerFocusBand.Auto)
+                    if (shipIsJamming && EwConfig.EnableShipBacklobeEmiMitigation && recBand != JammerFocusBand.Auto)
                     {
                         ApplyBandSplit(ship, recBand);
                     }
@@ -934,7 +916,8 @@ namespace DynamicEwMod.State
         internal static bool ControlsBand(ObjectBase unit) =>
             EwConfig.EnableCooperativeShotCaller && unit.Formation != null &&
             _units.TryGetValue(unit.UniqueID, out var st) && !st.IsManualOverride &&
-            (_lastTickTime - st.BandOrderTime) <= 2.5f && _groups.TryGetValue(GetGroupKey(unit), out var group) &&
+            st.BandGroup == GetGroupKey(unit) && EwCoordinationRules.RecentOrder(_lastTickTime, st.BandOrderTime) &&
+            _groups.TryGetValue(st.BandGroup, out var group) &&
             group.CoordinationEnabled;
 
         private static void ApplyBandSplit(ObjectBase unit, JammerFocusBand band, bool airLead = false)
@@ -942,7 +925,12 @@ namespace DynamicEwMod.State
             if (unit == null || EwUnitStateManager.GetEffectiveEaMode(unit) == AirborneEaMode.C2Attack)
                 return;
 
-            if (!airLead) GetOrCreateUnitState(unit).BandOrderTime = _lastTickTime;
+            if (!airLead)
+            {
+                var state = GetOrCreateUnitState(unit);
+                state.BandOrderTime = _lastTickTime;
+                state.BandGroup = GetGroupKey(unit);
+            }
             if (EwAutoCrewManager.HoldBandOrder(unit, airLead)) return;
 
             if (EwUnitStateManager.GetEffectiveJammerFocusBand(unit) != band)
@@ -980,14 +968,14 @@ namespace DynamicEwMod.State
 
         private static void EngageConsortJammer(ObjectBase unit, SensorSystemECM primaryEcm, ObjectBase target, bool useGeo, GeoPosition geo)
         {
-            if (unit == null || primaryEcm == null || unit._obp == null)
+            if (unit == null || primaryEcm == null || unit._obp == null || unit.Emcon.Value ||
+                HasUnitManualOverride(unit) || ((target == null || target.IsDestroyed) && !useGeo))
                 return;
 
             var ecms = unit._obp._ecmSystems;
             IsShotCallerInternalOrder = true;
             try
             {
-                unit.Emcon.Value = false;
                 int count = ecms != null ? ecms.Count : 0;
                 for (int i = 0; i < count; i++)
                 {
@@ -1059,7 +1047,8 @@ namespace DynamicEwMod.State
             for (int i = 0; i < stations.Count; i++)
             {
                 Station s = stations[i];
-                if (s?.UnitObject != null && !s.UnitObject.IsDestroyed)
+                if (s?.UnitObject != null && !s.UnitObject.IsDestroyed && s.UnitObject.Formation == unit.Formation &&
+                    s.UnitObject._taskforce == unit._taskforce && (unit is Aircraft ? s.UnitObject is Aircraft : s.UnitObject is Vessel))
                 {
                     if (s.UnitObject is Aircraft ac && !ac._isInFlight)
                         continue;
@@ -1077,7 +1066,7 @@ namespace DynamicEwMod.State
             if (first.Formation?.LeaderStation?.UnitObject != null && !first.Formation.LeaderStation.UnitObject.IsDestroyed)
             {
                 ObjectBase l = first.Formation.LeaderStation.UnitObject;
-                if (!(l is Aircraft ac) || ac._isInFlight)
+                if (members.Contains(l))
                     return l;
             }
             return first;
@@ -1102,7 +1091,7 @@ namespace DynamicEwMod.State
             return null;
         }
 
-        private static SensorSystemECM FindActiveShipNoiseJammer(ObjectBase unit)
+        private static SensorSystemECM FindRadiatingJammer(ObjectBase unit)
         {
             var ecms = unit?._obp?._ecmSystems;
             if (ecms == null)
@@ -1111,12 +1100,8 @@ namespace DynamicEwMod.State
             for (int i = 0; i < ecms.Count; i++)
             {
                 SensorSystemECM e = ecms[i];
-                if (e != null && !e.IsDestroyed && !e.Inoperable.Value && e.IsOn.Value && e._ecm?._ep != null)
-                {
-                    var ep = e._ecm._ep;
-                    if (ep._type == ECMParameters.ECMType.Offensive || ep._type == ECMParameters.ECMType.Universal || ep.CanNoiseJam)
-                        return e;
-                }
+                if (EwUnitStateManager.IsJammerRadiatingNoise(e) && !EwReceiverModel.InPause(e))
+                    return e;
             }
             return null;
         }
@@ -1140,6 +1125,35 @@ namespace DynamicEwMod.State
             return null;
         }
 
+        internal static string ContactLabel(ObjectBase observer, ObjectBase target)
+        {
+            var tracks = observer._taskforce?.PlottingTable?.LocalVehicles;
+            return tracks != null && tracks.TryGetValue(target, out var track) && track?.Identified?.Value == true
+                ? target.DisplayNameShort ?? "Contact" : "Unidentified contact";
+        }
+
+        internal static bool TryTrackPosition(ObjectBase observer, ObjectBase target, out Vector3 position)
+        {
+            position = default;
+            var tracks = observer?._taskforce?.PlottingTable?.LocalVehicles;
+            if (target == null || tracks == null || !tracks.TryGetValue(target, out var track) ||
+                track == null || !track.HasLiveTrack || track.KnownUnityPosition is not Vector3 known) return false;
+            position = known;
+            if (track.Altitude.HasValue) position.y = track.Altitude.Value.Value.Estimate;
+            return true;
+        }
+
+        private static bool InRange(ObjectBase unit, SensorSystemECM ecm, ObjectBase target) =>
+            TryTrackPosition(unit, target, out var position) &&
+            EwCoordinationRules.InRange((unit.transform.position - position).sqrMagnitude, ecm._ecm._ep._maxRange);
+
+        private static bool CanAutoAssign(ObjectBase ship, ObjectBase target)
+        {
+            var pod = FindPrimaryOffensiveEcm(ship);
+            return pod != null && EwCoordinationRules.CanAssign(ship._weaponStatus == ObjectBase.WeaponStatus.Free,
+                ship.Emcon.Value || CarrierLaunchStandby.IsSilent(pod), HasUnitManualOverride(ship), InRange(ship, pod, target));
+        }
+
         private static void CollectPrioritizedThreats(ObjectBase origin, List<ObjectBase> into)
         {
             into.Clear();
@@ -1152,7 +1166,7 @@ namespace DynamicEwMod.State
             {
                 ObjectBase c = kv.Key;
                 if (c != null && !c.IsDestroyed && c._taskforce != origin._taskforce &&
-                    kv.Value != null && kv.Value.HasLiveTrack && !c.isSubmerged() &&
+                    kv.Value != null && kv.Value.HasLiveTrack && kv.Value.CurrentRelationship() == RelationsState.Hostile && !c.isSubmerged() &&
                     (c is Vessel || c is LandUnit))
                 {
                     into.Add(c);
@@ -1166,7 +1180,7 @@ namespace DynamicEwMod.State
                 {
                     ObjectBase c = kv.Key;
                     if (c != null && !c.IsDestroyed && c._taskforce != origin._taskforce &&
-                        kv.Value != null && kv.Value.HasLiveTrack && !c.isSubmerged() && c is Aircraft)
+                        kv.Value != null && kv.Value.HasLiveTrack && kv.Value.CurrentRelationship() == RelationsState.Hostile && !c.isSubmerged() && c is Aircraft)
                     {
                         into.Add(c);
                     }
@@ -1178,9 +1192,10 @@ namespace DynamicEwMod.State
             for (int i = 1; i < into.Count; i++)
             {
                 ObjectBase cur = into[i];
-                float curSq = (cur.transform.position - oPos).sqrMagnitude;
+                if (!TryTrackPosition(origin, cur, out var observed)) continue;
+                float curSq = (observed - oPos).sqrMagnitude;
                 int j = i - 1;
-                while (j >= 0 && (into[j].transform.position - oPos).sqrMagnitude > curSq)
+                while (j >= 0 && TryTrackPosition(origin, into[j], out var prev) && (prev - oPos).sqrMagnitude > curSq)
                 {
                     into[j + 1] = into[j];
                     j--;
@@ -1196,7 +1211,6 @@ namespace DynamicEwMod.State
             float maxRangeUnity)
         {
             Vector3 wPos = wing.transform.position;
-            float maxSq = maxRangeUnity * maxRangeUnity * 1.15f;
 
             // Prefer uncovered threat separated by >= 15 deg bearing from already-covered threats
             for (int i = 0; i < threats.Count; i++)
@@ -1205,16 +1219,19 @@ namespace DynamicEwMod.State
                 if (covered.Contains(cand))
                     continue;
 
-                Vector3 dCand = cand.transform.position - wPos;
+                if (!TryTrackPosition(wing, cand, out var observed)) continue;
+                Vector3 dCand = observed - wPos;
+                if (!EwCoordinationRules.InRange(dCand.sqrMagnitude, maxRangeUnity)) continue;
                 dCand.y = 0f;
-                if (dCand.sqrMagnitude > maxSq || dCand.sqrMagnitude < 0.01f)
+                if (dCand.sqrMagnitude < 0.01f)
                     continue;
 
                 Vector3 dirCand = dCand.normalized;
                 bool separated = true;
                 for (int c = 0; c < covered.Count; c++)
                 {
-                    Vector3 dCov = covered[c].transform.position - wPos;
+                    if (!TryTrackPosition(wing, covered[c], out var prior)) continue;
+                    Vector3 dCov = prior - wPos;
                     dCov.y = 0f;
                     if (dCov.sqrMagnitude < 0.01f)
                         continue;
@@ -1244,10 +1261,12 @@ namespace DynamicEwMod.State
                 foreach (KeyValuePair<ObjectBase, Vehicle> kv in vehicles)
                 {
                     ObjectBase c = kv.Key;
-                    if (c == null || c.IsDestroyed || c._taskforce == lead._taskforce || kv.Value == null || !kv.Value.HasLiveTrack)
+                    if (c == null || c.IsDestroyed || c._taskforce == lead._taskforce || kv.Value == null || !kv.Value.HasLiveTrack ||
+                        kv.Value.CurrentRelationship() != RelationsState.Hostile)
                         continue;
 
-                    Vector3 d = c.transform.position - lPos;
+                    if (!TryTrackPosition(lead, c, out var observed)) continue;
+                    Vector3 d = observed - lPos;
                     d.y = 0f;
                     float sq = d.sqrMagnitude;
                     if (sq > 1e-4f && sq < bestSq)

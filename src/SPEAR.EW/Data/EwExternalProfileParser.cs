@@ -126,6 +126,12 @@ namespace DynamicEwMod.Data
                     Warn("Invalid Tier");
                     return;
                 }
+                string key = EwTableDatabase.ReceiverKey(id);
+                if (key.Length == 0 || key == "@")
+                {
+                    Warn("Invalid receiver ID");
+                    return;
+                }
                 if (EwTableDatabase.RegisterExternalReceiver(id, tier, result.AllowOverrides))
                 {
                     result.EsmCount++;

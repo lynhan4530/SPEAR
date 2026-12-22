@@ -251,7 +251,11 @@ namespace DynamicEwMod.State
 
             var status = EvaluatePeerStatus(p1, p2, linkDistUnity, true);
             long key = MakePairKey(p1.UniqueID, p2.UniqueID);
-            if (status.Incompatible) return SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecConfig.RealisticDatalinkHorizon;
+            if (status.Incompatible)
+            {
+                _activePeerJams.Remove(key);
+                return SPEAR.CEC.CecPlugin.IsLoaded && SPEAR.CEC.CecConfig.RealisticDatalinkHorizon;
+            }
             bool jammed = status.Jammed;
             if (!jammed) _activePeerJams.Remove(key);
             if (jammed)
@@ -728,13 +732,13 @@ namespace DynamicEwMod.State
             {
                 Globals.Frequency f = missile._guidingRadarSystem._radar._rp._frequency;
                 if (f != Globals.Frequency.Undefined)
-                    mask |= 1u << (int)f;
+                    mask |= EwBands.Mask(f);
             }
 
             if (isPureRadioCommand)
             {
                 if (mask == 0u)
-                    mask = (1u << (int)Globals.Frequency.X_Band) | (1u << (int)Globals.Frequency.C_Band);
+                    mask = EwBands.Mask(Globals.Frequency.X_Band) | EwBands.Mask(Globals.Frequency.C_Band);
                 return mask;
             }
 
@@ -746,31 +750,8 @@ namespace DynamicEwMod.State
             return mask;
         }
 
-        internal static uint GetBandMaskForDatalinkFlags(EwDatalinkFlags flags, DatalinkJamTier tier)
-        {
-            uint mask = 0u;
-            if ((flags & (EwDatalinkFlags.Link11 | EwDatalinkFlags.RuNavalTactical | EwDatalinkFlags.Hn900)) != 0)
-                mask |= (1u << (int)Globals.Frequency.UHF_Band) | (1u << (int)Globals.Frequency.L_Band);
-            if ((flags & (EwDatalinkFlags.Link16 | EwDatalinkFlags.Jsidls | EwDatalinkFlags.Tks2Apd518)) != 0)
-                mask |= 1u << (int)Globals.Frequency.L_Band;
-            if ((flags & EwDatalinkFlags.RuFortTvm) != 0)
-                mask |= (1u << (int)Globals.Frequency.X_Band) | (1u << (int)Globals.Frequency.C_Band);
-            if ((flags & EwDatalinkFlags.Usg2Cec) != 0)
-                mask |= 1u << (int)Globals.Frequency.C_Band;
-            if ((flags & (EwDatalinkFlags.Ttnt | EwDatalinkFlags.Madl | EwDatalinkFlags.Ifdl)) != 0)
-                mask |= (1u << (int)Globals.Frequency.Ku_Band) | (1u << (int)Globals.Frequency.X_Band);
-
-            if (mask == 0u)
-            {
-                if (tier == DatalinkJamTier.Tier1_DirectionalLpi)
-                    mask = 1u << (int)Globals.Frequency.C_Band;
-                else if (tier == DatalinkJamTier.Tier2_FhssTactical)
-                    mask = 1u << (int)Globals.Frequency.L_Band;
-                else
-                    mask = (1u << (int)Globals.Frequency.UHF_Band) | (1u << (int)Globals.Frequency.L_Band) | (1u << (int)Globals.Frequency.X_Band);
-            }
-            return mask;
-        }
+        internal static uint GetBandMaskForDatalinkFlags(EwDatalinkFlags flags, DatalinkJamTier tier) =>
+            EwBands.Datalink(flags, tier);
 
         internal static float ComputeReceiverBandJamLoad(
             Vector3 rxPos,
@@ -792,7 +773,7 @@ namespace DynamicEwMod.State
             for (int i = 0; i < jammers.Count; i++)
             {
                 SensorSystemECM jammer = jammers[i];
-                if (jammer == null || EwReceiverModel.InPause(jammer) || jammer._baseObject == null || jammer._baseObject.IsDestroyed)
+                if (!EwUnitStateManager.IsJammerRadiatingNoise(jammer) || EwReceiverModel.InPause(jammer) || jammer._baseObject == null || jammer._baseObject.IsDestroyed)
                     continue;
                 if (friendlyTf != null && jammer._baseObject._taskforce == friendlyTf)
                     continue;
@@ -826,7 +807,7 @@ namespace DynamicEwMod.State
                 for (int fIdx = 0; fIdx < ep._frequencies.Count; fIdx++)
                 {
                     Globals.Frequency freq = ep._frequencies[fIdx];
-                    if ((linkBandMask & (1u << (int)freq)) == 0u)
+                    if ((linkBandMask & EwBands.Mask(freq)) == 0u)
                         continue;
 
                     float bf = EwConfig.EnableFiniteBandPower

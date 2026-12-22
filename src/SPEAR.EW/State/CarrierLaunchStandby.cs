@@ -10,6 +10,11 @@ namespace DynamicEwMod.State
     {
         private static readonly HashSet<SensorSystemECM> Pods = new HashSet<SensorSystemECM>();
 
+        internal static void ResetMission()
+        {
+            Pods.Clear();
+        }
+
         internal static bool Contains(SensorSystemECM pod) => pod != null && Pods.Contains(pod);
 
         internal static bool IsOffensiveCapable(SensorSystemECM pod)

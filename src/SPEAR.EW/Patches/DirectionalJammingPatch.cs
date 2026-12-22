@@ -205,7 +205,7 @@ namespace DynamicEwMod.Patches
                 for (int i = 0; i < jammers.Count; i++)
                 {
                     SensorSystemECM ecm = jammers[i];
-                    if (EwReceiverModel.InPause(ecm) || !EwUnitStateManager.IsSensorEffectivelyOn(ecm) || ecm._ecm?._ep == null)
+                    if (EwReceiverModel.InPause(ecm) || !EwUnitStateManager.IsJammerRadiatingNoise(ecm) || !ecm.Jams.Value)
                         continue;
 
                     if (options.IgnoreTargetJamming && ecm._baseObject == targetObject)
@@ -507,7 +507,7 @@ namespace DynamicEwMod.Patches
                 for (int i = 0; i < attackingJammers.Count; i++)
                 {
                     SensorSystemECM jammer = attackingJammers[i];
-                    if (jammer == null || EwReceiverModel.InPause(jammer) || !EwUnitStateManager.IsSensorEffectivelyOn(jammer) || jammer._mountObject == null || jammer._ecm == null)
+                    if (jammer == null || EwReceiverModel.InPause(jammer) || !EwUnitStateManager.IsJammerRadiatingNoise(jammer) || !jammer.Jams.Value || jammer._mountObject == null)
                         continue;
 
                     ObjectBase jamHost = jammer._baseObject;

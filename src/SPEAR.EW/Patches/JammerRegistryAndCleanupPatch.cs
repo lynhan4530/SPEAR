@@ -22,6 +22,10 @@ namespace DynamicEwMod.Patches
             return fi != null ? AccessTools.FieldRefAccess<object, ObjectBase>(fi) : null;
         }
 
+        [HarmonyPatch(typeof(ObjectsManager), nameof(ObjectsManager.Awake))]
+        [HarmonyPostfix]
+        private static void BeginMission() => EwPlugin.ResetMission();
+
         [HarmonyPatch(typeof(SensorSystemECM), "OnUpdate")]
         [HarmonyPostfix]
         private static void SensorSystemEcmOnUpdatePostfix(SensorSystemECM __instance)
@@ -64,7 +68,8 @@ namespace DynamicEwMod.Patches
             for (int i = 0; i < allObjs.Count; i++)
             {
                 ObjectBase obj = allObjs[i];
-                if (obj == null || obj == owner || obj._taskforce == owner._taskforce || obj.isSubmerged())
+                if (obj == null || obj.IsDestroyed || obj == owner || obj._taskforce == owner._taskforce ||
+                    obj.isSubmerged() || (obj is Aircraft ac && !ac._isInFlight) || (obj is Helicopter helo && !helo._isInFlight))
                     continue;
 
                 if (obj._obp != null &&
@@ -104,7 +109,12 @@ namespace DynamicEwMod.Patches
         [HarmonyPostfix]
         private static void EcmCeaseOffensiveJamPostfix(ECM __instance)
         {
-            EwMultiPodAndSurgeManager.OnPodCeaseJam(__instance?._parentECMSystem);
+            SensorSystemECM pod = __instance?._parentECMSystem;
+            if (pod == null) return;
+            // Native cease clears both destinations, but OnUpdate won't refresh Jams while paused.
+            if (EwConfig.EnableMod && pod._associatedTarget == null && !pod._geoPositionTargeted && pod.Jams.Value)
+                pod.Jams.Value = false;
+            EwMultiPodAndSurgeManager.OnPodCeaseJam(pod);
         }
 
         [HarmonyPatch(typeof(JamTask), "OnExecute")]

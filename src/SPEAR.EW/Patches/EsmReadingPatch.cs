@@ -11,18 +11,24 @@ namespace DynamicEwMod.Patches
     [HarmonyPatch(typeof(ESM), "performESMCalculations")]
     internal static class EsmReadingPatch
     {
+        [System.ThreadStatic] internal static bool FilteringPassiveEcho;
+
         // Let the game produce its pooled echo. Own only insertion into the passive scan list.
-        private static void Prefix(ESM __instance, ObjectBase obj, ref bool addContact, out bool __state)
+        private static void Prefix(ESM __instance, ObjectBase obj, ref bool addContact, out (bool Active, bool Previous) __state)
         {
-            __state = addContact && EwConfig.EnableMod && EwPassiveIntercepts.IsPassiveReceiver(__instance)
+            bool active = addContact && EwConfig.EnableMod && EwPassiveIntercepts.IsPassiveReceiver(__instance)
                 && obj != null && obj.isUnit();
-            if (__state) addContact = false;
+            __state = (active, FilteringPassiveEcho);
+            FilteringPassiveEcho = active;
+            if (active) addContact = false;
         }
 
-        private static void Postfix(ESM __instance, bool __state, SensorEcho __result,
+        private static void Finalizer((bool Active, bool Previous) __state) => FilteringPassiveEcho = __state.Previous;
+
+        private static void Postfix(ESM __instance, (bool Active, bool Previous) __state, SensorEcho __result,
             List<SensorEcho> ____rawESMReadings)
         {
-            if (!__state || __result == null || !EwPassiveIntercepts.AcceptEcho(__instance, __result)) return;
+            if (!__state.Active || __result == null || !EwPassiveIntercepts.AcceptEcho(__instance, __result)) return;
             for (int i = 0; i < ____rawESMReadings.Count; i++)
             {
                 var other = ____rawESMReadings[i];

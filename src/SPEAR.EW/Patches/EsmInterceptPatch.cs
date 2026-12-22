@@ -47,9 +47,10 @@ namespace DynamicEwMod.Patches
             for (int i = 0; i < code.Count; i++)
             {
                 CodeInstruction instruction = code[i];
-                if (Equals(instruction.operand, incoming) && ++incomingSites == 2)
+                if (Equals(instruction.operand, incoming))
                 {
-                    WithReceiver(code, ref i, nameof(SkipForcedIdentification));
+                    incomingSites++;
+                    WithReceiver(code, ref i, incomingSites == 2 ? nameof(SkipForcedIdentification) : nameof(ObservableJammers));
                 }
                 else if (Equals(instruction.operand, detections) && i + 1 < code.Count &&
                          code[i + 1].operand is MethodInfo clear && clear.Name == "Clear")
@@ -115,6 +116,12 @@ namespace DynamicEwMod.Patches
 
         private static MethodInfo Helper(string name) => typeof(EsmInterceptPatch).GetMethod(name,
             BindingFlags.Static | BindingFlags.NonPublic);
+
+        private static List<SensorSystemECM> ObservableJammers(ObjectBase observer, ESM esm)
+        {
+            if (!Handles(esm)) return observer._ECMSystemsTryingToJamMe;
+            return EwPassiveIntercepts.IncomingFor(esm) ?? NoAutoIdentification;
+        }
 
         private static List<SensorSystemECM> SkipForcedIdentification(ObjectBase observer, ESM esm)
         {

@@ -1,15 +1,16 @@
 # DynamicEW
 
-[All SPEAR documentation](../README.md)
+[All SPEAR documentation](../../README.md)
 
 Add EW design notes, reference files, and test reports directly to this folder.
 
-- [SPEAR source](../../src/SPEAR.EW/)
+- [SPEAR source](../../../src/SPEAR.EW/)
+- [EW audit and regression checklist](EW_AUDIT.md)
 - [Four-mod integration and QA](../Shared/AIO_INTEGRATION.md)
 - [Peer link discovery](../Shared/CEC_LINK_DISCOVERY.md) — what CEC, EW and QA can verify
 - [Compass Call C2 Attack, conformal arrays and external EW profiles](COMPASS_CALL_C2_ATTACK.md) ([manual test sheet](COMPASS_CALL_MANUAL_TEST.md))
-- [EW tables](../../data/ew_tables/)
-- [Offline tests](../../tests/SPEAR.EW.Tests/)
+- [EW tables](../../../data/ew_tables/)
+- [Offline tests](../../../tests/SPEAR.EW.Tests/)
 - [Epic 2 (Part A) — Counter-ARM, Blinking & 3-Gen ARMs](EPIC_2_COUNTER_ARM.md) ([manual test sheet](COUNTER_ARM_MANUAL_TEST.md))
 - [Epic 2 (Part B) — Auto-EW Crew and AI EW Commander](EPIC_2_AUTO_EW_CREW.md) ([manual test sheet](AUTO_EW_CREW_MANUAL_TEST.md))
 - [Bucket #8 — Anti-Jamming Comms, Airborne/Ship Relay & Realistic CEC Horizon](ANTI_JAM_COMMS_RELAY.md) ([test table](COMMS_RELAY_MANUAL_TEST.md))
@@ -27,7 +28,7 @@ Open **Radio Routine → Electronic Warfare → ELINT** beside **3D Profile** on
 
 The first pass of [post-launch Epic 3](Standalone/Task/POST_LAUNCH_IMPROVEMENTS_BUCKET.md) is complete.
 
-Use the [manual test table](ESM_MANUAL_TEST.md) with [SPEAR ESM 01 - Passive Intercepts](../../tests/manual/SPEAR-ESM-01-Passive-Intercepts.ini).
+Use the [manual test table](ESM_MANUAL_TEST.md) with [SPEAR ESM 01 - Passive Intercepts](../../../tests/manual/SPEAR-ESM-01-Passive-Intercepts.ini).
 
 Open **Radio Routine → Electronic Warfare → Passive intercepts** on a unit with a passive ESM receiver. The card appears below **Incoming Spectrum Picture**. The detailed card lists jammers. The summary and ELINT window also include radar reports. An inactive receiver and an active receiver with no reports have different messages.
 
@@ -37,7 +38,7 @@ The card shows up to four platform groups, live first. **Intercept details** lis
 
 Set `InterceptRetentionSeconds` under `[EW.ESM]` in `BepInEx/config/com.spear.seapower.cfg`. The default is 120 mission seconds, with an effective range of 1–3600.
 
-The [offline EW suite](../../tests/SPEAR.EW.Tests/Program.cs) checks the [observation timer](../../src/SPEAR.EW/State/InterceptProgress.cs). The player accepted the first pass on 2026-12-12. The [manual results](ESM_MANUAL_TEST.md) distinguish standalone checks from the SPEAR retest. The separate multiple-listener regression remains unverified.
+The [offline EW suite](../../../tests/SPEAR.EW.Tests/Program.cs) checks the [observation timer](../../../src/SPEAR.EW/State/InterceptProgress.cs). The player accepted the first pass on 2026-12-12. The [manual results](ESM_MANUAL_TEST.md) distinguish standalone checks from the SPEAR retest. The separate multiple-listener regression remains unverified.
 
 ## Standalone documentation
 

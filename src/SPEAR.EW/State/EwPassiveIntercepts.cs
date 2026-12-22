@@ -52,6 +52,7 @@ namespace DynamicEwMod.State
         private sealed class Receiver
         {
             internal readonly Contact[] Contacts = new Contact[MaxJammers + MaxRadars + MaxRelays];
+            internal readonly List<SensorSystemECM> Incoming = new(8);
             internal ReceiverTier Tier;
             internal int Generation;
             internal readonly Dictionary<Globals.Frequency, float> Bands = new(32);
@@ -71,7 +72,7 @@ namespace DynamicEwMod.State
             receiver.Generation = EwUnitStateManager.ProfileGeneration;
             receiver.CachedAt = double.NegativeInfinity;
             receiver.Tier = EwTableDatabase.ReceiverProfile(esm._ep._systemName, esm._homeObject?._obp?._objectIniName);
-            EwReceiverModel.Register(esm, receiver.Tier);
+            EwReceiverModel.Register(esm);
         }
 
         private static bool TryReceiver(ESM esm, out Receiver receiver)
@@ -150,6 +151,20 @@ namespace DynamicEwMod.State
 
         internal static bool ListeningOnUnit(ObjectBase unit) => HasPassiveReceiver(unit, true);
 
+        internal static bool NeedsListeningPause(ObjectBase unit)
+        {
+            bool listening = false;
+            var sensors = unit?._obp?._esmSystems;
+            for (int i = 0; sensors != null && i < sensors.Count; i++)
+            {
+                var sensor = sensors[i];
+                if (!Listening(sensor) || !IsPassiveReceiver(sensor._esm)) continue;
+                if (Tier(sensor._esm) == ReceiverTier.Wideband) return false;
+                listening = true;
+            }
+            return listening;
+        }
+
         internal static bool HasPassiveReceiver(ObjectBase unit, bool requireActive = false)
         {
             var sensors = unit?._obp?._esmSystems;
@@ -166,6 +181,56 @@ namespace DynamicEwMod.State
         internal static bool IsPassiveReceiver(ESM esm)
         {
             return esm?._ep != null && !esm._ep._isRWR && !esm._ep._isTargeting;
+        }
+
+        // Both native fallback paths bypass the normal echo filter. Give them
+        // the same receiver-local snapshot without modifying the ship's list.
+        internal static List<SensorSystemECM> IncomingFor(ESM esm)
+        {
+            if (!TryReceiver(esm, out var receiver)) return null;
+            var result = receiver.Incoming;
+            result.Clear();
+            var unit = esm._homeObject;
+            var incoming = unit?._ECMSystemsTryingToJamMe;
+            if (incoming == null || !Listening(esm._parentESMSystem)) return result;
+            for (int i = 0; i < incoming.Count; i++)
+            {
+                var jammer = incoming[i];
+                var host = jammer?._baseObject;
+                if (host == null || host.IsDestroyed || host._taskforce == unit._taskforce || !jammer.Jams.Value ||
+                    !EwUnitStateManager.IsJammerRadiatingNoise(jammer) || EwReceiverModel.InPause(jammer)) continue;
+                if (JammerReception(esm, receiver, jammer, true, out _) >= 0) result.Add(jammer);
+            }
+            return result;
+        }
+
+        private static float JammerReception(ESM esm, Receiver receiver, SensorSystemECM jammer,
+            bool enforceRange, out Globals.Frequency single)
+        {
+            single = Globals.Frequency.Undefined;
+            var rx = esm._ep._frequencies;
+            var host = jammer._baseObject;
+            if (rx == null || !EwMultiPodAndSurgeManager.TryResolveEffectiveArrayFace(jammer, host,
+                esm._homeObject.transform.position, out var face, out var ep, out var profile, out _, enforceRange))
+                return -1;
+            bool c2 = ep._type != ECMParameters.ECMType.Defensive &&
+                EwUnitStateManager.GetEffectiveEaMode(host) == AirborneEaMode.C2Attack;
+            var bands = ep._frequencies;
+            float best = -1;
+            bool multiple = false;
+            for (int i = 0; bands != null && i < bands.Count; i++)
+            {
+                var band = bands[i];
+                if (band == Globals.Frequency.Undefined || !rx.Contains(band) ||
+                    (c2 && !EwUnitStateManager.IsPrimaryC2Frequency(band)) ||
+                    (EwConfig.EnableFiniteBandPower &&
+                     EwMultiPodAndSurgeManager.GetBandPowerFactorForJammer(face, host, band, in profile) <= 0f)) continue;
+                best = Math.Max(best, Reception(esm, receiver, band));
+                if (single != Globals.Frequency.Undefined && single != band) multiple = true;
+                single = band;
+            }
+            if (multiple) single = Globals.Frequency.Undefined;
+            return best;
         }
 
         internal static void ObserveScan(ESM esm, float updateRate, List<SensorEcho> readings, Subject<Entity> subscribers)
@@ -227,7 +292,7 @@ namespace DynamicEwMod.State
             {
                 if (EwConfig.EnableRelayEsmSignature && IsPassiveReceiver(esm) && receiver.Tier != ReceiverTier.Analog)
                     ObserveRelays(esm, receiver, now, elapsed, subscribers);
-                List<SensorSystemECM> incoming = esm._homeObject._ECMSystemsTryingToJamMe;
+                List<SensorSystemECM> incoming = receiver.Incoming;
                 for (int i = 0; i < incoming.Count; i++)
                     Observe(esm, receiver, incoming[i], scan, now, elapsed, heardDirectly: false);
             }
@@ -252,7 +317,7 @@ namespace DynamicEwMod.State
                 for (int j = 0; j < bands.Count; j++)
                 {
                     var f = bands[j];
-                    if (f == Globals.Frequency.Undefined || (hub.RelayedBandMask & (1u << (int)f)) == 0) continue;
+                    if (f == Globals.Frequency.Undefined || (hub.RelayedBandMask & EwBands.Mask(f)) == 0) continue;
                     float reception = Reception(esm, receiver, f);
                     if (reception > best) { best = reception; band = f; }
                 }
@@ -318,7 +383,7 @@ namespace DynamicEwMod.State
         internal static bool TryGetRelayReport(SensorSystemESM sensor, ObjectBase host, out bool classified)
         {
             classified = false;
-            if (sensor?._esm == null || !Receivers.TryGetValue(sensor._esm, out var r)) return false;
+            if (!CurrentReceiver(sensor?._esm, out var r)) return false;
             for (int i = 0; i < r.Count; i++)
             {
                 ref var c = ref r.Contacts[i];
@@ -339,6 +404,11 @@ namespace DynamicEwMod.State
                 (jammer != null && (!EwUnitStateManager.IsJammerRadiatingNoise(jammer) || EwReceiverModel.InPause(jammer))))
                 return;
 
+            // Capture runs before the native RWR warning filter.
+            if (esm._ep._isRWR && !HasRadarWarning(esm._homeObject, radar)) return;
+            var single = Globals.Frequency.Undefined;
+            float reception = jammer == null ? 1f : JammerReception(esm, receiver, jammer, !heardDirectly, out single);
+            if (reception < 0) return;
             Entity key = target.Entity;
             if (key == Entity.Null)
                 return;
@@ -377,16 +447,7 @@ namespace DynamicEwMod.State
             ref Contact contact = ref receiver.Contacts[index];
             bool warningOnly = esm._ep._isRWR;
             float quality = EwReceiverModel.ReadingRate(receiver.Tier, radar);
-            var rxBands = esm._ep?._frequencies;
-            if (jammer != null && jammer._ecm?._ep?._frequencies != null && rxBands != null)
-            {
-                var supported = jammer._ecm._ep._frequencies;
-                float best = -1f;
-                for (int b = 0; b < supported.Count; b++)
-                    if (supported[b] != Globals.Frequency.Undefined && rxBands.Contains(supported[b]))
-                        best = Math.Max(best, Reception(esm, receiver, supported[b]));
-                if (best >= 0f) quality *= best;
-            }
+            quality *= reception;
             if (radar?._radar?._rp != null && !warningOnly)
                 quality *= Reception(esm, receiver, radar._radar._rp._frequency);
             elapsed *= warningOnly ? 0f : quality;
@@ -400,30 +461,10 @@ namespace DynamicEwMod.State
                 contact.EmitterName = emitter.DisplayName.Value;
             if (HasPlatformIdentity(esm._homeObject, target))
                 contact.PlatformName = target.DisplayNameShort;
-            contact.Band = Globals.Frequency.Undefined;
             float unityBrg = esm._homeObject._geoPosition.HeadingRangeMeters(target.Position.Value).heading;
             float trueBrg = EwUnitStateManager.UnityYawToDisplayTrueBearing(unityBrg, esm._homeObject._geoPosition);
             contact.Bearing = (float)((Math.Round(trueBrg) + 360d) % 360d);
-            if (radar != null)
-                contact.Band = radar._radar?._rp?._frequency ?? Globals.Frequency.Undefined;
-            else if (heardDirectly && jammer?._ecm?._ep?._frequencies != null && rxBands != null)
-            {
-                var bands = jammer._ecm._ep._frequencies;
-                var singleBand = Globals.Frequency.Undefined;
-                for (int i = 0; i < bands.Count; i++)
-                {
-                    var band = bands[i];
-                    if (band == Globals.Frequency.Undefined || !rxBands.Contains(band))
-                        continue;
-                    if (singleBand != Globals.Frequency.Undefined && singleBand != band)
-                    {
-                        singleBand = Globals.Frequency.Undefined;
-                        break;
-                    }
-                    singleBand = band;
-                }
-                contact.Band = singleBand;
-            }
+            contact.Band = radar?._radar?._rp?._frequency ?? (heardDirectly ? single : Globals.Frequency.Undefined);
             EwElintJournal.Observe(esm._homeObject, target, ref contact, now, receiver.FreshUntil);
         }
 
@@ -458,6 +499,19 @@ namespace DynamicEwMod.State
             return journal;
         }
 
+        private static bool HasRadarWarning(ObjectBase unit, SensorSystemRadar radar)
+        {
+            if (radar == null || !radar._isGuiding || !radar._associatedTargets.Contains(unit)) return false;
+            bool targeted = false;
+            for (int i = 0; i < radar._associatedWeapons.Count; i++)
+            {
+                if (radar._associatedWeapons[i] is not Missile m || m.CurrentIntendedTargetObject != unit) continue;
+                targeted = true;
+                if (m.IsGivingRWRWarning(unit)) return true;
+            }
+            return !targeted;
+        }
+
         private static string RadarState(ObjectBase unit, SensorSystemRadar radar)
         {
             if (!radar._associatedTargets.Contains(unit)) return "SEARCH";
@@ -470,11 +524,19 @@ namespace DynamicEwMod.State
         }
 
         private static bool Listening(SensorSystemESM sensor) =>
-            sensor != null && !sensor.IsDestroyed && !sensor.Inoperable.Value && sensor.IsOn.Value;
+            sensor != null && sensor.IsOn.Value && EwUnitStateManager.IsSensorEffectivelyOn(sensor);
+
+        private static bool CurrentReceiver(ESM esm, out Receiver receiver)
+        {
+            receiver = null;
+            if (esm == null || !Listening(esm._parentESMSystem) || !Receivers.TryGetValue(esm, out receiver)) return false;
+            double now = GameTime.missionElapsedTime;
+            return now >= receiver.LastScan && now <= receiver.FreshUntil;
+        }
 
         internal static bool IsClassified(ESM esm, SensorSystem emitter)
         {
-            if (!Receivers.TryGetValue(esm, out Receiver receiver))
+            if (!CurrentReceiver(esm, out Receiver receiver))
                 return false;
             for (int i = 0; i < receiver.Count; i++)
             {
@@ -482,14 +544,14 @@ namespace DynamicEwMod.State
                 if (ReferenceEquals(c.Emitter, emitter))
                     return c.Scan == receiver.Scan && c.Classified;
             }
-            // If the display buffer is saturated, leave unrelated native radar reports alone.
-            return emitter is SensorSystemRadar && receiver.RadarCount >= MaxRadars;
+            // A full display buffer provides no evidence of identification.
+            return false;
         }
 
         internal static bool TryGetCurrent(ESM esm, Entity target, out bool classified)
         {
             classified = false;
-            if (!Receivers.TryGetValue(esm, out Receiver receiver))
+            if (!CurrentReceiver(esm, out Receiver receiver))
                 return false;
             bool found = false;
             for (int i = 0; i < receiver.Count; i++)

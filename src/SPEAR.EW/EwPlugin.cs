@@ -73,6 +73,25 @@ namespace DynamicEwMod
             PillarHooks.ReportActive("EW", _harmony, logger);
         }
 
+        internal static void ResetMission(bool releaseOrders = false)
+        {
+            // IDs and formation keys are mission-local. A clock comparison misses
+            // same-time restarts and loading a save later than the previous one.
+            State.EwAutoCrewManager.ClearAll(releaseOrders);
+            State.EwC2AttackManager.ClearAll();
+            State.EwCounterArmManager.ClearAll();
+            State.EwShotCallerManager.ResetOnMissionLoad();
+            State.EwRacetrackManager.ResetMission();
+            State.EwMultiPodAndSurgeManager.ResetMission();
+            State.EwJammerRegistry.ResetMission();
+            State.CarrierLaunchStandby.ResetMission();
+            State.EwUnitStateManager.ResetMission();
+            State.EwTerminalState.ResetMission();
+            State.EwDatalinkRelayManager.Reset();
+            State.EwTriangulationManager.ResetMission();
+            State.EwElintJournal.ClearAll();
+        }
+
         internal static void Shutdown()
         {
             EwCapabilityBridge.Invalidate = null;
@@ -80,11 +99,7 @@ namespace DynamicEwMod
             EwCapabilityBridge.Mode = null;
             EwCapabilityBridge.SetMode = null;
             CecEwBridge.Shutdown();
-            State.EwAutoCrewManager.ClearAll(releaseOrders: true);
-            State.EwC2AttackManager.ClearAll();
-            State.EwUnitStateManager.ClearEaModes();
-            State.EwElintJournal.ClearAll();
-            State.EwCounterArmManager.ClearAll();
+            ResetMission(releaseOrders: true);
             if (_harmony == null)
                 return;
 

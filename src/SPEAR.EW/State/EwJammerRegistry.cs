@@ -9,6 +9,12 @@ namespace DynamicEwMod.State
         private static readonly List<SensorSystemECM> _activeJammers = new List<SensorSystemECM>(64);
         private static readonly HashSet<SensorSystemECM> _activeSet = new HashSet<SensorSystemECM>();
 
+        internal static void ResetMission()
+        {
+            _activeSet.Clear();
+            _activeJammers.Clear();
+        }
+
         internal static List<SensorSystemECM> ActiveJammers => _activeJammers;
 
         internal static void SyncJammer(SensorSystemECM ecm)

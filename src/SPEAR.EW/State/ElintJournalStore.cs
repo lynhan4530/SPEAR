@@ -79,6 +79,12 @@ namespace DynamicEwMod.State
                 {
                     if (!live) Add(now, JournalEvent.Reacquired, next.State);
                     if (string.IsNullOrEmpty(next.PlatformLabel)) next.PlatformLabel = Snapshot.PlatformLabel;
+                    if (live && next.WarningOnly && !Snapshot.WarningOnly && now == LastHeard)
+                    {
+                        // A same-tick warning must not overwrite a passive receiver's progress.
+                        next.WarningOnly = false;
+                        next.Progress = Snapshot.Progress;
+                    }
                     // A second receiver cannot undo this unit's earned identification.
                     if (Snapshot.Classified && !next.Classified)
                     {
@@ -146,9 +152,10 @@ namespace DynamicEwMod.State
                 record = Count < Capacity ? new Record() : Evict();
                 _records.Add(observation.EmitterKey, record);
             }
-            record.Update(observation, now, IsLive(record));
+            bool wasLive = IsLive(record);
+            record.Update(observation, now, wasLive);
             record.LastSeenScan = _scan;
-            record.FreshUntil = freshUntil;
+            record.FreshUntil = wasLive ? Math.Max(record.FreshUntil, freshUntil) : freshUntil;
             return record;
         }
 
