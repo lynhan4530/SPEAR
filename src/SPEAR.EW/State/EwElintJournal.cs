@@ -36,6 +36,41 @@ namespace DynamicEwMod.State
             return _tracklessIds.GetValue(source, static _ => new TracklessId(-(0x20000000 | (++_nextTracklessSeq)))).Key;
         }
 
+        internal static int ObserveWarningRadar(ObjectBase unit, in RadarWarningSnapshot warning, double now)
+        {
+            if (unit == null || !unit.IsPlayerObject || warning.SourceRadar == null) return 0;
+            Advance(now);
+            var journal = _units.GetValue(unit, static _ => new ElintJournalStore());
+            int key = _ids.GetValue(warning.SourceRadar, static _ => new EmitterId()).Key;
+            var existing = journal.Find(key);
+            // Do not overwrite a live passive ESM intercept (which tracks classification progress).
+            if (existing != null && journal.IsLive(existing) && !existing.Snapshot.WarningOnly)
+                return key;
+
+            string stateLabel = WarningPhysicsMath.StateLabel(warning.State);
+            string strengthLabel = warning.Strength >= 0.66f ? "Strong" : warning.Strength >= 0.33f ? "Medium" : "Weak";
+            var observation = new ElintObservation
+            {
+                EmitterKey = key,
+                PlatformKey = warning.PlatformKey,
+                BearingDeg = WarningPhysicsMath.RoundBearingForDisplay(warning.TrueDisplayBearingDeg, warning.AngularResolutionDeg),
+                BandLabel = Band(warning.Band),
+                State = stateLabel,
+                StrengthLabel = strengthLabel,
+                IsRadar = true,
+                WarningOnly = true,
+                Classified = false,
+                SourceKind = warning.SourceKind,
+                Progress = 0f,
+                EmitterLabel = "Unknown radar",
+                PlatformLabel = null,
+                ReporterName = warning.ReporterName ?? unit.DisplayNameShort,
+                Source = SourceKind.Local
+            };
+            journal.Observe(observation, now, warning.ExpiresAt);
+            return key;
+        }
+
         internal static int ObserveTracklessWarning(ObjectBase unit, in TracklessWarningSnapshot warning, double now)
         {
             if (unit == null || !unit.IsPlayerObject || warning.SourceObject == null) return 0;

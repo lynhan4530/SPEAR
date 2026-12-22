@@ -72,6 +72,15 @@ namespace EwCalibrationTest
                    WarningPhysicsMath.ClassifyRadarWarningState(false, true, true, true, false, false, true, true, ReceiverTier.Wideband, RadarEccmTier.Monopulse, false) == WarningThreatState.Launch,
                 "Warning.Classify", "Datalink uplink silent as Search/Track; HATW/RadioCommand/terminal SARH fire Launch");
 
+            // 4b. DirectedSearch radar (e.g. APG-65 140 deg FOV, 3.3 deg beam) guiding 1 HATW SARH missile:
+            // Victim inside target cone gets LAUNCH; bystander 15 deg off-axis inside FOV stays SEARCH (no false LAUNCH/LOCK).
+            bool bystanderInBeam = WarningPhysicsMath.EvaluateRadarIlluminationAngle(false, 15.0f, 3.3f, 20.0f);
+            bool targetInBeam = WarningPhysicsMath.EvaluateRadarIlluminationAngle(true, 2.0f, 3.3f, 20.0f);
+            Assert(targetInBeam && !bystanderInBeam &&
+                   WarningPhysicsMath.ClassifyRadarWarningState(false, false, bystanderInBeam, bystanderInBeam, false, bystanderInBeam, false, false, ReceiverTier.EarlyDigital, RadarEccmTier.Monopulse, false) == WarningThreatState.Search &&
+                   WarningPhysicsMath.ClassifyRadarWarningState(false, false, targetInBeam, targetInBeam, false, targetInBeam, false, true, ReceiverTier.EarlyDigital, RadarEccmTier.Monopulse, false) == WarningThreatState.Launch,
+                "Warning.GuidedBeamIsolation", "DirectedSearch guiding 1 SARH gives LAUNCH to target cone and SEARCH to off-axis bystander");
+
             // 5. Analog TWS/LPI detection suppression.
             Assert(!WarningPhysicsMath.CanAnalogDetectTws(RadarEccmTier.AESA, false) &&
                    !WarningPhysicsMath.CanAnalogDetectTws(RadarEccmTier.Monopulse, true) &&
@@ -139,12 +148,51 @@ namespace EwCalibrationTest
                    WarningPhysicsMath.DisplayPriority(WarningThreatState.Launch) > WarningPhysicsMath.DisplayPriority(WarningThreatState.Lock),
                 "Warning.DisplayPriority", "Pitbull > MawsPlume > Launch > Lock for map wedges and audio");
 
-            // 10. Adaptive wedge range across zoom levels 2..16 and latitudes 0..70 deg.
-            float z2 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(2f, 0.0, 48f);
-            float z8 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(8f, 35.0, 48f);
-            float z16 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(16f, 70.0, 48f);
-            Assert(z2 == 12.0f && z8 > 0.004f && z8 < 12.0f && z16 >= 0.004f && z16 < z8,
-                "Warning.AdaptiveWedge", $"Clamped [0.004, 12.0] and shrinks monotonically with zoom ({z2:0.###} > {z8:0.###} > {z16:0.###})");
+            // 10. Adaptive cone range across zoom levels 2..16 and latitudes 0..70 deg.
+            float z2 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(2f, 0.0, WarningPhysicsMath.SelectedConeTargetPx);
+            float z8 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(8f, 35.0, WarningPhysicsMath.SelectedConeTargetPx);
+            float z8Fleet = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(8f, 35.0, WarningPhysicsMath.FleetConeTargetPx);
+            float z16 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(16f, 70.0, WarningPhysicsMath.SelectedConeTargetPx);
+            Assert(z2 == 12.0f && z8 > 0.004f && z8 < 12.0f && z8Fleet < z8 && z16 >= 0.004f && z16 < z8,
+                "Warning.AdaptiveWedge", $"Clamped [0.004, 12.0], selected > fleet, shrinks monotonically with zoom ({z2:0.###} > {z8:0.###} > {z16:0.###})");
+
+            // 10b. Crisp replacement cone width and coarse sector-error arc rules.
+            Assert(WarningPhysicsMath.ComputeConeWidthDeg(5f) == WarningPhysicsMath.PrecisionConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(12.5f) == WarningPhysicsMath.DefaultConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(22.5f) == WarningPhysicsMath.CoarseConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(90f) == WarningPhysicsMath.CoarseConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(float.NaN) == WarningPhysicsMath.DefaultConeWidthDeg,
+                "Warning.ConeWidth", "Crisp narrow cone widths (14/16/18 deg) without dome inflation");
+            Assert(!WarningPhysicsMath.ShouldShowSectorErrorArc(5f) &&
+                   !WarningPhysicsMath.ShouldShowSectorErrorArc(12.5f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArc(22.5f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArc(45f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArc(90f) &&
+                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(22.5f) == 22.5f &&
+                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(45f) == 45f &&
+                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(135f) == 90f &&
+                   !WarningPhysicsMath.ShouldShowSectorErrorArcAtZoom(45f, 8.0f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArcAtZoom(45f, 8.5f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArcAtZoom(45f, 10.5f),
+                "Warning.SectorArc", "Thin sector-error arc shown only for coarse receivers (>=20 deg half-error) at zoom >= 8.5, capped at +-90 deg");
+
+            // 10c. Adaptive zoom taper: full tactical cones at >= 10, smooth linear taper 8..10, tight ticks at <= 8.
+            float selTactical = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(10.5f, true);
+            float selMid = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(9.0f, true);
+            float selTheater = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(7.5f, true);
+            float fltTactical = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(10.5f, false);
+            float fltMid = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(9.0f, false);
+            float fltTheater = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(7.5f, false);
+            Assert(selTactical == 38.0f && Math.Abs(selMid - 25.5f) < 1e-4f && selTheater == 13.0f &&
+                   fltTactical == 28.0f && Math.Abs(fltMid - 17.5f) < 1e-4f && fltTheater == 7.0f &&
+                   WarningPhysicsMath.ComputeAdaptiveConeTargetPx(float.NaN, true) == 13.0f &&
+                   WarningPhysicsMath.ComputeAdaptiveConeTargetPx(float.NaN, false) == 7.0f,
+                "Warning.ZoomTaper", "Tactical >=10 (38/28 px), midpoint 9 (25.5/17.5 px), theater <=8 (13/7 px)");
+            WarningPhysicsMath.ComputeSphericalArcPoint(0.0, 0.0, 0.0, 1.0, out double nLat, out double nLon);
+            WarningPhysicsMath.ComputeSphericalArcPoint(0.0, 179.5, 90.0, 1.0, out double eLat, out double eLon);
+            Assert(Math.Abs(nLat - 1.0) < 1e-4 && Math.Abs(nLon) < 1e-4 &&
+                   Math.Abs(eLat) < 1e-4 && Math.Abs(eLon - (-179.5)) < 1e-4,
+                "Warning.SphericalArc", $"Great-circle arc point handles north and antimeridian wraparound ({eLat:0.###}, {eLon:0.###})");
 
             // 11. ElintJournalStore Alert and non-radar labels (Pitbull seeker & MAWS plume).
             Assert(ElintJournalStore.Alert("LOCK") &&
@@ -179,7 +227,45 @@ namespace EwCalibrationTest
                    mawsRec.EmitterLabel != "Unknown jammer",
                 "Warning.JournalLabels", "Pitbull labeled Unknown seeker and MAWS labeled IR/UV plume");
 
-            // 12. Zero-GC check on WarningPhysicsMath hot loop.
+            // 12. LocalTerminalOnly autonomous seeker threat eligibility (e.g. AIM-120D3 severs launcher datalink at pitbull).
+            Assert(WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: false,
+                isLocalTerminalOnly: false, isAutonomousSeeker: false, isSeekerActive: false,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NormalActive", "live link");
+            Assert(WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.LocalTerminalAutonomous", "local terminal ARH");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: true, targetLost: false), "Warning.Threat.MalfunctionExcluded", "malfunction");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: true), "Warning.Threat.TargetLostExcluded", "target lost");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: false,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.InactiveSeekerExcluded", "inactive seeker");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: false, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NonLocalLostLinkExcluded", "non-local lost link");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: false, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NonAutonomousExcluded", "SARH/non-autonomous");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: true, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.DestroyedExcluded", "destroyed");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: false, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NoControlExcluded", "no control");
+
+            // 13. Zero-GC check on WarningPhysicsMath hot loop.
             float acc = 0f;
             acc += WarningPhysicsMath.AngularDifferenceDeg(359f, 1f);
             acc += WarningPhysicsMath.QuantizeBearing(123f, 25f, ReceiverTier.EarlyDigital, 42, 7, out _);
@@ -190,8 +276,15 @@ namespace EwCalibrationTest
                 acc += WarningPhysicsMath.QuantizeBearing(i * 0.5f, 25f, ReceiverTier.EarlyDigital, i, 7, out _);
                 if (WarningPhysicsMath.EvaluateRadarIlluminationAngle(false, 1.2f, 1.1f, 15f))
                     acc += 1f;
-                acc += WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(9f, 45.0, 40f);
+                acc += WarningPhysicsMath.ComputeAdaptiveConeTargetPx(9.0f, i % 2 == 0);
+                acc += WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(9f, 45.0, WarningPhysicsMath.SelectedConeTargetPx);
                 acc += WarningPhysicsMath.ComputePulseAlphaFactor(WarningThreatState.Pitbull, i * 0.05);
+                acc += WarningPhysicsMath.ComputeConeWidthDeg(i % 2 == 0 ? 5f : 45f);
+                if (WarningPhysicsMath.ShouldShowSectorErrorArc(45f))
+                {
+                    WarningPhysicsMath.ComputeSphericalArcPoint(35.0, 20.0, i * 0.1, 0.5, out double la, out double lo);
+                    acc += (float)(la + lo) * 0.0001f;
+                }
             }
             long alloc = GC.GetAllocatedBytesForCurrentThread() - startBytes;
             Assert(alloc == 0 && acc > 0f, "Warning.ZeroGc", $"{alloc} bytes");

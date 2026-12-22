@@ -46,6 +46,18 @@ namespace DynamicEwMod.Physics
         public const float MaxSeekerWideFovDeg = 45.0f;
 
         public const float CoarseBearingThresholdDeg = 45.0f;
+        public const float CoarseSectorArcThresholdDeg = 20.0f;
+        public const float MaxSectorArcHalfSpanDeg = 90.0f;
+        public const float PrecisionConeWidthDeg = 14.0f;
+        public const float DefaultConeWidthDeg = 16.0f;
+        public const float CoarseConeWidthDeg = 18.0f;
+        public const float SelectedConeTargetPx = 38.0f;
+        public const float FleetConeTargetPx = 28.0f;
+        public const float SelectedConeMinTargetPx = 13.0f;
+        public const float FleetConeMinTargetPx = 7.0f;
+        public const float TacticalConeZoom = 10.0f;
+        public const float TheaterConeZoom = 8.0f;
+        public const float SectorArcMinZoom = 8.5f;
         public const float DefaultPlumeRangeNm = 15.0f;
         public const float DefaultDualBandPlumeRangeNm = 18.0f;
         public const float DefaultDualBandGlideRangeNm = 6.5f;
@@ -421,6 +433,27 @@ namespace DynamicEwMod.Physics
             return WarningThreatState.Search;
         }
 
+        public static float ComputeAdaptiveConeTargetPx(float zoomLevel, bool isSelectedUnit)
+        {
+            float maxPx = isSelectedUnit ? SelectedConeTargetPx : FleetConeTargetPx;
+            float minPx = isSelectedUnit ? SelectedConeMinTargetPx : FleetConeMinTargetPx;
+            if (float.IsNaN(zoomLevel) || float.IsInfinity(zoomLevel))
+                return minPx;
+            if (zoomLevel >= TacticalConeZoom)
+                return maxPx;
+            if (zoomLevel <= TheaterConeZoom)
+                return minPx;
+
+            float t = (zoomLevel - TheaterConeZoom) / (TacticalConeZoom - TheaterConeZoom);
+            return minPx + (maxPx - minPx) * t;
+        }
+
+        public static bool ShouldShowSectorErrorArcAtZoom(float halfErrorDeg, float zoomLevel) =>
+            ShouldShowSectorErrorArc(halfErrorDeg) &&
+            !float.IsNaN(zoomLevel) &&
+            !float.IsInfinity(zoomLevel) &&
+            zoomLevel >= SectorArcMinZoom;
+
         public static float ComputeAdaptiveWedgeRangeDeg(
             float zoomLevel,
             double centerLatDeg,
@@ -442,6 +475,67 @@ namespace DynamicEwMod.Physics
             if (rangeDeg < minDeg) return minDeg;
             if (rangeDeg > maxDeg) return maxDeg;
             return (float)rangeDeg;
+        }
+
+        public static float ComputeConeWidthDeg(float halfErrorDeg)
+        {
+            if (float.IsNaN(halfErrorDeg) || float.IsInfinity(halfErrorDeg))
+                return DefaultConeWidthDeg;
+            if (halfErrorDeg <= 6.0f)
+                return PrecisionConeWidthDeg;
+            if (halfErrorDeg >= CoarseSectorArcThresholdDeg)
+                return CoarseConeWidthDeg;
+            return DefaultConeWidthDeg;
+        }
+
+        public static bool ShouldShowSectorErrorArc(float halfErrorDeg) =>
+            !float.IsNaN(halfErrorDeg) &&
+            !float.IsInfinity(halfErrorDeg) &&
+            halfErrorDeg >= CoarseSectorArcThresholdDeg;
+
+        public static float ComputeSectorErrorHalfSpanDeg(float halfErrorDeg)
+        {
+            if (float.IsNaN(halfErrorDeg) || float.IsInfinity(halfErrorDeg))
+                return CoarseSectorArcThresholdDeg;
+            return Clamp(halfErrorDeg, CoarseSectorArcThresholdDeg, MaxSectorArcHalfSpanDeg);
+        }
+
+        public static void ComputeSphericalArcPoint(
+            double centerLatDeg,
+            double centerLonDeg,
+            double bearingDeg,
+            double angularRadiusDeg,
+            out double outLatDeg,
+            out double outLonDeg)
+        {
+            const double DegToRad = Math.PI / 180.0;
+            const double RadToDeg = 180.0 / Math.PI;
+
+            double lat1 = centerLatDeg * DegToRad;
+            double lon1 = centerLonDeg * DegToRad;
+            double brg = bearingDeg * DegToRad;
+            double dist = angularRadiusDeg * DegToRad;
+
+            double sinLat1 = Math.Sin(lat1);
+            double cosLat1 = Math.Cos(lat1);
+            double sinDist = Math.Sin(dist);
+            double cosDist = Math.Cos(dist);
+
+            double sinLat2 = sinLat1 * cosDist + cosLat1 * sinDist * Math.Cos(brg);
+            if (sinLat2 > 1.0) sinLat2 = 1.0;
+            else if (sinLat2 < -1.0) sinLat2 = -1.0;
+
+            double lat2 = Math.Asin(sinLat2);
+            double y = Math.Sin(brg) * sinDist * cosLat1;
+            double x = cosDist - sinLat1 * sinLat2;
+            double lon2 = lon1 + Math.Atan2(y, x);
+
+            double lonDeg = lon2 * RadToDeg;
+            while (lonDeg > 180.0) lonDeg -= 360.0;
+            while (lonDeg < -180.0) lonDeg += 360.0;
+
+            outLatDeg = lat2 * RadToDeg;
+            outLonDeg = lonDeg;
         }
 
         public static float ComputePulseAlphaFactor(WarningThreatState state, double unscaledTime)
@@ -467,6 +561,25 @@ namespace DynamicEwMod.Physics
             }
             // Quantize pulse phase to 10 steps to avoid redundant GPU uploads every frame.
             return (float)Math.Round(raw * 10.0f) * 0.1f;
+        }
+
+        public static bool IsMissileEligibleAsThreat(
+            bool isDestroyed,
+            bool hasControl,
+            bool connectionLostForever,
+            bool isLocalTerminalOnly,
+            bool isAutonomousSeeker,
+            bool isSeekerActive,
+            bool seekerMalfunction,
+            bool targetLost)
+        {
+            if (isDestroyed || !hasControl)
+                return false;
+            if (!connectionLostForever)
+                return true;
+            // LocalTerminalOnly=True severs the launcher datalink on entering TerminalApproach (Missile.cs:925-931)
+            // while the missile continues autonomous terminal homing on its own active/passive seeker.
+            return isLocalTerminalOnly && isAutonomousSeeker && isSeekerActive && !seekerMalfunction && !targetLost;
         }
 
         private static float Clamp(float v, float min, float max) =>

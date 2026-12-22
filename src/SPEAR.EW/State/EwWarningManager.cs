@@ -23,6 +23,22 @@ namespace DynamicEwMod.State
         internal bool IsSelectedUnit;
     }
 
+    internal struct RadarWarningSnapshot
+    {
+        internal SensorSystemRadar SourceRadar;
+        internal int SourceId;
+        internal WarningSourceKind SourceKind;
+        internal WarningThreatState State;
+        internal float TrueDisplayBearingDeg;
+        internal float AngularResolutionDeg;
+        internal Globals.Frequency Band;
+        internal float Strength;
+        internal double LastSeenTime;
+        internal double ExpiresAt;
+        internal int PlatformKey;
+        internal string ReporterName;
+    }
+
     internal struct TracklessWarningSnapshot
     {
         internal object SourceObject;
@@ -106,6 +122,7 @@ namespace DynamicEwMod.State
             internal bool IsGuiding;
             internal bool HasAssociatedTargets;
             internal bool UseMountForward;
+            internal bool MountForwardIs3D;
             internal Vector3 MountForward;
             internal bool HasAnyRadioCommand;
             internal bool HasAnyHatwSarh;
@@ -119,9 +136,9 @@ namespace DynamicEwMod.State
             internal Vector3 Position;
             internal GeoPosition GeoPos;
             internal Vector3 Forward;
+            internal ObjectBase LockedTarget;
             internal bool FlattenPitch;
             internal bool IsArhActive;
-            internal bool IsArhLocked;
             internal bool IsMotorBurning;
             internal float ActiveRangeUnity;
             internal float NarrowFovDeg;
@@ -133,6 +150,21 @@ namespace DynamicEwMod.State
             typeof(VoiceMessage).GetField("_simultaneousVoiceovers", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly AccessTools.FieldRef<SensorSystem, SensorSystem.State> RefSensorState =
             CreateSensorStateRef();
+        private static readonly Func<ObjectBase, Missile, bool> CallIgnoresMissile =
+            CreateIgnoresMissileDelegate();
+
+        private static Func<ObjectBase, Missile, bool> CreateIgnoresMissileDelegate()
+        {
+            try
+            {
+                MethodInfo mi = AccessTools.Method(typeof(ObjectBase), "IgnoresMissile", new[] { typeof(Missile) });
+                return mi != null ? AccessTools.MethodDelegate<Func<ObjectBase, Missile, bool>>(mi, virtualCall: true) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         private static AccessTools.FieldRef<SensorSystem, SensorSystem.State> CreateSensorStateRef()
         {
@@ -168,10 +200,12 @@ namespace DynamicEwMod.State
         private static double _lastTickUnscaledTime = double.NegativeInfinity;
         private static double _lastCrossUnitLockVoiceTime = double.NegativeInfinity;
         private static ulong _tickStamp;
+        private static uint _dataVersion;
         private static bool _hasAnyPlayerPulsing;
         private static bool _isSyncingNativeFields;
 
         internal static bool HasAnyActivePulsingWedge => _hasAnyPlayerPulsing;
+        internal static uint DataVersion => _dataVersion;
 
         internal static void ResetMission()
         {
@@ -189,6 +223,7 @@ namespace DynamicEwMod.State
             _lastTickUnscaledTime = double.NegativeInfinity;
             _lastCrossUnitLockVoiceTime = double.NegativeInfinity;
             _tickStamp = 0;
+            unchecked { _dataVersion++; }
             _hasAnyPlayerPulsing = false;
             _isSyncingNativeFields = false;
             MawsEquipmentResolver.ResetMission();
@@ -242,6 +277,7 @@ namespace DynamicEwMod.State
             }
 
             _hasAnyPlayerPulsing = anyPulsing;
+            unchecked { _dataVersion++; }
         }
 
         private static void CollectActiveEmitters(List<ObjectBase> allObjects)
@@ -259,18 +295,23 @@ namespace DynamicEwMod.State
 
                 if (obj is Missile m)
                 {
-                    if (m._ap == null || m.ConnectionLostForever.Value)
+                    if (m._ap == null)
                         continue;
 
+                    // Do NOT skip m.ConnectionLostForever.Value here: LocalTerminalOnly=True missiles (e.g. AIM-120D3)
+                    // sever the launcher datalink upon entering TerminalApproach (Missile.cs:925-931) while continuing
+                    // autonomous terminal homing on their own active seeker and/or burning motor plume.
                     SeekerBase seeker = m._seeker;
                     bool isArhActive = seeker != null &&
                                        seeker._guidanceType == AmmunitionParameters.GuidanceType.ActiveRadarHoming &&
-                                       seeker.isActive();
+                                       seeker.isActive() &&
+                                       !m._seekerMalfunction.Value;
                     bool motorBurning = m.IsMotorBurning;
 
                     // Include all alive non-lost missiles so dual-band EODAS/IRST can detect post-burnout glide
                     // as well as boosting plumes and active ARH seekers (including BOL / null CurrentIntendedTargetObject).
                     bool flattenPitch = m._poppingUp || m._hasPoppedUp;
+                    ObjectBase lockedTarget = isArhActive ? seeker._lockedOnTarget : null;
                     _activeMissiles.Add(new ActiveMissileEmitter
                     {
                         Missile = m,
@@ -278,9 +319,9 @@ namespace DynamicEwMod.State
                         Position = m.transform.position,
                         GeoPos = m._geoPosition,
                         Forward = m.transform.forward,
+                        LockedTarget = lockedTarget,
                         FlattenPitch = flattenPitch,
                         IsArhActive = isArhActive,
-                        IsArhLocked = isArhActive && seeker._lockedOnTarget != null,
                         IsMotorBurning = motorBurning,
                         ActiveRangeUnity = Math.Max(m._ap._seekerActiveRange, 10f),
                         NarrowFovDeg = m._ap._narrowSeekerFOV,
@@ -367,6 +408,10 @@ namespace DynamicEwMod.State
                                        targetCount <= 1 &&
                                        weaponCount <= 1 &&
                                        r._mountObject != null;
+                bool mountIs3D = useMountForward && r._sensorObject != null;
+                Vector3 mountFwd = useMountForward
+                    ? (mountIs3D ? r._sensorObject.transform.forward : r._mountObject.transform.forward)
+                    : Vector3.forward;
 
                 _activeRadars.Add(new ActiveRadarEmitter
                 {
@@ -384,7 +429,8 @@ namespace DynamicEwMod.State
                     IsGuiding = r._isGuiding,
                     HasAssociatedTargets = targetCount > 0,
                     UseMountForward = useMountForward,
-                    MountForward = useMountForward ? r._mountObject.transform.forward : Vector3.forward,
+                    MountForwardIs3D = mountIs3D,
+                    MountForward = mountFwd,
                     HasAnyRadioCommand = hasRadioCmd,
                     HasAnyHatwSarh = hasHatwSarh,
                     HasAnyTerminalDatalinkSarh = hasTerminalDatalinkSarh
@@ -482,26 +528,56 @@ namespace DynamicEwMod.State
                         continue;
 
                     float rangeNm = distUnity / WarningPhysicsMath.UnityPerNmi;
+                    Vector3 dirToVictim = delta / distUnity;
                     bool isAssignedToUnit = em.Radar._associatedTargets != null && em.Radar._associatedTargets.Contains(unit);
-                    bool isTargetingOwn = isAssignedToUnit && em.IsGuiding;
+                    bool hasAnyActiveMissile = !em.IsDatalinkGuidance &&
+                                               (em.HasAnyRadioCommand || em.HasAnyHatwSarh || em.HasAnyTerminalDatalinkSarh);
 
-                    bool withinBeam;
+                    // Idle single-dish targeting illuminators (e.g. parked SPG-62) do not sweep or radiate.
+                    if (em.IsTargeting && !em.IsGuiding && !em.HasAssociatedTargets && !hasAnyActiveMissile)
+                        continue;
+
+                    bool isTargetingOwn = isAssignedToUnit && em.IsGuiding;
+                    bool inRadioCmdBeam = false;
+                    bool inHatwBeam = false;
+                    bool inTerminalDlBeam = false;
+                    bool inLockBeam = false;
+
+                    bool withinFov;
                     if (em.UseMountForward)
                     {
-                        float offAxis = Vector3.Angle(em.MountForward, delta / distUnity);
-                        withinBeam = WarningPhysicsMath.EvaluateRadarIlluminationAngle(isTargetingOwn, offAxis, em.BeamWidthDeg, rangeNm);
-                    }
-                    else if (em.IsTargeting && em.HasAssociatedTargets)
-                    {
-                        withinBeam = IsWithinAnyGuidedTargetCone(em, unit, unitPos, delta / distUnity, rangeNm, isTargetingOwn);
+                        float offAxis = em.MountForwardIs3D
+                            ? Vector3.Angle(em.MountForward, dirToVictim)
+                            : Vector3.Angle(new Vector3(em.MountForward.x, 0f, em.MountForward.z),
+                                            new Vector3(dirToVictim.x, 0f, dirToVictim.z));
+                        withinFov = WarningPhysicsMath.EvaluateRadarIlluminationAngle(isTargetingOwn, offAxis, em.BeamWidthDeg, rangeNm);
+                        if (withinFov)
+                        {
+                            inLockBeam = em.IsGuiding && em.HasAssociatedTargets;
+                            if (hasAnyActiveMissile)
+                                EvaluateWeaponBeamsOnVictim(in em, unit, dirToVictim, rangeNm, out inRadioCmdBeam, out inHatwBeam, out inTerminalDlBeam);
+                        }
                     }
                     else
                     {
-                        // Search / phased-array sweep: check horizontal FOV arc if constrained.
-                        withinBeam = IsWithinRadarFovArc(em.Radar, unitPos);
+                        withinFov = IsWithinRadarFovArc(em.Radar, unitPos);
+                        if (withinFov)
+                        {
+                            // For DirectedSearch/Search radars (e.g. APG-65, Fan Song) that ALSO guide missiles or lock targets,
+                            // gate LOCK/LAUNCH strictly to each guided target's narrow beam cone — NEVER the wide search FOV!
+                            if (hasAnyActiveMissile)
+                                EvaluateWeaponBeamsOnVictim(in em, unit, dirToVictim, rangeNm, out inRadioCmdBeam, out inHatwBeam, out inTerminalDlBeam);
+
+                            if (em.IsTargeting || (em.IsGuiding && em.HasAssociatedTargets))
+                                inLockBeam = IsWithinAnyGuidedTargetCone(em, unit, unitPos, dirToVictim, rangeNm, isTargetingOwn);
+
+                            // Pure targeting radars without an illuminated/locked beam do not show as Search.
+                            if (em.IsTargeting && !inLockBeam && !inRadioCmdBeam && !inHatwBeam && !inTerminalDlBeam)
+                                withinFov = false;
+                        }
                     }
 
-                    if (!withinBeam)
+                    if (!withinFov)
                         continue;
 
                     if (losCache != null)
@@ -511,11 +587,22 @@ namespace DynamicEwMod.State
                             continue;
                     }
 
-                    WarningThreatState threat = ClassifyLiveRadarThreat(in em, unit, isAssignedToUnit, rxTier);
+                    WarningThreatState threat = WarningPhysicsMath.ClassifyRadarWarningState(
+                        em.IsDatalinkGuidance,
+                        em.IsTargeting || (inLockBeam && !em.IsDatalinkGuidance),
+                        inLockBeam || inRadioCmdBeam || inHatwBeam || inTerminalDlBeam,
+                        inLockBeam || inRadioCmdBeam || inHatwBeam || inTerminalDlBeam,
+                        inRadioCmdBeam,
+                        inHatwBeam,
+                        inTerminalDlBeam,
+                        isAssignedToUnit,
+                        rxTier,
+                        em.Tier,
+                        em.IsLpi);
                     if (threat == WarningThreatState.None)
                         continue;
 
-                    WarningSourceKind sourceKind = em.HasAnyRadioCommand && threat == WarningThreatState.Launch
+                    WarningSourceKind sourceKind = inRadioCmdBeam && threat == WarningThreatState.Launch
                         ? WarningSourceKind.CommandBeam
                         : WarningSourceKind.Radar;
 
@@ -562,18 +649,49 @@ namespace DynamicEwMod.State
                     if (AnyReceiverCoversBand(me.Band, out float rxRes, out ReceiverTier rxTier, out float rxHorizon) &&
                         TryGetReception(unit, rxTier, me.Band, out float reception) && reception > 0.08f)
                     {
-                        Vector3 seekerFwd = me.Forward;
-                        Vector3 toUnit = delta / distUnity;
-                        if (me.FlattenPitch)
+                        // When locked, an AESA/gimbaled ARH seeker steers its beam at LockedTarget — not the fuselage forward axis
+                        // (e.g. AIM-260 tracking 30+ deg off-boresight during lead pursuit or high-G turn).
+                        bool inSeekerBeam = false;
+                        if (me.LockedTarget != null && !me.LockedTarget.IsDestroyed)
                         {
-                            seekerFwd.y = 0f;
-                            toUnit.y = 0f;
-                        }
-                        if (seekerFwd.sqrMagnitude > 1e-5f && toUnit.sqrMagnitude > 1e-5f)
-                        {
-                            float offAxis = Vector3.Angle(seekerFwd, toUnit);
-                            if (WarningPhysicsMath.EvaluateActiveSeekerBeamAngle(me.IsArhLocked, me.NarrowFovDeg, me.WideFovDeg, offAxis))
+                            if (me.LockedTarget == unit)
                             {
+                                inSeekerBeam = true;
+                            }
+                            else
+                            {
+                                Vector3 beamDir = me.LockedTarget.transform.position - me.Position;
+                                Vector3 toUnit = delta / distUnity;
+                                if (me.FlattenPitch)
+                                {
+                                    beamDir.y = 0f;
+                                    toUnit.y = 0f;
+                                }
+                                if (beamDir.sqrMagnitude > 1e-5f && toUnit.sqrMagnitude > 1e-5f)
+                                {
+                                    float offAxis = Vector3.Angle(beamDir, toUnit);
+                                    inSeekerBeam = WarningPhysicsMath.EvaluateActiveSeekerBeamAngle(true, me.NarrowFovDeg, me.WideFovDeg, offAxis);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            Vector3 seekerFwd = me.Forward;
+                            Vector3 toUnit = delta / distUnity;
+                            if (me.FlattenPitch)
+                            {
+                                seekerFwd.y = 0f;
+                                toUnit.y = 0f;
+                            }
+                            if (seekerFwd.sqrMagnitude > 1e-5f && toUnit.sqrMagnitude > 1e-5f)
+                            {
+                                float offAxis = Vector3.Angle(seekerFwd, toUnit);
+                                inSeekerBeam = WarningPhysicsMath.EvaluateActiveSeekerBeamAngle(false, me.NarrowFovDeg, me.WideFovDeg, offAxis);
+                            }
+                        }
+
+                        if (inSeekerBeam)
+                        {
                                 if (losCache != null)
                                 {
                                     LineOfSightResult los = losCache.UnitsHaveRadarlLOS(unit, me.Missile, sensorHeight, distUnity, rxHorizon);
@@ -601,7 +719,6 @@ namespace DynamicEwMod.State
                                         dispatchAlert: unit.IsPlayerObject);
                                     continue;
                                 }
-                            }
                         }
                     }
                 }
@@ -653,6 +770,76 @@ namespace DynamicEwMod.State
             return false;
         }
 
+        private static void EvaluateWeaponBeamsOnVictim(
+            in ActiveRadarEmitter em,
+            ObjectBase victim,
+            Vector3 dirToVictim,
+            float rangeNm,
+            out bool inRadioCmdBeam,
+            out bool inHatwBeam,
+            out bool inTerminalDlBeam)
+        {
+            inRadioCmdBeam = false;
+            inHatwBeam = false;
+            inTerminalDlBeam = false;
+
+            if (em.IsDatalinkGuidance || em.Radar?._associatedWeapons == null)
+                return;
+
+            bool egActive = EgBridge.IsActive;
+            List<ObjectBase> weapons = em.Radar._associatedWeapons;
+            for (int w = 0; w < weapons.Count; w++)
+            {
+                if (weapons[w] is not Missile wm || wm.IsDestroyed || wm._ap == null)
+                    continue;
+                if (wm.ConnectionLost.Value || wm.ConnectionLostForever.Value)
+                    continue;
+
+                ObjectBase wt = wm.CurrentIntendedTargetObject ?? wm.CurrentTarget ?? em.Radar._targetObject;
+                if (wt == null || wt.IsDestroyed)
+                    continue;
+
+                bool inThisBeam;
+                if (wt == victim)
+                {
+                    inThisBeam = true;
+                }
+                else
+                {
+                    Vector3 toTarget = wt.transform.position - em.Position;
+                    if (toTarget.sqrMagnitude < 1e-4f)
+                        continue;
+                    float offAxis = Vector3.Angle(toTarget, dirToVictim);
+                    inThisBeam = WarningPhysicsMath.EvaluateRadarIlluminationAngle(false, offAxis, em.BeamWidthDeg, rangeNm);
+                }
+
+                if (!inThisBeam)
+                    continue;
+
+                var mcc = wm._ap._midCourseCorrection;
+                if (mcc != null && mcc.IsRadioCommand)
+                {
+                    inRadioCmdBeam = true;
+                }
+                else if (wm._seeker != null &&
+                         wm._seeker._guidanceType == AmmunitionParameters.GuidanceType.SemiActiveRadarHoming)
+                {
+                    if (mcc == null || !mcc.IsDatalink)
+                    {
+                        inHatwBeam = true;
+                    }
+                    else
+                    {
+                        bool terminalDue = egActive
+                            ? EgBridge.IsTerminalIlluminationDue(wm)
+                            : wm.getFlightStage() == WeaponBase.FlightStage.TerminalApproach;
+                        if (terminalDue)
+                            inTerminalDlBeam = true;
+                    }
+                }
+            }
+        }
+
         private static bool IsWithinAnyGuidedTargetCone(
             in ActiveRadarEmitter em,
             ObjectBase victim,
@@ -700,38 +887,6 @@ namespace DynamicEwMod.State
             Vector3 local = radar._mountObject.transform.InverseTransformDirection(targetPos - radar.SensorPosition);
             float az = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
             return az >= hx - 5f && az <= hy + 5f;
-        }
-
-        private static WarningThreatState ClassifyLiveRadarThreat(
-            in ActiveRadarEmitter em,
-            ObjectBase victim,
-            bool isAssignedToVictim,
-            ReceiverTier rxTier)
-        {
-            bool hasRadioCmd = false;
-            bool hasHatwSarh = false;
-            bool hasTerminalDatalinkSarh = false;
-
-            // Check missiles aimed at victim OR spilling from radar's active illumination beam.
-            if (!em.IsDatalinkGuidance && (em.HasAnyRadioCommand || em.HasAnyHatwSarh || em.HasAnyTerminalDatalinkSarh))
-            {
-                hasRadioCmd = em.HasAnyRadioCommand;
-                hasHatwSarh = em.HasAnyHatwSarh;
-                hasTerminalDatalinkSarh = em.HasAnyTerminalDatalinkSarh;
-            }
-
-            return WarningPhysicsMath.ClassifyRadarWarningState(
-                em.IsDatalinkGuidance,
-                em.IsTargeting,
-                em.IsGuiding,
-                em.HasAssociatedTargets,
-                hasRadioCmd,
-                hasHatwSarh,
-                hasTerminalDatalinkSarh,
-                isAssignedToVictim,
-                rxTier,
-                em.Tier,
-                em.IsLpi);
         }
 
         private static bool AnyReceiverCoversBand(
@@ -975,6 +1130,9 @@ namespace DynamicEwMod.State
                         {
                             if (e.SourceRadar._associatedWeapons[w] is Missile wm && !wm.IsDestroyed &&
                                 !wm.ConnectionLost.Value && !wm.ConnectionLostForever.Value &&
+                                (e.SourceRadar._associatedWeapons.Count <= 1 ||
+                                 wm.CurrentIntendedTargetObject == unit ||
+                                 wm.CurrentTarget == unit) &&
                                 !state.AssociatedMissiles.Contains(wm))
                             {
                                 state.AssociatedMissiles.Add(wm);
@@ -1010,6 +1168,93 @@ namespace DynamicEwMod.State
             {
                 _isSyncingNativeFields = false;
             }
+        }
+
+        private static bool IsAutonomousSeekerGuidance(AmmunitionParameters.GuidanceType guidance)
+        {
+            switch (guidance)
+            {
+                case AmmunitionParameters.GuidanceType.ActiveRadarHoming:
+                case AmmunitionParameters.GuidanceType.IRHoming:
+                case AmmunitionParameters.GuidanceType.AntiRadiationHoming:
+                case AmmunitionParameters.GuidanceType.TVHoming:
+                case AmmunitionParameters.GuidanceType.ActiveSonarHoming:
+                case AmmunitionParameters.GuidanceType.ActivePassiveSonarHoming:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Vanilla ObjectBase.CheckForThreateningMissile (ObjectBase.cs:7450) filters out every missile with
+        /// ConnectionLostForever == true, which drops LocalTerminalOnly=True autonomous ARH/IR missiles (e.g. AIM-120D3)
+        /// the moment they go Pitbull and sever launcher datalink. Re-evaluates ThreateningMissile with vanilla's exact
+        /// priority/distance ordering only when a warned missile in _dangerousMissiles has ConnectionLostForever == true.
+        /// </summary>
+        internal static void ReconcileAutonomousThreateningMissile(ObjectBase unit)
+        {
+            if (unit == null || unit._dangerousMissiles == null || unit._dangerousMissiles.Count == 0)
+                return;
+
+            List<Missile> dangerous = unit._dangerousMissiles;
+            bool hasAutonomousLostLink = false;
+            for (int i = 0; i < dangerous.Count; i++)
+            {
+                Missile m = dangerous[i];
+                if (m != null && !m.IsDestroyed && m.ConnectionLostForever.Value && IsEligibleThreat(m))
+                {
+                    hasAutonomousLostLink = true;
+                    break;
+                }
+            }
+
+            if (!hasAutonomousLostLink)
+                return;
+
+            Vector3 unitPos = unit.transform.position;
+            Missile best = null;
+            int bestRank = int.MaxValue;
+            float bestDistSq = float.PositiveInfinity;
+
+            for (int i = 0; i < dangerous.Count; i++)
+            {
+                Missile m = dangerous[i];
+                if (m == null || !IsEligibleThreat(m))
+                    continue;
+
+                bool ignores = CallIgnoresMissile != null && CallIgnoresMissile(unit, m);
+                int rank = (m.CurrentTarget != unit || m._targetLost || ignores) ? 1 : 0;
+                float distSq = (unitPos - m.transform.position).sqrMagnitude;
+
+                if (best == null || rank < bestRank || (rank == bestRank && distSq < bestDistSq))
+                {
+                    best = m;
+                    bestRank = rank;
+                    bestDistSq = distSq;
+                }
+            }
+
+            unit.ThreateningMissile = best;
+        }
+
+        internal static bool IsEligibleAutonomousThreat(Missile m)
+        {
+            return m != null && !m.IsDestroyed && m.ConnectionLostForever.Value && IsEligibleThreat(m);
+        }
+
+        private static bool IsEligibleThreat(Missile m)
+        {
+            SeekerBase seeker = m._seeker;
+            return WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: m.IsDestroyed,
+                hasControl: m._hasControl,
+                connectionLostForever: m.ConnectionLostForever.Value,
+                isLocalTerminalOnly: m._ap != null && m._ap._localTerminalOnly,
+                isAutonomousSeeker: seeker != null && IsAutonomousSeekerGuidance(seeker._guidanceType),
+                isSeekerActive: seeker != null && seeker.isActive(),
+                seekerMalfunction: m._seekerMalfunction.Value,
+                targetLost: m._targetLost);
         }
 
         internal static void SyncRwrBearingsForUnit(ObjectBase unit)
@@ -1094,6 +1339,18 @@ namespace DynamicEwMod.State
 
         internal static bool TryGetWarningState(ObjectBase unit, SensorSystemRadar radar, out WarningThreatState warningState)
         {
+            return TryGetRadarWarning(unit, radar, out _, out _, out warningState);
+        }
+
+        internal static bool TryGetRadarWarning(
+            ObjectBase unit,
+            SensorSystemRadar radar,
+            out float trueDisplayBearingDeg,
+            out float angularResolutionDeg,
+            out WarningThreatState warningState)
+        {
+            trueDisplayBearingDeg = 0f;
+            angularResolutionDeg = 25f;
             warningState = WarningThreatState.None;
             if (unit == null || radar == null || !_unitStates.TryGetValue(unit, out UnitWarningState state))
                 return false;
@@ -1104,11 +1361,49 @@ namespace DynamicEwMod.State
                 WarningEntry e = state.Entries[i];
                 if (now <= e.ExpiresAt && e.SourceRadar == radar)
                 {
+                    trueDisplayBearingDeg = e.TrueDisplayBearingDeg;
+                    angularResolutionDeg = e.AngularResolutionDeg;
                     warningState = e.State;
                     return true;
                 }
             }
             return false;
+        }
+
+        internal static void CopyLiveRadarWarnings(ObjectBase unit, List<RadarWarningSnapshot> into)
+        {
+            into.Clear();
+            if (unit == null || !_unitStates.TryGetValue(unit, out UnitWarningState state))
+                return;
+
+            double now = GameTime.missionElapsedTime;
+            for (int i = 0; i < state.Entries.Count; i++)
+            {
+                WarningEntry e = state.Entries[i];
+                if (now > e.ExpiresAt || e.SourceRadar == null)
+                    continue;
+                if (e.State != WarningThreatState.Search &&
+                    e.State != WarningThreatState.Track &&
+                    e.State != WarningThreatState.Lock &&
+                    e.State != WarningThreatState.Launch)
+                    continue;
+
+                into.Add(new RadarWarningSnapshot
+                {
+                    SourceRadar = e.SourceRadar,
+                    SourceId = e.EmitterKey,
+                    SourceKind = e.SourceKind,
+                    State = e.State,
+                    TrueDisplayBearingDeg = e.TrueDisplayBearingDeg,
+                    AngularResolutionDeg = e.AngularResolutionDeg,
+                    Band = e.Band,
+                    Strength = e.Strength,
+                    LastSeenTime = e.LastSeenTime,
+                    ExpiresAt = e.ExpiresAt,
+                    PlatformKey = e.EmitterUnit != null ? e.EmitterUnit.UniqueID : -e.EmitterKey,
+                    ReporterName = unit.DisplayNameShort
+                });
+            }
         }
 
         internal static WarningThreatState GetHighestSelectedUnitState(ObjectBase unit)

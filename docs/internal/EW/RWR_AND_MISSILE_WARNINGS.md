@@ -2,7 +2,7 @@
 
 [All EW docs](README.md) · [All SPEAR docs](../../README.md)
 
-Status: **Implemented (offline verified; ready for live QA)** on branch `feat/ew-rwr-warning-overhaul`.
+Status: **Implemented — crisp custom replacement cone for vanilla `RadarIlluminationWarning` (awaiting manual QA)** on branch `feat/ew-rwr-custom-cone`.
 
 > **Handoff note for the next chat:** Read this spec before touching code. Every defect, data quirk, and seam invariant below was verified directly against `.game-ref/Seapower-Scripts/`, `src/SPEAR.*`, vanilla `original/systems/sensors.ini`, `original/ammunition/*.ini`, `original/vessels/*.ini`, `original/aircraft/*.ini`, `original/audio/voiceover/voice.ini`, `original/language_en/ui.ini`, and Workshop `sensors.ini`. Do **not** skip any invariant in the *Critical Pitfalls* section below.
 
@@ -166,10 +166,13 @@ Zero collision with `EsmInterceptPatch`'s strict IL transpiler on `ESM.createPas
 - **Zoom- & latitude-adaptive `RangeDegrees`:**
   - `scalePxPerMeter = ViewTransform.ZoomLevelToScale(zoom) / max(0.35, sqrt(cos(latRad)))` (isotropic adjustment matches `EquirectangularProjection.GetIsotropicRelativeScale`; Mercator uses `1 / cos(lat)` — both stay well-proportioned across latitudes).
   - `RangeDegrees = clamp(targetPx / scalePxPerMeter / 111319.49, 0.004, 12.0)` (spherical great-circle radians in `MapArcTessellateSystem.cs:59`).
-- Renders a `PieGeometry` wedge centered on **`TrueDisplayBearingDeg`** (NOT grid yaw!) with `AngularWidth = max(4°, HalfErrorDeg * 2)`, using tuned **Day AND Night** `MapStroke`/`MapFill` ARGB pairs:
-  - `Lock`: steady rich amber-orange (Day) / bright amber (Night)
-  - `Launch`: pulsing red
-  - `Pitbull`: fast pulsing bright crimson
+- **Crisp vanilla-style cone geometry (replaces `RadarIlluminationWarning`):** suppresses vanilla's hardcoded `RadarIlluminationWarning.Update` (`Arcs.Clear()`) while preserving `unit._rwrBearings` for AI evasion and `EwAutoCrewManager` (and leaving `JammingWarning` untouched). Renders a compact **`14°–18°`** filled cone centered on **`TrueDisplayBearingDeg`** (NOT grid yaw!) on lower map layers **`122–125`** (below `EwMapRenderable` `126–128` and vanilla `BearingFanViewModel`/`JamConeViewModel` `128`).
+- **Smooth zoom taper & softer fleet alpha:** tactical zoom (`zoom >= 10.0`) keeps crisp **`38 px` selected / `28 px` fleet** cones; battle/theater zoom (`zoom <= 8.0`) tapers smoothly down to **`13 px` selected / `7 px` fleet ticks** (linear between `8.0` and `10.0`). Unselected fleet cones use **`0.40×` fill alpha** and **`0.55×` thin stroke (`1.1–1.2 px`)** to avoid dense red stacking in tight formations.
+- **Coarse-receiver outer sector-error arc rim:** for receivers with `HalfErrorDeg >= 20°` (`SPO-15` `±22.5°`, `SPO-10` `±45°`, `SPO-3` `±90°`) at **`zoom >= 8.5`**, renders a thin unfilled spherical `ctx.Polyline(122)` arc at the cone tip spanning `±Clamp(HalfErrorDeg, 20°, 90°)` (hidden below `8.5` so zoomed-out ticks stay clean). Precision/standard receivers (`AircraftRWR`, `AN/SLQ-32_RWR`) draw the pure crisp cone only. Arc vertex buffers are pre-allocated (`MaxTotalMapWedges × 17`) and updated inside `UpdateForMap()` (never inside `Render()`) for zero-GC operation and `MapSourceSet.Verify()` safety.
+- **Data-version gated `MarkDirty()` & tuned Day/Night ARGB palette:** `EwWarningManager.DataVersion` avoids redundant redraws when calm or steady. Palette matches vanilla's crisp red silhouette with subtle state differentiation:
+  - `Lock`: steady amber-orange (Day) / bright amber (Night)
+  - `Launch`: pulsing vanilla-matched bright red
+  - `Pitbull`: fast pulsing intense crimson-red
   - `MawsPlume`: pulsing orange-magenta
 - Never renders emitter names (unclassified emitters stay anonymous; classified emitters are already visible in the ELINT table).
 
@@ -255,6 +258,10 @@ Domain settings only (no milestone/phase toggles):
 | 16 | **Never** bake `Map` zoom into `SecondMap`, mutate stroke/fill without `MarkDirty()`, or gate warning wedges behind `EwConfig.EnableMapOverlay` (`Alt+E`). | Dual maps differ in zoom; missing `MarkDirty()` logs errors at `MapSourceSet.cs:317`; `Alt+E` must not hide threat warnings. |
 | 17 | **Never** assume `OptionsManager` has float volume properties or that every nation has a `TargetedByRadar` wav. | Read `OptionsIni` (`MasterVolume`, `SfxVolume`) / route to `SFX` `AudioMixerGroup`; `ar_male_1` has an empty `TargetedByRadar` wav path. |
 | 18 | **Never** use `Phase*`, `Stage*`, `Epic*`, `Bucket*`, `[P#]`, or `(P#)` in C# identifiers, config keys, log tags, or UI labels. | Enforced by `.\scripts\test-offline.ps1`. |
+| 19 | **Never** skip `m.ConnectionLostForever.Value` when evaluating active seekers, MAWS plumes, `ThreateningMissile`, or `AdvancedMissileEvasion`. | `Missile.cs:925-931` sets `ConnectionLostForever.Value = true` on `LocalTerminalOnly=True` missiles (e.g., Workshop `usn_aim-120d3.ini`) to sever the **launcher datalink** at `TerminalApproach`, dropping `PITBULL`, `MAWS`, and `Missile Evasion` (`ObjectBase.cs:7450`), and causing `AdvancedMissileEvasion.onFixedUpdate` (`line 102`) to ping-pong back to `Heading to Waypoint`. Keep `ConnectionLostForever` only on launcher-radar guidance beam checks, and reconcile autonomous seekers via `WarningPhysicsMath.IsMissileEligibleAsThreat`. |
+| 20 | **Never** trust `seeker.isActive()` alone as proof an active seeker is radiating. | `SeekerBase.cs:255-288` still sets `IsOn.Value = true` after setting `_seekerMalfunction.Value = true`. Always guard with `!m._seekerMalfunction.Value`. |
+| 21 | **Never** assume a locked ARH seeker beam aligns with `m.transform.forward`. | Gimbaled/AESA seekers steer toward `seeker._lockedOnTarget` during lead pursuit/loft dive (30°+ off-boresight on `AIM-260`). Aim at `LockedTarget` when non-null. |
+| 22 | **Never** promote a wide-FOV `DirectedSearch`/`Search` radar (`AN/APG-65`, `Fan Song`) to `LOCK`/`LAUNCH` across its search FOV arc. | Gate `LOCK`/`LAUNCH` strictly to each guided target's narrow beam cone and skip idle `Targeting` illuminators. |
 
 ### Suggested Day / Night Map Wedge Palette (ARGB)
 *(Tunable during live QA screenshots; keep subtle enough for saturation raids.)*
