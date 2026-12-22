@@ -18,6 +18,13 @@ namespace SPEAR.Core
 
         public float LengthSq => X * X + Y * Y + Z * Z;
         public float Length => MathF.Sqrt(LengthSq);
+        public Vec3 Normalized()
+        {
+            float lenSq = LengthSq;
+            if (lenSq < 1e-12f) return new Vec3(0f, 0f, 0f);
+            float inv = 1f / MathF.Sqrt(lenSq);
+            return new Vec3(X * inv, Y * inv, Z * inv);
+        }
 
         public static Vec3 operator +(Vec3 a, Vec3 b) => new Vec3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
         public static Vec3 operator -(Vec3 a, Vec3 b) => new Vec3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);

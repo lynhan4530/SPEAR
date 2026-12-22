@@ -17,6 +17,16 @@ namespace SPEAR.Seeker.State
         internal float LastEffectiveRcsSqm;
         internal bool VanillaBurstAnchored;
 
+        // Shared physical IR flare / shipboard IR decoy state (never alters RF chaff GameObject/particles).
+        internal string IrAmmoId = string.Empty;
+        internal IrDecoyKind IrFlareKind;
+        internal IrCountermeasureProfile IrProfile;
+        internal float IrBurnAgeSec;
+        internal Vec3 IrPositionU;
+        internal Vec3 IrVelocityU;
+        internal float LastEffectiveIrMwir;
+        internal float LastEffectiveIrLwir;
+
         internal void Reset()
         {
             CloudUid = 0;
@@ -25,6 +35,14 @@ namespace SPEAR.Seeker.State
             State = default;
             LastEffectiveRcsSqm = 0f;
             VanillaBurstAnchored = false;
+            IrAmmoId = string.Empty;
+            IrFlareKind = IrDecoyKind.None;
+            IrProfile = default;
+            IrBurnAgeSec = 0f;
+            IrPositionU = default;
+            IrVelocityU = default;
+            LastEffectiveIrMwir = 0f;
+            LastEffectiveIrLwir = 0f;
         }
     }
 
@@ -130,6 +148,25 @@ namespace SPEAR.Seeker.State
                 in profile);
             entry.LastEffectiveRcsSqm = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in entry.State, 0f);
 
+            IrCountermeasureProfile irProfile = SeekerStateManager.IrDecoys.Resolve(ammoId, isAirborne);
+            entry.IrAmmoId = ammoId;
+            entry.IrFlareKind = irProfile.Kind;
+            entry.IrProfile = irProfile;
+            entry.IrBurnAgeSec = 0f;
+            Vec3 basePosU = SeekerStateManager.ToVec3(spawnPos);
+            if (irProfile.IsShipDecoy && irProfile.LaunchOffsetMeters > 0.1f)
+            {
+                float offLen = offBeamDir.Length;
+                if (offLen > 1e-4f)
+                {
+                    float scale = (irProfile.LaunchOffsetMeters * SpearUnits.UnityPerMeter) / offLen;
+                    basePosU = basePosU + offBeamDir * scale;
+                }
+            }
+            entry.IrPositionU = basePosU;
+            entry.IrVelocityU = SeekerStateManager.ToVec3(launcherVel);
+            IrSeekerPhysicsMath.ComputeDecoyBandIntensity(in irProfile, 0f, out entry.LastEffectiveIrMwir, out entry.LastEffectiveIrLwir);
+
             _byUid[uid] = entry;
             _activeList.Add(entry);
         }
@@ -218,6 +255,40 @@ namespace SPEAR.Seeker.State
                 entry.State.PositionU = SeekerStateManager.ToVec3(cloud.transform.position);
                 entry.LastEffectiveRcsSqm = 0f;
             }
+
+            // Step independent physical IR flare / ship IR decoy kinematics & burn curve.
+            entry.IrBurnAgeSec = ageSec;
+            if (entry.IrProfile.HasIrReturn)
+            {
+                if (entry.IrProfile.DragCoeffPerSec > 0.01f)
+                {
+                    float dragFactor = (float)Math.Exp(-entry.IrProfile.DragCoeffPerSec * dt);
+                    float vx = windVelU.X + (entry.IrVelocityU.X - windVelU.X) * dragFactor;
+                    float vz = windVelU.Z + (entry.IrVelocityU.Z - windVelU.Z) * dragFactor;
+                    float vy = -entry.IrProfile.SinkSpeedMps * SpearUnits.UnityPerMeter;
+                    entry.IrVelocityU = new Vec3(vx, vy, vz);
+                    entry.IrPositionU = entry.IrPositionU + entry.IrVelocityU * dt;
+                    if (entry.IrPositionU.Y < 0f)
+                        entry.IrPositionU = new Vec3(entry.IrPositionU.X, 0f, entry.IrPositionU.Z);
+                }
+                else
+                {
+                    float vy = -entry.IrProfile.SinkSpeedMps * SpearUnits.UnityPerMeter;
+                    entry.IrVelocityU = new Vec3(windVelU.X, vy, windVelU.Z);
+                    entry.IrPositionU = entry.IrPositionU + entry.IrVelocityU * dt;
+                    if (entry.IrPositionU.Y < 0f)
+                        entry.IrPositionU = new Vec3(entry.IrPositionU.X, 0f, entry.IrPositionU.Z);
+                }
+
+                IrSeekerPhysicsMath.ComputeDecoyBandIntensity(
+                    in entry.IrProfile, ageSec, out entry.LastEffectiveIrMwir, out entry.LastEffectiveIrLwir);
+            }
+            else
+            {
+                entry.IrPositionU = entry.State.PositionU;
+                entry.LastEffectiveIrMwir = 0f;
+                entry.LastEffectiveIrLwir = 0f;
+            }
         }
 
         internal static bool TryGetEntry(int cloudUid, out ChaffCloudEntry entry)
@@ -235,6 +306,7 @@ namespace SPEAR.Seeker.State
                     entry.State.PositionU = SeekerStateManager.ToVec3(entry.Cloud.transform.position);
                 else
                     entry.State.ApplyRelocation(in delta);
+                entry.IrPositionU = entry.IrPositionU + delta;
             }
         }
 

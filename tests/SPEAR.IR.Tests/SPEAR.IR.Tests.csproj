@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\SPEAR.Core\SPEAR.Core.csproj" />
     <Compile Include="..\..\src\SPEAR.IR\Thermal\DircmEquipmentCatalog.cs" Link="DircmEquipmentCatalog.cs" />
     <Compile Include="..\..\src\SPEAR.IR\Thermal\ThermalTypes.cs" Link="ThermalTypes.cs" />
     <Compile Include="..\..\src\SPEAR.IR\Thermal\ThermalPhysicsMath.cs" Link="ThermalPhysicsMath.cs" />

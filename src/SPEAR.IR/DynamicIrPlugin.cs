@@ -54,9 +54,6 @@ namespace DynamicIrMod
         {
             ThermalProfileCatalog.ClearAll();
             DynamicIrOverlay.ClearTelemetry();
-            UncagedIrSeekerPatch.ResetDiagnostics();
-            SunSeekerSpoofPatch.ClearAll();
-            SunSeekerSpoofPatch.ResetDiagnostics();
             ExtendedGuidanceDetector.Refresh();
         }
     }

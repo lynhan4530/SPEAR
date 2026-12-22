@@ -480,7 +480,7 @@ namespace DynamicIrMod.Patches
                 if (_getStateMissile != null && _injectSunEcho != null)
                 {
                     Missile missile = _getStateMissile(state);
-                    if (missile != null && SunSeekerSpoofPatch.TryGetActiveSunChaseDirection(missile, out UnityEngine.Vector3 dirToSun))
+                    if (missile != null && SPEAR.Seeker.Patches.IrSunAndDircmPatch.TryGetActiveSunChaseDirection(missile, out UnityEngine.Vector3 dirToSun))
                     {
                         _injectSunEcho(__result, dirToSun.x, dirToSun.y, dirToSun.z);
                         return;
@@ -517,7 +517,7 @@ namespace DynamicIrMod.Patches
             if (target == null || !target.isAirTarget() || !ThermalProfileCatalog.IsCoveredTarget(target))
                 return currentMaxRangeMeters;
 
-            float calibratedUnity = ThermalScalingPatch.ComputeCalibratedAirSeekerRangeUnity(
+            float calibratedUnity = SPEAR.Seeker.Patches.IrSeekerPropagationPatch.ComputeCalibratedAirSeekerRangeUnity(
                 ap,
                 missile.transform.position,
                 target);

@@ -19,6 +19,8 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.RemoveMissile(__instance.UniqueID);
             else if (__instance is ChaffCloud)
                 ChaffCloudManager.Remove(__instance.UniqueID);
+            else if (__instance is Aircraft || __instance is Helicopter)
+                IrDircmManager.RemoveUnit(__instance.UniqueID);
         }
     }
 
@@ -32,6 +34,8 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.RemoveMissile(__instance.UniqueID);
             else if (__instance is ChaffCloud)
                 ChaffCloudManager.Remove(__instance.UniqueID);
+            else if (__instance is Aircraft || __instance is Helicopter)
+                IrDircmManager.RemoveUnit(__instance.UniqueID);
         }
     }
 
@@ -64,7 +68,52 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             WeaponBase wb = RefWeapon(__instance);
-            if (wb is not Missile missile || !SeekerStateManager.IsRfSeekerMissile(missile))
+            if (wb is not Missile missile)
+                return;
+
+            if (SeekerStateManager.IsIrSeekerMissile(missile) && !SeekerPlugin.YieldIrHooks)
+            {
+                IrSeekerProfile irProfile = SeekerStateManager.ResolveIrProfile(missile._ap);
+                if (irProfile.IsExcludedNonThermal)
+                    return;
+
+                if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
+                {
+                    string irBadge = IrSeekerProfile.ToShortBadge(in irProfile);
+                    SetSeekerInfoText(__instance, __instance.SeekerInfoText + "  ·  " + irBadge);
+                }
+
+                if (SetStateText == null || string.IsNullOrEmpty(__instance.StateText))
+                    return;
+
+                if (!SeekerStateManager.TryGetIrRecord(missile.UniqueID, out var irRec))
+                    return;
+
+                double irNow = GameTime.missionElapsedTime;
+                string irTag = null;
+                if (irRec.IsDircmBroken && irNow < irRec.DircmBreakEndTime)
+                    irTag = " [DIRCM]";
+                else if (irRec.IsChasingSun)
+                    irTag = " [SUN LOCK]";
+                else if (irRec.DecoyCaptured)
+                    irTag = irRec.DecoyIsShip ? " [IR DECOY]" : " [FLARE]";
+                else if (irRec.CentroidActive)
+                    irTag = " [CENTROID]";
+                else if (irRec.WeatherDegraded)
+                    irTag = " [WX EXT]";
+                else if (irRec.GimbalLimited)
+                    irTag = " [GIMBAL LIMIT]";
+                else if (irRec.Coast.IsCoasting || irRec.BallisticCoastActive)
+                    irTag = " [COASTING]";
+                else if (irNow - irRec.LastReacquireTime < 2.0)
+                    irTag = " [REACQ]";
+
+                if (irTag != null)
+                    SetStateText(__instance, __instance.StateText + irTag);
+                return;
+            }
+
+            if (!SeekerStateManager.IsRfSeekerMissile(missile))
                 return;
 
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
