@@ -24,10 +24,10 @@ namespace DynamicEwMod.UI
         private const int SectorArcSegments = 16;
         private const int PulseSteps = 10;
         private const int PaletteSlots = 2 * (PulseSteps + 1);
-        private const byte SectorArcLayer = 128;
-        private const byte LockConeLayer = 129;
-        private const byte LaunchConeLayer = 130;
-        private const byte PitbullConeLayer = 131;
+        private const byte SectorArcLayer = 122;
+        private const byte LockConeLayer = 123;
+        private const byte LaunchConeLayer = 124;
+        private const byte PitbullConeLayer = 125;
 
         private readonly byte _alwaysVisibleLayer = GizmoLayerManager.StoreLayer("ALWAYS_VISIBLE");
         private readonly List<MapWedgeSnapshot> _wedges = new(EwWarningManager.MaxTotalMapWedges);
@@ -74,39 +74,42 @@ namespace DynamicEwMod.UI
             // Lock (steady: index 0 = fleet, index 1 = selected) — crisp amber-orange cone.
             for (int sel = 0; sel < 2; sel++)
             {
-                float mult = sel == 1 ? 1.0f : 0.72f;
-                float thick = sel == 1 ? 1.8f : 1.3f;
+                float fillMult = sel == 1 ? 1.0f : 0.40f;
+                float strokeMult = sel == 1 ? 1.0f : 0.55f;
+                float thick = sel == 1 ? 1.8f : 1.1f;
                 float arcThick = sel == 1 ? 1.2f : 1.0f;
-                _lockStroke[sel] = MakeStroke(245, 217, 100, 10, 255, 251, 185, 45, thick, mult);
-                _lockFill[sel] = MakeFill(145, 234, 130, 15, 140, 245, 165, 30, mult);
-                _lockArcStroke[sel] = MakeStroke(175, 217, 100, 10, 185, 251, 185, 45, arcThick, mult);
+                _lockStroke[sel] = MakeStroke(245, 217, 100, 10, 255, 251, 185, 45, thick, strokeMult);
+                _lockFill[sel] = MakeFill(145, 234, 130, 15, 140, 245, 165, 30, fillMult);
+                _lockArcStroke[sel] = MakeStroke(175, 217, 100, 10, 185, 251, 185, 45, arcThick, strokeMult);
             }
 
             // Pulsing states: index = sel * 11 + step (step 0..10 -> 0.0..1.0).
             for (int sel = 0; sel < 2; sel++)
             {
-                float baseMult = sel == 1 ? 1.0f : 0.72f;
-                float thick = sel == 1 ? 1.9f : 1.4f;
+                float baseFillMult = sel == 1 ? 1.0f : 0.40f;
+                float baseStrokeMult = sel == 1 ? 1.0f : 0.55f;
+                float thick = sel == 1 ? 1.9f : 1.15f;
                 float arcThick = sel == 1 ? 1.2f : 1.0f;
                 for (int step = 0; step <= PulseSteps; step++)
                 {
                     int idx = sel * (PulseSteps + 1) + step;
-                    float m = baseMult * (step * 0.1f);
+                    float mFill = baseFillMult * (step * 0.1f);
+                    float mStroke = baseStrokeMult * (step * 0.1f);
 
                     // Launch: crisp vanilla-matched bright red cone.
-                    _launchStroke[idx] = MakeStroke(255, 225, 30, 30, 255, 255, 75, 75, thick, m);
-                    _launchFill[idx] = MakeFill(175, 235, 40, 40, 175, 245, 50, 50, m);
-                    _launchArcStroke[idx] = MakeStroke(180, 225, 30, 30, 190, 255, 75, 75, arcThick, m);
+                    _launchStroke[idx] = MakeStroke(255, 225, 30, 30, 255, 255, 75, 75, thick, mStroke);
+                    _launchFill[idx] = MakeFill(175, 235, 40, 40, 175, 245, 50, 50, mFill);
+                    _launchArcStroke[idx] = MakeStroke(180, 225, 30, 30, 190, 255, 75, 75, arcThick, mStroke);
 
                     // Pitbull: intense crimson-red cone.
-                    _pitbullStroke[idx] = MakeStroke(255, 185, 15, 25, 255, 255, 45, 65, thick + 0.2f, m);
-                    _pitbullFill[idx] = MakeFill(205, 235, 25, 35, 205, 255, 40, 55, m);
-                    _pitbullArcStroke[idx] = MakeStroke(190, 185, 15, 25, 200, 255, 45, 65, arcThick, m);
+                    _pitbullStroke[idx] = MakeStroke(255, 185, 15, 25, 255, 255, 45, 65, sel == 1 ? thick + 0.2f : thick + 0.05f, mStroke);
+                    _pitbullFill[idx] = MakeFill(205, 235, 25, 35, 205, 255, 40, 55, mFill);
+                    _pitbullArcStroke[idx] = MakeStroke(190, 185, 15, 25, 200, 255, 45, 65, arcThick, mStroke);
 
                     // MAWS plume: crisp orange-magenta cone.
-                    _mawsStroke[idx] = MakeStroke(250, 200, 50, 15, 255, 245, 105, 175, thick, m);
-                    _mawsFill[idx] = MakeFill(165, 235, 80, 20, 165, 225, 65, 210, m);
-                    _mawsArcStroke[idx] = MakeStroke(180, 200, 50, 15, 190, 245, 105, 175, arcThick, m);
+                    _mawsStroke[idx] = MakeStroke(250, 200, 50, 15, 255, 245, 105, 175, thick, mStroke);
+                    _mawsFill[idx] = MakeFill(165, 235, 80, 20, 165, 225, 65, 210, mFill);
+                    _mawsArcStroke[idx] = MakeStroke(180, 200, 50, 15, 190, 245, 105, 175, arcThick, mStroke);
                 }
             }
         }
@@ -168,8 +171,10 @@ namespace DynamicEwMod.UI
             _lastDataVersion = dataVersion;
             _hasSnapshot = true;
 
-            _selectedRangeDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(zoom, lat, WarningPhysicsMath.SelectedConeTargetPx);
-            _fleetRangeDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(zoom, lat, WarningPhysicsMath.FleetConeTargetPx);
+            float selectedPx = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(zoom, isSelectedUnit: true);
+            float fleetPx = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(zoom, isSelectedUnit: false);
+            _selectedRangeDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(zoom, lat, selectedPx);
+            _fleetRangeDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(zoom, lat, fleetPx);
 
             EwWarningManager.CopyPlayerMapWedges(selected, _wedges, out bool actualPulsing);
             int pulseSig = actualPulsing ? (pLaunch | (pPitbull << 4) | (pMaws << 8)) : 0;
@@ -202,7 +207,7 @@ namespace DynamicEwMod.UI
             for (int i = 0; i < _wedges.Count; i++)
             {
                 MapWedgeSnapshot w = _wedges[i];
-                if (!WarningPhysicsMath.ShouldShowSectorErrorArc(w.HalfErrorDeg))
+                if (!WarningPhysicsMath.ShouldShowSectorErrorArcAtZoom(w.HalfErrorDeg, _lastZoom))
                 {
                     _sectorArcActive[i] = false;
                     continue;

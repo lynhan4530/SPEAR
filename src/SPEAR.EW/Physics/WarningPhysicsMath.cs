@@ -53,6 +53,11 @@ namespace DynamicEwMod.Physics
         public const float CoarseConeWidthDeg = 18.0f;
         public const float SelectedConeTargetPx = 38.0f;
         public const float FleetConeTargetPx = 28.0f;
+        public const float SelectedConeMinTargetPx = 13.0f;
+        public const float FleetConeMinTargetPx = 7.0f;
+        public const float TacticalConeZoom = 10.0f;
+        public const float TheaterConeZoom = 8.0f;
+        public const float SectorArcMinZoom = 8.5f;
         public const float DefaultPlumeRangeNm = 15.0f;
         public const float DefaultDualBandPlumeRangeNm = 18.0f;
         public const float DefaultDualBandGlideRangeNm = 6.5f;
@@ -427,6 +432,27 @@ namespace DynamicEwMod.Physics
 
             return WarningThreatState.Search;
         }
+
+        public static float ComputeAdaptiveConeTargetPx(float zoomLevel, bool isSelectedUnit)
+        {
+            float maxPx = isSelectedUnit ? SelectedConeTargetPx : FleetConeTargetPx;
+            float minPx = isSelectedUnit ? SelectedConeMinTargetPx : FleetConeMinTargetPx;
+            if (float.IsNaN(zoomLevel) || float.IsInfinity(zoomLevel))
+                return minPx;
+            if (zoomLevel >= TacticalConeZoom)
+                return maxPx;
+            if (zoomLevel <= TheaterConeZoom)
+                return minPx;
+
+            float t = (zoomLevel - TheaterConeZoom) / (TacticalConeZoom - TheaterConeZoom);
+            return minPx + (maxPx - minPx) * t;
+        }
+
+        public static bool ShouldShowSectorErrorArcAtZoom(float halfErrorDeg, float zoomLevel) =>
+            ShouldShowSectorErrorArc(halfErrorDeg) &&
+            !float.IsNaN(zoomLevel) &&
+            !float.IsInfinity(zoomLevel) &&
+            zoomLevel >= SectorArcMinZoom;
 
         public static float ComputeAdaptiveWedgeRangeDeg(
             float zoomLevel,

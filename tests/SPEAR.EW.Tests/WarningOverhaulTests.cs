@@ -161,8 +161,24 @@ namespace EwCalibrationTest
                    WarningPhysicsMath.ShouldShowSectorErrorArc(90f) &&
                    WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(22.5f) == 22.5f &&
                    WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(45f) == 45f &&
-                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(135f) == 90f,
-                "Warning.SectorArc", "Thin sector-error arc shown only for coarse receivers (>=20 deg half-error), capped at +-90 deg");
+                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(135f) == 90f &&
+                   !WarningPhysicsMath.ShouldShowSectorErrorArcAtZoom(45f, 8.0f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArcAtZoom(45f, 8.5f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArcAtZoom(45f, 10.5f),
+                "Warning.SectorArc", "Thin sector-error arc shown only for coarse receivers (>=20 deg half-error) at zoom >= 8.5, capped at +-90 deg");
+
+            // 10c. Adaptive zoom taper: full tactical cones at >= 10, smooth linear taper 8..10, tight ticks at <= 8.
+            float selTactical = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(10.5f, true);
+            float selMid = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(9.0f, true);
+            float selTheater = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(7.5f, true);
+            float fltTactical = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(10.5f, false);
+            float fltMid = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(9.0f, false);
+            float fltTheater = WarningPhysicsMath.ComputeAdaptiveConeTargetPx(7.5f, false);
+            Assert(selTactical == 38.0f && Math.Abs(selMid - 25.5f) < 1e-4f && selTheater == 13.0f &&
+                   fltTactical == 28.0f && Math.Abs(fltMid - 17.5f) < 1e-4f && fltTheater == 7.0f &&
+                   WarningPhysicsMath.ComputeAdaptiveConeTargetPx(float.NaN, true) == 13.0f &&
+                   WarningPhysicsMath.ComputeAdaptiveConeTargetPx(float.NaN, false) == 7.0f,
+                "Warning.ZoomTaper", "Tactical >=10 (38/28 px), midpoint 9 (25.5/17.5 px), theater <=8 (13/7 px)");
             WarningPhysicsMath.ComputeSphericalArcPoint(0.0, 0.0, 0.0, 1.0, out double nLat, out double nLon);
             WarningPhysicsMath.ComputeSphericalArcPoint(0.0, 179.5, 90.0, 1.0, out double eLat, out double eLon);
             Assert(Math.Abs(nLat - 1.0) < 1e-4 && Math.Abs(nLon) < 1e-4 &&
@@ -213,6 +229,7 @@ namespace EwCalibrationTest
                 acc += WarningPhysicsMath.QuantizeBearing(i * 0.5f, 25f, ReceiverTier.EarlyDigital, i, 7, out _);
                 if (WarningPhysicsMath.EvaluateRadarIlluminationAngle(false, 1.2f, 1.1f, 15f))
                     acc += 1f;
+                acc += WarningPhysicsMath.ComputeAdaptiveConeTargetPx(9.0f, i % 2 == 0);
                 acc += WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(9f, 45.0, WarningPhysicsMath.SelectedConeTargetPx);
                 acc += WarningPhysicsMath.ComputePulseAlphaFactor(WarningThreatState.Pitbull, i * 0.05);
                 acc += WarningPhysicsMath.ComputeConeWidthDeg(i % 2 == 0 ? 5f : 45f);
