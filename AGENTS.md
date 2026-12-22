@@ -51,7 +51,7 @@ Cross-pillar/AIO notes: [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATIO
 ## Branch & Pull Request Workflow
 
 - **Always branch for new implementations:** Create a dedicated feature/fix branch off `main` before committing any new implementation (never commit or push new implementations directly to `main`).
-- **Always finish via Pull Request:** Push the branch, open a GitHub pull request (`gh pr create`) with a concise summary and verification notes, and merge it into `main` (`gh pr merge`) once checks pass and the work is done. Delete the merged branch after merging.
+- **Always finish via Pull Request — wait for manual QA approval before merging:** Push the branch and open a GitHub pull request (`gh pr create`) with a concise summary and verification notes. Do **not** run `gh pr merge` or delete the branch unless the user confirms manual QA passed — only merge without manual QA if the user specifically says to.
 
 ## Build, Verify & Deploy
 
@@ -68,4 +68,11 @@ dotnet run --project .\tests\SPEAR.Core.Tests -c Release                        
 ```
 
 - **Local auto-deploy (after building a fix/feature):** copy `dist\SPEAR\SPEAR.Game.dll` → `G:\Program Files (x86)\Steam\steamapps\common\Sea Power\Sea Power_Data\StreamingAssets\SPEAR\SPEAR.Game.dll` (report if locked), and any created/updated `tests/manual/*.ini` → `...\StreamingAssets\user\missions\`.
-- **Live / Automation QA (batched per milestone, not per commit):** use SeaPowerAgyMCP (`run_qa.ps1 -File`). Pair [QA cases](tests/qa/) with mission INIs in [qa-matrix.json](tests/qa-matrix.json) and verify offline with `python tools/spear_qa.py check`. See [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATION.md#verify) for QA bridge (`scripts/build-qa-bridge.ps1`, `ElintProbe.cs`, `CecProbe.cs`), `tools/cec_qa.py`, and `python -B tools/run_qa_matrix.py` (keep QA tools/backups out of `dist/`; restore temp config/load-order after runs). Keep physics ≤ 10× and inspect screenshots for UI changes.
+- **Manual QA deliverables:** see [sea-power-manual-qa](.agents/skills/sea-power-manual-qa/SKILL.md).
+- **Live / Automation QA (batched per milestone, not per commit):** see [spear-live-qa](.agents/skills/spear-live-qa/SKILL.md) and [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATION.md#verify).
+
+## Where to Save New /learn Items
+
+- Do not append narrow bug-fix lessons or multi-step checklists into `AGENTS.md`—keep it for repo-wide routing and core invariants only.
+- Pillar-specific invariants/pitfalls (`RCS`, `IR`, `CEC`, `EW`, `Radar`, `Seeker`) belong in the relevant `docs/internal/<Pillar>/` spec or as a separate `.md` file in `.agents/rules/` with `trigger: model_decision`.
+- Repeatable multi-step workflows / QA deliverables belong in an existing skill under `.agents/skills/` (or `C:\Users\lynha\.gemini\config\skills\` if shared across standalone mods) rather than creating duplicates.
