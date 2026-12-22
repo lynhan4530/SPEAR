@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using SeaPower;
 using SPEAR.CEC;
 
 namespace CecMod.Tests
@@ -103,6 +104,7 @@ namespace CecMod.Tests
             Run("LegacyTemplateAndBuilderEnumAliases", TestLegacyTemplateAndBuilderEnumAliases);
             Run("MidEraAndModernShipTierAudit", TestMidEraAndModernShipTierAudit);
             Run("VanillaPlatformDatalinkAccuracy", TestVanillaPlatformDatalinkAccuracy);
+            Run("RadarRoleAltitudeAndHandoffPriority", TestRadarRoleAltitudeAndHandoffPriority);
             Run("LookupFastPathPerformance", TestLookupFastPathPerformance);
 
             Console.WriteLine();
@@ -1001,6 +1003,73 @@ RequiredSarhFamily = TaiwanSkyBow
                 Assert((prof.Datalinks & DatalinkStandard.RuNavalTactical) != 0, $"{id} has RuNavalTactical");
                 Assert((prof.Datalinks & DatalinkStandard.Link11) == 0, $"{id} must not have NATO Link 11");
             }
+        }
+
+        private static void TestRadarRoleAltitudeAndHandoffPriority()
+        {
+            const float MetersToUnity = 0.0148809375f;
+
+            // 1. Domain role compatibility: Surface-only radars (e.g. SPS-55) must never guide AAW,
+            //    and Air-only radars (e.g. SPS-49) must never guide ASuW.
+            AssertEqual(false, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Surface, Ammunition.Target.AAW), "Surface radar rejects AAW");
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Air, Ammunition.Target.AAW), "Air radar accepts AAW");
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.SurfaceAndAir, Ammunition.Target.AAW), "SurfaceAndAir radar accepts AAW");
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Undefined, Ammunition.Target.AAW), "Undefined radar preserves AAW");
+
+            AssertEqual(false, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Air, Ammunition.Target.ASuW), "Air radar rejects ASuW");
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Surface, Ammunition.Target.ASuW), "Surface radar accepts ASuW");
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.SurfaceAndAir, Ammunition.Target.ASuW), "SurfaceAndAir radar accepts ASuW");
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Undefined, Ammunition.Target.ASuW), "Undefined radar preserves ASuW");
+
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Surface, Ammunition.Target.UNKNOWN), "UNKNOWN target unaffected by role");
+            AssertEqual(true, CecCapability.CanRadarRoleGuideTargetType(RadarParameters.Role.Air, Ammunition.Target.ASW), "ASW target unaffected by role");
+
+            // 2. Altitude bounds (Unity world units: meters * 0.0148809375f, matching RadarParameters.cs)
+            float sps55MaxAltUnity = 500f * MetersToUnity;
+            float highAltUnity = 10000f * MetersToUnity;
+            float lowAltUnity = 400f * MetersToUnity;
+            AssertEqual(false, CecCapability.IsWithinRadarAltitudeBounds(0f, sps55MaxAltUnity, highAltUnity, highAltUnity), "SPS-55 500m ceiling rejects 10km target");
+            AssertEqual(true, CecCapability.IsWithinRadarAltitudeBounds(0f, sps55MaxAltUnity, sps55MaxAltUnity, sps55MaxAltUnity), "Exact max altitude boundary allowed");
+            AssertEqual(true, CecCapability.IsWithinRadarAltitudeBounds(0f, sps55MaxAltUnity, lowAltUnity, lowAltUnity), "Target below 500m ceiling allowed");
+
+            // Vanilla sets -10f sentinel on Role.Surface non-FCR radars; 0f is also unset
+            AssertEqual(true, CecCapability.IsWithinRadarAltitudeBounds(-10f, -10f, highAltUnity, highAltUnity), "Negative sentinel disables altitude bounds");
+            AssertEqual(true, CecCapability.IsWithinRadarAltitudeBounds(0f, 0f, -0.001f, highAltUnity), "Zero bounds do not reject sea-skimmer or high target");
+
+            // Positive MinAltitude checks AltitudeOverClutter; MaxAltitude checks world Y independently
+            float minAltUnity = 100f * MetersToUnity;
+            float maxAltUnity = 15000f * MetersToUnity;
+            AssertEqual(false, CecCapability.IsWithinRadarAltitudeBounds(minAltUnity, maxAltUnity, 50f * MetersToUnity, 500f * MetersToUnity), "AltitudeOverClutter below MinAltitude rejected");
+            AssertEqual(false, CecCapability.IsWithinRadarAltitudeBounds(minAltUnity, maxAltUnity, 500f * MetersToUnity, 16000f * MetersToUnity), "World Y above MaxAltitude rejected");
+            AssertEqual(true, CecCapability.IsWithinRadarAltitudeBounds(minAltUnity, maxAltUnity, minAltUnity, maxAltUnity), "Exact min/max boundaries allowed");
+
+            // 3. Handoff priority: MFR / Synthetic Datalink > AWACS > DirectedSearch / Targeting > plain Search
+            int pMfr = CecCapability.GetHandoffRadarPriority(SensorSystemRadar.RadarType.DirectedSearch, isMfr: true, isSyntheticDatalink: false, isAwacs: false);
+            int pMfrSearch = CecCapability.GetHandoffRadarPriority(SensorSystemRadar.RadarType.Search, isMfr: true, isSyntheticDatalink: false, isAwacs: false);
+            int pSynth = CecCapability.GetHandoffRadarPriority(SensorSystemRadar.RadarType.Search, isMfr: false, isSyntheticDatalink: true, isAwacs: false);
+            int pAwacs = CecCapability.GetHandoffRadarPriority(SensorSystemRadar.RadarType.Search, isMfr: false, isSyntheticDatalink: false, isAwacs: true);
+            int pDirected = CecCapability.GetHandoffRadarPriority(SensorSystemRadar.RadarType.DirectedSearch, isMfr: false, isSyntheticDatalink: false, isAwacs: false);
+            int pTargeting = CecCapability.GetHandoffRadarPriority(SensorSystemRadar.RadarType.Targeting, isMfr: false, isSyntheticDatalink: false, isAwacs: false);
+            int pSearch = CecCapability.GetHandoffRadarPriority(SensorSystemRadar.RadarType.Search, isMfr: false, isSyntheticDatalink: false, isAwacs: false);
+
+            Assert(pMfr == pMfrSearch && pMfr == pSynth, "MFR and synthetic datalink share top priority");
+            Assert(pMfr > pAwacs, "MFR/synthetic outranks AWACS");
+            Assert(pAwacs > pDirected, "AWACS outranks DirectedSearch");
+            Assert(pDirected == pTargeting, "DirectedSearch and Targeting share fire-control priority");
+            Assert(pDirected > pSearch, "DirectedSearch/Targeting outranks plain Search");
+
+            // 4. Null-safety guards
+            AssertEqual(false, CecCapability.RadarCanSee(null, null), "RadarCanSee(null, null) false");
+            AssertEqual(false, CecCapability.CanRadarGuideWeapon(null), "CanRadarGuideWeapon(null) false");
+            AssertEqual(false, CecCapability.CanRadarGuideWeapon(null, null), "CanRadarGuideWeapon(null, null) false");
+            AssertEqual(false, CecCapability.CanRadarIlluminateSarh(null, null), "CanRadarIlluminateSarh(null, null) false");
+            AssertEqual(true, CecCapability.CanSensorGuideAmmo(null, null), "CanSensorGuideAmmo(null, null) preserves true");
+
+            // 5. Real DB sanity: SPY-1A is MFR, AN/APG-79(V) is not MFR, SPS-49 is not MFR
+            AssertEqual(true, CecDataTables.Radars["SPY-1A"].IsMfr, "SPY-1A IsMfr");
+            AssertEqual(false, CecDataTables.Radars["AN/APG-79(V)"].IsMfr, "AN/APG-79(V) IsMfr");
+            AssertEqual(false, CecDataTables.Radars["SPS-49"].IsMfr, "SPS-49 IsMfr");
+            AssertEqual(false, CecDataTables.Radars.ContainsKey("SPS-55"), "SPS-55 not elevated in CEC table");
         }
 
         private static void TestLookupFastPathPerformance()
