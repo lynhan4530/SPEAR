@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using DynamicEwMod.Physics;
 using SeaPower;
 
 namespace DynamicEwMod.State
@@ -10,8 +11,11 @@ namespace DynamicEwMod.State
     {
         // Reference identity survives receiver expiry without retaining a sensor or its host.
         private sealed class EmitterId { internal readonly int Key = ++_nextKey; }
+        private sealed class TracklessId { internal readonly int Key; internal TracklessId(int key) { Key = key; } }
         private static int _nextKey;
+        private static int _nextTracklessSeq;
         private static ConditionalWeakTable<SensorSystem, EmitterId> _ids = new();
+        private static ConditionalWeakTable<object, TracklessId> _tracklessIds = new();
         private static ConditionalWeakTable<ObjectBase, ElintJournalStore> _units = new();
         private static readonly Dictionary<Globals.Frequency, string> Bands = new(32);
         private static double _lastTime;
@@ -20,7 +24,47 @@ namespace DynamicEwMod.State
         {
             _units = new();
             _ids = new();
+            _tracklessIds = new();
+            _nextTracklessSeq = 0;
             _lastTime = 0;
+        }
+
+        // Negative key space disjoint from positive SensorSystem keys and Relay keys (0x40000000 bit).
+        internal static int GetOrAllocateTracklessKey(object source)
+        {
+            if (source == null) return 0;
+            return _tracklessIds.GetValue(source, static _ => new TracklessId(-(0x20000000 | (++_nextTracklessSeq)))).Key;
+        }
+
+        internal static int ObserveTracklessWarning(ObjectBase unit, in TracklessWarningSnapshot warning, double now)
+        {
+            if (unit == null || !unit.IsPlayerObject || warning.SourceObject == null) return 0;
+            Advance(now);
+            var journal = _units.GetValue(unit, static _ => new ElintJournalStore());
+            int key = GetOrAllocateTracklessKey(warning.SourceObject);
+            string stateLabel = WarningPhysicsMath.StateLabel(warning.State);
+            string strengthLabel = warning.Strength >= 0.66f ? "Strong" : warning.Strength >= 0.33f ? "Medium" : "Weak";
+            string bandLabel = warning.SourceKind == WarningSourceKind.MawsPlume ? "IR/UV" : Band(warning.Band);
+            var observation = new ElintObservation
+            {
+                EmitterKey = key,
+                PlatformKey = warning.PlatformKey,
+                BearingDeg = (int)Math.Round(warning.TrueDisplayBearingDeg),
+                BandLabel = bandLabel,
+                State = stateLabel,
+                StrengthLabel = strengthLabel,
+                IsRadar = false,
+                WarningOnly = true,
+                Classified = false,
+                SourceKind = warning.SourceKind,
+                Progress = 0f,
+                EmitterLabel = warning.SourceKind == WarningSourceKind.ActiveSeeker ? "Unknown seeker" : "IR/UV plume",
+                PlatformLabel = null,
+                ReporterName = warning.ReporterName ?? unit.DisplayNameShort,
+                Source = SourceKind.Local
+            };
+            journal.Observe(observation, now, warning.ExpiresAt);
+            return key;
         }
 
         internal static void Advance(double now)

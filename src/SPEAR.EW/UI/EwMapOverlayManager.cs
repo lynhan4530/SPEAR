@@ -17,6 +17,8 @@ namespace DynamicEwMod.UI
     internal sealed class EwMapOverlayManager : MonoBehaviour
     {
         private EwMapRenderable _renderable;
+        private EwWarningMapRenderable _warningPrimary;
+        private EwWarningMapRenderable _warningSecondary;
         private MapSourceSet _boundPrimary;
         private MapSourceSet _boundSecondary;
         private double _lastRebuildTime = -10.0;
@@ -74,9 +76,14 @@ namespace DynamicEwMod.UI
             EwDatalinkRelayManager.Tick(GameTime.missionElapsedTime);
             EwC2AttackManager.Tick(GameTime.missionElapsedTime);
             EwAutoCrewManager.Tick(GameTime.missionElapsedTime);
+            EwWarningManager.Tick(GameTime.missionElapsedTime, UnityEngine.Time.unscaledTime);
 
             if (_renderable == null)
                 _renderable = new EwMapRenderable();
+            if (_warningPrimary == null)
+                _warningPrimary = new EwWarningMapRenderable();
+            if (_warningSecondary == null)
+                _warningSecondary = new EwWarningMapRenderable();
 
             MapSourceSet primary = mgvm.Map?.Sources;
             MapSourceSet secondary = mgvm.SecondMap?.Sources;
@@ -89,6 +96,8 @@ namespace DynamicEwMod.UI
                 selected = GetSelectedPlayerUnit(mgvm);
 
             var relaySelection = GetSelectedPlayerUnit(mgvm);
+            _warningPrimary.UpdateForMap(mgvm.Map, relaySelection, UnityEngine.Time.unscaledTime);
+            _warningSecondary.UpdateForMap(mgvm.SecondMap, relaySelection, UnityEngine.Time.unscaledTime);
             int relayId = relaySelection?.UniqueID ?? -1;
             if (_relaySelection != relayId) { _forceDirty = true; _relaySelection = relayId; }
             int selId = selected != null ? selected.UniqueID : -1;
@@ -112,24 +121,32 @@ namespace DynamicEwMod.UI
         {
             if (!ReferenceEquals(_boundPrimary, primary))
             {
-                if (_boundPrimary != null && _renderable != null)
-                    _boundPrimary.Remove(_renderable);
-                _boundPrimary = primary;
-                if (_boundPrimary != null && _renderable != null)
+                if (_boundPrimary != null)
                 {
-                    _boundPrimary.Add(_renderable);
+                    if (_renderable != null) _boundPrimary.Remove(_renderable);
+                    if (_warningPrimary != null) _boundPrimary.Remove(_warningPrimary);
+                }
+                _boundPrimary = primary;
+                if (_boundPrimary != null)
+                {
+                    if (_renderable != null) _boundPrimary.Add(_renderable);
+                    if (_warningPrimary != null) _boundPrimary.Add(_warningPrimary);
                     _forceDirty = true;
                 }
             }
 
             if (!ReferenceEquals(_boundSecondary, secondary))
             {
-                if (_boundSecondary != null && _renderable != null)
-                    _boundSecondary.Remove(_renderable);
-                _boundSecondary = secondary;
-                if (_boundSecondary != null && _renderable != null)
+                if (_boundSecondary != null)
                 {
-                    _boundSecondary.Add(_renderable);
+                    if (_renderable != null) _boundSecondary.Remove(_renderable);
+                    if (_warningSecondary != null) _boundSecondary.Remove(_warningSecondary);
+                }
+                _boundSecondary = secondary;
+                if (_boundSecondary != null)
+                {
+                    if (_renderable != null) _boundSecondary.Add(_renderable);
+                    if (_warningSecondary != null) _boundSecondary.Add(_warningSecondary);
                     _forceDirty = true;
                 }
             }
@@ -137,11 +154,18 @@ namespace DynamicEwMod.UI
 
         private void DetachAll()
         {
-            if (_renderable != null)
+            if (_boundPrimary != null)
             {
-                _boundPrimary?.Remove(_renderable);
-                _boundSecondary?.Remove(_renderable);
+                if (_renderable != null) _boundPrimary.Remove(_renderable);
+                if (_warningPrimary != null) _boundPrimary.Remove(_warningPrimary);
             }
+            if (_boundSecondary != null)
+            {
+                if (_renderable != null) _boundSecondary.Remove(_renderable);
+                if (_warningSecondary != null) _boundSecondary.Remove(_warningSecondary);
+            }
+            _warningPrimary?.ClearAndDirty();
+            _warningSecondary?.ClearAndDirty();
             _boundPrimary = null;
             _boundSecondary = null;
             EwBottomBarButton.Reset();

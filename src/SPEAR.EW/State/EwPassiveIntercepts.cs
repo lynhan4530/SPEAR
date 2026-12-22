@@ -468,6 +468,8 @@ namespace DynamicEwMod.State
             EwElintJournal.Observe(esm._homeObject, target, ref contact, now, receiver.FreshUntil);
         }
 
+        private static readonly List<TracklessWarningSnapshot> TracklessSyncScratch = new(16);
+
         // A missed scan on one receiver must not silence another receiver's fresh report.
         internal static ElintJournalStore SyncJournal(ObjectBase unit, double now)
         {
@@ -475,27 +477,37 @@ namespace DynamicEwMod.State
             if (journal == null) return null;
             journal.BeginScan(now);
             var sensors = unit._obp?._esmSystems;
-            if (sensors == null) return journal;
-            for (int pass = 0; pass < 2; pass++)
+            if (sensors != null)
             {
-                for (int i = 0; i < sensors.Count; i++)
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    var sensor = sensors[i];
-                    var esm = sensor?._esm;
-                    if (esm?._ep == null || esm._ep._isRWR != (pass == 1) || !Listening(sensor) ||
-                        !Receivers.TryGetValue(esm, out var r) || now < r.LastScan || now > r.FreshUntil)
-                        continue;
-                    for (int j = 0; j < r.Count; j++)
+                    for (int i = 0; i < sensors.Count; i++)
                     {
-                        ref Contact c = ref r.Contacts[j];
-                        if (c.Scan != r.Scan) continue;
-                        var record = journal.MarkLive(c.EmitterKey, r.FreshUntil);
-                        if (record == null) continue;
-                        bool shared = !c.WarningOnly && EwTriangulationManager.HasFix(unit, c.Host);
-                        record.SetSource(shared ? SourceKind.SharedFix : SourceKind.Local, now);
+                        var sensor = sensors[i];
+                        var esm = sensor?._esm;
+                        if (esm?._ep == null || esm._ep._isRWR != (pass == 1) || !Listening(sensor) ||
+                            !Receivers.TryGetValue(esm, out var r) || now < r.LastScan || now > r.FreshUntil)
+                            continue;
+                        for (int j = 0; j < r.Count; j++)
+                        {
+                            ref Contact c = ref r.Contacts[j];
+                            if (c.Scan != r.Scan) continue;
+                            var record = journal.MarkLive(c.EmitterKey, r.FreshUntil);
+                            if (record == null) continue;
+                            bool shared = !c.WarningOnly && EwTriangulationManager.HasFix(unit, c.Host);
+                            record.SetSource(shared ? SourceKind.SharedFix : SourceKind.Local, now);
+                        }
                     }
                 }
             }
+
+            EwWarningManager.CopyLiveTracklessWarnings(unit, TracklessSyncScratch);
+            for (int i = 0; i < TracklessSyncScratch.Count; i++)
+            {
+                var w = TracklessSyncScratch[i];
+                EwElintJournal.ObserveTracklessWarning(unit, in w, now);
+            }
+
             return journal;
         }
 
@@ -514,6 +526,8 @@ namespace DynamicEwMod.State
 
         private static string RadarState(ObjectBase unit, SensorSystemRadar radar)
         {
+            if (EwWarningManager.TryGetWarningState(unit, radar, out WarningThreatState ws) && ws != WarningThreatState.None)
+                return WarningPhysicsMath.StateLabel(ws);
             if (!radar._associatedTargets.Contains(unit)) return "SEARCH";
             if (!radar._isGuiding) return "TRACK";
             for (int i = 0; i < radar._associatedWeapons.Count; i++)

@@ -69,6 +69,7 @@ namespace DynamicEwMod
             _host.AddComponent<EwMapOverlayManager>();
             var profileWindow = _host.AddComponent<Ew3DProfileWindow>();
             _host.AddComponent<EwElintWindow>().ProfileWindow = profileWindow;
+            _host.AddComponent<EwWarningAudio>();
             IsLoaded = true;
             PillarHooks.ReportActive("EW", _harmony, logger);
         }
@@ -90,6 +91,8 @@ namespace DynamicEwMod
             State.EwDatalinkRelayManager.Reset();
             State.EwTriangulationManager.ResetMission();
             State.EwElintJournal.ClearAll();
+            State.EwWarningManager.ResetMission();
+            UI.EwWarningAudio.ResetMission();
         }
 
         internal static void Shutdown()

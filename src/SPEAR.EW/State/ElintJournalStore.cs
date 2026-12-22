@@ -1,6 +1,7 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
+using DynamicEwMod.Physics;
 
 namespace DynamicEwMod.State
 {
@@ -14,6 +15,7 @@ namespace DynamicEwMod.State
         internal int EmitterKey, PlatformKey, BearingDeg;
         internal string BandLabel, State, StrengthLabel, EmitterLabel, PlatformLabel, ReporterName;
         internal bool IsRadar, WarningOnly, Classified;
+        internal WarningSourceKind SourceKind;
         internal float Progress;
         internal SourceKind Source;
     }
@@ -99,7 +101,14 @@ namespace DynamicEwMod.State
                     next.EmitterLabel = next.Classified ? "Datalink relay" : "Unknown datalink";
                 }
                 else if (!next.Classified || string.IsNullOrEmpty(next.EmitterLabel))
-                    next.EmitterLabel = next.IsRadar ? "Unknown radar" : "Unknown jammer";
+                {
+                    if (next.SourceKind == WarningSourceKind.ActiveSeeker || next.State == "PITBULL")
+                        next.EmitterLabel = "Unknown seeker";
+                    else if (next.SourceKind == WarningSourceKind.MawsPlume || next.State == "MAWS")
+                        next.EmitterLabel = "IR/UV plume";
+                    else
+                        next.EmitterLabel = next.IsRadar ? "Unknown radar" : "Unknown jammer";
+                }
                 if (next.Classified && !Snapshot.Classified) Add(now, JournalEvent.Classified, next.State);
                 if (!first && Snapshot.State != next.State) Add(now, JournalEvent.StateChanged, next.State);
                 UpdateSource(next, now);
@@ -195,7 +204,8 @@ namespace DynamicEwMod.State
             return oldest;
         }
 
-        internal static bool Alert(string state) => state == "LOCK" || state == "LAUNCH";
+        internal static bool Alert(string state) =>
+            state == "LOCK" || state == "LAUNCH" || state == "PITBULL" || state == "MAWS";
 
         internal void Query(JournalView view, bool alertsOnly, List<Record> results)
         {
