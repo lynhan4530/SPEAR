@@ -1423,21 +1423,7 @@ namespace DynamicEwMod.State
                 }
             }
 
-            if (TryGetTelemetry(unit.UniqueID, out UnitEwTelemetry tel) && tel.IsCurrentlyJammed(GameTime.missionElapsedTime))
-            {
-                if (activeJammerCount == 0)
-                {
-                    activeJammerCount = tel.ActiveJammerCount > 0 ? tel.ActiveJammerCount : 1;
-                    dominantBearingDeg = tel.DominantJammerBearingDeg;
-                    dominantSourceName = "Active Jammer";
-                }
-                if (tel.WorstRangeLossPct > corridorLossPct &&
-                    GetEffectiveRadarMode(unit, radar, in profile) != RadarEnergyMode.BurnThrough)
-                {
-                    corridorLossPct = tel.WorstRangeLossPct;
-                }
-            }
-
+            // Keep the crew's recent scan history separate from this radar's live spectrum.
             _liveJammerScratch.Clear();
             return activeJammerCount > 0;
         }

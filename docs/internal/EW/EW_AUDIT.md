@@ -83,4 +83,12 @@ The [ITU spectrum monitoring handbook](https://www.itu.int/dms_pub/itu-r/opb/hdb
 
 ## Verification
 
+### Live follow-up on finding 45
+
+The initial fix in `ff220d8` still showed interference after a cease order. Sea Power clears the two target fields before refreshing the sensor's `Jams` flag. While paused, that flag could stay true. The live panel also copied the unit's worst recent radar loss for up to 15 seconds, even with no current source. The cease hook now synchronizes the flag after both destinations clear. The live panel and formation indicators evaluate current sources separately from the crew's recent scan history.
+
+The [network case](../../../tests/qa/SPEAR-AIO-Network.json) measures the active count on the paused frame and corridor loss four mission seconds later. On the original build those assertions failed with one active source and 93.28% loss. The expected values are zero for both. The earlier positive checks keep a missing jammer from passing the test.
+
+After rebuilding and deploying the follow-up fix, `SPEAR-AIO-Network` passed (`20261222_142936_849_suite`, 1/1 passed, 27.9s, 55.2 FPS, 0 bridge/DynamicEW/patch errors): `tico_jammed_balanced` = 81.78%, `era_contrast` = 95.55% vs 81.78%, `burn_through_reduces_loss` = 76.03% vs 81.78%, `cease_while_paused` = 0, and `no_historical_loss` = 0. Post-cease UI screenshot (`20261222_143027_325_capture`) confirmed `SPECTRUM CLEAR` and `0%` corridor loss while keeping recent scan history (`Last heard 4 s ago`).
+
 Run `dotnet run --project tests/SPEAR.EW.Tests -c Release` for the portable suite. Run `scripts/build-package.ps1` for all pillars and packaging. Use the [ELINT fixture](../../../tests/manual/SPEAR-ESM-02-Live-ELINT.ini), [passive checks](ESM_MANUAL_TEST.md), [relay checks](COMMS_RELAY_MANUAL_TEST.md) and [crew checks](AUTO_EW_CREW_MANUAL_TEST.md) for integration follow-up. The portable suite uses a mirror of the game's frequency enum. Recheck it when refreshing the game reference.

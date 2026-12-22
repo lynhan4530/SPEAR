@@ -3693,7 +3693,8 @@ namespace DynamicEwMod.UI
                 if (ship == null || ship.IsDestroyed) return;
                 float rng = GetActiveSearchRangeNm(ship, out bool steer, out SensorSystemRadar sRad, out RadarEwProfile sProf);
                 bool emcon = ship.Emcon.Value || rng <= 0.5f;
-                bool jammed = EwUnitStateManager.TryGetTelemetry(ship.UniqueID, out UnitEwTelemetry t) && t.IsCurrentlyJammed(GameTime.missionElapsedTime);
+                bool jammed = !emcon && EwUnitStateManager.EvaluateLiveIncomingJammers(
+                    ship, sRad, in sProf, out _, out _, out _, out _, out _);
 
                 dot.Background = emcon ? BrushTextAmber : (jammed ? BrushRed : BrushGreen);
                 if (emcon)

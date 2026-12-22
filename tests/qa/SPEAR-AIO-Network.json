@@ -14,7 +14,12 @@
     { "action": "snapshot_ew", "unit": "Spruance", "alias": "spruance_balanced" },
     { "action": "set_radar_posture", "unit": "Ticonderoga", "mode": "BurnThrough" },
     { "action": "snapshot_ew", "unit": "Ticonderoga", "alias": "tico_burn" },
-    { "action": "screenshot", "label": "burn_through", "selectUnit": "Ticonderoga", "mapMode": "map", "openEwTab": true }
+    { "action": "screenshot", "label": "burn_through", "selectUnit": "Ticonderoga", "mapMode": "map", "openEwTab": true },
+    { "action": "set_radar_posture", "unit": "Ticonderoga", "mode": "Balanced" },
+    { "action": "order_jam", "sourceUnit": "Tu-16P", "stop": true },
+    { "action": "snapshot_ew", "unit": "Ticonderoga", "alias": "tico_ceased_paused" },
+    { "action": "wait_mission_seconds", "seconds": 4, "timeScale": 1.0, "pauseAfter": true },
+    { "action": "snapshot_ew", "unit": "Ticonderoga", "alias": "tico_ceased_recent" }
   ],
   "assertions": [
     {
@@ -60,6 +65,24 @@
       "metric": "corridorLossPct",
       "operator": "lt",
       "minDelta": 1.0
+    },
+    {
+      "id": "cease_while_paused",
+      "description": "Canceling the order removes the live jammer before the next simulation tick",
+      "kind": "ew_metric",
+      "snapshot": "tico_ceased_paused",
+      "radarFilter": "SPY-1A",
+      "metric": "activeIncomingJammerCount",
+      "max": 0
+    },
+    {
+      "id": "no_historical_loss",
+      "description": "Recent radar history cannot restore corridor loss after cessation",
+      "kind": "ew_metric",
+      "snapshot": "tico_ceased_recent",
+      "radarFilter": "SPY-1A",
+      "metric": "corridorLossPct",
+      "max": 0
     },
     {
       "id": "perf_and_logs",

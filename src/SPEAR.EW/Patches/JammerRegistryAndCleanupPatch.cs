@@ -109,7 +109,12 @@ namespace DynamicEwMod.Patches
         [HarmonyPostfix]
         private static void EcmCeaseOffensiveJamPostfix(ECM __instance)
         {
-            EwMultiPodAndSurgeManager.OnPodCeaseJam(__instance?._parentECMSystem);
+            SensorSystemECM pod = __instance?._parentECMSystem;
+            if (pod == null) return;
+            // Native cease clears both destinations, but OnUpdate won't refresh Jams while paused.
+            if (EwConfig.EnableMod && pod._associatedTarget == null && !pod._geoPositionTargeted && pod.Jams.Value)
+                pod.Jams.Value = false;
+            EwMultiPodAndSurgeManager.OnPodCeaseJam(pod);
         }
 
         [HarmonyPatch(typeof(JamTask), "OnExecute")]

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Canceling a jammer while paused now clears the live EW reading. Recent radar scans no longer make a canceled jammer appear active or restore its range loss.
 - Fixed EW frequency masks so C-band remains selectable and X, Ku, K and Ka stay distinct in jamming, relay checks and the unit panel. Passive fixes require working receivers. RWR reports, shared bearings and the friendly 3D profile respect contact information.
 - Fixed automatic EW orders, pod and EMCON ownership, crew eligibility, mission resets and profile validation. See the [EW audit and regression checklist](docs/internal/EW/EW_AUDIT.md).
 
