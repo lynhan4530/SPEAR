@@ -6,12 +6,12 @@
 
 | Module | What it does in-game | Guide |
 | --- | --- | --- |
-| **DynamicRCS** | Realistic aspect- and loadout-dependent Radar Cross Section signatures | [DynamicRCS Guide](docs/guides/rcs.md) |
-| **DynamicIR** | Dynamic infrared/thermal signatures, plume heating, and DIRCM effects | [DynamicIR Guide](docs/guides/ir.md) |
-| **CEC** | Realistic per-standard datalink horizons, 1-hop OTH relay, and battle-damage degradation | [CEC Guide](docs/guides/cec.md) |
-| **DynamicEW** | Directional jamming, anti-jam comms relay, counter-ARM, Auto-EW Crew, and live ELINT | [DynamicEW Guide](docs/guides/ew.md) |
-| **Seeker** | RF look-down clutter, Doppler notch, multipath, blind 3D INS coast, and zero-dice physical chaff & active RF decoys | [Seeker Guide](docs/guides/seeker.md) |
-| **Radar** | Clutter, Doppler notch, multipath, ITU-R weather, FCR coast memory, planar array scan loss, scan cadence, and zenith cone of silence | [Radar Guide](docs/guides/radar.md) |
+| **DynamicRCS** | Realistic aspect- and loadout-dependent Radar Cross Section signatures | [DynamicRCS Guide](https://github.com/lynhan4530/SPEAR/wiki/DynamicRCS) |
+| **DynamicIR** | Dynamic infrared/thermal signatures, plume heating, and DIRCM effects | [DynamicIR Guide](https://github.com/lynhan4530/SPEAR/wiki/DynamicIR) |
+| **CEC** | Realistic per-standard datalink horizons, 1-hop OTH relay, and battle-damage degradation | [CEC Guide](https://github.com/lynhan4530/SPEAR/wiki/CEC) |
+| **DynamicEW** | Directional jamming, anti-jam comms relay, counter-ARM, Auto-EW Crew, and live ELINT | [DynamicEW Guide](https://github.com/lynhan4530/SPEAR/wiki/DynamicEW) |
+| **Seeker** | RF look-down clutter, Doppler notch, multipath, blind 3D INS coast, and zero-dice physical chaff & active RF decoys | [Seeker Guide](https://github.com/lynhan4530/SPEAR/wiki/Seeker) |
+| **Radar** | Clutter, Doppler notch, multipath, ITU-R weather, FCR coast memory, planar array scan loss, scan cadence, and zenith cone of silence | [Radar Guide](https://github.com/lynhan4530/SPEAR/wiki/Radar) |
 
 ## Quick Install
 
@@ -21,7 +21,7 @@
    > [!TIP]
    > Disable the four standalone mods for the full integrated experience. If you leave a standalone mod enabled, SPEAR automatically yields that module to the standalone version.
 
-See [Getting Started](docs/guides/getting-started.md) for settings migration and troubleshooting.
+See [Getting Started](https://github.com/lynhan4530/SPEAR/wiki/Getting-Started) for settings migration and troubleshooting.
 
 ## In-Game Controls
 

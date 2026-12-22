@@ -2,7 +2,7 @@
 
 > **Status:** Implemented, Offline-Verified (`347/347`, `0 B` GC) & Live QA `RD3-01`–`RD3-11` Passed + 3 Post-QA Fixes Applied (2026-12-21)  
 > **Scope:** Unified `SPEAR.Game.dll` (`SPEAR.Core` + `SPEAR.Radar` + `SPEAR.Seeker` `[DL CUE]` seam + `tests/SPEAR.Radar.Tests/`)  
-> **Related Docs:** [Discovery & Analysis](RADAR_DISCOVERY_AND_ANALYSIS.md) · [Phase 1 Spec](PHASE_1_RADAR_PROPAGATION.md) · [Phase 2 Spec](PHASE_2_ANTENNA_AND_SCAN.md) · [Player Guide](../../guides/radar/tracking-and-sensor-info.md) · [Shared Foundation](../Shared/RADAR_AND_SEEKER.md)
+> **Related Docs:** [Discovery & Analysis](RADAR_DISCOVERY_AND_ANALYSIS.md) · [Phase 1 Spec](PHASE_1_RADAR_PROPAGATION.md) · [Phase 2 Spec](PHASE_2_ANTENNA_AND_SCAN.md) · [Player Guide](https://github.com/lynhan4530/SPEAR/wiki/Radar-Tracking-and-Sensor-Info) · [Shared Foundation](../Shared/RADAR_AND_SEEKER.md)
 
 ---
 

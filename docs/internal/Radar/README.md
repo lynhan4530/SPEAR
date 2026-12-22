@@ -1,6 +1,6 @@
 # Radar
 
-[All SPEAR documentation](../../README.md) · [Player Guide](../../guides/radar.md)
+[All SPEAR documentation](../../README.md) · [Player Guide](https://github.com/lynhan4530/SPEAR/wiki/Radar)
 
 ## Documents
 

@@ -1,17 +1,17 @@
 # SPEAR Documentation
 
-Documentation is split into **Player & GitHub Guides** (quick to read) and **Internal Reference** (for developers and AI agents).
+Player guides live on the **[SPEAR GitHub Wiki](https://github.com/lynhan4530/SPEAR/wiki)**. This folder holds **Internal Reference** documentation for developers and AI agents.
 
-## Player & GitHub Guides
+## Player Guides (GitHub Wiki)
 
-- [Getting Started](guides/getting-started.md) — Installation, mod load order, and settings
-- [Pillars Overview](guides/pillars.md) — Quick summary of all SPEAR modules
-- [DynamicRCS](guides/rcs.md) — Radar signatures, external stores, and RCS diagnostics
-- [DynamicIR](guides/ir.md) — Dual-band thermal signatures, seekers, and IR diagnostics
-- [CEC](guides/cec.md) — Network datalink sharing, realistic horizons, and battle-damage degradation
-- [DynamicEW](guides/ew.md) — Electronic warfare, anti-jam comms relay, counter-ARM, Auto-EW Crew, ESM, and live ELINT
-- [Seeker](guides/seeker.md) — RF propagation, antenna kinematics, blind 3D INS coast, and physical chaff / active RF decoys
-- [Radar](guides/radar.md) — Propagation, clutter, weather, FCR memory, planar array scan loss, scan cadence, and elevation cone of silence
+- [Getting Started](https://github.com/lynhan4530/SPEAR/wiki/Getting-Started) — Installation, mod load order, and settings
+- [Pillars Overview](https://github.com/lynhan4530/SPEAR/wiki/Pillars-Overview) — Quick summary of all SPEAR modules
+- [DynamicRCS](https://github.com/lynhan4530/SPEAR/wiki/DynamicRCS) — Radar signatures, external stores, and RCS diagnostics
+- [DynamicIR](https://github.com/lynhan4530/SPEAR/wiki/DynamicIR) — Dual-band thermal signatures, seekers, and IR diagnostics
+- [CEC](https://github.com/lynhan4530/SPEAR/wiki/CEC) — Network datalink sharing, realistic horizons, and battle-damage degradation
+- [DynamicEW](https://github.com/lynhan4530/SPEAR/wiki/DynamicEW) — Electronic warfare, anti-jam comms relay, counter-ARM, Auto-EW Crew, ESM, and live ELINT
+- [Seeker](https://github.com/lynhan4530/SPEAR/wiki/Seeker) — RF propagation, antenna kinematics, blind 3D INS coast, and physical chaff / active RF decoys
+- [Radar](https://github.com/lynhan4530/SPEAR/wiki/Radar) — Propagation, clutter, weather, FCR memory, planar array scan loss, scan cadence, and elevation cone of silence
 
 ## Internal & Agent Reference
 
