@@ -150,6 +150,21 @@ namespace DynamicEwMod.State
             typeof(VoiceMessage).GetField("_simultaneousVoiceovers", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly AccessTools.FieldRef<SensorSystem, SensorSystem.State> RefSensorState =
             CreateSensorStateRef();
+        private static readonly Func<ObjectBase, Missile, bool> CallIgnoresMissile =
+            CreateIgnoresMissileDelegate();
+
+        private static Func<ObjectBase, Missile, bool> CreateIgnoresMissileDelegate()
+        {
+            try
+            {
+                MethodInfo mi = AccessTools.Method(typeof(ObjectBase), "IgnoresMissile", new[] { typeof(Missile) });
+                return mi != null ? AccessTools.MethodDelegate<Func<ObjectBase, Missile, bool>>(mi, virtualCall: true) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         private static AccessTools.FieldRef<SensorSystem, SensorSystem.State> CreateSensorStateRef()
         {
@@ -280,13 +295,17 @@ namespace DynamicEwMod.State
 
                 if (obj is Missile m)
                 {
-                    if (m._ap == null || m.ConnectionLostForever.Value)
+                    if (m._ap == null)
                         continue;
 
+                    // Do NOT skip m.ConnectionLostForever.Value here: LocalTerminalOnly=True missiles (e.g. AIM-120D3)
+                    // sever the launcher datalink upon entering TerminalApproach (Missile.cs:925-931) while continuing
+                    // autonomous terminal homing on their own active seeker and/or burning motor plume.
                     SeekerBase seeker = m._seeker;
                     bool isArhActive = seeker != null &&
                                        seeker._guidanceType == AmmunitionParameters.GuidanceType.ActiveRadarHoming &&
-                                       seeker.isActive();
+                                       seeker.isActive() &&
+                                       !m._seekerMalfunction.Value;
                     bool motorBurning = m.IsMotorBurning;
 
                     // Include all alive non-lost missiles so dual-band EODAS/IRST can detect post-burnout glide
@@ -1149,6 +1168,88 @@ namespace DynamicEwMod.State
             {
                 _isSyncingNativeFields = false;
             }
+        }
+
+        private static bool IsAutonomousSeekerGuidance(AmmunitionParameters.GuidanceType guidance)
+        {
+            switch (guidance)
+            {
+                case AmmunitionParameters.GuidanceType.ActiveRadarHoming:
+                case AmmunitionParameters.GuidanceType.IRHoming:
+                case AmmunitionParameters.GuidanceType.AntiRadiationHoming:
+                case AmmunitionParameters.GuidanceType.TVHoming:
+                case AmmunitionParameters.GuidanceType.ActiveSonarHoming:
+                case AmmunitionParameters.GuidanceType.ActivePassiveSonarHoming:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Vanilla ObjectBase.CheckForThreateningMissile (ObjectBase.cs:7450) filters out every missile with
+        /// ConnectionLostForever == true, which drops LocalTerminalOnly=True autonomous ARH/IR missiles (e.g. AIM-120D3)
+        /// the moment they go Pitbull and sever launcher datalink. Re-evaluates ThreateningMissile with vanilla's exact
+        /// priority/distance ordering only when a warned missile in _dangerousMissiles has ConnectionLostForever == true.
+        /// </summary>
+        internal static void ReconcileAutonomousThreateningMissile(ObjectBase unit)
+        {
+            if (unit == null || unit._dangerousMissiles == null || unit._dangerousMissiles.Count == 0)
+                return;
+
+            List<Missile> dangerous = unit._dangerousMissiles;
+            bool hasAutonomousLostLink = false;
+            for (int i = 0; i < dangerous.Count; i++)
+            {
+                Missile m = dangerous[i];
+                if (m != null && !m.IsDestroyed && m.ConnectionLostForever.Value && IsEligibleThreat(m))
+                {
+                    hasAutonomousLostLink = true;
+                    break;
+                }
+            }
+
+            if (!hasAutonomousLostLink)
+                return;
+
+            Vector3 unitPos = unit.transform.position;
+            Missile best = null;
+            int bestRank = int.MaxValue;
+            float bestDistSq = float.PositiveInfinity;
+
+            for (int i = 0; i < dangerous.Count; i++)
+            {
+                Missile m = dangerous[i];
+                if (m == null || !IsEligibleThreat(m))
+                    continue;
+
+                bool ignores = CallIgnoresMissile != null && CallIgnoresMissile(unit, m);
+                int rank = (m.CurrentTarget != unit || m._targetLost || ignores) ? 1 : 0;
+                float distSq = (unitPos - m.transform.position).sqrMagnitude;
+
+                if (best == null || rank < bestRank || (rank == bestRank && distSq < bestDistSq))
+                {
+                    best = m;
+                    bestRank = rank;
+                    bestDistSq = distSq;
+                }
+            }
+
+            unit.ThreateningMissile = best;
+        }
+
+        private static bool IsEligibleThreat(Missile m)
+        {
+            SeekerBase seeker = m._seeker;
+            return WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: m.IsDestroyed,
+                hasControl: m._hasControl,
+                connectionLostForever: m.ConnectionLostForever.Value,
+                isLocalTerminalOnly: m._ap != null && m._ap._localTerminalOnly,
+                isAutonomousSeeker: seeker != null && IsAutonomousSeekerGuidance(seeker._guidanceType),
+                isSeekerActive: seeker != null && seeker.isActive(),
+                seekerMalfunction: m._seekerMalfunction.Value,
+                targetLost: m._targetLost);
         }
 
         internal static void SyncRwrBearingsForUnit(ObjectBase unit)

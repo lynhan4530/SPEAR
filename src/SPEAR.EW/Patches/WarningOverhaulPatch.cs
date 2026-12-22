@@ -38,6 +38,16 @@ namespace DynamicEwMod.Patches
             __result = EwWarningManager.IsMissileDetectedByUnit(target, __instance);
         }
 
+        [HarmonyPatch(typeof(ObjectBase), nameof(ObjectBase.CheckForThreateningMissile))]
+        [HarmonyPostfix]
+        private static void ObjectBaseCheckForThreateningMissilePostfix(ObjectBase __instance)
+        {
+            if (!EwConfig.EnableMod || __instance == null)
+                return;
+
+            EwWarningManager.ReconcileAutonomousThreateningMissile(__instance);
+        }
+
         [HarmonyPatch(typeof(Taskforce), nameof(Taskforce.updateDataLinkStart))]
         [HarmonyPostfix]
         private static void TaskforceUpdateDataLinkStartPostfix(Taskforce __instance)

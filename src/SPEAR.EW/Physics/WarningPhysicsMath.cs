@@ -563,6 +563,25 @@ namespace DynamicEwMod.Physics
             return (float)Math.Round(raw * 10.0f) * 0.1f;
         }
 
+        public static bool IsMissileEligibleAsThreat(
+            bool isDestroyed,
+            bool hasControl,
+            bool connectionLostForever,
+            bool isLocalTerminalOnly,
+            bool isAutonomousSeeker,
+            bool isSeekerActive,
+            bool seekerMalfunction,
+            bool targetLost)
+        {
+            if (isDestroyed || !hasControl)
+                return false;
+            if (!connectionLostForever)
+                return true;
+            // LocalTerminalOnly=True severs the launcher datalink on entering TerminalApproach (Missile.cs:925-931)
+            // while the missile continues autonomous terminal homing on its own active/passive seeker.
+            return isLocalTerminalOnly && isAutonomousSeeker && isSeekerActive && !seekerMalfunction && !targetLost;
+        }
+
         private static float Clamp(float v, float min, float max) =>
             v < min ? min : (v > max ? max : v);
     }

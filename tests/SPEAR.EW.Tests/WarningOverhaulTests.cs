@@ -227,7 +227,45 @@ namespace EwCalibrationTest
                    mawsRec.EmitterLabel != "Unknown jammer",
                 "Warning.JournalLabels", "Pitbull labeled Unknown seeker and MAWS labeled IR/UV plume");
 
-            // 12. Zero-GC check on WarningPhysicsMath hot loop.
+            // 12. LocalTerminalOnly autonomous seeker threat eligibility (e.g. AIM-120D3 severs launcher datalink at pitbull).
+            Assert(WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: false,
+                isLocalTerminalOnly: false, isAutonomousSeeker: false, isSeekerActive: false,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NormalActive", "live link");
+            Assert(WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.LocalTerminalAutonomous", "local terminal ARH");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: true, targetLost: false), "Warning.Threat.MalfunctionExcluded", "malfunction");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: true), "Warning.Threat.TargetLostExcluded", "target lost");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: false,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.InactiveSeekerExcluded", "inactive seeker");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: false, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NonLocalLostLinkExcluded", "non-local lost link");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: false, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NonAutonomousExcluded", "SARH/non-autonomous");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: true, hasControl: true, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.DestroyedExcluded", "destroyed");
+            Assert(!WarningPhysicsMath.IsMissileEligibleAsThreat(
+                isDestroyed: false, hasControl: false, connectionLostForever: true,
+                isLocalTerminalOnly: true, isAutonomousSeeker: true, isSeekerActive: true,
+                seekerMalfunction: false, targetLost: false), "Warning.Threat.NoControlExcluded", "no control");
+
+            // 13. Zero-GC check on WarningPhysicsMath hot loop.
             float acc = 0f;
             acc += WarningPhysicsMath.AngularDifferenceDeg(359f, 1f);
             acc += WarningPhysicsMath.QuantizeBearing(123f, 25f, ReceiverTier.EarlyDigital, 42, 7, out _);
