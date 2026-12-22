@@ -3,6 +3,7 @@ using DynamicEwMod.Config;
 using DynamicEwMod.State;
 using HarmonyLib;
 using SeaPower;
+using SeapowerUI;
 
 namespace DynamicEwMod.Patches
 {
@@ -79,6 +80,21 @@ namespace DynamicEwMod.Patches
         private static bool RegisterRadarLockWarningSourcePrefix()
         {
             return !EwConfig.EnableMod;
+        }
+
+        [HarmonyPatch(typeof(RadarIlluminationWarning), nameof(RadarIlluminationWarning.Update))]
+        [HarmonyPrefix]
+        private static bool RadarIlluminationWarningUpdatePrefix(RadarIlluminationWarning __instance)
+        {
+            if (!EwConfig.EnableMod)
+                return true;
+
+            // Suppress vanilla's hardcoded red cone without clearing unit._rwrBearings
+            // (AI evasion and EwAutoCrewManager still read _rwrBearings).
+            if (__instance?.Arcs != null && __instance.Arcs.Count > 0)
+                __instance.Arcs.Clear();
+
+            return false;
         }
     }
 }

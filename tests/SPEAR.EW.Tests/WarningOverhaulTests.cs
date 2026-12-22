@@ -139,12 +139,35 @@ namespace EwCalibrationTest
                    WarningPhysicsMath.DisplayPriority(WarningThreatState.Launch) > WarningPhysicsMath.DisplayPriority(WarningThreatState.Lock),
                 "Warning.DisplayPriority", "Pitbull > MawsPlume > Launch > Lock for map wedges and audio");
 
-            // 10. Adaptive wedge range across zoom levels 2..16 and latitudes 0..70 deg.
-            float z2 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(2f, 0.0, 48f);
-            float z8 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(8f, 35.0, 48f);
-            float z16 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(16f, 70.0, 48f);
-            Assert(z2 == 12.0f && z8 > 0.004f && z8 < 12.0f && z16 >= 0.004f && z16 < z8,
-                "Warning.AdaptiveWedge", $"Clamped [0.004, 12.0] and shrinks monotonically with zoom ({z2:0.###} > {z8:0.###} > {z16:0.###})");
+            // 10. Adaptive cone range across zoom levels 2..16 and latitudes 0..70 deg.
+            float z2 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(2f, 0.0, WarningPhysicsMath.SelectedConeTargetPx);
+            float z8 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(8f, 35.0, WarningPhysicsMath.SelectedConeTargetPx);
+            float z8Fleet = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(8f, 35.0, WarningPhysicsMath.FleetConeTargetPx);
+            float z16 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(16f, 70.0, WarningPhysicsMath.SelectedConeTargetPx);
+            Assert(z2 == 12.0f && z8 > 0.004f && z8 < 12.0f && z8Fleet < z8 && z16 >= 0.004f && z16 < z8,
+                "Warning.AdaptiveWedge", $"Clamped [0.004, 12.0], selected > fleet, shrinks monotonically with zoom ({z2:0.###} > {z8:0.###} > {z16:0.###})");
+
+            // 10b. Crisp replacement cone width and coarse sector-error arc rules.
+            Assert(WarningPhysicsMath.ComputeConeWidthDeg(5f) == WarningPhysicsMath.PrecisionConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(12.5f) == WarningPhysicsMath.DefaultConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(22.5f) == WarningPhysicsMath.CoarseConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(90f) == WarningPhysicsMath.CoarseConeWidthDeg &&
+                   WarningPhysicsMath.ComputeConeWidthDeg(float.NaN) == WarningPhysicsMath.DefaultConeWidthDeg,
+                "Warning.ConeWidth", "Crisp narrow cone widths (14/16/18 deg) without dome inflation");
+            Assert(!WarningPhysicsMath.ShouldShowSectorErrorArc(5f) &&
+                   !WarningPhysicsMath.ShouldShowSectorErrorArc(12.5f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArc(22.5f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArc(45f) &&
+                   WarningPhysicsMath.ShouldShowSectorErrorArc(90f) &&
+                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(22.5f) == 22.5f &&
+                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(45f) == 45f &&
+                   WarningPhysicsMath.ComputeSectorErrorHalfSpanDeg(135f) == 90f,
+                "Warning.SectorArc", "Thin sector-error arc shown only for coarse receivers (>=20 deg half-error), capped at +-90 deg");
+            WarningPhysicsMath.ComputeSphericalArcPoint(0.0, 0.0, 0.0, 1.0, out double nLat, out double nLon);
+            WarningPhysicsMath.ComputeSphericalArcPoint(0.0, 179.5, 90.0, 1.0, out double eLat, out double eLon);
+            Assert(Math.Abs(nLat - 1.0) < 1e-4 && Math.Abs(nLon) < 1e-4 &&
+                   Math.Abs(eLat) < 1e-4 && Math.Abs(eLon - (-179.5)) < 1e-4,
+                "Warning.SphericalArc", $"Great-circle arc point handles north and antimeridian wraparound ({eLat:0.###}, {eLon:0.###})");
 
             // 11. ElintJournalStore Alert and non-radar labels (Pitbull seeker & MAWS plume).
             Assert(ElintJournalStore.Alert("LOCK") &&
@@ -190,8 +213,14 @@ namespace EwCalibrationTest
                 acc += WarningPhysicsMath.QuantizeBearing(i * 0.5f, 25f, ReceiverTier.EarlyDigital, i, 7, out _);
                 if (WarningPhysicsMath.EvaluateRadarIlluminationAngle(false, 1.2f, 1.1f, 15f))
                     acc += 1f;
-                acc += WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(9f, 45.0, 40f);
+                acc += WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(9f, 45.0, WarningPhysicsMath.SelectedConeTargetPx);
                 acc += WarningPhysicsMath.ComputePulseAlphaFactor(WarningThreatState.Pitbull, i * 0.05);
+                acc += WarningPhysicsMath.ComputeConeWidthDeg(i % 2 == 0 ? 5f : 45f);
+                if (WarningPhysicsMath.ShouldShowSectorErrorArc(45f))
+                {
+                    WarningPhysicsMath.ComputeSphericalArcPoint(35.0, 20.0, i * 0.1, 0.5, out double la, out double lo);
+                    acc += (float)(la + lo) * 0.0001f;
+                }
             }
             long alloc = GC.GetAllocatedBytesForCurrentThread() - startBytes;
             Assert(alloc == 0 && acc > 0f, "Warning.ZeroGc", $"{alloc} bytes");

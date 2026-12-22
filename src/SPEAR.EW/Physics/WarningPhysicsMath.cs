@@ -46,6 +46,13 @@ namespace DynamicEwMod.Physics
         public const float MaxSeekerWideFovDeg = 45.0f;
 
         public const float CoarseBearingThresholdDeg = 45.0f;
+        public const float CoarseSectorArcThresholdDeg = 20.0f;
+        public const float MaxSectorArcHalfSpanDeg = 90.0f;
+        public const float PrecisionConeWidthDeg = 14.0f;
+        public const float DefaultConeWidthDeg = 16.0f;
+        public const float CoarseConeWidthDeg = 18.0f;
+        public const float SelectedConeTargetPx = 38.0f;
+        public const float FleetConeTargetPx = 28.0f;
         public const float DefaultPlumeRangeNm = 15.0f;
         public const float DefaultDualBandPlumeRangeNm = 18.0f;
         public const float DefaultDualBandGlideRangeNm = 6.5f;
@@ -442,6 +449,67 @@ namespace DynamicEwMod.Physics
             if (rangeDeg < minDeg) return minDeg;
             if (rangeDeg > maxDeg) return maxDeg;
             return (float)rangeDeg;
+        }
+
+        public static float ComputeConeWidthDeg(float halfErrorDeg)
+        {
+            if (float.IsNaN(halfErrorDeg) || float.IsInfinity(halfErrorDeg))
+                return DefaultConeWidthDeg;
+            if (halfErrorDeg <= 6.0f)
+                return PrecisionConeWidthDeg;
+            if (halfErrorDeg >= CoarseSectorArcThresholdDeg)
+                return CoarseConeWidthDeg;
+            return DefaultConeWidthDeg;
+        }
+
+        public static bool ShouldShowSectorErrorArc(float halfErrorDeg) =>
+            !float.IsNaN(halfErrorDeg) &&
+            !float.IsInfinity(halfErrorDeg) &&
+            halfErrorDeg >= CoarseSectorArcThresholdDeg;
+
+        public static float ComputeSectorErrorHalfSpanDeg(float halfErrorDeg)
+        {
+            if (float.IsNaN(halfErrorDeg) || float.IsInfinity(halfErrorDeg))
+                return CoarseSectorArcThresholdDeg;
+            return Clamp(halfErrorDeg, CoarseSectorArcThresholdDeg, MaxSectorArcHalfSpanDeg);
+        }
+
+        public static void ComputeSphericalArcPoint(
+            double centerLatDeg,
+            double centerLonDeg,
+            double bearingDeg,
+            double angularRadiusDeg,
+            out double outLatDeg,
+            out double outLonDeg)
+        {
+            const double DegToRad = Math.PI / 180.0;
+            const double RadToDeg = 180.0 / Math.PI;
+
+            double lat1 = centerLatDeg * DegToRad;
+            double lon1 = centerLonDeg * DegToRad;
+            double brg = bearingDeg * DegToRad;
+            double dist = angularRadiusDeg * DegToRad;
+
+            double sinLat1 = Math.Sin(lat1);
+            double cosLat1 = Math.Cos(lat1);
+            double sinDist = Math.Sin(dist);
+            double cosDist = Math.Cos(dist);
+
+            double sinLat2 = sinLat1 * cosDist + cosLat1 * sinDist * Math.Cos(brg);
+            if (sinLat2 > 1.0) sinLat2 = 1.0;
+            else if (sinLat2 < -1.0) sinLat2 = -1.0;
+
+            double lat2 = Math.Asin(sinLat2);
+            double y = Math.Sin(brg) * sinDist * cosLat1;
+            double x = cosDist - sinLat1 * sinLat2;
+            double lon2 = lon1 + Math.Atan2(y, x);
+
+            double lonDeg = lon2 * RadToDeg;
+            while (lonDeg > 180.0) lonDeg -= 360.0;
+            while (lonDeg < -180.0) lonDeg += 360.0;
+
+            outLatDeg = lat2 * RadToDeg;
+            outLonDeg = lonDeg;
         }
 
         public static float ComputePulseAlphaFactor(WarningThreatState state, double unscaledTime)

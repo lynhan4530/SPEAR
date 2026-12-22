@@ -168,10 +168,12 @@ namespace DynamicEwMod.State
         private static double _lastTickUnscaledTime = double.NegativeInfinity;
         private static double _lastCrossUnitLockVoiceTime = double.NegativeInfinity;
         private static ulong _tickStamp;
+        private static uint _dataVersion;
         private static bool _hasAnyPlayerPulsing;
         private static bool _isSyncingNativeFields;
 
         internal static bool HasAnyActivePulsingWedge => _hasAnyPlayerPulsing;
+        internal static uint DataVersion => _dataVersion;
 
         internal static void ResetMission()
         {
@@ -189,6 +191,7 @@ namespace DynamicEwMod.State
             _lastTickUnscaledTime = double.NegativeInfinity;
             _lastCrossUnitLockVoiceTime = double.NegativeInfinity;
             _tickStamp = 0;
+            unchecked { _dataVersion++; }
             _hasAnyPlayerPulsing = false;
             _isSyncingNativeFields = false;
             MawsEquipmentResolver.ResetMission();
@@ -242,6 +245,7 @@ namespace DynamicEwMod.State
             }
 
             _hasAnyPlayerPulsing = anyPulsing;
+            unchecked { _dataVersion++; }
         }
 
         private static void CollectActiveEmitters(List<ObjectBase> allObjects)

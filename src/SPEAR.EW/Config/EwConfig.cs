@@ -508,7 +508,7 @@ namespace DynamicEwMod.Config
             _enableCounterArmDoctrine = settings.Bind("CounterARM", "EnableCounterArmDoctrine", true, "Enable crew-delayed Counter-ARM radar shutoff, 2-site blinking, and SAM self-defense triage for land SAM sites and ground radars.");
             _enableThreeGenArmSeeker = settings.Bind("CounterARM", "EnableThreeGenArmSeeker", true, "Enable 3-generation ARM seeker physics (Gen 1 no-memory/blinking, Gen 2 INS coast, Gen 3 terminal MMW radar).");
             _enableAiCounterArm = settings.Bind("CounterARM", "EnableAiCounterArm", true, "Allow AI land SAM batteries and ground radars to use symmetrical crew-delayed Counter-ARM shutoff and blinking.");
-            _enableMapWarningWedges = settings.Bind("Warnings", "EnableMapWarningWedges", true, "Show RWR/MAWS bearing warning wedges on the 2D tactical map for friendly units (independent of Alt+E overlay).");
+            _enableMapWarningWedges = settings.Bind("Warnings", "EnableMapWarningWedges", true, "Show crisp custom RWR/ESM/MAWS bearing warning cones (replaces vanilla red cone) on the 2D tactical map for friendly units, independent of Alt+E overlay.");
             _enableRwrAudioTones = settings.Bind("Warnings", "EnableRwrAudioTones", true, "Play subtle procedural RWR/MAWS audio tones for the currently selected friendly unit.");
             _rwrAudioVolume = settings.Bind("Warnings", "RwrAudioVolume", 0.35f, "Volume multiplier for procedural selected-unit RWR/MAWS tones (0..1).");
             _enableNativeWarningVoice = settings.Bind("Warnings", "EnableNativeWarningVoice", true, "Allow native Sea Power spoken voice callouts for lock, launch, Pitbull, and MAWS warnings.");
