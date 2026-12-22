@@ -4,7 +4,7 @@
 > **Primary Test Mission (100% Vanilla Base Game):** [SPEAR-EW-CommsRelay-01.ini](../../../tests/manual/SPEAR-EW-CommsRelay-01.ini)  
 > **Focused M03/M04 Mission (requires `EA-37B-Compass-Call`):** [SPEAR-EW-CommsRelay-02-M03M04.ini](../../../tests/manual/SPEAR-EW-CommsRelay-02-M03M04.ini)  
 > **Companion C2 Mission:** [SPEAR-EW-CompassCall-01-C2Attack.ini](../../../tests/manual/SPEAR-EW-CompassCall-01-C2Attack.ini)  
-> **Design Spec:** [ANTI_JAM_COMMS_RELAY.md](ANTI_JAM_COMMS_RELAY.md) · **Player Guide:** [Comms Relay Guide](../../guides/ew/comms-relay.md)
+> **Design Spec:** [ANTI_JAM_COMMS_RELAY.md](ANTI_JAM_COMMS_RELAY.md) · **Player Guide:** [Comms Relay Guide](https://github.com/lynhan4530/SPEAR/wiki/EW-Comms-Relay)
 
 ---
 

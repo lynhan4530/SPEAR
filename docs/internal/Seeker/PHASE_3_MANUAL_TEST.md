@@ -1,7 +1,7 @@
 # SPEAR.Seeker Phase 3 — Physical Chaff & Active RF Decoys Verification Table
 
 **Spec:** [PHASE_3_PHYSICAL_CHAFF.md](PHASE_3_PHYSICAL_CHAFF.md)  
-**Player Guide:** [Physical Expanding Chaff & Active RF Decoys](../../guides/seeker/physical-chaff.md)  
+**Player Guide:** [Physical Expanding Chaff & Active RF Decoys](https://github.com/lynhan4530/SPEAR/wiki/Seeker-Physical-Chaff)  
 **Base-Game Test Mission:** [SPEAR-Seeker-03-Chaff.ini](../../../tests/manual/SPEAR-Seeker-03-Chaff.ini) *(100% vanilla base-game units, open Ionian Sea `34.00, 18.00`, Sea State 3, live wind)*  
 **Overlay Hotkey:** `Ctrl+Shift+F7` (or **F10 → SPEAR → Seeker**)
 

@@ -29,7 +29,7 @@ Data sources (treat `dist/`, `bin/`, `obj/` as generated; leave vanilla/Workshop
 - **CEC:** edit [data/cec_tables/](data/cec_tables/), then run `python tools/generate_cec_tables.py` (never hand-edit generated rows). Overrides template: [cec_profiles.template.ini](workshop/cec_profiles.template.ini).
 - **EW:** CSVs embedded via [SPEAR.Game.csproj](src/SPEAR.Game/SPEAR.Game.csproj); rebuild after edits.
 
-Cross-pillar/AIO notes: [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATION.md) | Docs index: [docs/README.md](docs/README.md) (keep human guides in `docs/guides/`, internal specs in `docs/internal/<Pillar>/`; see [documentation skill](.agents/skills/documentation/SKILL.md)). For dual-edition fixes, port cleanly to the sibling checkout without bulk-overwriting SPEAR adaptations.
+Cross-pillar/AIO notes: [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATION.md) | Docs index: [docs/README.md](docs/README.md) (player guides live on the [GitHub Wiki](https://github.com/lynhan4530/SPEAR/wiki); internal specs stay in `docs/internal/<Pillar>/`; see [documentation skill](.agents/skills/documentation/SKILL.md)). For dual-edition fixes, port cleanly to the sibling checkout without bulk-overwriting SPEAR adaptations.
 
 ## Runtime & Architecture Rules
 
@@ -47,6 +47,11 @@ Cross-pillar/AIO notes: [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATIO
 - Give each agent its own branch + `git worktree`. Never edit the same working tree concurrently.
 - Pillar lanes: `src/SPEAR.<Pillar>/`, `data/<pillar>_tables/`, `tests/SPEAR.<Pillar>.Tests/`, `docs/internal/<Pillar>/`. Shared files (`src/SPEAR.Core/`, `src/SPEAR.Game/`, `CHANGELOG.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, `AGENTS.md`, `scripts/`) belong to the integrator.
 - Write a brief (scope, exact files, non-goals) before delegating; use [codex-dispatch.ps1](scripts/codex-dispatch.ps1) and [codex-handoff](.agents/skills/codex-handoff/SKILL.md). Review `git diff` before merging.
+
+## Branch & Pull Request Workflow
+
+- **Always branch for new implementations:** Create a dedicated feature/fix branch off `main` before committing any new implementation (never commit or push new implementations directly to `main`).
+- **Always finish via Pull Request:** Push the branch, open a GitHub pull request (`gh pr create`) with a concise summary and verification notes, and merge it into `main` (`gh pr merge`) once checks pass and the work is done. Delete the merged branch after merging.
 
 ## Build, Verify & Deploy
 

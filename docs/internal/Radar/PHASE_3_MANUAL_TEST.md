@@ -6,7 +6,7 @@
 >
 > **Prerequisites:** Latest `SPEAR.Game.dll` deployed (`.\scripts\build-package.ps1`), Sea Power launched with **SPEAR** enabled, open **`Ctrl+Shift+F6`** (`RadarDebugOverlay`).  
 > **Related Specs:** [Phase 1](PHASE_1_RADAR_PROPAGATION.md) · [Phase 2](PHASE_2_ANTENNA_AND_SCAN.md) · [Phase 3](PHASE_3_TRACKING_AND_UI.md)  
-> **Player Guides:** [Radar Overview](../../guides/radar.md) · [Radar Tracking & Sensor Info](../../guides/radar/tracking-and-sensor-info.md)  
+> **Player Guides:** [Radar Overview](https://github.com/lynhan4530/SPEAR/wiki/Radar) · [Radar Tracking & Sensor Info](https://github.com/lynhan4530/SPEAR/wiki/Radar-Tracking-and-Sensor-Info)  
 > **Status:** Live QA `RD3-01`–`RD3-11` passed across all 5 eras (2026-12-21); 3 post-QA fixes applied & deployed (`SPEAR.Game.dll` SHA-256 `D6A5860945B3A21DAC28C6EEFF9C8860E08CC5A3E4418B79D8A1A72117472C6D`; post-fix spot-check & `RD3-12`/`RD3-13` optional re-check)
 
 ## Quick Setup
