@@ -69,7 +69,6 @@ namespace SPEAR.Seeker
             SeekerStateManager.ClearIniFlags();
             SeekerStateManager.Catalog.Clear();
             SeekerStateManager.Classifier.Clear();
-            SeekerStateManager.Countermeasures.Clear();
             SeekerStateManager.IrClassifier.Clear();
             SeekerStateManager.IrDecoys.Clear();
 
@@ -109,13 +108,16 @@ namespace SPEAR.Seeker
             }
             try
             {
-                using Stream stream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.07_Countermeasures.csv");
-                if (stream != null)
+                if (SeekerStateManager.Countermeasures.BuiltInCount == 0)
                 {
-                    using var reader = new StreamReader(stream);
-                    int cmCount = SeekerStateManager.Countermeasures.LoadCsv(reader);
-                    if (cmCount > 0)
-                        logger?.LogInfo($"[Seeker] Loaded {cmCount} countermeasure catalog entries.");
+                    using Stream stream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.07_Countermeasures.csv");
+                    if (stream != null)
+                    {
+                        using var reader = new StreamReader(stream);
+                        int cmCount = SeekerStateManager.Countermeasures.LoadCsv(reader);
+                        if (cmCount > 0)
+                            logger?.LogInfo($"[Seeker] Loaded {cmCount} countermeasure catalog entries.");
+                    }
                 }
                 using Stream irCmStream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.07_Countermeasures.csv");
                 if (irCmStream != null)

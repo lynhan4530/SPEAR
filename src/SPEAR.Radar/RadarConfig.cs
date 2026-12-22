@@ -10,6 +10,7 @@ namespace SPEAR.Radar
         private static ConfigEntry<bool> _enableMultipathAndWaveShadow;
         private static ConfigEntry<bool> _enableSurfaceSeaClutter;
         private static ConfigEntry<bool> _enableWeatherAttenuation;
+        private static ConfigEntry<bool> _enableChaffClutter;
         private static ConfigEntry<bool> _enableFireControlTracking;
         private static ConfigEntry<bool> _enableArrayScanLoss;
         private static ConfigEntry<bool> _enableAntennaScanCadence;
@@ -26,6 +27,7 @@ namespace SPEAR.Radar
         internal static bool EnableMultipathAndWaveShadow => _enableMultipathAndWaveShadow?.Value ?? true;
         internal static bool EnableSurfaceSeaClutter => _enableSurfaceSeaClutter?.Value ?? true;
         internal static bool EnableWeatherAttenuation => _enableWeatherAttenuation?.Value ?? true;
+        internal static bool EnableChaffClutter => _enableChaffClutter?.Value ?? true;
         internal static bool EnableFireControlTracking => _enableFireControlTracking?.Value ?? true;
         internal static bool EnableArrayScanLoss => _enableArrayScanLoss?.Value ?? true;
         internal static bool EnableAntennaScanCadence => _enableAntennaScanCadence?.Value ?? true;
@@ -49,6 +51,8 @@ namespace SPEAR.Radar
                 "Replace vanilla's flat sea-state penalty with RCS-, mast-height-, band-, and maritime-radar-aware sea clutter.");
             _enableWeatherAttenuation = settings.Bind("Propagation", "EnableWeatherAttenuation", true,
                 "Apply exact range-dependent ITU-R P.838-3 two-way rain/snow/fog attenuation below cloud top and Pulse rain clutter.");
+            _enableChaffClutter = settings.Bind("Propagation", "EnableChaffClutter", true,
+                "Apply symmetric 3D passive chaff clutter, STC/sidelobe saturation, two-way radar path attenuation, and one-way CW/SARH illuminator shadowing.");
             _enableFireControlTracking = settings.Bind("Propagation", "EnableFireControlTracking", true,
                 "Evaluate active FireControlRadar tracking against clutter, notch, multipath, and weather with class-scaled coast memory.");
             _enableArrayScanLoss = settings.Bind("Antenna", "EnableArrayScanLoss", true,

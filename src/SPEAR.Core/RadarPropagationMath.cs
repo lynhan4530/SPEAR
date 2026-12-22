@@ -69,6 +69,9 @@ namespace SPEAR.Core
         public readonly bool IsInZenithBlindCone;
         public readonly bool IsInForeAftBlindZone;
         public readonly bool IsHardAntennaBlind;
+        public readonly float ChaffClutterRangeMult;
+        public readonly float ChaffAttenDb;
+        public readonly bool IsChaffDegraded;
 
         public RadarPropagationResult(
             float finalRangeMeters,
@@ -90,7 +93,10 @@ namespace SPEAR.Core
             float elevationDeg = 0f,
             bool isInZenithBlindCone = false,
             bool isInForeAftBlindZone = false,
-            bool isHardAntennaBlind = false)
+            bool isHardAntennaBlind = false,
+            float chaffClutterRangeMult = 1f,
+            float chaffAttenDb = 0f,
+            bool isChaffDegraded = false)
         {
             FinalRangeMeters = finalRangeMeters;
             ClutterMultiplier = clutterMultiplier;
@@ -112,6 +118,9 @@ namespace SPEAR.Core
             IsInZenithBlindCone = isInZenithBlindCone;
             IsInForeAftBlindZone = isInForeAftBlindZone;
             IsHardAntennaBlind = isHardAntennaBlind;
+            ChaffClutterRangeMult = chaffClutterRangeMult;
+            ChaffAttenDb = chaffAttenDb;
+            IsChaffDegraded = isChaffDegraded;
         }
     }
 
@@ -456,6 +465,19 @@ namespace SPEAR.Core
             return MathF.Min(rNcj, MathF.Min(rClut, rJam));
         }
 
+        public static float CombinePowerSumRangeMeters(
+            float r0Meters,
+            float rJamMeters,
+            float clutterMult,
+            float chaffClutterToNoiseRatio)
+        {
+            float rNcj = CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult);
+            if (rNcj <= 0f || !float.IsFinite(chaffClutterToNoiseRatio) || chaffClutterToNoiseRatio <= 0f)
+                return rNcj;
+            float factor = MathF.Pow(1.0f + chaffClutterToNoiseRatio, -0.25f);
+            return MathF.Max(0f, SanitizeFinite(rNcj * Clamp(factor, 0.10f, 1.0f)));
+        }
+
         /// <summary>
         /// Smooth look-down and near-horizon clutter geometry for platform radars.
         /// Eliminates the discontinuous altitude cliff on shipboard/land radars by smoothly tapering
@@ -549,6 +571,38 @@ namespace SPEAR.Core
             bool enableSurfaceSeaClutter,
             bool enableWeatherAttenuation,
             in AntennaEval antennaEval)
+            => Evaluate(
+                in profile, in env, sensorPosU, targetPosU, targetVelU,
+                targetAslMeters, targetMastHeightMeters, terrainAltU,
+                targetRcsM2, isOverLand, domain, radarHostUid, targetUid,
+                r0Meters, rJamMeters, useInstantWaveShadow,
+                enableLookdownAndDoppler, enableMultipathAndWaveShadow,
+                enableSurfaceSeaClutter, enableWeatherAttenuation,
+                in antennaEval, RadarChaffEval.Neutral);
+
+        public static RadarPropagationResult Evaluate(
+            in RadarProfile profile,
+            in EnvironmentSnapshot env,
+            Vec3 sensorPosU,
+            Vec3 targetPosU,
+            Vec3 targetVelU,
+            float targetAslMeters,
+            float targetMastHeightMeters,
+            float terrainAltU,
+            float targetRcsM2,
+            bool isOverLand,
+            RadarTargetDomain domain,
+            int radarHostUid,
+            int targetUid,
+            float r0Meters,
+            float rJamMeters,
+            bool useInstantWaveShadow,
+            bool enableLookdownAndDoppler,
+            bool enableMultipathAndWaveShadow,
+            bool enableSurfaceSeaClutter,
+            bool enableWeatherAttenuation,
+            in AntennaEval antennaEval,
+            in RadarChaffEval chaffEval)
         {
             if (domain == RadarTargetDomain.NonCombat || r0Meters <= 1e-3f || rJamMeters <= 1e-3f)
             {
@@ -644,10 +698,13 @@ namespace SPEAR.Core
                     true);
             }
 
-            float rNcj = CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult);
-            // Apply antenna scan loss and elevation taper BEFORE Lambert-W weather attenuation
-            // so off-boresight range reduction traverses correspondingly less rain column.
-            float rAntenna = rNcj * mpMult * antennaEval.ScanLossMultiplier * antennaEval.ElevationMultiplier;
+            float rNcj = CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult, chaffEval.ClutterToNoiseRatio);
+            float chaffPathMult = chaffEval.TwoWayPathAttenDb > 0f
+                ? Clamp(chaffEval.PathAttenRangeMultiplier, 0.10f, 1.0f)
+                : 1.0f;
+            // Apply antenna scan loss, elevation taper, and passive chaff path loss BEFORE Lambert-W weather
+            // attenuation so reduced range traverses correspondingly less rain column.
+            float rAntenna = rNcj * chaffPathMult * mpMult * antennaEval.ScanLossMultiplier * antennaEval.ElevationMultiplier;
 
             float weatherMult = 1f;
             bool isWeatherDegraded = false;
@@ -681,7 +738,10 @@ namespace SPEAR.Core
                 antennaEval.ElevationDeg,
                 antennaEval.IsInZenithBlindCone,
                 antennaEval.IsInForeAftBlindZone,
-                false);
+                false,
+                chaffEval.ClutterRangeMultiplier > 0f ? chaffEval.ClutterRangeMultiplier : 1f,
+                chaffEval.TwoWayPathAttenDb,
+                chaffEval.IsDegraded);
         }
 
         /// <summary>

@@ -35,6 +35,7 @@ namespace SPEAR.Radar.Tests
             TestAntennaExternalOverrides(catalog);
             TestTrackUncertaintyAnd2DAltitude();
             TestWorkshopCatalogAndHeuristics(catalog);
+            TestPassiveChaffClutterAndShadowing();
             TestNaNAndZeroGc();
 
             Console.WriteLine($"SPEAR.Radar.Tests: ALL {_passed} checks passed.");
@@ -1266,6 +1267,170 @@ namespace SPEAR.Radar.Tests
             }
         }
 
+        private static void TestPassiveChaffClutterAndShadowing()
+        {
+            float uPerM = SpearUnits.UnityPerMeter;
+            float uPerKt = SpearUnits.UnityPerSecPerKnot;
+
+            // 1. Exact 3D elevation-cone geometry (own-ship vs escort, no altitude shortcut).
+            Vec3 shipPosM = new Vec3(0f, 25f, 0f);
+            Vec3 cloudPosM = new Vec3(100f, 80f, 0f);
+            Assert(RadarChaffMath.ComputeCloudElevationBoundsDeg(in shipPosM, in cloudPosM, 40f, out float botEl, out float topEl, out float dShip),
+                "Own-ship cloud elevation bounds must succeed");
+            Assert(MathF.Abs(dShip - 100f) < 0.01f && botEl > 8.4f && botEl < 8.7f && topEl > 43.3f && topEl < 43.7f,
+                $"Expected own-ship cloud elevation [8.5, 43.5] deg, got [{botEl:F2}, {topEl:F2}]");
+
+            // Verify 3D ray-ellipsoid intersection: with a compact rH=60m bloom at d_c=100m,
+            // 33.6 deg hits cleanly while 63.4 deg misses completely (0 dB).
+            PassiveChaffCloudSnapshot[] compactOwnCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(
+                    1,
+                    new Vec3(100f * uPerM, 80f * uPerM, 0f),
+                    new Vec3(0f, 0f, 0f),
+                    4200f, 4200f, 60f, 40f, 0.5f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Vec3 sPosU = new Vec3(0f, 25f * uPerM, 0f);
+            Vec3 highHitPosU = new Vec3(15000f * uPerM, 10000f * uPerM, 0f); // ~33.6 deg
+            Vec3 highMissPosU = new Vec3(5000f * uPerM, 10000f * uPerM, 0f); // ~63.4 deg
+            float hitDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(compactOwnCloud, 1, in sPosU, in highHitPosU, RfBand.X);
+            float missDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(compactOwnCloud, 1, in sPosU, in highMissPosU, RfBand.X);
+            Assert(hitDb > 0.5f, $"Own-ship bloom must shadow 33.6 deg high-alt aircraft, got {hitDb:F2} dB");
+            Assert(missDb == 0f, $"Compact own-ship bloom must miss 63.4 deg steep overhead target, got {missDb:F2} dB");
+
+            // With a wider rH=120m bloom overhanging d_c=100m, steep forward 63.4 deg clips the near shoulder,
+            // while an opposite-bearing target misses cleanly (true 3D ellipsoid, no 2D thin-screen shortcut).
+            PassiveChaffCloudSnapshot[] ownCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(
+                    1,
+                    new Vec3(100f * uPerM, 80f * uPerM, 0f),
+                    new Vec3(0f, 0f, 0f),
+                    4200f, 4200f, 120f, 40f, 1.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Vec3 oppHighPosU = new Vec3(-5000f * uPerM, 10000f * uPerM, 0f);
+            Assert(RadarChaffMath.EvaluateOneWayPathAttenuationDb(ownCloud, 1, in sPosU, in highMissPosU, RfBand.X) > 0f
+                && RadarChaffMath.EvaluateOneWayPathAttenuationDb(ownCloud, 1, in sPosU, in oppHighPosU, RfBand.X) == 0f,
+                "Overhanging rH=120m bloom must clip steep forward shoulder while clearing opposite bearing");
+
+            Vec3 escortPosU = new Vec3(-1900f * uPerM, 25f * uPerM, 0f); // d_c = 2,000 m
+            Vec3 escortPosM = new Vec3(-1900f, 25f, 0f);
+            Assert(RadarChaffMath.ComputeCloudElevationBoundsDeg(in escortPosM, in cloudPosM, 40f, out float escBot, out float escTop, out float dEsc),
+                "Escort cloud elevation bounds must succeed");
+            Assert(MathF.Abs(dEsc - 2000f) < 0.01f && escTop > 2.5f && escTop < 2.9f && escBot > 0.3f && escBot < 0.6f,
+                $"Expected escort cloud elevation [0.4, 2.7] deg, got [{escBot:F2}, {escTop:F2}]");
+            Vec3 lowTargetU = new Vec3(6000f * uPerM, 100f * uPerM, 0f);
+            float escHighDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(ownCloud, 1, in escortPosU, in highHitPosU, RfBand.X);
+            float escLowDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(ownCloud, 1, in escortPosU, in lowTargetU, RfBand.X);
+            Assert(escHighDb == 0f, $"Escort must clear high-alt aircraft over distant bloom, got {escHighDb:F2} dB");
+            Assert(escLowDb > 0.5f, $"Escort must intersect low sea-skimmer path through distant bloom, got {escLowDb:F2} dB");
+
+            // 2. Band roll-off table.
+            Assert(RadarChaffMath.GetBandWeight(RfBand.X) == 1.00f
+                && RadarChaffMath.GetBandWeight(RfBand.Ku) == 1.00f
+                && RadarChaffMath.GetBandWeight(RfBand.C) == 0.55f
+                && RadarChaffMath.GetBandWeight(RfBand.S) == 0.30f
+                && RadarChaffMath.GetBandWeight(RfBand.L) == 0.10f
+                && RadarChaffMath.GetBandWeight(RfBand.Uhf) == 0.04f
+                && RadarChaffMath.GetBandWeight(RfBand.Vhf) == 0.04f,
+                "Passive chaff band weights must match locked table");
+            Assert(RadarChaffMath.ClassifyBandFromWavelength(0.03f) == RfBand.X
+                && RadarChaffMath.ClassifyBandFromWavelength(0.10f) == RfBand.S,
+                "Wavelength band fallback classification failed");
+
+            // 3. Attenuation calibration (bloomed vs fresh dense 4,200 m^2 ship cloud).
+            float bloomDb = RadarChaffMath.ComputeOneWayCloudAttenDb(4200f, 200f, 55f, 400f, 1.0f);
+            float freshDb = RadarChaffMath.ComputeOneWayCloudAttenDb(4200f, 100f, 35f, 200f, 1.0f);
+            Assert(bloomDb >= 0.3f && bloomDb <= 1.2f, $"Expected bloomed ship rocket ~0.3-1.2 dB 1-way, got {bloomDb:F2} dB");
+            Assert(freshDb >= 2.0f && freshDb <= 5.5f, $"Expected fresh dense ship rocket ~2-5.5 dB 1-way, got {freshDb:F2} dB");
+
+            // 4. Doppler hierarchy vs. live cloud drift velocity.
+            PassiveChaffCloudSnapshot[] driftingCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(
+                    2,
+                    new Vec3(300f * uPerM, 40f * uPerM, 0f),
+                    new Vec3(20f * uPerKt, 0f, 0f), // drifting away at +20 kt
+                    4200f, 4200f, 150f, 45f, 2.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            RadarProfile pulseX = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.X);
+            RadarProfile aesaX = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.X);
+            Vec3 behindTargetU = new Vec3(5000f * uPerM, 40f * uPerM, 0f);
+            Vec3 fastClosingVel = new Vec3(-600f * uPerKt, 0f, 0f);
+            Vec3 matchedDriftVel = new Vec3(20f * uPerKt, 0f, 0f); // 0 kt relative to drifting cloud!
+
+            RadarChaffEval pulseFast = RadarChaffMath.EvaluateMonostatic(in pulseX, driftingCloud, 1, in sPosU, in behindTargetU, in fastClosingVel, 2.0f);
+            RadarChaffEval aesaFast = RadarChaffMath.EvaluateMonostatic(in aesaX, driftingCloud, 1, in sPosU, in behindTargetU, in fastClosingVel, 2.0f);
+            RadarChaffEval aesaMatched = RadarChaffMath.EvaluateMonostatic(in aesaX, driftingCloud, 1, in sPosU, in behindTargetU, in matchedDriftVel, 2.0f);
+            Assert(pulseFast.ClutterRangeMultiplier < aesaFast.ClutterRangeMultiplier,
+                $"NonCoherentPulse ({pulseFast.ClutterRangeMultiplier:F3}) must suffer more chaff clutter than AESA ({aesaFast.ClutterRangeMultiplier:F3}) vs fast target");
+            Assert(aesaMatched.ClutterRangeMultiplier < aesaFast.ClutterRangeMultiplier - 0.10f,
+                $"AESA must degrade sharply against target matching cloud wind drift ({aesaMatched.ClutterRangeMultiplier:F3} vs {aesaFast.ClutterRangeMultiplier:F3})");
+            Assert(MathF.Abs(aesaFast.TwoWayPathAttenDb - aesaMatched.TwoWayPathAttenDb) < 1e-4f && aesaFast.TwoWayPathAttenDb > 0.5f,
+                "Doppler processing must NOT reject two-way path attenuation");
+
+            // 5. Range asymmetry: target well in front of cloud is unaffected.
+            Vec3 cloudFarU = new Vec3(4000f * uPerM, 40f * uPerM, 0f);
+            PassiveChaffCloudSnapshot[] farCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(3, cloudFarU, default, 4200f, 4200f, 150f, 45f, 2.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Vec3 inFrontTargetU = new Vec3(1500f * uPerM, 40f * uPerM, 0f);
+            RadarChaffEval inFront = RadarChaffMath.EvaluateMonostatic(in pulseX, farCloud, 1, in sPosU, in inFrontTargetU, in matchedDriftVel, 2.0f);
+            Assert(!inFront.IsDegraded && inFront.CombinedRangeMultiplier == 1f && inFront.TwoWayPathAttenDb == 0f,
+                "Target well in front of cloud must be unaffected");
+
+            // 6. Missile->target exclusion prevents double-counting target's own chaff cell.
+            PassiveChaffCloudSnapshot[] targetSelfCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(4, new Vec3(4950f * uPerM, 40f * uPerM, 0f), default, 4200f, 4200f, 150f, 45f, 2.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Vec3 missilePosU = new Vec3(2000f * uPerM, 40f * uPerM, 0f);
+            float selfExcludedDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(
+                targetSelfCloud, 1, in missilePosU, in behindTargetU, RfBand.X, excludeTargetCellMarginMeters: 150f);
+            float selfIncludedDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(
+                targetSelfCloud, 1, in missilePosU, in behindTargetU, RfBand.X, excludeTargetCellMarginMeters: 0f);
+            Assert(selfExcludedDb == 0f && selfIncludedDb > 0.5f,
+                $"Target-self cloud must be excluded when margin=150m (excl={selfExcludedDb:F2}, incl={selfIncludedDb:F2})");
+
+            // 7. ActiveRfRepeater (Nulka) and NonRf (chaff_dircm) contribute zero clutter and zero path attenuation.
+            PassiveChaffCloudSnapshot[] excludedKinds = new[]
+            {
+                new PassiveChaffCloudSnapshot(5, new Vec3(300f * uPerM, 40f * uPerM, 0f), default, 12000f, 12000f, 150f, 45f, 2.0f, RfCountermeasureKind.ActiveRfRepeater),
+                new PassiveChaffCloudSnapshot(6, new Vec3(300f * uPerM, 40f * uPerM, 0f), default, 5000f, 5000f, 150f, 45f, 2.0f, RfCountermeasureKind.NonRf)
+            };
+            RadarChaffEval excludedEval = RadarChaffMath.EvaluateMonostatic(in pulseX, excludedKinds, 2, in sPosU, in behindTargetU, in matchedDriftVel, 2.0f);
+            float excludedIllumDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(excludedKinds, 2, in sPosU, in behindTargetU, RfBand.X);
+            Assert(!excludedEval.IsDegraded && excludedEval.CombinedRangeMultiplier == 1f && excludedIllumDb == 0f,
+                "ActiveRfRepeater and NonRf must yield zero clutter and zero attenuation");
+
+            // 8. Multi-cloud stacking stays finite, bounded, and monotonic; integrates cleanly with RadarPropagationMath.Evaluate.
+            PassiveChaffCloudSnapshot[] stacked = new PassiveChaffCloudSnapshot[12];
+            for (int i = 0; i < stacked.Length; i++)
+                stacked[i] = new PassiveChaffCloudSnapshot(100 + i, new Vec3((250f + i * 20f) * uPerM, 40f * uPerM, 0f), default, 7500f, 7500f, 150f, 45f, 1.0f, RfCountermeasureKind.PassiveShipChaff);
+            RadarChaffEval singleStack = RadarChaffMath.EvaluateMonostatic(in pulseX, stacked, 1, in sPosU, in behindTargetU, in matchedDriftVel, 2.0f);
+            RadarChaffEval fullStack = RadarChaffMath.EvaluateMonostatic(in pulseX, stacked, stacked.Length, in sPosU, in behindTargetU, in matchedDriftVel, 2.0f);
+            Assert(float.IsFinite(fullStack.CombinedRangeMultiplier) && fullStack.CombinedRangeMultiplier > 0f
+                && fullStack.CombinedRangeMultiplier <= singleStack.CombinedRangeMultiplier
+                && fullStack.TwoWayPathAttenDb <= 24.001f,
+                $"Stacked clouds must be finite, bounded, and monotonic (single={singleStack.CombinedRangeMultiplier:F3}, full={fullStack.CombinedRangeMultiplier:F3}, db={fullStack.TwoWayPathAttenDb:F2})");
+
+            var env = EnvironmentSnapshot.FromSeaState(2);
+            var baseProp = RadarPropagationMath.Evaluate(in pulseX, in env, sPosU, behindTargetU, matchedDriftVel, 40f, 10f, 0f, 10f, false,
+                RadarTargetDomain.Airborne, 1, 2, 50000f, 50000f, false);
+            var chaffProp = RadarPropagationMath.Evaluate(in pulseX, in env, sPosU, behindTargetU, matchedDriftVel, 40f, 10f, 0f, 10f, false,
+                RadarTargetDomain.Airborne, 1, 2, 50000f, 50000f, false, true, true, true, true, AntennaEval.Neutral(), in singleStack);
+            Assert(chaffProp.IsChaffDegraded && chaffProp.FinalRangeMeters < baseProp.FinalRangeMeters
+                && chaffProp.ChaffAttenDb > 0.5f && chaffProp.ChaffClutterRangeMult < 1f,
+                $"RadarPropagationMath.Evaluate must apply chaff clutter and attenuation (base={baseProp.FinalRangeMeters:F0}, chaff={chaffProp.FinalRangeMeters:F0})");
+
+            // 9. AN/SPG-62 X-band CW illuminator loses 1-way range even when S-band PD stays strong.
+            float spgDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(driftingCloud, 1, in sPosU, in behindTargetU, RfBand.X);
+            float spyDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(driftingCloud, 1, in sPosU, in behindTargetU, RfBand.S);
+            Assert(spgDb > spyDb * 2.5f && RadarChaffMath.ConvertOneWayDbToLegRangeMult(spgDb) < RadarChaffMath.ConvertOneWayDbToLegRangeMult(spyDb),
+                $"X-band illuminator ({spgDb:F2} dB) must attenuate far more than S-band tracker ({spyDb:F2} dB)");
+        }
+
         private static void TestNaNAndZeroGc()
         {
             var p = RadarProfile.Create(RadarAntennaKind.Aesa, RadarSignalClass.ModernDigitalPd, RfBand.X, float.NaN);
@@ -1280,13 +1445,25 @@ namespace SPEAR.Radar.Tests
                 RadarTargetDomain.Airborne, 1, 2, float.NaN, float.PositiveInfinity, false);
             Assert(float.IsFinite(nanRes.FinalRangeMeters), "NaN/Inf inputs must yield finite range");
 
+            PassiveChaffCloudSnapshot[] gcClouds = new[]
+            {
+                new PassiveChaffCloudSnapshot(
+                    1,
+                    new Vec3(300f * SpearUnits.UnityPerMeter, 40f * SpearUnits.UnityPerMeter, 0f),
+                    default,
+                    4200f, 4200f, 150f, 45f, 2.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
             // Warmup JIT
             var benchAnt = RadarAntennaMath.EvaluateAntennaGainAndElevation(in p, sPos, tPos,
                 new Vec3(0f, 0f, 1f), new Vec3(0f, 1f, 0f), new Vec3(0f, 0f, 1f),
                 false, false, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
             for (int i = 0; i < 100; i++)
+            {
+                var gcChaff = RadarChaffMath.EvaluateMonostatic(in p, gcClouds, 1, in sPos, in tPos, in tVel, 1.5f);
+                _ = RadarChaffMath.EvaluateOneWayPathAttenuationDb(gcClouds, 1, in sPos, in tPos, RfBand.X);
                 _ = RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, 10f, 10f, -1f, 1f, false,
-                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false, true, true, true, true, in benchAnt);
+                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false, true, true, true, true, in benchAnt, in gcChaff);
+            }
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             float sink = 0f;
@@ -1296,12 +1473,14 @@ namespace SPEAR.Radar.Tests
             {
                 AntennaEval ae = RadarAntennaMath.EvaluateAntennaGainAndElevation(in p, sPos, tPos,
                     fwd, up, fwd, false, false, -181f, 181f, 91f, 1.5f, RadarTargetDomain.Airborne, false, true, true);
+                RadarChaffEval ce = RadarChaffMath.EvaluateMonostatic(in p, gcClouds, 1, in sPos, in tPos, in tVel, 1.5f);
+                sink += RadarChaffMath.EvaluateOneWayPathAttenuationDb(gcClouds, 1, in sPos, in tPos, RfBand.X);
                 sink += RadarPropagationMath.Evaluate(in p, in env, sPos, tPos, tVel, 10f, 10f, -1f, 1f, false,
-                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false, true, true, true, true, in ae).FinalRangeMeters;
+                    RadarTargetDomain.Airborne, 1, 2, 50000f, 40000f, false, true, true, true, true, in ae, in ce).FinalRangeMeters;
                 sink += RadarTrackingMath.EvaluateTrackUncertainty(in p, false, false, 0f, true, 22000f, 50000f, 40000f, 1.5f, ae.BroadenedBeamWidthDeg, 60f, true, 0f, 0f).SigmaThetaDeg;
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-            Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k antenna+propagation+tracking evaluations, got {allocated} bytes");
+            Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k antenna+chaff+propagation+tracking evaluations, got {allocated} bytes");
         }
     }
 }

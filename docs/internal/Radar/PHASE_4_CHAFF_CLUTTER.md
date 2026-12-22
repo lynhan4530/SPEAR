@@ -1,6 +1,6 @@
 # SPEAR.Radar Phase 4 — Passive Chaff Clutter, Shadowing & CW Illuminator Attenuation
 
-> **Status:** Planned Spec (Locked for Implementation, 2026-12-22)  
+> **Status:** Implemented — Offline Verified, Pending Manual QA (`SPEAR-Radar-04-Chaff.ini`, [Manual Sheet](PHASE_4_MANUAL_TEST.md))  
 > **Scope:** Unified `SPEAR.Core` + `SPEAR.Radar` + `SPEAR.Seeker` (CW/SARH & RadioCommand Illuminator Path Loss) + Shared Zero-GC Chaff Cloud Registry  
 > **Non-Goals:** No `WeaponSystemChaff` auto-launch rewrites, no air-dropped `Chaff Corridor` UI/ammo toggle yet (deferred to EW/Radar follow-up; will reuse this exact solver), no `ExtendedGuidance` compatibility, and zero phase-numbered identifiers (`Phase*`, `Stage*`, `Epic*`, `Bucket*`, `[P#]`) in C# code, config keys, log tags, or UI labels.
 

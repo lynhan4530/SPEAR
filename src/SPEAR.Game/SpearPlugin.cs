@@ -13,6 +13,7 @@ using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
 using SPEAR.CEC;
+using SPEAR.Game.Chaff;
 using SPEAR.Radar;
 using SPEAR.Seeker;
 using UnityEngine;
@@ -92,6 +93,8 @@ namespace SPEAR.Game
                 RadarPlugin.InitializeCore, RadarPlugin.Shutdown);
             StartPillar(_seekerEnabled, "", "",
                 SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
+            if (_radarEnabled.Value || _seekerEnabled.Value)
+                ChaffCloudRegistry.Initialize(Logger);
         }
 
         private void StartPillar(ConfigEntry<bool> enabled, string standaloneId, string assemblyFile,
@@ -176,6 +179,7 @@ namespace SPEAR.Game
             if (_harmony != null && _seekerLoadMethod != null)
                 _harmony.Unpatch(_seekerLoadMethod, HarmonyPatchType.Postfix, Id);
 
+            ChaffCloudRegistry.Shutdown();
             SeekerPlugin.Shutdown();
             RadarPlugin.Shutdown();
             EwPlugin.Shutdown();

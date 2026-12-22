@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
+using SPEAR.Game.Chaff;
 using SPEAR.Radar.Data;
 using SPEAR.Radar.UI;
 using UnityEngine;
@@ -52,6 +53,8 @@ namespace SPEAR.Radar.State
         internal float R0Nm;
         internal float RJamNm;
         internal float ClutterMult = 1f;
+        internal float ChaffClutterMult = 1f;
+        internal float ChaffAttenDb;
         internal float MultipathMult = 1f;
         internal float WeatherMult = 1f;
         internal float WaveFactor = 1f;
@@ -66,6 +69,7 @@ namespace SPEAR.Radar.State
         internal bool Has3DAltitude = true;
         internal bool IsNotched;
         internal bool IsWaveShadowed;
+        internal bool IsChaffDegraded;
         internal bool IsFcrCoasting;
         internal bool IsZenithBlind;
         internal bool IsForeAftBlind;
@@ -110,6 +114,7 @@ namespace SPEAR.Radar.State
         internal static int WaveShadowEvents;
         internal static int SurfaceSeaClutterEvents;
         internal static int WeatherAttenEvents;
+        internal static int ChaffClutterEvents;
         internal static int FcrCoastEvents;
         internal static int FcrBreakEvents;
         internal static int ScanLossEvents;
@@ -137,6 +142,7 @@ namespace SPEAR.Radar.State
             WaveShadowEvents = 0;
             SurfaceSeaClutterEvents = 0;
             WeatherAttenEvents = 0;
+            ChaffClutterEvents = 0;
             FcrCoastEvents = 0;
             FcrBreakEvents = 0;
             ScanLossEvents = 0;
@@ -144,6 +150,7 @@ namespace SPEAR.Radar.State
             Altitude2DMaskedEvents = 0;
             FcrTightLockEvents = 0;
             DatalinkCueUncertaintyEvents = 0;
+            ChaffCloudRegistry.ClearAll();
         }
 
         internal static void ClearRadarMetaCache()
@@ -514,6 +521,7 @@ namespace SPEAR.Radar.State
             if (res.IsWaveShadowed) WaveShadowEvents++;
             if (res.IsSurfaceSeaClutter) SurfaceSeaClutterEvents++;
             if (res.IsWeatherDegraded) WeatherAttenEvents++;
+            if (res.IsChaffDegraded) ChaffClutterEvents++;
             if (res.AntennaScanMultiplier < 0.96f || res.IsInForeAftBlindZone) ScanLossEvents++;
             if (res.IsInZenithBlindCone) ZenithBlindEvents++;
 
@@ -552,6 +560,8 @@ namespace SPEAR.Radar.State
             rec.R0Nm = r0Meters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
             rec.RJamNm = rJamMeters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
             rec.ClutterMult = res.ClutterMultiplier;
+            rec.ChaffClutterMult = res.ChaffClutterRangeMult;
+            rec.ChaffAttenDb = res.ChaffAttenDb;
             rec.MultipathMult = res.MultipathMultiplier;
             rec.WeatherMult = res.WeatherMultiplier;
             rec.WaveFactor = res.WaveShadowFactor;
@@ -563,6 +573,7 @@ namespace SPEAR.Radar.State
             rec.FinalNm = res.FinalRangeMeters * SpearUnits.UnityPerMeter * SpearUnits.NmiPerUnity;
             rec.IsNotched = res.IsNotched;
             rec.IsWaveShadowed = res.IsWaveShadowed;
+            rec.IsChaffDegraded = res.IsChaffDegraded;
             rec.IsFcrCoasting = isFcrCoasting;
             rec.IsZenithBlind = res.IsInZenithBlindCone;
             rec.IsForeAftBlind = res.IsInForeAftBlindZone;

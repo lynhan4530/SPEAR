@@ -5,6 +5,7 @@ using HarmonyLib;
 using SeaPower;
 using SPEAR.CEC.Patches;
 using SPEAR.Core;
+using SPEAR.Game.Chaff;
 using SPEAR.Radar.State;
 using UnityEngine;
 
@@ -497,6 +498,19 @@ namespace SPEAR.Radar.Patches
                     RadarConfig.EnableArrayScanLoss,
                     RadarConfig.EnableElevationEnvelope);
 
+                RadarChaffEval chaffEval = RadarChaffEval.Neutral;
+                if (RadarConfig.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
+                {
+                    chaffEval = RadarChaffMath.EvaluateMonostatic(
+                        in RadarEvalScope.CurrentProfile,
+                        ChaffCloudRegistry.PassiveSnapshots,
+                        ChaffCloudRegistry.PassiveSnapshotCount,
+                        new Vec3(sPos.x, sPos.y, sPos.z),
+                        new Vec3(tPos.x, tPos.y, tPos.z),
+                        new Vec3(tVel.x, tVel.y, tVel.z),
+                        antennaEval.BroadenedBeamWidthDeg > 0.1f ? antennaEval.BroadenedBeamWidthDeg : nomBw);
+                }
+
                 RadarPropagationResult res = RadarPropagationMath.Evaluate(
                     in RadarEvalScope.CurrentProfile,
                     in RadarEvalScope.CurrentEnv,
@@ -518,7 +532,8 @@ namespace SPEAR.Radar.Patches
                     RadarConfig.EnableMultipathAndWaveShadow,
                     RadarConfig.EnableSurfaceSeaClutter,
                     RadarConfig.EnableWeatherAttenuation,
-                    in antennaEval);
+                    in antennaEval,
+                    in chaffEval);
 
                 RadarEvalScope.HadLastEval = true;
                 RadarEvalScope.LastLookdownMult = res.ClutterMultiplier;
