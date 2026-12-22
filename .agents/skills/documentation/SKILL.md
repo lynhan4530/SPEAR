@@ -21,18 +21,20 @@ SPEAR separates documentation into two distinct audiences so GitHub readers and 
 
 ### 1. Human / GitHub Layer (`README.md`, GitHub Wiki)
 
-Use a **3-tier depth model** so quick browsers get instant answers while players who click deeper get a full, engaging explanation:
+Use a **3-tier, 1-to-1 depth model** so newcomers who know nothing about *Sea Power* or SPEAR can understand every feature completely:
 
 - **Tier 1 — Landing Page (`README.md`, Wiki `Home.md`):** Scannable in 30–60 seconds. Tables, 3-step install, hotkeys, and links.
-- **Tier 2 — Pillar Overview (Wiki `<Pillar>.md`, e.g. `Radar.md`, `DynamicEW.md`):** Short **1-line feature bullets** linking to each deep-dive page, plus quick controls and a bottom `Technical Reference` link.
-- **Tier 3 — Feature Deep Dive (Wiki `<Pillar>-<Feature>.md`, e.g. `Radar-Tracking-and-Sensor-Info.md`):** A full, **essay-style player manual** written in engaging, plain English. Do **not** reduce deep dives to bare bullet lists. Structure each deep dive with:
-  1. **The Problem / Why It Exists** — What happens in vanilla *Sea Power* and why SPEAR changes it.
-  2. **How It Works** — Clear narrative prose backed by concrete in-game examples, numbers/tables, and space for screenshots (`<!-- Future screenshot: ... -->`).
-  3. **Tactical Impact** — How this changes your decisions as a commander in-game (concrete tips & trade-offs).
-  4. **In-Game Controls & What You'll See** — Menus, hotkeys, UI indicators, and optional settings.
-  5. **Technical Reference** — One clean link at the bottom pointing to `https://github.com/lynhan4530/SPEAR/blob/main/docs/internal/...` for developers and AI agents.
+- **Tier 2 — Pillar Overview (Wiki `<Pillar>.md`, e.g. `Radar.md`, `DynamicRCS.md`):** Short **1-line feature bullets** where **each bullet links to its own dedicated deep-dive page** (**N bullets = N distinct pages** — never bundle multiple feature bullets onto one shared page with anchors), plus quick controls and a bottom `Technical Reference` link.
+- **Tier 3 — Feature Deep Dive (Wiki `<Pillar>-<Feature>.md`, e.g. `RCS-External-Stores-and-Loadouts.md`):** One full, accessible **player manual per feature** written in plain English for someone new to both naval physics and the mod. Follow this required structure:
+  1. **Why This Exists (What Vanilla *Sea Power* Does)** — Explicitly describe how vanilla *Sea Power* behaves (or what it skips/simplifies) and why SPEAR replaces or extends it.
+  2. **How It Works in the Real World** — Plain-English explanation of the real-world physics, engineering, or military doctrine.
+  3. **The Math Behind It** — The **actual** formulas, scaling curves, thresholds, or lookup tables SPEAR applies (verified from live code/specs — never invented), plus a worked numeric example. Label any gameplay estimate clearly as a `[Gameplay Estimate]`.
+  4. **What to Expect In-Game** — Player expectations, tactical trade-offs, UI/HUD indicators, hotkeys, and optional settings.
+  5. **In-Game Screenshots** — Placeholder block describing the exact screenshot(s) to capture later (e.g., `<!-- Screenshot placeholder: ... -->` plus a visible caption line so players know screenshots are planned).
+  6. **Further Details** *(optional as needed)* — Era comparison tables, edge cases, modder overrides, or troubleshooting.
+  7. **Technical Reference** — One clean link at the bottom pointing to `https://github.com/lynhan4530/SPEAR/blob/main/docs/internal/...` for developers and AI agents.
 - **No implementation dumps:** Keep C# class names, Harmony hooks, QA probe details, and raw code internals out of all three human tiers.
-- **Wiki link format:** Use flat Wiki page slugs (`[Label](Page-Name)` or `[Label](Page-Name#anchor)`), keep `_Sidebar.md` updated when adding/renaming a page, and use full GitHub URLs (`https://github.com/lynhan4530/SPEAR/blob/main/...` or `tree/main/...`) when linking from the Wiki back into repository files.
+- **Wiki link format:** Use flat Wiki page slugs (`[Label](Page-Name)` or `[Label](Page-Name#anchor)`), keep `_Sidebar.md` and `Home.md` in sync whenever adding/renaming a page, and use full GitHub URLs (`https://github.com/lynhan4530/SPEAR/blob/main/...` or `tree/main/...`) when linking from the Wiki back into repository files.
 
 ### 2. Agent / Internal Layer (`docs/internal/`, `AGENTS.md`)
 
@@ -48,7 +50,7 @@ Optimize for **precision and zero ambiguity**:
 ## Workflow When Updating Docs
 
 1. **Classify the change:**
-   - Player-visible feature, hotkey, setting, or install change → update `README.md` and/or the matching page in `https://github.com/lynhan4530/SPEAR.wiki.git` (plus `_Sidebar.md` / `Home.md` if adding a page).
+   - Player-visible feature, hotkey, setting, or install change → update `README.md` and/or the matching dedicated page in `https://github.com/lynhan4530/SPEAR.wiki.git` (plus `_Sidebar.md` / `Home.md` if adding a page).
    - Internal architecture, hook, data schema, or QA change → update `docs/internal/<Pillar>/` (or `docs/internal/Shared/`).
    - Both → update each layer separately using its own style.
 2. **Keep links valid:** When moving or renaming any doc or Wiki page, update links in `README.md`, `docs/README.md`, `AGENTS.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, and Wiki `_Sidebar.md` / `Home.md`.
@@ -56,7 +58,8 @@ Optimize for **precision and zero ambiguity**:
 
 ## Quick Checklist
 
+- [ ] Every bullet on a pillar overview page links to its own unique Wiki page (N bullets = N pages).
+- [ ] Every feature page includes: Why This Exists (vs. vanilla), How It Works in the Real World, The Math Behind It, What to Expect In-Game, In-Game Screenshots placeholder, and Technical Reference link.
 - [ ] Human docs live on the GitHub Wiki (no `docs/guides/` duplication) and have no C# symbols, Harmony internals, or raw QA probe details.
-- [ ] Paragraphs are ≤ 3 lines; steps and options use lists or tables.
-- [ ] Internal specs live under `docs/internal/` and are linked from `AGENTS.md` / `docs/README.md`.
-- [ ] Wiki `_Sidebar.md` matches all published pages, and all internal/external links resolve cleanly.
+- [ ] Paragraphs are concise; formulas and comparisons use clean math blocks or tables.
+- [ ] Wiki `_Sidebar.md` and `Home.md` match all published pages, and all internal/external links resolve cleanly.
