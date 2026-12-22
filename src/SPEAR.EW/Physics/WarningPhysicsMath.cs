@@ -33,8 +33,6 @@ namespace DynamicEwMod.Physics
     internal static class WarningPhysicsMath
     {
         public const float UnityPerNmi = 27.559496f;
-        public const double MetersPerDegreeLat = 111319.49079327358;
-        public const double EarthCircumferenceMeters = Math.PI * 12756274.0;
 
         public const float SlewLagGraceDeg = 5.0f;
         public const float MinSpillHalfBeamDeg = 1.5f;
@@ -419,54 +417,6 @@ namespace DynamicEwMod.Physics
             }
 
             return WarningThreatState.Search;
-        }
-
-        public static float ComputeAdaptiveWedgeRangeDeg(
-            float zoomLevel,
-            double centerLatDeg,
-            float targetPx,
-            float minDeg = 0.004f,
-            float maxDeg = 12.0f)
-        {
-            if (float.IsNaN(zoomLevel) || float.IsInfinity(zoomLevel) || targetPx <= 0f)
-                return minDeg;
-
-            double latRad = Math.Abs(centerLatDeg) * (Math.PI / 180.0);
-            double cosLat = Math.Max(0.0, Math.Cos(latRad));
-            double isoFactor = Math.Max(0.35, Math.Sqrt(cosLat));
-            double scalePxPerMeter = (256.0 * Math.Pow(2.0, zoomLevel) / EarthCircumferenceMeters) / isoFactor;
-            if (scalePxPerMeter <= 1e-12)
-                return maxDeg;
-
-            double rangeDeg = targetPx / scalePxPerMeter / MetersPerDegreeLat;
-            if (rangeDeg < minDeg) return minDeg;
-            if (rangeDeg > maxDeg) return maxDeg;
-            return (float)rangeDeg;
-        }
-
-        public static float ComputePulseAlphaFactor(WarningThreatState state, double unscaledTime)
-        {
-            double t = unscaledTime;
-            if (double.IsNaN(t) || double.IsInfinity(t))
-                t = 0.0;
-
-            float raw;
-            switch (state)
-            {
-                case WarningThreatState.Launch:
-                    raw = 0.45f + 0.55f * (0.5f + 0.5f * (float)Math.Sin(t * Math.PI * 2.0 * 1.8));
-                    break;
-                case WarningThreatState.Pitbull:
-                    raw = 0.40f + 0.60f * (0.5f + 0.5f * (float)Math.Sin(t * Math.PI * 2.0 * 3.5));
-                    break;
-                case WarningThreatState.MawsPlume:
-                    raw = 0.45f + 0.55f * (0.5f + 0.5f * (float)Math.Sin(t * Math.PI * 2.0 * 2.4));
-                    break;
-                default:
-                    return 1.0f;
-            }
-            // Quantize pulse phase to 10 steps to avoid redundant GPU uploads every frame.
-            return (float)Math.Round(raw * 10.0f) * 0.1f;
         }
 
         private static float Clamp(float v, float min, float max) =>

@@ -2,7 +2,7 @@
 
 [All EW docs](README.md) · [All SPEAR docs](../../README.md)
 
-Status: **Implemented (offline verified; ready for live QA)** on branch `feat/ew-rwr-warning-overhaul`.
+Status: **Implemented — custom map wedges removed in favor of vanilla `RadarIlluminationWarning` cone (awaiting manual QA)** on branch `fix/ew-rwr-remove-custom-wedges`.
 
 > **Handoff note for the next chat:** Read this spec before touching code. Every defect, data quirk, and seam invariant below was verified directly against `.game-ref/Seapower-Scripts/`, `src/SPEAR.*`, vanilla `original/systems/sensors.ini`, `original/ammunition/*.ini`, `original/vessels/*.ini`, `original/aircraft/*.ini`, `original/audio/voiceover/voice.ini`, `original/language_en/ui.ini`, and Workshop `sensors.ini`. Do **not** skip any invariant in the *Critical Pitfalls* section below.
 

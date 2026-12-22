@@ -137,16 +137,9 @@ namespace EwCalibrationTest
             Assert(WarningPhysicsMath.DisplayPriority(WarningThreatState.Pitbull) > WarningPhysicsMath.DisplayPriority(WarningThreatState.MawsPlume) &&
                    WarningPhysicsMath.DisplayPriority(WarningThreatState.MawsPlume) > WarningPhysicsMath.DisplayPriority(WarningThreatState.Launch) &&
                    WarningPhysicsMath.DisplayPriority(WarningThreatState.Launch) > WarningPhysicsMath.DisplayPriority(WarningThreatState.Lock),
-                "Warning.DisplayPriority", "Pitbull > MawsPlume > Launch > Lock for map wedges and audio");
+                "Warning.DisplayPriority", "Pitbull > MawsPlume > Launch > Lock for audio and priority");
 
-            // 10. Adaptive wedge range across zoom levels 2..16 and latitudes 0..70 deg.
-            float z2 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(2f, 0.0, 48f);
-            float z8 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(8f, 35.0, 48f);
-            float z16 = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(16f, 70.0, 48f);
-            Assert(z2 == 12.0f && z8 > 0.004f && z8 < 12.0f && z16 >= 0.004f && z16 < z8,
-                "Warning.AdaptiveWedge", $"Clamped [0.004, 12.0] and shrinks monotonically with zoom ({z2:0.###} > {z8:0.###} > {z16:0.###})");
-
-            // 11. ElintJournalStore Alert and non-radar labels (Pitbull seeker & MAWS plume).
+            // 10. ElintJournalStore Alert and non-radar labels (Pitbull seeker & MAWS plume).
             Assert(ElintJournalStore.Alert("LOCK") &&
                    ElintJournalStore.Alert("LAUNCH") &&
                    ElintJournalStore.Alert("PITBULL") &&
@@ -179,7 +172,7 @@ namespace EwCalibrationTest
                    mawsRec.EmitterLabel != "Unknown jammer",
                 "Warning.JournalLabels", "Pitbull labeled Unknown seeker and MAWS labeled IR/UV plume");
 
-            // 12. Zero-GC check on WarningPhysicsMath hot loop.
+            // 11. Zero-GC check on WarningPhysicsMath hot loop.
             float acc = 0f;
             acc += WarningPhysicsMath.AngularDifferenceDeg(359f, 1f);
             acc += WarningPhysicsMath.QuantizeBearing(123f, 25f, ReceiverTier.EarlyDigital, 42, 7, out _);
@@ -190,8 +183,6 @@ namespace EwCalibrationTest
                 acc += WarningPhysicsMath.QuantizeBearing(i * 0.5f, 25f, ReceiverTier.EarlyDigital, i, 7, out _);
                 if (WarningPhysicsMath.EvaluateRadarIlluminationAngle(false, 1.2f, 1.1f, 15f))
                     acc += 1f;
-                acc += WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(9f, 45.0, 40f);
-                acc += WarningPhysicsMath.ComputePulseAlphaFactor(WarningThreatState.Pitbull, i * 0.05);
             }
             long alloc = GC.GetAllocatedBytesForCurrentThread() - startBytes;
             Assert(alloc == 0 && acc > 0f, "Warning.ZeroGc", $"{alloc} bytes");

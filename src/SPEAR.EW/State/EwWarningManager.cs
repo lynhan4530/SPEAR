@@ -13,16 +13,6 @@ using UnityEngine;
 
 namespace DynamicEwMod.State
 {
-    internal struct MapWedgeSnapshot
-    {
-        internal double CenterLat;
-        internal double CenterLon;
-        internal float TrueDisplayBearingDeg;
-        internal float HalfErrorDeg;
-        internal WarningThreatState State;
-        internal bool IsSelectedUnit;
-    }
-
     internal struct TracklessWarningSnapshot
     {
         internal object SourceObject;
@@ -47,8 +37,6 @@ namespace DynamicEwMod.State
     internal static class EwWarningManager
     {
         internal const float TickIntervalSeconds = 0.30f;
-        internal const int MaxTotalMapWedges = 96;
-        internal const int MaxMapWedgesPerUnit = 6;
 
         private sealed class EmitterToken
         {
@@ -156,11 +144,9 @@ namespace DynamicEwMod.State
         private static int _nextEmitterKey = 1;
         private static ConditionalWeakTable<object, EmitterToken> _emitterTokens = new();
         private static ConditionalWeakTable<ObjectBase, UnitWarningState> _unitStates = new();
-        private static readonly List<ObjectBase> _playerUnits = new(64);
         private static readonly List<ActiveRadarEmitter> _activeRadars = new(128);
         private static readonly List<ActiveMissileEmitter> _activeMissiles = new(128);
         private static readonly List<SensorSystemESM> _activeReceivers = new(8);
-        private static readonly List<WarningEntry> _wedgeScratch = new(16);
         private static readonly Dictionary<Globals.Frequency, float> _receptionCache = new(16);
         private static readonly List<ObjectBase> _radarTargetScratch = new(8);
 
@@ -168,20 +154,15 @@ namespace DynamicEwMod.State
         private static double _lastTickUnscaledTime = double.NegativeInfinity;
         private static double _lastCrossUnitLockVoiceTime = double.NegativeInfinity;
         private static ulong _tickStamp;
-        private static bool _hasAnyPlayerPulsing;
         private static bool _isSyncingNativeFields;
-
-        internal static bool HasAnyActivePulsingWedge => _hasAnyPlayerPulsing;
 
         internal static void ResetMission()
         {
             _emitterTokens = new();
             _unitStates = new();
-            _playerUnits.Clear();
             _activeRadars.Clear();
             _activeMissiles.Clear();
             _activeReceivers.Clear();
-            _wedgeScratch.Clear();
             _receptionCache.Clear();
             _radarTargetScratch.Clear();
             _nextEmitterKey = 1;
@@ -189,7 +170,6 @@ namespace DynamicEwMod.State
             _lastTickUnscaledTime = double.NegativeInfinity;
             _lastCrossUnitLockVoiceTime = double.NegativeInfinity;
             _tickStamp = 0;
-            _hasAnyPlayerPulsing = false;
             _isSyncingNativeFields = false;
             MawsEquipmentResolver.ResetMission();
         }
@@ -220,8 +200,6 @@ namespace DynamicEwMod.State
             long timeWindow = WarningPhysicsMath.ComputeTimeWindow(missionTime);
             CollectActiveEmitters(om._listOfAllObjects);
 
-            _playerUnits.Clear();
-            bool anyPulsing = false;
             List<ObjectBase> all = om._listOfAllObjects;
             for (int i = 0; i < all.Count; i++)
             {
@@ -233,15 +211,8 @@ namespace DynamicEwMod.State
                      unit._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine)))
                     continue;
 
-                if (unit.IsPlayerObject)
-                    _playerUnits.Add(unit);
-
-                bool unitHasPulsing = EvaluateUnit(unit, missionTime, timeWindow);
-                if (unit.IsPlayerObject && unitHasPulsing)
-                    anyPulsing = true;
+                EvaluateUnit(unit, missionTime, timeWindow);
             }
-
-            _hasAnyPlayerPulsing = anyPulsing;
         }
 
         private static void CollectActiveEmitters(List<ObjectBase> allObjects)
@@ -392,7 +363,7 @@ namespace DynamicEwMod.State
             }
         }
 
-        private static bool EvaluateUnit(ObjectBase unit, double missionTime, long timeWindow)
+        private static void EvaluateUnit(ObjectBase unit, double missionTime, long timeWindow)
         {
             _activeReceivers.Clear();
             _receptionCache.Clear();
@@ -445,7 +416,7 @@ namespace DynamicEwMod.State
                     PruneExpired(emptyState, missionTime);
                     SyncNativeFields(unit, emptyState);
                 }
-                return false;
+                return;
             }
 
             UnitWarningState state = _unitStates.GetValue(unit, static _ => new UnitWarningState());
@@ -643,14 +614,6 @@ namespace DynamicEwMod.State
 
             PruneExpired(state, missionTime);
             SyncNativeFields(unit, state);
-
-            for (int i = 0; i < state.Entries.Count; i++)
-            {
-                WarningThreatState st = state.Entries[i].State;
-                if (st == WarningThreatState.Launch || st == WarningThreatState.Pitbull || st == WarningThreatState.MawsPlume)
-                    return true;
-            }
-            return false;
         }
 
         private static bool IsWithinAnyGuidedTargetCone(
@@ -1193,89 +1156,6 @@ namespace DynamicEwMod.State
                     PlatformKey = e.EmitterUnit != null ? e.EmitterUnit.UniqueID : -e.EmitterKey,
                     ReporterName = unit.DisplayNameShort
                 });
-            }
-        }
-
-        internal static void CopyPlayerMapWedges(ObjectBase selected, List<MapWedgeSnapshot> into, out bool hasPulsing)
-        {
-            into.Clear();
-            hasPulsing = false;
-            if (!EwConfig.EnableMod || !EwConfig.EnableMapWarningWedges)
-                return;
-
-            double now = GameTime.missionElapsedTime;
-
-            // Selected unit goes first so it never gets dropped by the fleet wedge cap.
-            if (selected != null && !selected.IsDestroyed && selected.IsPlayerObject)
-                AppendUnitWedges(selected, isSelected: true, now, into, ref hasPulsing);
-
-            for (int i = 0; i < _playerUnits.Count && into.Count < MaxTotalMapWedges; i++)
-            {
-                ObjectBase u = _playerUnits[i];
-                if (u == null || u.IsDestroyed || u == selected)
-                    continue;
-                AppendUnitWedges(u, isSelected: false, now, into, ref hasPulsing);
-            }
-        }
-
-        private static void AppendUnitWedges(ObjectBase unit, bool isSelected, double now, List<MapWedgeSnapshot> into, ref bool hasPulsing)
-        {
-            if (!_unitStates.TryGetValue(unit, out UnitWarningState state) || state.Entries.Count == 0)
-                return;
-
-            GeoPosition pos = unit.Position.Value;
-            if (pos.IsInvalid())
-                return;
-
-            _wedgeScratch.Clear();
-            for (int i = 0; i < state.Entries.Count; i++)
-            {
-                WarningEntry e = state.Entries[i];
-                if (now > e.ExpiresAt || !WarningPhysicsMath.IsActionableAlert(e.State))
-                    continue;
-                _wedgeScratch.Add(e);
-            }
-
-            if (_wedgeScratch.Count == 0)
-                return;
-
-            // Sort descending by visual priority: Pitbull > MawsPlume > Launch > Lock.
-            _wedgeScratch.Sort(static (a, b) =>
-                WarningPhysicsMath.DisplayPriority(b.State).CompareTo(WarningPhysicsMath.DisplayPriority(a.State)));
-
-            int addedForUnit = 0;
-            int startCount = into.Count;
-            for (int i = 0; i < _wedgeScratch.Count && addedForUnit < MaxMapWedgesPerUnit && into.Count < MaxTotalMapWedges; i++)
-            {
-                WarningEntry e = _wedgeScratch[i];
-                float coalesceDeg = Math.Max(e.AngularResolutionDeg * 0.5f, 8f);
-                bool coalesced = false;
-                for (int j = startCount; j < into.Count; j++)
-                {
-                    MapWedgeSnapshot existing = into[j];
-                    if (existing.State == e.State &&
-                        WarningPhysicsMath.AngularDifferenceDeg(existing.TrueDisplayBearingDeg, e.TrueDisplayBearingDeg) <= coalesceDeg)
-                    {
-                        coalesced = true;
-                        break;
-                    }
-                }
-                if (coalesced)
-                    continue;
-
-                if (e.State == WarningThreatState.Launch || e.State == WarningThreatState.Pitbull || e.State == WarningThreatState.MawsPlume)
-                    hasPulsing = true;
-
-                into.Add(new MapWedgeSnapshot
-                {
-                    CenterLat = pos._latitude,
-                    CenterLon = pos._longitude,
-                    TrueDisplayBearingDeg = e.TrueDisplayBearingDeg,
-                    HalfErrorDeg = Math.Max(2f, e.HalfErrorDeg),
-                    State = e.State,
-                    IsSelectedUnit = isSelected
-                });
-                addedForUnit++;
             }
         }
 
