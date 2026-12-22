@@ -1,0 +1,85 @@
+name: Offline CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-checks:
+    name: Offline checks (Python, hygiene, .NET)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: SPEAR QA contract check
+        run: python -B tools/spear_qa.py check
+
+      - name: SPEAR QA regression tests
+        run: python -B -m unittest discover -s tests -p 'test_spear_qa.py'
+
+      - name: CEC generated table check
+        run: python tools/generate_cec_tables.py --check
+
+      - name: Domain naming hygiene check
+        # Mirrors scripts/test-offline.ps1 so CI stays cross-platform without PowerShell.
+        run: |
+          python - <<'EOF'
+          import os, re, sys
+
+          pattern = re.compile(r'\b\w*(?:Phase|Stage|Epic|Bucket)[0-9]\w*\b|(?:Phase|Stage|Epic|Bucket) [0-9]|\[P[0-9]\]|\(P[0-9]\)')
+          allow = re.compile(r'\bphase01\b', re.IGNORECASE)
+          trailing_comment = re.compile(r'\s+//.*$')
+          leaks = []
+
+          for scan_root in ('src', 'tests'):
+              for dirpath, dirnames, filenames in os.walk(scan_root):
+                  dirnames[:] = [d for d in dirnames if d not in ('bin', 'obj')]
+                  for name in sorted(filenames):
+                      if not name.endswith('.cs') or name == 'CecDataTables.g.cs':
+                          continue
+                      path = os.path.join(dirpath, name)
+                      with open(path, encoding='utf-8-sig') as f:
+                          for lineno, raw in enumerate(f, 1):
+                              line = raw.rstrip('\r\n')
+                              trimmed = line.lstrip()
+                              if trimmed.startswith('//') or trimmed.startswith('*') or trimmed.startswith('/*'):
+                                  continue
+                              code_part = trailing_comment.sub('', line)
+                              if pattern.search(code_part) and not allow.search(code_part):
+                                  leaks.append(f"{path}:{lineno}: {code_part.strip()}")
+
+          if leaks:
+              print("Domain naming hygiene check failed:", *leaks, sep="\n")
+              sys.exit(1)
+          print("Domain naming hygiene check passed (0 phase/stage/epic/bucket code leaks)")
+          EOF
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # SPEAR.CEC.Tests requires local Sea Power / BepInEx DLLs (GameDir) and stays in scripts/test-offline.ps1.
+      - name: Run game-free .NET offline test suites
+        run: |
+          for pillar in Core Radar Seeker IR EW; do
+            echo "::group::SPEAR.${pillar}.Tests"
+            dotnet run --project "tests/SPEAR.${pillar}.Tests" -c Release
+            echo "::endgroup::"
+          done
