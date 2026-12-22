@@ -31,6 +31,30 @@ namespace SPEAR.Seeker.Patches
                 return;
             }
 
+            if (SeekerStateManager.IsIrSeekerAmmo(__instance))
+            {
+                if (SeekerPlugin.YieldIrHooks)
+                    return;
+
+                SeekerExternalProfileLoader.EnsureLoaded();
+                IrSeekerProfile irProf = SeekerStateManager.ResolveIrProfile(__instance);
+                if (irProf.IsExcludedNonThermal)
+                    return;
+
+                // Normalize missing AntiCountermeasuresBonus (vanilla silently defaults missing keys to 1.0 = 100% flare immune).
+                if (ini != null && !ini.doesKeyExist("Guidance", "AntiCountermeasuresBonus") && __instance._antiChaffBonus > 0.999f)
+                {
+                    __instance._antiChaffBonus = irProf.MissingAntiCmBaseline;
+                    SeekerStateManager.MarkIrAntiCmNormalized(__instance._ammunitionFileName);
+                    if (SeekerConfig.VerboseLogging && SeekerPlugin.Log != null)
+                    {
+                        SeekerPlugin.Log.LogInfo(
+                            $"[Seeker] Normalized missing IR AntiCountermeasuresBonus on '{__instance._ammunitionFileName}' ({irProf.Generation}): 1.00 -> {irProf.MissingAntiCmBaseline:0.00}");
+                    }
+                }
+                return;
+            }
+
             if (!SeekerStateManager.IsRfSeekerAmmo(__instance))
                 return;
 

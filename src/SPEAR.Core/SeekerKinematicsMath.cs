@@ -114,6 +114,71 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// Steps a unit seeker look direction toward a desired direction at most
+        /// <paramref name="slewRateDegPerSec"/> * <paramref name="dtSec"/> degrees, then clamps
+        /// within <paramref name="maxGimbalHalfDeg"/> of <paramref name="boresightUnit"/>.
+        /// </summary>
+        public static Vec3 StepLookDirection(
+            in Vec3 currentLookUnit,
+            in Vec3 desiredLookUnit,
+            in Vec3 boresightUnit,
+            float slewRateDegPerSec,
+            float maxGimbalHalfDeg,
+            float dtSec)
+        {
+            Vec3 cur = currentLookUnit.LengthSq > 1e-6f ? currentLookUnit.Normalized() : boresightUnit;
+            Vec3 target = desiredLookUnit.LengthSq > 1e-6f ? desiredLookUnit.Normalized() : boresightUnit;
+            Vec3 bore = boresightUnit.LengthSq > 1e-6f ? boresightUnit.Normalized() : new Vec3(0f, 0f, 1f);
+
+            // Clamp desired look to gimbal cone first.
+            float clampedGimbal = Math.Clamp(maxGimbalHalfDeg, 5f, 95f);
+            float desCos = Math.Clamp(Vec3.Dot(bore, target), -1f, 1f);
+            float desAngleDeg = MathF.Acos(desCos) * (180f / (float)Math.PI);
+            if (desAngleDeg > clampedGimbal && desAngleDeg > 1e-4f)
+            {
+                target = SlerpUnit(in bore, in target, clampedGimbal / desAngleDeg);
+            }
+
+            if (dtSec <= 0f || slewRateDegPerSec <= 0f)
+                return cur;
+
+            float maxStepDeg = slewRateDegPerSec * dtSec;
+            float curToDesCos = Math.Clamp(Vec3.Dot(cur, target), -1f, 1f);
+            float curToDesDeg = MathF.Acos(curToDesCos) * (180f / (float)Math.PI);
+            Vec3 next = curToDesDeg <= maxStepDeg || curToDesDeg < 1e-4f
+                ? target
+                : SlerpUnit(in cur, in target, maxStepDeg / curToDesDeg);
+
+            float nextCos = Math.Clamp(Vec3.Dot(bore, next), -1f, 1f);
+            float nextDeg = MathF.Acos(nextCos) * (180f / (float)Math.PI);
+            if (nextDeg > clampedGimbal && nextDeg > 1e-4f)
+            {
+                next = SlerpUnit(in bore, in next, clampedGimbal / nextDeg);
+            }
+
+            return next.LengthSq > 1e-6f ? next.Normalized() : bore;
+        }
+
+        private static Vec3 SlerpUnit(in Vec3 a, in Vec3 b, float t)
+        {
+            t = Math.Clamp(t, 0f, 1f);
+            float dot = Math.Clamp(Vec3.Dot(a, b), -1f, 1f);
+            if (dot > 0.9995f)
+            {
+                Vec3 lerp = new Vec3(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t);
+                return lerp.LengthSq > 1e-6f ? lerp.Normalized() : a;
+            }
+            float theta = MathF.Acos(dot);
+            float sinTheta = MathF.Sin(theta);
+            if (sinTheta < 1e-5f)
+                return a;
+            float wa = MathF.Sin((1f - t) * theta) / sinTheta;
+            float wb = MathF.Sin(t * theta) / sinTheta;
+            Vec3 res = new Vec3(a.X * wa + b.X * wb, a.Y * wa + b.Y * wb, a.Z * wa + b.Z * wb);
+            return res.LengthSq > 1e-6f ? res.Normalized() : a;
+        }
+
+        /// <summary>
         /// Rotates <paramref name="point"/> horizontally around <paramref name="origin"/>
         /// by <paramref name="angleDeg"/> (matching Unity Quaternion.Euler(0, angleDeg, 0) in left-handed XZ).
         /// </summary>

@@ -11,22 +11,16 @@ namespace DynamicIrMod
         private static ConfigEntry<bool> _enableDynamicIR;
         private static ConfigEntry<bool> _enableIrstOverhaul;
         private static ConfigEntry<bool> _enableSeekerSynergy;
-        private static ConfigEntry<bool> _enableUncagedIrSeeker;
-        private static ConfigEntry<bool> _enableDynamicFlares;
         private static ConfigEntry<bool> _enableVesselsAndHelos;
         private static ConfigEntry<bool> _enableEnvironmentalEffects;
-        private static ConfigEntry<bool> _enableSunSpoofing;
         private static ConfigEntry<bool> _enableNumericIrSignatureFix;
         private static ConfigEntry<bool> _enableOverlay;
 
         private static bool _fallbackDynamicIR = true;
         private static bool _fallbackIrstOverhaul = true;
         private static bool _fallbackSeekerSynergy = true;
-        private static bool _fallbackUncagedIrSeeker = true;
-        private static bool _fallbackDynamicFlares = true;
         private static bool _fallbackVesselsAndHelos = true;
         private static bool _fallbackEnvironmentalEffects = true;
-        private static bool _fallbackSunSpoofing = true;
         private static bool _fallbackNumericFix = true;
         private static bool _fallbackOverlay = true;
 
@@ -60,26 +54,6 @@ namespace DynamicIrMod
             }
         }
 
-        public static bool EnableUncagedIrSeeker
-        {
-            get => _enableUncagedIrSeeker != null ? _enableUncagedIrSeeker.Value : _fallbackUncagedIrSeeker;
-            set
-            {
-                _fallbackUncagedIrSeeker = value;
-                if (_enableUncagedIrSeeker != null) _enableUncagedIrSeeker.Value = value;
-            }
-        }
-
-        public static bool EnableDynamicFlares
-        {
-            get => _enableDynamicFlares != null ? _enableDynamicFlares.Value : _fallbackDynamicFlares;
-            set
-            {
-                _fallbackDynamicFlares = value;
-                if (_enableDynamicFlares != null) _enableDynamicFlares.Value = value;
-            }
-        }
-
         public static bool EnableVesselsAndHelos
         {
             get => _enableVesselsAndHelos != null ? _enableVesselsAndHelos.Value : _fallbackVesselsAndHelos;
@@ -97,16 +71,6 @@ namespace DynamicIrMod
             {
                 _fallbackEnvironmentalEffects = value;
                 if (_enableEnvironmentalEffects != null) _enableEnvironmentalEffects.Value = value;
-            }
-        }
-
-        public static bool EnableSunSpoofing
-        {
-            get => _enableSunSpoofing != null ? _enableSunSpoofing.Value : _fallbackSunSpoofing;
-            set
-            {
-                _fallbackSunSpoofing = value;
-                if (_enableSunSpoofing != null) _enableSunSpoofing.Value = value;
             }
         }
 
@@ -153,13 +117,7 @@ namespace DynamicIrMod
                 "Environment",
                 "EnableEnvironmentalEffects",
                 true,
-                "Model day/night thermal contrast, band-accurate look-down sea clutter, and solar glare for IRST/FLIR sensors and IR seekers.");
-
-            _enableSunSpoofing = settings.Bind(
-                "Environment",
-                "EnableSunSpoofing",
-                true,
-                "Enable true Chase-the-Sun IR seeker spoofing for early/mid-gen IR missiles when an unobscured daytime sun enters their seeker FOV/gimbal.");
+                "Model day/night thermal contrast, band-accurate look-down sea clutter, and solar glare for IRST/FLIR sensors.");
 
             _enableIrstOverhaul = settings.Bind(
                 "Sensors",
@@ -171,19 +129,7 @@ namespace DynamicIrMod
                 "Seekers",
                 "EnableSeekerSynergy",
                 true,
-                "Feed unified thermal physics into SensorUtils.CalculateIRScalingFactor for vanilla IR and ExtendedGuidance IR/IIR seekers.");
-
-            _enableUncagedIrSeeker = settings.Bind(
-                "Seekers",
-                "EnableUncagedIrSeeker",
-                true,
-                "Allow all-aspect IR missiles (AIM-9L/M/X, R-73, R-27ET, etc.) on aircraft rails to lock out to their real IR seeker range in EMCON without being capped by pilot eyeball range.");
-
-            _enableDynamicFlares = settings.Bind(
-                "Countermeasures",
-                "EnableDynamicFlares",
-                true,
-                "Scale vanilla flare spoof resistance by afterburner/throttle/IR stealth (auto-disables when ExtendedGuidance is present).");
+                "Feed unified target thermal physics into SensorUtils.CalculateIRScalingFactor (compatibility contract for IRST, SPEAR.Seeker, and legacy ExtendedGuidance).");
 
             _enableNumericIrSignatureFix = settings.Bind(
                 "Parsing",

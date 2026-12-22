@@ -9,6 +9,7 @@ using SeaPower;
 using SPEAR.Core;
 using SPEAR.Seeker.State;
 using UnityEngine;
+using CoreIrSeekerProfile = SPEAR.Core.IrSeekerProfile;
 
 namespace SPEAR.Seeker.Patches
 {
@@ -31,7 +32,50 @@ namespace SPEAR.Seeker.Patches
             if (!SeekerPlugin.IsActive || __instance == null || obj == null || RefSeekerAmmo == null)
                 return true;
 
-            // Only intercept RF missile seekers; leave IR, ARM, TV, Laser, and Torpedo seekers untouched.
+            // Handle IR/IIR seekers in the same unified gate (zero duplicate Harmony attributes).
+            if (RefSeekerAmmo(__instance) is Missile irMissile && __instance is IRSeeker)
+            {
+                if (SeekerPlugin.YieldIrHooks || !DynamicIrMod.DynamicIrConfig.EnableDynamicIR)
+                    return true;
+
+                if (obj._type != ObjectBase.ObjectType.Chaff && obj._type != ObjectBase.ObjectType.Decoy)
+                    return true;
+
+                CoreIrSeekerProfile irProf = SeekerStateManager.ResolveIrProfile(irMissile._ap);
+                if (irProf.IsExcludedNonThermal)
+                    return true;
+
+                // QA overrides remain honored.
+                if (DM._chaffOverride == 1)
+                {
+                    __instance._lockedOnCountermeasure = obj;
+                    __instance._keepTarget = false;
+                    __instance._firstLockedOnTarget = null;
+                    irMissile._wasSpoofed = true;
+                    irMissile._taskforce?.RecordWeaponChaffed(irMissile);
+                    __result = true;
+                    return false;
+                }
+                if (DM._chaffOverride == 2)
+                {
+                    __instance._lockedOnCountermeasure = null;
+                    __result = false;
+                    return false;
+                }
+
+                // Preserve active physical IR decoy capture until PhysicalIrFlarePatch clears it.
+                if (obj == __instance._lockedOnCountermeasure)
+                {
+                    __result = true;
+                    return false;
+                }
+
+                // Defer to zero-dice physical flare/decoy competition in PhysicalIrFlarePatch.
+                __result = false;
+                return false;
+            }
+
+            // Only intercept RF missile seekers; leave ARM, TV, Laser, and Torpedo seekers untouched.
             if (RefSeekerAmmo(__instance) is not Missile missile || !SeekerStateManager.IsRfSeekerMissile(missile))
                 return true;
 
@@ -93,6 +137,37 @@ namespace SPEAR.Seeker.Patches
 
             if (__instance._lockedOnCountermeasure == null)
                 return true;
+
+            // Preserve IR physical decoy lock across full gimbal cone without clearing CurrentIntendedTargetObject
+            // for LOAL/INS IR missiles (fixes vanilla SeekerBase.cs:629 bug).
+            if (RefSeekerAmmo(__instance) is Missile irMissile && __instance is IRSeeker)
+            {
+                if (SeekerPlugin.YieldIrHooks || !DynamicIrMod.DynamicIrConfig.EnableDynamicIR)
+                    return true;
+
+                if (__instance._lockedOnCountermeasure is not ChaffCloud irCloud)
+                    return true;
+
+                CoreIrSeekerProfile irProf = SeekerStateManager.ResolveIrProfile(irMissile._ap);
+                if (irProf.IsExcludedNonThermal)
+                    return true;
+
+                if (PhysicalIrFlarePatch.IsDecoyStillMaintainable(irCloud, irMissile, in irProf, out _, out _))
+                {
+                    List<ObjectBase> contacts = RefPotentialContacts(__instance);
+                    if (contacts != null)
+                        contacts.Add(irCloud);
+                    __result = true;
+                    return false;
+                }
+
+                __instance._lockedOnCountermeasure = null;
+                __instance._strongestSensorEcho = null;
+                __instance._lockedOnTarget = null;
+                // Do NOT wipe irMissile.CurrentIntendedTargetObject for LOAL/INS IR missiles.
+                __result = false;
+                return false;
+            }
 
             if (RefSeekerAmmo(__instance) is not Missile missile || !SeekerStateManager.IsRfSeekerMissile(missile))
                 return true;

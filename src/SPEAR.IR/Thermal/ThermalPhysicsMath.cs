@@ -303,40 +303,16 @@ namespace DynamicIrMod.Thermal
             out bool sunGlareActive,
             bool isMissileSeeker = false)
         {
-            float sun = Clamp01(sunlightIntensity);
-            float bgRej = Clamp01(backgroundRejection);
-            float mwir = Clamp01(mwirWeight);
-
-            // Cold dark night sky improves thermal background contrast compared to bright midday sky.
-            float skyFactor = Lerp(1.06f, 0.98f - 0.03f * mwir, sun);
-
-            float lookDownFactor = 1.0f;
-            if (isLookDown)
-            {
-                float depression = Clamp01((lookDownSin - 0.03f) / 0.40f);
-                float lookStrength = Max(0.35f, depression);
-                float glint = sunObscuredByClouds ? 0.25f * sun : sun;
-                float clutterSeverity = 0.24f + 0.26f * glint * (0.50f + 0.50f * mwir);
-                lookDownFactor = 1.0f - lookStrength * (1.0f - bgRej) * clutterSeverity;
-            }
-
-            sunGlareActive = false;
-            float sunGlareFactor = 1.0f;
-            if (!sunObscuredByClouds && sun > 0.20f && cosSunAngle > 0.90f)
-            {
-                float sunAngleDeg = (float)Math.Acos(Clamp(cosSunAngle, -1f, 1f)) * RadToDeg;
-                float coneDeg = Lerp(20f, 6f, bgRej);
-                float minGlare = isMissileSeeker ? Lerp(0.72f, 0.86f, bgRej) : Lerp(0.25f, 0.62f, bgRej);
-                if (sunAngleDeg < coneDeg)
-                {
-                    float glareT = Clamp01((coneDeg - sunAngleDeg) / Max(1f, coneDeg - 2f));
-                    float dayScale = Clamp01((sun - 0.20f) / 0.50f);
-                    sunGlareFactor = Lerp(1.0f, minGlare, glareT * glareT * dayScale);
-                    sunGlareActive = sunGlareFactor < 0.95f;
-                }
-            }
-
-            return Clamp(skyFactor * lookDownFactor * sunGlareFactor, 0.20f, 1.15f);
+            return SPEAR.Core.IrSeekerPhysicsMath.ComputeIrEnvironmentFactor(
+                backgroundRejection,
+                mwirWeight,
+                sunlightIntensity,
+                isLookDown,
+                lookDownSin,
+                cosSunAngle,
+                sunObscuredByClouds,
+                out sunGlareActive,
+                isMissileSeeker);
         }
 
         public static float ComputeSunSpoofBuildRate(
@@ -350,45 +326,18 @@ namespace DynamicIrMod.Thermal
             bool targetInAfterburner,
             float targetDistanceNM)
         {
-            if (seeker.SunCaptureConeDeg <= 0.01f)
-                return -2.0f;
-
-            if (sunVisibility <= 0.15f || sunlightIntensity <= 0.20f)
-                return -2.0f;
-
-            float effectiveGimbal = seekerGimbalHalfDeg > 1f ? seekerGimbalHalfDeg : 28f;
-            if (sunOffBoresightDeg > effectiveGimbal)
-                return -2.0f;
-
-            float cone = hasActiveTargetLock
-                ? seeker.SunCaptureConeDeg
-                : Math.Min(effectiveGimbal, seeker.SunCaptureConeDeg * 1.25f);
-            if (sunOffLookDeg > cone)
-                return -2.0f;
-
-            float angT = Clamp01(1.0f - sunOffLookDeg / Max(0.5f, cone));
-            float angularFactor = 0.35f + 0.65f * angT;
-            float sunStrength = Clamp01((sunlightIntensity - 0.15f) / 0.55f) * Clamp01(sunVisibility);
-
-            float resist = 0f;
-            if (hasActiveTargetLock)
-            {
-                if (targetInAfterburner && seeker.SunResistanceFactor > 0.01f)
-                {
-                    if (seeker.SunResistanceFactor >= 0.70f && targetDistanceNM < 2.0f && sunOffLookDeg > 1.8f)
-                        return -1.0f;
-
-                    float closeAbGuard = targetDistanceNM < 1.5f ? 0.85f : (targetDistanceNM < 3.5f ? 0.55f : 0.25f);
-                    resist = seeker.SunResistanceFactor * closeAbGuard;
-                }
-                else if (!targetInAfterburner)
-                {
-                    resist = 0.15f * seeker.SunResistanceFactor;
-                }
-            }
-
-            float baseRate = 1.0f / Max(0.15f, seeker.SunDwellSeconds);
-            return baseRate * angularFactor * sunStrength * Max(0.05f, 1.0f - resist);
+            return SPEAR.Core.IrSeekerPhysicsMath.ComputeSunSpoofBuildRate(
+                seeker.SunCaptureConeDeg,
+                seeker.SunDwellSeconds,
+                seeker.SunResistanceFactor,
+                sunOffBoresightDeg,
+                sunOffLookDeg,
+                seekerGimbalHalfDeg,
+                sunlightIntensity,
+                sunVisibility,
+                hasActiveTargetLock,
+                targetInAfterburner,
+                targetDistanceNM);
         }
 
         public static float ComputeIrstRangeNM(
@@ -434,46 +383,21 @@ namespace DynamicIrMod.Thermal
             float cosSunAngle = -1f,
             bool sunObscuredByClouds = false)
         {
-            if (baseSeekerRangeNM <= 0.01f)
-                return 0f;
-
-            float refWeighted = seeker.MwirWeight * SeekerRefMwir + seeker.LwirWeight * SeekerRefLwir;
-            float targetWeighted = seeker.MwirWeight * target.MwirIntensity + seeker.LwirWeight * target.LwirIntensity;
-            float thermalScale = (float)Math.Sqrt(Max(0f, targetWeighted) / Max(0.01f, refWeighted));
-
-            float meanAltM = 0.5f * (Max(0f, observerAltM) + Max(0f, targetAltM));
-            float atmoFactor = meanAltM <= 6096f
-                ? Lerp(0.86f, 1.00f, meanAltM / 6096f)
-                : Lerp(1.00f, 1.12f, Clamp01((meanAltM - 6096f) / 6096f));
-
-            float sinLookDown = 0f;
-            bool isLookDown = false;
-            if (observerAltM > targetAltM + 500f)
-            {
-                sinLookDown = Clamp01((observerAltM - targetAltM) / Max(500f, slantDistanceM));
-                isLookDown = sinLookDown > 0.05f;
-            }
-
-            float envFactor = ComputeIrEnvironmentFactor(
-                seeker.BackgroundRejection,
+            return SPEAR.Core.IrSeekerPhysicsMath.ComputeIrSeekerRangeNM(
                 seeker.MwirWeight,
+                seeker.LwirWeight,
+                seeker.BackgroundRejection,
+                seeker.HotCapMultiplier,
+                target.MwirIntensity,
+                target.LwirIntensity,
+                baseSeekerRangeNM,
+                maxLaunchRangeNM,
+                observerAltM,
+                targetAltM,
+                slantDistanceM,
                 sunlightIntensity,
-                isLookDown,
-                sinLookDown,
                 cosSunAngle,
-                sunObscuredByClouds,
-                out _,
-                isMissileSeeker: true);
-
-            float rangeNM = baseSeekerRangeNM * thermalScale * atmoFactor * envFactor;
-            float minFloorNM = Math.Min(0.35f, baseSeekerRangeNM * 0.20f);
-            float hotCapNM = baseSeekerRangeNM * seeker.HotCapMultiplier;
-            if (maxLaunchRangeNM > baseSeekerRangeNM)
-            {
-                hotCapNM = Math.Min(hotCapNM, maxLaunchRangeNM);
-            }
-
-            return Clamp(rangeNM, minFloorNM, hotCapNM);
+                sunObscuredByClouds);
         }
 
         public static float ComputeIrSeekerWeatherFactor(
@@ -482,25 +406,8 @@ namespace DynamicIrMod.Thermal
             bool isSnowing,
             bool isFog)
         {
-            float cloudFactor = cloudRelation switch
-            {
-                IrCloudRelation.Scattered => 0.82f,
-                IrCloudRelation.BrokenInside => 0.62f,
-                IrCloudRelation.BrokenAcross => 0.48f,
-                IrCloudRelation.OvercastInside => 0.42f,
-                IrCloudRelation.OvercastAcross => 0.28f,
-                _ => 1.00f
-            };
-
-            float precipFactor = 1.00f;
-            if (isRaining)
-                precipFactor *= 0.82f;
-            if (isSnowing)
-                precipFactor *= 0.68f;
-            if (isFog)
-                precipFactor *= 0.55f;
-
-            return Clamp(cloudFactor * precipFactor, 0.22f, 1.00f);
+            return SPEAR.Core.IrSeekerPhysicsMath.ComputeIrSeekerWeatherFactor(
+                (SPEAR.Core.IrCloudRelation)cloudRelation, isRaining, isSnowing, isFog);
         }
 
         public static float ApplyIrSeekerWeatherNM(
@@ -512,19 +419,8 @@ namespace DynamicIrMod.Thermal
             bool isFog,
             bool isHotPlume = false)
         {
-            if (clearRangeNM <= 0f)
-                return 0f;
-
-            float weatherFactor = ComputeIrSeekerWeatherFactor(cloudRelation, isRaining, isSnowing, isFog);
-            if (weatherFactor >= 0.999f)
-                return clearRangeNM;
-
-            float clearFloorNM = Math.Min(0.35f, baseSeekerRangeNM * 0.20f);
-            float burnThroughNM = isHotPlume ? 1.15f : 0.80f;
-            float cappedBurnThroughNM = Math.Min(burnThroughNM, Math.Min(baseSeekerRangeNM * 0.35f, clearRangeNM * 0.50f));
-            float effectiveFloorNM = Math.Max(clearFloorNM, cappedBurnThroughNM);
-
-            return Clamp(clearRangeNM * weatherFactor, effectiveFloorNM, clearRangeNM);
+            return SPEAR.Core.IrSeekerPhysicsMath.ApplyIrSeekerWeatherNM(
+                clearRangeNM, baseSeekerRangeNM, (SPEAR.Core.IrCloudRelation)cloudRelation, isRaining, isSnowing, isFog, isHotPlume);
         }
 
         private static float CosineAspectInterp(float aspectDeg, float val0, float val90, float val180)

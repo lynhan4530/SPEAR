@@ -1,7 +1,7 @@
 # SPEAR — Sea Power: Enhanced All-Domain Realism
 
 > **Project Status:** Stage 1 verified; Stage 2 `SPEAR.Seeker` Phases 1–3 player-signed off; `SPEAR.Radar` Phases 1–2 player-signed off<br>
-> **Architecture:** Unified All-In-One Realism Engine (`SPEAR.Core` + 8 Integrated Domain Subsystems in one `SPEAR.Game.dll`)  
+> **Architecture:** Unified All-In-One Realism Engine (`SPEAR.Core` + 9 Integrated Domain Subsystems in one `SPEAR.Game.dll`)  
 > **Target Game:** *Sea Power: Naval Combat in the Missile Age* (Unity 2022.3 Mono, `.NET Standard 2.1`, BepInEx 5.4.21, Harmony 2.2, Keel)  
 > **Design Philosophy:** Zero `.ini` overrides · Real-world physics & doctrine first · Zero-GC hot loops · Single unified realism pipeline
 
@@ -11,7 +11,7 @@
 
 ## 1. Vision — Why SPEAR Exists
 
-Modern naval warfare in *Sea Power* spans radar signatures, thermal stealth, electronic warfare, networked datalinks, realistic radar clutter, missile seeker physics, close-in gun defense, and CIC crew workload.
+Modern naval warfare in *Sea Power* spans radar signatures, thermal stealth, electronic warfare, networked datalinks, realistic radar clutter, missile seeker physics, close-in gun defense, CIC crew workload, and underwater acoustic/ASW combat.
 
 Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidance*) creates three problems:
 1. **Cross-Mod Friction & Duplicate Work:** Multiple mods hook the exact same radar and missile loops, rely on reflection bridges to talk to each other, and recalculate the same geometry and sea-state math repeatedly every frame.
@@ -21,7 +21,7 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 **SPEAR** solves this using a **unified all-in-one engine architecture**:
 - **One Shared Core** computes environment, geometry, and unit/sensor classification once per tick.
 - **One Unified Pipeline** runs RCS → Radar Environment → EW Jamming → Seeker Guidance in a single clean, zero-allocation pass.
-- **8 Integrated Domain Subsystems** compiled into one `SPEAR.Game.dll`, communicating directly in C# with zero reflection bridges, zero duplicated math, and zero redundant fallback paths for disabled subsystems.
+- **9 Integrated Domain Subsystems** compiled into one `SPEAR.Game.dll`, communicating directly in C# with zero reflection bridges, zero duplicated math, and zero redundant fallback paths for disabled subsystems.
 
 ---
 
@@ -42,7 +42,7 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 
 ---
 
-## 3. Suite Architecture: `SPEAR Core` + 8 Modular Pillars
+## 3. Suite Architecture: `SPEAR Core` + 9 Modular Pillars
 
 ### Shared Foundation: `SPEAR.Core`
 - **Unified Auto-Classifier:** Classifies all Vanilla & Workshop ships, aircraft, radars, jammers, and missiles once at load (frequency band normalization, radar/seeker generation, mechanical vs. PESA/AESA antenna type, datalink tier, stealth class).
@@ -52,7 +52,7 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 
 ---
 
-### The 8 Modular Pillars (Zero Overlap Map)
+### The 9 Modular Pillars (Zero Overlap Map)
 
 | # | Pillar | Origin | Domain & Key Responsibilities |
 |---|---|---|---|
@@ -64,6 +64,7 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 | **6** | **`SPEAR.Seeker`** | **NEW** *(Replaces EG RF Seeker + expands to Optical/IR)* | Unified missile & guided-bomb seekers (`ARH`, `SARH`, `RadioCommand`, `TV/EO`, `Laser`, and `IR/IIR`): **Phase 1 (Done)** RF look-down clutter, monostatic/bistatic Doppler notch, sea-skimmer multipath & wave shadowing; **Phase 2** RF antenna slew/gimbal limits, INS drift/coast/reacquire, and anti-ship salvo spread; **Phase 3** zero-dice physical expanding chaff clouds (unified with `SPEAR.EW`); **Phase 4** `TV/EO` optical contrast & `Laser` atmospheric extinction; **Phase 5** zero-dice physical `IR/IIR` seekers (Air + ASuW/Land, migrating IR-missile seeker hooks out of `SPEAR.IR`). |
 | **7** | **`SPEAR.Guns`** | **NEW** *(Replaces EG Guns/CIWS)* | Naval guns, CIWS fire control (target prep dwell, burst limits, post-burst kill-assessment pauses, ammo accounting fixes), shared gun-director leasing, closed-loop ballistic aim correction, proximity-fuze blast & shell hit physics. |
 | **8** | **`SPEAR.CIC`** | **NEW** *(Replaces EG OODA)* | Crew reaction & CIC command loop (`Observe → Orient → Act`), CIC threat prioritization & orient queues, autonomous local mounts vs. CIC-directed weapon gates, save-file persistence — cleanly honoring/extending Sea Power's native OODA difficulty settings rather than hard-locking them. |
+| **9** | **`SPEAR.Sonar`** | **NEW** *(Stage 5 — Extends Vanilla `SonarAcoustics`)* | Underwater acoustics, torpedo seekers & tactical ASW built cleanly on top of vanilla's `SonarAcoustics` platform propagation: torpedo sonar seeker overhaul (speed-dependent self-noise, HF Thorp absorption, littoral/surface/bottom reverberation, fixing the vanilla `ActivePassiveSonarSeeker` submarine active-overwrite bug, and zero-dice physical acoustic countermeasures — noisemaker masking, Doppler/pulse-length/range-gate discrimination vs. mobile decoys like Nixie/MOSS, and knuckle/wake bubble attenuation), towed array hydrodynamics (forward own-ship baffles, turn-induced array distortion/re-stabilization, single-line L-R bearing ambiguity), active sonar radial-Doppler vs. reverberation rejection, multistatic/bistatic ASW (coupled with `SPEAR.CEC`), inverse-cube ($1/r^3$) MAD dipole physics, sonobuoy VHF radio horizon & drift, and wake-homing torpedo dissipation/capture physics. |
 
 ---
 
@@ -72,6 +73,7 @@ Running separate overlapping mods (or monolithic overhauls like *ExtendedGuidanc
 2. **Thermal Path:** `SPEAR.IR` runs in parallel — passive IRST/EOTS and IR/IIR missiles remain immune to RF noise jamming.
 3. **Terminal Engagement:** `SPEAR.Seeker` (antenna, clutter, multipath, chaff bloom, INS coast) + `SPEAR.EW` (continuous burn-through, RGPO/VGPO seduction, HOJ) + `SPEAR.Guns` (last-ditch CIWS/AA defense).
 4. **Command Tempo:** `SPEAR.CIC` governs how fast the ship's crew detects, prioritizes, and engages threats across all weapons.
+5. **Underwater & ASW Path:** `SPEAR.Sonar` builds on Sea Power's native `SonarAcoustics` propagation to govern towed array hydrodynamics, active Doppler vs. reverberation, bistatic ASW (linked with `SPEAR.CEC`), MAD/sonobuoy physics, and torpedo acoustic seekers & countermeasures.
 
 ---
 
@@ -97,6 +99,12 @@ Design the shared classification, per-tick environment and geometry data, and ho
 ### Stage 4 — All-Pillar Native Unit Reference & Encyclopedia Stat Cards
 - Enrich Sea Power's native **Unit Reference** / Encyclopedia stat cards (`MuseumObjectEntry`, `MuseumRadarEntry`, `MuseumEcmEntry`, `MuseumEsmEntry`, `MuseumVisualEntry`, `MuseumWeaponEntry`) and live **Sensor Info** panels at runtime with zero `.ini` modifications — surfacing SPEAR's real-world specs across **every** pillar (`CEC` datalink tier & relay, `RCS` stealth class, `IR` thermal/DIRCM/IRST, `EW` jammer/ESM/C2 roles, `Radar` antenna/signal/topology/cadence/elevation, `Seeker` generation/antenna/post-pitbull datalink/chaff/decoy class, `Guns` fire-control/CIWS, and `CIC` OODA capabilities) for both Vanilla and Workshop content.
 
+### Stage 5 — Underwater & ASW Realism (`SPEAR.Sonar`)
+- Extend Sea Power's native `SonarAcoustics` platform engine without duplicating core ocean propagation:
+  1. **Torpedo Sonar Seekers & Zero-Dice Acoustic Countermeasures:** Upgrade `ActiveSonarSeeker`, `PassiveSonarSeeker`, and `ActivePassiveSonarSeeker` off legacy `SonarCalculator` (fixing the vanilla `ActivePassiveSonarSeeker` submarine active-overwrite bug), adding speed-dependent torpedo self-noise, HF Thorp absorption, littoral/surface/bottom reverberation, broadband noisemaker masking, Doppler/pulse-length/range-gate discrimination vs. mobile repeater decoys (Nixie, MOSS), and knuckle/wake bubble-screen attenuation.
+  2. **Towed Array Hydrodynamics & Tactical Sonar:** Add forward own-ship noise baffles for towed arrays, turn-induced array distortion and straightening delay, single-line L-R bearing ambiguity vs. twin-line/triplet arrays, active sonar radial-Doppler vs. reverberation rejection, and multistatic/bistatic ASW (integrated with `SPEAR.CEC`).
+  3. **MAD, Sonobuoys & Wake-Homing Torpedoes:** Inverse-cube ($1/r^3$) MAD magnetic dipole falloff, sonobuoy VHF radio horizon & ocean current drift, sea-state/speed wake-homing dissipation & capture physics, plus native `MuseumSonarEntry` / `MuseumMadEntry` Unit Reference stat card integration.
+
 ---
 
 ## 5. Testing & Quality Assurance Standard
@@ -118,4 +126,4 @@ The integrated package has passed initial local QA. Track current acceptance and
 
 **ExtendedGuidance policy:** Existing Stage 1 *ExtendedGuidance* bridges already present in `SPEAR.RCS`, `SPEAR.IR`, `SPEAR.CEC`, and `SPEAR.EW` are kept as-is. Starting from all new implementations going forward, SPEAR no longer adds or supports cross-mod compatibility with *ExtendedGuidance*.
 
-**Unified Monolithic Engine Decision (2026-12-16):** SPEAR is developed as **one indivisible realism engine** inside `SPEAR.Game.dll`. Subsystems (`RCS`, `IR`, `CEC`, `EW`, `Seeker`, `Radar`, `Guns`, `CIC`) share `SPEAR.Core` and call each other directly in C# without maintaining artificial cross-pillar bridges, per-milestone config toggles, or disabled-pillar fallback paths. Legacy Stage 1 top-level pillar switches and standalone-yield checks in `SpearPlugin.cs` remain temporarily until a dedicated cleanup pass. Roadmap labels (*Phase*, *Stage*, *Epic*, *Bucket*) stay strictly in docs, commits, and comments — never in code identifiers, config keys, logs, or UI strings.
+**Unified Monolithic Engine Decision (2026-12-16):** SPEAR is developed as **one indivisible realism engine** inside `SPEAR.Game.dll`. Subsystems (`RCS`, `IR`, `CEC`, `EW`, `Seeker`, `Radar`, `Guns`, `CIC`, `Sonar`) share `SPEAR.Core` and call each other directly in C# without maintaining artificial cross-pillar bridges, per-milestone config toggles, or disabled-pillar fallback paths. Legacy Stage 1 top-level pillar switches and standalone-yield checks in `SpearPlugin.cs` remain temporarily until a dedicated cleanup pass. Roadmap labels (*Phase*, *Stage*, *Epic*, *Bucket*) stay strictly in docs, commits, and comments — never in code identifiers, config keys, logs, or UI strings.

@@ -50,8 +50,6 @@ namespace DynamicIrMod.UI
         private Rect _windowRect = new Rect(40f, 80f, 600f, 560f);
         private Vector2 _scrollPos;
         private readonly StringBuilder _sb = new StringBuilder(1024);
-        private double _nextEngageUiTime;
-        private string _liveEngageGateText = string.Empty;
 
         private GUIStyle _richLabel;
         private GUIStyle _headerLabel;
@@ -127,11 +125,6 @@ namespace DynamicIrMod.UI
         {
             _telemetryHead = 0;
             _telemetryCount = 0;
-            if (_instance != null)
-            {
-                _instance._nextEngageUiTime = 0.0;
-                _instance._liveEngageGateText = string.Empty;
-            }
         }
 
         public static void RecordTelemetry(
@@ -177,96 +170,6 @@ namespace DynamicIrMod.UI
                     IsVisible = !IsVisible;
                 }
             }
-
-            UpdateEngageGateDiagnostics();
-        }
-
-        private void UpdateEngageGateDiagnostics()
-        {
-            double nowUnscaled = Time.unscaledTimeAsDouble;
-            if (nowUnscaled < _nextEngageUiTime)
-                return;
-
-            _nextEngageUiTime = nowUnscaled + 1.0;
-
-            if (!DynamicIrConfig.EnableDynamicIR || Singleton<RenderPosition>.Instance == null)
-            {
-                _liveEngageGateText = string.Empty;
-                return;
-            }
-
-            try
-            {
-                if (!(Singleton<RenderPosition>.Instance.getSelectedObject() is Aircraft ac)
-                    || !ac.IsPlayerObject
-                    || ac._currentEngageTasks == null
-                    || ac._currentEngageTasks.Count == 0)
-                {
-                    _liveEngageGateText = string.Empty;
-                    return;
-                }
-
-                EngageTask irTask = null;
-                for (int i = 0; i < ac._currentEngageTasks.Count; i++)
-                {
-                    EngageTask t = ac._currentEngageTasks[i];
-                    if (t != null
-                        && t._targetObject != null
-                        && t._ammunition != null
-                        && t._ammunition._ap != null
-                        && t._ammunition._ap.GuidanceTypeForTarget(t._targetObject) == AmmunitionParameters.GuidanceType.IRHoming)
-                    {
-                        irTask = t;
-                        break;
-                    }
-                }
-
-                if (irTask == null)
-                {
-                    _liveEngageGateText = string.Empty;
-                    return;
-                }
-
-                ObjectBase tgt = irTask._targetObject;
-                Vector3 ownPos = ac.transform.position;
-                Vector3 tgtPos = tgt.transform.position;
-                float dist3d = Vector3.Distance(ownPos, tgtPos);
-                float dx = tgtPos.x - ownPos.x;
-                float dz = tgtPos.z - ownPos.z;
-                float distFlat = Mathf.Sqrt(dx * dx + dz * dz);
-
-                bool beyond = ac.EngageTaskBeyondShotRange(irTask);
-                ObjectBase.EngagementRange rough = ac.GetMaxEngagementRanges(tgt, irTask._ammunition, requireOpenSensorChannel: false, shortCircuitTerrainCheck: true, usePreciseKinematics: false);
-                ObjectBase.EngagementRange precise = ac.GetMaxEngagementRanges(tgt, irTask._ammunition, requireOpenSensorChannel: false, shortCircuitTerrainCheck: true, usePreciseKinematics: true);
-
-                WeaponSystemHardpoint activeHp = null;
-                if (ac._obp != null && ac._obp._weaponSystems != null)
-                {
-                    for (int i = 0; i < ac._obp._weaponSystems.Count; i++)
-                    {
-                        if (ac._obp._weaponSystems[i] is WeaponSystemHardpoint hp && hp._executingEngageTask)
-                        {
-                            activeHp = hp;
-                            break;
-                        }
-                    }
-                }
-
-                string launcherName = ac.Name != null ? ac.Name.Value : ac.name;
-                string targetName = tgt.Name != null ? tgt.Name.Value : tgt.name;
-                string ammoName = irTask._ammunition._ap._ammunitionFileName ?? "?";
-                string hpState = activeHp != null ? activeHp._engageState.ToString() : (beyond ? "BeyondShotRange" : "Queued");
-                string limSensName = rough.SensorData.Sensor != null ? rough.SensorData.Sensor._systemName : "None";
-
-                _liveEngageGateText =
-                    $"Target={targetName} ({ammoName}) | Dist={Patches.UncagedIrSeekerPatch.FormatRangeNm(dist3d)} Flat={Patches.UncagedIrSeekerPatch.FormatRangeNm(distFlat)}\n" +
-                    $"Gate={hpState} | Beyond={beyond} | KinRough={Patches.UncagedIrSeekerPatch.FormatRangeNm(rough.KinematicRange)} KinPrecise={Patches.UncagedIrSeekerPatch.FormatRangeNm(precise.KinematicRange)}\n" +
-                    $"Sens={Patches.UncagedIrSeekerPatch.FormatRangeNm(rough.SensorRange)} WpnSeeker={Patches.UncagedIrSeekerPatch.FormatRangeNm(rough.SensorData.WeaponSensorLimit)} LimSens={limSensName}({Patches.UncagedIrSeekerPatch.FormatRangeNm(rough.SensorData.SensorData.Distance)}) | Uncaged={Patches.UncagedIrSeekerPatch.BypassCount}/{Patches.UncagedIrSeekerPatch.PassthroughCount}";
-            }
-            catch
-            {
-                _liveEngageGateText = string.Empty;
-            }
         }
 
         private void OnGUI()
@@ -303,15 +206,10 @@ namespace DynamicIrMod.UI
                 DynamicIrConfig.EnableDynamicIR = StyledToggle(DynamicIrConfig.EnableDynamicIR, "Master Enable Dynamic IR");
                 GUILayout.BeginHorizontal();
                 DynamicIrConfig.EnableIrstOverhaul = StyledToggle(DynamicIrConfig.EnableIrstOverhaul, "IRST/FLIR Overhaul");
-                DynamicIrConfig.EnableSeekerSynergy = StyledToggle(DynamicIrConfig.EnableSeekerSynergy, "IR Seeker Synergy");
-                DynamicIrConfig.EnableDynamicFlares = StyledToggle(DynamicIrConfig.EnableDynamicFlares, "Dynamic Flares");
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                DynamicIrConfig.EnableUncagedIrSeeker = StyledToggle(DynamicIrConfig.EnableUncagedIrSeeker, "Uncaged IR EMCON");
                 DynamicIrConfig.EnableVesselsAndHelos = StyledToggle(DynamicIrConfig.EnableVesselsAndHelos, "Ships/Fires & Helos");
                 DynamicIrConfig.EnableEnvironmentalEffects = StyledToggle(DynamicIrConfig.EnableEnvironmentalEffects, "Env Clutter & Sun");
-                DynamicIrConfig.EnableSunSpoofing = StyledToggle(DynamicIrConfig.EnableSunSpoofing, "Chase the Sun");
                 GUILayout.EndHorizontal();
+                GUILayout.Label("<color=#9EC5FF>IR/IIR missile seekers, flares, DIRCM & sun spoofing: see Ctrl+Shift+F7 (SPEAR Seeker)</color>", _richLabel);
 
                 ObjectBase selected = Singleton<RenderPosition>.Instance != null
                     ? Singleton<RenderPosition>.Instance.getSelectedObject()
@@ -344,10 +242,6 @@ namespace DynamicIrMod.UI
                     envStatus = $"<color=#A8B2C1>Env: Loading sky...</color> | Clouds: <color=#CFE2FF>{clouds}</color>";
                 }
                 GUILayout.Label(envStatus, _richLabel);
-                if (Patches.SunSeekerSpoofPatch.TotalSunSpoofs > 0)
-                {
-                    GUILayout.Label($"<color=#FFD93D><b>Sun Spoofs: {Patches.SunSeekerSpoofPatch.TotalSunSpoofs}</b></color> | <color=#FFE89E>{Patches.SunSeekerSpoofPatch.LastSunSpoofSummary}</color>", _richLabel);
-                }
 
                 GUILayout.Space(8f);
 
@@ -413,17 +307,10 @@ namespace DynamicIrMod.UI
                 }
                 else if (selected is Missile ms)
                 {
-                    string sunTag = string.Empty;
-                    if (Patches.SunSeekerSpoofPatch.TryGetMissileSunDebug(ms.UniqueID, out bool chasingSun, out float prog, out float offSunDeg))
-                    {
-                        sunTag = chasingSun
-                            ? " | <color=#FFD93D><b>[CHASING SUN!]</b></color>"
-                            : $" | <color=#FFE066>Sun {offSunDeg:F1}° ({prog * 100f:F0}%)</color>";
-                    }
                     string burnText = ms.IsMotorBurning
                         ? "<color=#FF6B4A><b>True</b></color>"
                         : "<color=#A8B2C1>False</color>";
-                    propulsionLine = $"MotorBurning={burnText} | Stage={ms._flightStage}{sunTag}";
+                    propulsionLine = $"MotorBurning={burnText} | Stage={ms._flightStage}";
                 }
                 else if (selected is Helicopter helo)
                 {
@@ -481,26 +368,6 @@ namespace DynamicIrMod.UI
                     int contacts = s._detectedObjects != null ? s._detectedObjects.Count : 0;
                     string trackTag = contacts > 0 ? $"<color=#7CFF7C><b>{contacts}</b></color>" : "0";
                     GUILayout.Label($"• <color=#FFFFFF>{s._systemName}</color> <color=#88D8FF>[{sp.BandClass}]</color> Sens={sp.SensitivityFactor:F2} Cap={capNM:F0}nmi Tracks={trackTag}", _richLabel);
-                }
-            }
-
-            if (selected is Aircraft
-                && (!string.IsNullOrEmpty(_liveEngageGateText)
-                    || !string.IsNullOrEmpty(Patches.UncagedIrSeekerPatch.LastGateSummary)
-                    || Patches.UncagedIrSeekerPatch.BypassCount + Patches.UncagedIrSeekerPatch.PassthroughCount > 0))
-            {
-                GUILayout.Label("<color=#66E0FF>--- IR Missile Launch Gate ---</color>", _headerLabel);
-                if (!string.IsNullOrEmpty(_liveEngageGateText))
-                {
-                    GUILayout.Label(_liveEngageGateText, _richLabel);
-                }
-                if (!string.IsNullOrEmpty(Patches.UncagedIrSeekerPatch.LastGateSummary))
-                {
-                    GUILayout.Label(Patches.UncagedIrSeekerPatch.LastGateSummary, _richLabel);
-                }
-                else if (string.IsNullOrEmpty(_liveEngageGateText))
-                {
-                    GUILayout.Label($"Uncaged IR EMCON Checks: <color=#7CFF7C>Bypass={Patches.UncagedIrSeekerPatch.BypassCount}</color>, Passthrough={Patches.UncagedIrSeekerPatch.PassthroughCount}", _richLabel);
                 }
             }
         }

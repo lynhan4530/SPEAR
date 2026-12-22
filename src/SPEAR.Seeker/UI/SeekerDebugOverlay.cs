@@ -15,6 +15,7 @@ namespace SPEAR.Seeker.UI
         private Rect _windowRect = new Rect(40f, 80f, 1110f, 520f);
         private Vector2 _scrollPos;
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
+        private readonly List<SeekerStateManager.IrMissileRecord> _activeIrBuffer = new List<SeekerStateManager.IrMissileRecord>(32);
 
         internal static void ToggleOpen() => IsOpen = !IsOpen;
 
@@ -66,6 +67,16 @@ namespace SPEAR.Seeker.UI
                 $"EW+Chaff: {SeekerStateManager.EwAssistedChaffEvents} | " +
                 $"Centroid Pull: {SeekerStateManager.CentroidPullEvents} | " +
                 $"ACB Norm: {SeekerStateManager.NormalizedAntiChaffCount}");
+
+            GUILayout.Label(
+                $"IR / IIR — Tracked: {SeekerStateManager.ActiveIrTrackedCount} | " +
+                $"Flares: {SeekerStateManager.FlareCaptureEvents} | " +
+                $"Ship Decoys: {SeekerStateManager.AsuwDecoyCaptureEvents} | " +
+                $"Centroid: {SeekerStateManager.IrCentroidPullEvents} | " +
+                $"DIRCM: {SeekerStateManager.DircmBreakEvents} | " +
+                $"Sun: {SeekerStateManager.SunSpoofEvents} | " +
+                $"AntiCM Norm: {SeekerStateManager.IrNormalizedAntiCmCount} | " +
+                $"Excluded: {SeekerStateManager.IrExcludedNonThermalCount}");
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(SeekerExternalProfileLoader.Status);
@@ -180,6 +191,65 @@ namespace SPEAR.Seeker.UI
                 }
             }
             GUILayout.EndScrollView();
+
+            SeekerStateManager.CopyActiveIrRecords(_activeIrBuffer);
+            GUILayout.Space(4f);
+            GUILayout.Label($"Active IR / IIR Seekers ({_activeIrBuffer.Count}):");
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Missile", GUILayout.Width(130f));
+            GUILayout.Label("Gen/Role", GUILayout.Width(115f));
+            GUILayout.Label("Band", GUILayout.Width(85f));
+            GUILayout.Label("State/CM", GUILayout.Width(135f));
+            GUILayout.Label("Target", GUILayout.Width(110f));
+            GUILayout.Label("DIRCM", GUILayout.Width(120f));
+            GUILayout.Label("Sun°", GUILayout.Width(75f));
+            GUILayout.Label("Wx/Sea", GUILayout.Width(105f));
+            GUILayout.Label("Rng/OffB", GUILayout.Width(105f));
+            GUILayout.EndHorizontal();
+
+            if (_activeIrBuffer.Count == 0)
+            {
+                GUILayout.Label("No active IR/IIR missiles currently tracked.");
+            }
+            else
+            {
+                for (int i = 0; i < _activeIrBuffer.Count; i++)
+                {
+                    var ir = _activeIrBuffer[i];
+                    string stateTxt;
+                    if (ir.Profile.IsExcludedNonThermal) stateTxt = "EXCLUDED";
+                    else if (ir.IsDircmBroken) stateTxt = "DIRCM BREAK";
+                    else if (ir.IsChasingSun) stateTxt = "SUN LOCK";
+                    else if (ir.DecoyCaptured) stateTxt = ir.DecoyIsShip ? "IR DECOY" : "FLARE";
+                    else if (ir.CentroidActive) stateTxt = $"CENT {ir.CentroidWeight * 100f:F0}%";
+                    else if (ir.GimbalLimited) stateTxt = "GIMBAL LIM";
+                    else if (ir.Coast.IsCoasting) stateTxt = $"INS {ir.Coast.LastCoastElapsedSec:F1}s";
+                    else if (ir.BallisticCoastActive) stateTxt = "BALLISTIC";
+                    else stateTxt = "TRACK";
+
+                    string dircmTxt = string.IsNullOrEmpty(ir.ActiveDircmSuite)
+                        ? "-"
+                        : (ir.DircmSaturated ? "SATURATED" : $"{ir.DircmProgress * 100f:F0}%");
+                    string sunTxt = ir.Profile.SunCaptureConeDeg <= 0.01f
+                        ? "Immune"
+                        : $"{ir.LastSunOffLookDeg:F0}°";
+                    string wxTxt = ir.UsingPassiveRfMode
+                        ? "ESM"
+                        : $"w{ir.WeatherFactor:F2}/s{ir.SeaClutterFactor:F2}";
+
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(ir.AmmoName, GUILayout.Width(130f));
+                    GUILayout.Label(IrSeekerProfile.ToShortBadge(in ir.Profile), GUILayout.Width(115f));
+                    GUILayout.Label(IrSeekerProfile.ToBandLabel(in ir.Profile), GUILayout.Width(85f));
+                    GUILayout.Label(stateTxt, GUILayout.Width(135f));
+                    GUILayout.Label(ir.TargetName, GUILayout.Width(110f));
+                    GUILayout.Label(dircmTxt, GUILayout.Width(120f));
+                    GUILayout.Label(sunTxt, GUILayout.Width(75f));
+                    GUILayout.Label(wxTxt, GUILayout.Width(105f));
+                    GUILayout.Label($"{ir.SlantRangeNm:F1}nm/{ir.OffBoresightDeg:F0}°", GUILayout.Width(105f));
+                    GUILayout.EndHorizontal();
+                }
+            }
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Reset Counters", GUILayout.Width(120f)))

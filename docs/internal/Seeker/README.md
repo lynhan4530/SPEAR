@@ -10,7 +10,7 @@
 | **Phase 2** | Verified RF Antenna Physics (`Mechanical` vs. true `AESA` + $\cos\theta$ scan loss, cited gimbal limits), Zero-Cheat Blind 3D INS Coast / Published IMU Drift / `[DL CUE]`, and Authentic Pre-Launch BOL Salvo Search-Box Stagger | **DONE** (Player-Signed Off 2026-12-17) |
 | **Phase 3** | Zero-Dice Physical Expanding Chaff Clouds & Active RF Repeaters (`ARH` / `SARH` / `RadioCommand`, unified with `SPEAR.EW` & `SPEAR.RCS`) | **DONE** (Player-Signed Off 2026-12-20) |
 | **Phase 4** | Non-RF Optical Seekers (`TV / EO Contrast` + `Laser` atmospheric extinction) | Planned |
-| **Phase 5** | Zero-Dice Physical `IR / IIR` Seekers (Air + ASuW/Land) & Clean `SPEAR.IR` Split (move IR-missile seeker hooks out of `SPEAR.IR`; keep `SPEAR.IR` strictly for target thermal physics + platform IRST/FLIR) | Planned |
+| **Phase 5** | Zero-Dice Physical `IR / IIR` Seekers (Air + ASuW/Land) & Clean `SPEAR.IR` Split (move IR-missile seeker hooks out of `SPEAR.IR`; keep `SPEAR.IR` strictly for target thermal physics + platform IRST/FLIR) | **DONE** — Live QA Verified ([PHASE_5_IR_SEEKERS_AND_SPLIT.md](PHASE_5_IR_SEEKERS_AND_SPLIT.md), [Test Table](PHASE_5_MANUAL_TEST.md)) |
 
 ## Documents
 
@@ -22,6 +22,8 @@
 - [Phase 2 Manual In-Game Verification Sheet](PHASE_2_MANUAL_TEST.md) — base-game test mission (`SPEAR-Seeker-02-Phase2.ini`), 6-case gameplay checklist (`SK2-01`–`SK2-06`), and `seeker_profiles.ini` external profile bridge checks.
 - [Phase 3 Design Spec — Zero-Dice Physical Expanding Chaff Clouds & Active RF Decoys](PHASE_3_PHYSICAL_CHAFF.md) — physical bloom/wind/sink/Nulka kinematics, calibrated peak RCS + `SPEAR.RCS` synergy, bistatic SARH/Command competition, direct `SPEAR.EW` RGPO/Noise/HOJ unification, and continuous centroid pull → INS reacquire.
 - [Phase 3 Manual & Automated QA Test Table](PHASE_3_MANUAL_TEST.md) — base-game test mission (`SPEAR-Seeker-03-Chaff.ini`), 8-case checklist (`SK3-01`–`SK3-08`), and live QA verification record.
+- [Phase 5 Design Spec — Zero-Dice Physical `IR / IIR` Seekers & Clean `SPEAR.IR` Split](PHASE_5_IR_SEEKERS_AND_SPLIT.md) — `SPEAR.IR` ↔ `SPEAR.Seeker` split map, zero-dice flare/ship-IR-decoy spectral competition, physical laser DIRCM & legacy IRCM, ASuW/Land IIR + complete mis-tagged exclusions, slew/coast/default-trap fixes, UI ownership (`Ctrl+Shift+F7` vs `Ctrl+Shift+F11`), and `IR-01`–`IR-15` invariants.
+- [Phase 5 Manual & Automated QA Test Table](PHASE_5_MANUAL_TEST.md) — base-game (`SPEAR-Seeker-05-IR.ini`) & era-tier (`SPEAR-Seeker-05-IR-EraTier.ini`) missions, 8-case checklist (`SK5-01`–`SK5-08`), and live QA verification record.
 - [Player Guide — Physical Expanding Chaff & Active RF Decoys](https://github.com/lynhan4530/SPEAR/wiki/Seeker-Physical-Chaff) — human-readable player manual.
 - [Shared Radar and Seeker foundation](../Shared/RADAR_AND_SEEKER.md)
 

@@ -197,6 +197,8 @@ namespace SPEAR.Seeker.State
         internal static readonly SensorCatalog Catalog = new SensorCatalog();
         internal static readonly RfSeekerClassifier Classifier = new RfSeekerClassifier();
         internal static readonly RfCountermeasureCatalog Countermeasures = new RfCountermeasureCatalog();
+        internal static readonly IrSeekerClassifier IrClassifier = new IrSeekerClassifier();
+        internal static readonly IrDecoyCatalog IrDecoys = new IrDecoyCatalog();
 
         private readonly struct CountermeasureIniFlags
         {
@@ -298,6 +300,123 @@ namespace SPEAR.Seeker.State
         private static readonly Stack<SeekerTelemetryRecord> _pool =
             new Stack<SeekerTelemetryRecord>(64);
 
+        // IR/IIR seeker state (separate pooled table so RF telemetry stays untouched)
+        internal sealed class IrMissileRecord
+        {
+            internal int MissileUid;
+            internal string AmmoName = string.Empty;
+            internal string TargetName = string.Empty;
+            internal IrSeekerProfile Profile;
+            internal float EffectiveAntiCmNorm;
+            internal Vec3 LookDirWorld = new Vec3(0f, 0f, 1f);
+            internal bool HasLookDir;
+            internal double LastUpdateTime = -1000.0;
+            internal double LastSearchTime = -1000.0;
+            internal double LastReacquireTime = -1000.0;
+            internal float SlantRangeNm;
+            internal float OffBoresightDeg;
+            internal float WeatherFactor = 1f;
+            internal float SeaClutterFactor = 1f;
+            internal bool WeatherDegraded;
+            internal bool GimbalLimited;
+            internal bool CentroidActive;
+            internal Vector3 CentroidOffsetWorld;
+            internal float CentroidWeight;
+            internal bool DecoyCaptured;
+            internal int LockedDecoyUid;
+            internal bool DecoyIsShip;
+            internal bool LoggedDecoyCapture;
+            internal float SunLockProgress;
+            internal bool IsChasingSun;
+            internal bool LoggedSunLock;
+            internal float LastSunOffLookDeg = 180f;
+            internal float DircmProgress;
+            internal bool IsDircmBroken;
+            internal double DircmBreakEndTime = -1000.0;
+            internal Vector3 DircmDriftDir;
+            internal bool DircmSaturated;
+            internal string ActiveDircmSuite = string.Empty;
+            internal bool LoggedDircmBreak;
+            internal InsCoastState Coast;
+            internal GeoPosition CoastFrozenGeoPos;
+            internal bool HasCoastFrozenGeoPos;
+            internal GeoPosition CoastPredictedGeoPos;
+            internal bool HasCoastPredictedGeoPos;
+            internal ObjectBase OriginalTarget;
+            internal bool BallisticCoastActive;
+            internal double BallisticCoastStartTime = -1000.0;
+            internal Vector3 BallisticCoastPosU;
+            internal Vector3 BallisticCoastVelU;
+            internal bool UsingPassiveRfMode;
+
+            internal void Reset(int uid, string ammoName, in IrSeekerProfile profile, float antiCmNorm)
+            {
+                MissileUid = uid;
+                AmmoName = ammoName ?? string.Empty;
+                TargetName = string.Empty;
+                Profile = profile;
+                EffectiveAntiCmNorm = antiCmNorm;
+                LookDirWorld = new Vec3(0f, 0f, 1f);
+                HasLookDir = false;
+                LastUpdateTime = -1000.0;
+                LastSearchTime = -1000.0;
+                LastReacquireTime = -1000.0;
+                SlantRangeNm = 0f;
+                OffBoresightDeg = 0f;
+                WeatherFactor = 1f;
+                SeaClutterFactor = 1f;
+                WeatherDegraded = false;
+                GimbalLimited = false;
+                CentroidActive = false;
+                CentroidOffsetWorld = Vector3.zero;
+                CentroidWeight = 0f;
+                DecoyCaptured = false;
+                LockedDecoyUid = 0;
+                DecoyIsShip = false;
+                LoggedDecoyCapture = false;
+                SunLockProgress = 0f;
+                IsChasingSun = false;
+                LoggedSunLock = false;
+                LastSunOffLookDeg = 180f;
+                DircmProgress = 0f;
+                IsDircmBroken = false;
+                DircmBreakEndTime = -1000.0;
+                DircmDriftDir = Vector3.zero;
+                DircmSaturated = false;
+                ActiveDircmSuite = string.Empty;
+                LoggedDircmBreak = false;
+                Coast.Reset();
+                CoastFrozenGeoPos = default;
+                HasCoastFrozenGeoPos = false;
+                CoastPredictedGeoPos = default;
+                HasCoastPredictedGeoPos = false;
+                OriginalTarget = null;
+                BallisticCoastActive = false;
+                BallisticCoastStartTime = -1000.0;
+                BallisticCoastPosU = Vector3.zero;
+                BallisticCoastVelU = Vector3.zero;
+                UsingPassiveRfMode = false;
+            }
+        }
+
+        private static readonly Dictionary<int, IrMissileRecord> _irRecords =
+            new Dictionary<int, IrMissileRecord>(64);
+
+        private static readonly Stack<IrMissileRecord> _irPool =
+            new Stack<IrMissileRecord>(64);
+
+        private static System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, IrProfileBox> _irProfileCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, IrProfileBox>();
+
+        private sealed class IrProfileBox
+        {
+            public readonly IrSeekerProfile Profile;
+            public IrProfileBox(in IrSeekerProfile p) => Profile = p;
+        }
+
+        private static readonly HashSet<string> _normalizedIrAntiCmIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> _countedIrExcludedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         private static double _cachedEnvTime = double.NegativeInfinity;
         private static EnvironmentSnapshot _cachedEnv;
 
@@ -353,7 +472,19 @@ namespace SPEAR.Seeker.State
         internal static int EwAssistedChaffEvents;
         internal static int CentroidPullEvents;
 
+        // IR/IIR telemetry counters
+        internal static int IrClassifiedCount;
+        internal static int FlareCaptureEvents;
+        internal static int AsuwDecoyCaptureEvents;
+        internal static int IrCentroidPullEvents;
+        internal static int DircmBreakEvents;
+        internal static int SunSpoofEvents;
+        internal static int IrExcludedNonThermalCount;
+        internal static int IrNormalizedAntiCmCount;
+        internal static string LastSunSpoofSummary = string.Empty;
+
         internal static int ActiveTrackedCount => _records.Count;
+        internal static int ActiveIrTrackedCount => _irRecords.Count;
         internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
 
         internal static void ClearAll()
@@ -364,8 +495,15 @@ namespace SPEAR.Seeker.State
                     _pool.Push(kv.Value);
             }
             _records.Clear();
+            foreach (var kv in _irRecords)
+            {
+                if (_irPool.Count < 128)
+                    _irPool.Push(kv.Value);
+            }
+            _irRecords.Clear();
             SalvoCoordinator.ClearAll();
             ChaffCloudManager.ClearAll();
+            IrDircmManager.ClearAll();
             _cachedEnvTime = double.NegativeInfinity;
             LookdownEvents = 0;
             DopplerNotchEvents = 0;
@@ -382,6 +520,12 @@ namespace SPEAR.Seeker.State
             ActiveRepeaterCaptureEvents = 0;
             EwAssistedChaffEvents = 0;
             CentroidPullEvents = 0;
+            FlareCaptureEvents = 0;
+            AsuwDecoyCaptureEvents = 0;
+            IrCentroidPullEvents = 0;
+            DircmBreakEvents = 0;
+            SunSpoofEvents = 0;
+            LastSunSpoofSummary = string.Empty;
         }
 
         internal static void RemoveMissile(int missileUid)
@@ -393,6 +537,161 @@ namespace SPEAR.Seeker.State
                 if (_pool.Count < 128)
                     _pool.Push(rec);
             }
+            if (_irRecords.TryGetValue(missileUid, out IrMissileRecord irRec))
+            {
+                _irRecords.Remove(missileUid);
+                if (_irPool.Count < 128)
+                    _irPool.Push(irRec);
+            }
+        }
+
+        internal static void ClearIrProfileCache()
+        {
+            _irProfileCache = new System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, IrProfileBox>();
+            _normalizedIrAntiCmIds.Clear();
+            _countedIrExcludedIds.Clear();
+            IrClassifiedCount = 0;
+            IrExcludedNonThermalCount = 0;
+            IrNormalizedAntiCmCount = 0;
+        }
+
+        internal static void MarkIrAntiCmNormalized(string ammoId)
+        {
+            if (!string.IsNullOrEmpty(ammoId) && _normalizedIrAntiCmIds.Add(ammoId))
+                IrNormalizedAntiCmCount++;
+        }
+
+        internal static bool TryGetIrRecord(int missileUid, out IrMissileRecord rec)
+        {
+            return _irRecords.TryGetValue(missileUid, out rec);
+        }
+
+        internal static IrMissileRecord GetOrCreateIrRecord(Missile missile, in IrSeekerProfile profile)
+        {
+            if (missile == null)
+                return null;
+
+            int uid = missile.UniqueID;
+            if (!_irRecords.TryGetValue(uid, out IrMissileRecord rec))
+            {
+                rec = _irPool.Count > 0 ? _irPool.Pop() : new IrMissileRecord();
+                string ammoName = missile._ap != null ? missile._ap._ammunitionFileName : missile.DisplayNameShort;
+                float antiCm = ResolveEffectiveIrAntiCm(missile._ap, in profile);
+                rec.Reset(uid, ammoName, in profile, antiCm);
+                rec.LastUpdateTime = GameTime.missionElapsedTime;
+                _irRecords[uid] = rec;
+            }
+            else
+            {
+                rec.Profile = profile;
+                rec.EffectiveAntiCmNorm = ResolveEffectiveIrAntiCm(missile._ap, in profile);
+            }
+            return rec;
+        }
+
+        internal static void CopyActiveIrRecords(List<IrMissileRecord> dest)
+        {
+            dest.Clear();
+            double now = GameTime.missionElapsedTime;
+            foreach (var kv in _irRecords)
+            {
+                IrMissileRecord rec = kv.Value;
+                if (now - rec.LastSearchTime <= 15.0 || now - rec.LastUpdateTime <= 15.0 || rec.Coast.IsCoasting || rec.BallisticCoastActive)
+                    dest.Add(rec);
+            }
+        }
+
+        internal static float ResolveEffectiveIrAntiCm(AmmunitionParameters ap, in IrSeekerProfile profile)
+        {
+            if (ap == null)
+                return profile.MissingAntiCmBaseline;
+
+            string ammoId = ap._ammunitionFileName;
+            if (!string.IsNullOrEmpty(ammoId) && IrClassifier.TryGetRow(ammoId, out IrSeekerCatalogRow row) && !row.HasExplicitAntiCmBonus)
+            {
+                return profile.MissingAntiCmBaseline;
+            }
+
+            return Mathf.Clamp(ap._antiChaffBonus, 0f, 0.95f);
+        }
+
+        internal static bool IsIrSeekerAmmo(AmmunitionParameters ap)
+        {
+            if (ap == null || ap._type != Ammunition.Type.Missile && ap._type != Ammunition.Type.Bomb)
+                return false;
+
+            return ap._guidanceType == AmmunitionParameters.GuidanceType.IRHoming;
+        }
+
+        internal static bool IsIrSeekerMissile(Missile missile)
+        {
+            if (missile == null || missile._ap == null)
+                return false;
+
+            if (missile._seeker is IRSeeker)
+                return true;
+
+            return missile._ap._guidanceType == AmmunitionParameters.GuidanceType.IRHoming &&
+                missile._seeker is not ActiveRadarSeeker &&
+                missile._seeker is not SemiActiveRadarSeeker &&
+                missile._seeker is not RadiationSeeker &&
+                missile._seeker is not TVSeeker &&
+                missile._seeker is not LaserSeeker;
+        }
+
+        internal static bool IsLoblAirIrMissile(AmmunitionParameters ap)
+        {
+            if (ap == null || ap._type != Ammunition.Type.Missile)
+                return false;
+            bool airCapable = ap._targetType == Ammunition.Target.AAW ||
+                (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.AAW);
+            if (!airCapable || ap._guidanceType != AmmunitionParameters.GuidanceType.IRHoming || !ap._targetRequired)
+                return false;
+            if (ap._midCourseCorrection != null && ap._midCourseCorrection.AllowsLauncherGuidance)
+                return false;
+            return ap._seekerPassiveRange > 0f && ap._maxLaunchRangeInMiles <= 80f;
+        }
+
+        internal static IrSeekerProfile ResolveIrProfile(AmmunitionParameters ap)
+        {
+            if (ap == null)
+                return IrClassifier.Classify(null);
+
+            if (_irProfileCache.TryGetValue(ap, out IrProfileBox boxed))
+                return boxed.Profile;
+
+            string ammoName = ap._ammunitionFileName ?? string.Empty;
+            bool isAaw = ap._targetType == Ammunition.Target.AAW ||
+                (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.AAW);
+            bool isAsuw = ap._targetType == Ammunition.Target.ASuW ||
+                (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.ASuW);
+            bool hasMidCourse = ap._midCourseCorrection != null && ap._midCourseCorrection.AllowsLauncherGuidance;
+
+            bool hasExplicitGimbal = ap._seekerGimbalFOV > 0.1f;
+            bool hasExplicitAntiCm = true;
+            if (IrClassifier.TryGetRow(ammoName, out IrSeekerCatalogRow row))
+                hasExplicitAntiCm = row.HasExplicitAntiCmBonus;
+
+            IrSeekerProfile profile = IrClassifier.Classify(
+                ammoName,
+                ap._natoDisplayedName,
+                isAaw,
+                isAsuw,
+                ap._isRearAspectOnly,
+                hasExplicitGimbal,
+                ap._seekerGimbalFOV,
+                hasExplicitAntiCm,
+                ap._antiChaffBonus,
+                hasTargetMemory: false,
+                hasMidCourse: hasMidCourse,
+                hasExplicitInsDrift: false,
+                insDriftDegPerMin: ap._insDrift);
+
+            _irProfileCache.Add(ap, new IrProfileBox(in profile));
+            IrClassifiedCount++;
+            if (profile.IsExcludedNonThermal && !string.IsNullOrEmpty(ammoName) && _countedIrExcludedIds.Add(ammoName))
+                IrExcludedNonThermalCount++;
+            return profile;
         }
 
         internal static bool TryGetRecord(int missileUid, out SeekerTelemetryRecord rec)

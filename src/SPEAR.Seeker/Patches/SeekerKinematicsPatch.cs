@@ -967,6 +967,29 @@ namespace SPEAR.Seeker.Patches
             if (__instance._flightStage == WeaponBase.FlightStage.Debris)
                 return;
 
+            // Blind 3D INS coast (LOAL/INS) or straight-line ballistic coast (LOBL) for IR/IIR missiles.
+            if (SeekerStateManager.IsIrSeekerMissile(__instance) && !SeekerPlugin.YieldIrHooks && DynamicIrMod.DynamicIrConfig.EnableDynamicIR)
+            {
+                if (SeekerStateManager.TryGetIrRecord(__instance.UniqueID, out var irRec) && !irRec.Profile.IsExcludedNonThermal)
+                {
+                    if (irRec.Coast.IsCoasting && irRec.HasCoastPredictedGeoPos)
+                    {
+                        Vector3 predPos = irRec.CoastPredictedGeoPos.ToUnity();
+                        __instance._currentKnownTargetPosition = predPos;
+                        __instance._lastKnownTargetVelocity = SeekerStateManager.ToVector3(in irRec.Coast.FrozenVelU);
+                        __instance.AimPointGeoPosition = irRec.CoastPredictedGeoPos;
+                    }
+                    else if (irRec.BallisticCoastActive)
+                    {
+                        Vector3 ballisticAhead = __instance.transform.position + __instance.transform.forward * 500f;
+                        __instance._currentKnownTargetPosition = ballisticAhead;
+                        __instance._lastKnownTargetVelocity = Vector3.zero;
+                        __instance.AimPointGeoPosition = new GeoPosition(ballisticAhead);
+                    }
+                }
+                return;
+            }
+
             if (!SeekerStateManager.IsRfSeekerMissile(__instance))
                 return;
 
@@ -1194,6 +1217,11 @@ namespace SPEAR.Seeker.Patches
             if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord rec)
                 && !rec.BallisticAbortActive
                 && rec.Coast.IsCoasting)
+                __result = false;
+            else if (!SeekerPlugin.YieldIrHooks
+                && SeekerStateManager.TryGetIrRecord(missile.UniqueID, out var irRec)
+                && irRec.Profile.HasInsLoalMemory
+                && irRec.Coast.IsCoasting)
                 __result = false;
         }
     }

@@ -21,7 +21,6 @@ namespace DynamicIrMod.Patches
                 if (__instance != null)
                 {
                     ThermalProfileCatalog.RemoveUnit(__instance.UniqueID);
-                    SunSeekerSpoofPatch.RemoveMissile(__instance.UniqueID);
                 }
             }
         }
@@ -34,7 +33,6 @@ namespace DynamicIrMod.Patches
                 if (__instance != null)
                 {
                     ThermalProfileCatalog.RemoveUnit(__instance.UniqueID);
-                    SunSeekerSpoofPatch.RemoveMissile(__instance.UniqueID);
                 }
             }
         }

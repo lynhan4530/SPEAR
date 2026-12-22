@@ -10,6 +10,7 @@ using SPEAR.Seeker.Data;
 using SPEAR.Seeker.State;
 using SPEAR.Seeker.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace SPEAR.Seeker
 {
@@ -18,6 +19,7 @@ namespace SPEAR.Seeker
         internal const string OwnerId = "com.spear.seapower.seeker";
         internal static ManualLogSource Log { get; private set; }
         internal static bool IsActive { get; private set; }
+        internal static bool YieldIrHooks { get; private set; }
         internal static readonly List<string> PatchErrors = new List<string>();
 
         private static Harmony _harmony;
@@ -29,6 +31,10 @@ namespace SPEAR.Seeker
                 return;
 
             Log = logger;
+            YieldIrHooks = CompanionLoaders.StandaloneOwnsHooks("com.dynamicir.seapower", "DynamicIrMod.dll");
+            if (YieldIrHooks)
+                logger?.LogInfo("[Seeker] Standalone DynamicIR detected; IR seeker hooks will yield cleanly.");
+
             SeekerConfig.Bind(config);
             LoadEmbeddedMissileProfiles(logger);
             SeekerExternalProfileLoader.Reset();
@@ -41,19 +47,31 @@ namespace SPEAR.Seeker
             UnityEngine.Object.DontDestroyOnLoad(_host);
             _host.AddComponent<SeekerDebugOverlay>();
 
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
             IsActive = true;
             PillarHooks.ReportActive("Seeker", _harmony, logger);
+        }
+
+        private static void OnSceneUnloaded(Scene scene)
+        {
+            SeekerStateManager.ClearAll();
+            SPEAR.Seeker.Patches.IrUncagedLaunchPatch.ResetDiagnostics();
         }
 
         internal static void Shutdown()
         {
             IsActive = false;
+            YieldIrHooks = false;
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
             SeekerStateManager.ClearAll();
+            SeekerStateManager.ClearIrProfileCache();
             SeekerExternalProfileLoader.Reset();
             SeekerStateManager.ClearIniFlags();
             SeekerStateManager.Catalog.Clear();
             SeekerStateManager.Classifier.Clear();
             SeekerStateManager.Countermeasures.Clear();
+            SeekerStateManager.IrClassifier.Clear();
+            SeekerStateManager.IrDecoys.Clear();
 
             if (_harmony != null)
             {
@@ -99,10 +117,37 @@ namespace SPEAR.Seeker
                     if (cmCount > 0)
                         logger?.LogInfo($"[Seeker] Loaded {cmCount} countermeasure catalog entries.");
                 }
+                using Stream irCmStream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.07_Countermeasures.csv");
+                if (irCmStream != null)
+                {
+                    using var reader = new StreamReader(irCmStream);
+                    int irCmCount = SeekerStateManager.IrDecoys.LoadCsv(reader);
+                    if (irCmCount > 0)
+                        logger?.LogInfo($"[Seeker] Loaded {irCmCount} IR decoy catalog entries.");
+                }
             }
             catch (Exception ex)
             {
                 logger?.LogWarning($"[Seeker] Failed to load countermeasure catalog: {ex.Message}");
+            }
+            try
+            {
+                using Stream irStream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.03_IR_IIR_Seekers.csv");
+                if (irStream != null)
+                {
+                    using var reader = new StreamReader(irStream);
+                    int irCount = SeekerStateManager.IrClassifier.LoadCsv(reader);
+                    if (irCount > 0)
+                        logger?.LogInfo($"[Seeker] Loaded {irCount} IR/IIR catalog entries.");
+                }
+                else
+                {
+                    logger?.LogWarning("[Seeker] Embedded 03_IR_IIR_Seekers.csv not found; using heuristic IR classification.");
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning($"[Seeker] Failed to load IR/IIR catalog: {ex.Message}");
             }
             try
             {

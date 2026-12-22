@@ -25,6 +25,11 @@ CheckHardGimbalEdgeAndChaffCpaCutoffs();
 CheckSteadyStateZeroGc();
 CheckKinematicsSteadyStateZeroGc();
 CheckChaffSteadyStateZeroGc();
+CheckIrSeekerCatalogAndExclusions();
+CheckIrDecoyCatalogAndZeroIrGuarantees();
+CheckIrFlareCompetitionAndDircmPhysics();
+CheckIrExternalProfileOverrides();
+CheckIrSeekerSteadyStateZeroGc();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1094,6 +1099,240 @@ static void CheckChaffSteadyStateZeroGc()
             var res = ChaffPhysicsMath.EvaluateCellCompetition(
                 in profile, in sPos, null, in sVel, in tPos, in tVel, 6000f, false, cands, 0.35f, 0.15f, false);
             acc += res.BestCloudEffectiveReturn + res.TargetEffectiveReturn + res.CentroidWeight01;
+        }
+        return acc;
+    }
+}
+
+static void CheckIrSeekerCatalogAndExclusions()
+{
+    const string resource = "SPEAR.Seeker.Data.03_IR_IIR_Seekers.csv";
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException("Missing " + resource);
+    using var reader = new StreamReader(stream);
+    var classifier = new IrSeekerClassifier();
+    int loaded = classifier.LoadCsv(reader);
+    Expect(loaded == 247 && classifier.BuiltInCount == 247, $"Expected 247 IR catalog entries, got {loaded}.");
+
+    // Verify every excluded non-thermal ID resolves to ExcludedNonThermal.
+    string[] excluded =
+    {
+        "jmsdf_type07_vlasroc", "usn_rum-139a", "usn_rum-139c", "usn_rum_139a", "usn_rum_139c",
+        "usn_rim-161b", "usn_rim-161c", "usn_rim-161d", "pla_hq-19", "rok_L-sam", "usa_prsm", "usn_cps", "all_tungsten_rod",
+        "dts_agm-154a", "dts_b-61", "dts_gbu-31", "dts_gbu-32", "f16_gbu-31", "f16_gbu-32", "us_gbu-31v3",
+        "usn_gbu-31_qcsk", "usn_gbu-31v4", "usn_gbu-32v2", "usn_gbu-38_qcsk", "dts_gbu-39", "f16_gbu-39",
+        "dts_gbu-75", "Shahed_136_black", "usn_adm-160b", "dts_gbu-53", "f16_gbu-53",
+        "KH-101", "plan_cj_10a", "usn_rgm-109e5", "usn_rgm-109e5b", "usn_rgm_109e", "usn_rgm_109e_tactical",
+        "usn_ugm_109c3", "usn_ugm_109e_tactical", "wp_ss_n_30a",
+        "swe_rbs15_mk4", "plan_yj-83a", "plan_yj83a"
+    };
+    foreach (var id in excluded)
+    {
+        var prof = classifier.Classify(id);
+        Expect(prof.IsExcludedNonThermal, $"Expected {id} to be ExcludedNonThermal.");
+    }
+
+    // Verify wp_ss-n-14b stays genuine ThermalContrastAsuw.
+    var ssn14 = classifier.Classify("wp_ss-n-14b");
+    Expect(!ssn14.IsExcludedNonThermal && ssn14.Generation == IrSeekerGeneration.ThermalContrastAsuw,
+        $"wp_ss-n-14b must remain ThermalContrastAsuw, got {ssn14.Generation}/{ssn14.Role}.");
+
+    // Verify dual-mode passive RF + IIR flags.
+    foreach (var dualId in new[] { "usn_rim-116a", "plan_hq-10", "b-2_lrasm_ER", "dts_agm-158c-3", "usn_agm-158c-3" })
+    {
+        var dp = classifier.Classify(dualId);
+        Expect(!dp.IsExcludedNonThermal && dp.HasPassiveRfMode, $"Expected {dualId} to flag HasPassiveRfMode.");
+    }
+
+    // Verify Workshop 300° gimbal typo clamps to 90° half-angle.
+    var aim9x = classifier.Classify("dts_aim-9x");
+    Expect(MathF.Abs(aim9x.EffectiveGimbalHalfDeg - 90f) < 0.01f,
+        $"dts_aim-9x gimbal must clamp to 90°, got {aim9x.EffectiveGimbalHalfDeg}.");
+
+    // Verify all 42 missing AntiCM rows normalize strictly < 1.0 using quote-safe catalog lookup.
+    using var s2 = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)!;
+    using var r2 = new StreamReader(s2);
+    r2.ReadLine();
+    int missingAntiCount = 0;
+    string? line;
+    while ((line = r2.ReadLine()) != null)
+    {
+        if (string.IsNullOrWhiteSpace(line)) continue;
+        int comma = line.IndexOf(',');
+        string id = (comma >= 0 ? line.Substring(0, comma) : line).Trim();
+        if (classifier.TryGetRow(id, out var row) && !row.HasExplicitAntiCmBonus)
+        {
+            missingAntiCount++;
+            var p = classifier.Classify(id, hasExplicitAntiCmBonus: false, rawAntiCmBonus: 1f);
+            Expect(p.MissingAntiCmBaseline < 1.0f, $"Missing AntiCM baseline for {id} must be < 1.0.");
+        }
+    }
+    Expect(missingAntiCount == 42, $"Expected 42 missing AntiCM rows, got {missingAntiCount}.");
+    Console.WriteLine($"[PASS] IrSeekerCatalog: {loaded} rows, {excluded.Length} excluded, {missingAntiCount} missing AntiCM normalized, dts_aim-9x clamped to 90°");
+}
+
+static void CheckIrDecoyCatalogAndZeroIrGuarantees()
+{
+    const string resource = "SPEAR.Seeker.Data.07_Countermeasures.csv";
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException("Missing " + resource);
+    using var reader = new StreamReader(stream);
+    var decoys = new IrDecoyCatalog();
+    int loaded = decoys.LoadCsv(reader);
+    Expect(loaded == 27 && decoys.BuiltInCount == 27, $"Expected 27 IR decoy catalog rows, got {loaded}.");
+
+    foreach (var zeroId in new[] { "usn_mk234_nulka", "usn_mk234_nulka_adap", "chaff_dircm" })
+    {
+        var p = decoys.Resolve(zeroId, false);
+        Expect(!p.HasIrReturn && p.PeakIntensity == 0f && p.MwirShare == 0f && p.LwirShare == 0f,
+            $"{zeroId} must return 0.0 IR intensity.");
+        IrSeekerPhysicsMath.ComputeDecoyBandIntensity(in p, 1.0f, out float m, out float l);
+        Expect(m == 0f && l == 0f, $"{zeroId} band intensity must remain 0.0 during burn.");
+    }
+
+    var mtv = decoys.Resolve("all_air_chaff_standard", true);
+    var spec = decoys.Resolve("all_air_chaff_heavy", true);
+    Expect(mtv.Kind == IrDecoyKind.AirMtvFlare && spec.Kind == IrDecoyKind.AirSpectralFlare,
+        "MTV vs spectral flare classification mismatch.");
+    Expect(mtv.MwirShare > spec.MwirShare, "MTV flare must be hotter/more MWIR-heavy than spectral flare.");
+
+    // Verify monotonic burn rise -> peak sustain -> decay.
+    float b0 = IrSeekerPhysicsMath.ComputeDecoyBurnEnvelope(in mtv, 0.0f);
+    float bRise = IrSeekerPhysicsMath.ComputeDecoyBurnEnvelope(in mtv, mtv.RiseSec * 0.5f);
+    float bPeak = IrSeekerPhysicsMath.ComputeDecoyBurnEnvelope(in mtv, mtv.RiseSec + 0.5f);
+    float bTail = IrSeekerPhysicsMath.ComputeDecoyBurnEnvelope(in mtv, mtv.RiseSec + mtv.SustainSec + mtv.DecaySec);
+    Expect(b0 == 0f && bRise > b0 && bRise < bPeak && MathF.Abs(bPeak - 1f) < 1e-4f && bTail < 0.2f && bTail > 0f,
+        $"Invalid burn envelope: {b0}, {bRise}, {bPeak}, {bTail}");
+
+    var rr144 = decoys.Resolve("usn_rr144_chaff", false);
+    var mass = decoys.Resolve("ger_MASS_omnitrap", false);
+    Expect(rr144.Kind == IrDecoyKind.ShipIrDecoy && mass.Kind == IrDecoyKind.ShipMultiSpectralDecoy,
+        "Ship decoy classification mismatch.");
+    Console.WriteLine($"[PASS] IrDecoyCatalog: {loaded} rows, Nulka/chaff_dircm=0 IR, MTV/spectral/burn verified");
+}
+
+static void CheckIrFlareCompetitionAndDircmPhysics()
+{
+    var cls = new IrSeekerClassifier();
+    var gen1 = cls.Classify("usn_aim-9b", isAaw: true, isAsuwOrLand: false);
+    var gen3 = cls.Classify("dts_aim-9m", isAaw: true, isAsuwOrLand: false);
+    var gen4 = cls.Classify("dts_aim-9x", isAaw: true, isAsuwOrLand: false);
+    var peng = cls.Classify("knm_penguin_mk2", isAaw: false, isAsuwOrLand: true);
+    var nsm = cls.Classify("knm_nsm_1a", isAaw: false, isAsuwOrLand: true);
+
+    Span<IrDecoyCandidate> flare = stackalloc IrDecoyCandidate[1];
+    flare[0] = new IrDecoyCandidate(10, angleToTargetDeg: 0.5f, rangeMeters: 1500f, relativeSpeedMps: 90f,
+        ageSec: 0.20f, effectiveMwir: 1.65f, effectiveLwir: 0.14f, riseSec: 0.15f, isShipDecoy: false);
+
+    // Dry target vs single MTV flare: Gen 1 gets captured, Gen 4 resists strongly.
+    var r1Dry = IrSeekerPhysicsMath.EvaluateFlareCompetition(in gen1, 0.25f, 0.15f, 1500f, 0.0f, flare);
+    var r4Dry = IrSeekerPhysicsMath.EvaluateFlareCompetition(in gen4, 0.25f, 0.15f, 1500f, 0.80f, flare);
+    Expect(r1Dry.Outcome == IrFlareCompetitionOutcome.DecoyCaptured, $"Gen 1 dry must be captured, got {r1Dry.Outcome} (w={r1Dry.CentroidWeight01:F2}).");
+    Expect(r4Dry.Outcome == IrFlareCompetitionOutcome.Target, $"Gen 4 IIR dry must reject single MTV spike, got {r4Dry.Outcome} (w={r4Dry.CentroidWeight01:F2}).");
+
+    // Full afterburner target makes flare harder to capture than dry on Gen 3.
+    var r3Dry = IrSeekerPhysicsMath.EvaluateFlareCompetition(in gen3, 0.25f, 0.15f, 1500f, 0.25f, flare);
+    var r3Ab = IrSeekerPhysicsMath.EvaluateFlareCompetition(in gen3, 2.20f, 0.70f, 1500f, 0.25f, flare);
+    Expect(r3Ab.CentroidWeight01 < r3Dry.CentroidWeight01, "Afterburner must reduce decoy centroid weight vs dry.");
+
+    // Centroid pull check (moderate decoy power: 0.20 <= w < 0.70)
+    flare[0] = new IrDecoyCandidate(11, 0.5f, 1500f, 10f, 1.0f, 0.35f, 0.08f, 0.15f, false);
+    var rCent = IrSeekerPhysicsMath.EvaluateFlareCompetition(in gen1, 0.40f, 0.15f, 1500f, 0.0f, flare);
+    Expect(rCent.Outcome == IrFlareCompetitionOutcome.CentroidPull && rCent.CentroidWeight01 >= 0.20f && rCent.CentroidWeight01 < 0.70f,
+        $"Expected CentroidPull, got {rCent.Outcome} (w={rCent.CentroidWeight01:F2}).");
+
+    // DIRCM rules: min range 350 m, elevation blind cone, overcast block, ASuW exclusion, legacy IRCM Gen 1/2 only.
+    var laircm = IrSeekerPhysicsMath.ResolveDircmSuiteProfile("AN/AAQ-24 LAIRCM");
+    var legacy = IrSeekerPhysicsMath.ResolveDircmSuiteProfile("ALQ-144 IRCM");
+    Expect(IrSeekerPhysicsMath.ComputeDircmJamRate(in laircm, in gen3, 200f, 0f, IrCloudRelation.Clear, false, false) == 0f,
+        "DIRCM must not defeat missile inside 350 m min range.");
+    Expect(IrSeekerPhysicsMath.ComputeDircmJamRate(in laircm, in gen3, 2000f, 85f, IrCloudRelation.Clear, false, false) == 0f,
+        "DIRCM must respect upper elevation blind cone.");
+    Expect(IrSeekerPhysicsMath.ComputeDircmJamRate(in laircm, in gen3, 2000f, 0f, IrCloudRelation.OvercastAcross, false, false) == 0f,
+        "DIRCM must be blocked across overcast cloud deck.");
+    Expect(IrSeekerPhysicsMath.ComputeDircmJamRate(in laircm, in nsm, 2000f, 0f, IrCloudRelation.Clear, false, false) == 0f,
+        "Aircraft DIRCM must exclude ASuW cruise missiles.");
+    Expect(IrSeekerPhysicsMath.ComputeDircmJamRate(in legacy, in gen1, 1500f, 0f, IrCloudRelation.Clear, false, false) > 0.5f,
+        "Legacy reticle IRCM must affect Gen 1 seekers.");
+    Expect(IrSeekerPhysicsMath.ComputeDircmJamRate(in legacy, in gen4, 1500f, 0f, IrCloudRelation.Clear, false, false) == 0f,
+        "Legacy reticle IRCM must have zero effect on Gen 4 FPA IIR seekers.");
+
+    // ASuW sea-state clutter: Penguin degrades more than imaging NSM in Sea State 6.
+    float pengSs6 = IrSeekerPhysicsMath.ComputeAsuwSeaClutterFactor(in peng, 6, true);
+    float nsmSs6 = IrSeekerPhysicsMath.ComputeAsuwSeaClutterFactor(in nsm, 6, true);
+    Expect(pengSs6 < nsmSs6 && nsmSs6 > 0.85f, $"Sea clutter mismatch: peng={pengSs6:F2}, nsm={nsmSs6:F2}");
+
+    // Slew-rate & gimbal clamp check.
+    Vec3 cur = new Vec3(0f, 0f, 1f);
+    Vec3 des = new Vec3(1f, 0f, 0f);
+    Vec3 stepped = SeekerKinematicsMath.StepLookDirection(in cur, in des, in cur, 12f, 25f, 0.5f);
+    float degMoved = MathF.Acos(Math.Clamp(Vec3.Dot(cur, stepped), -1f, 1f)) * (180f / MathF.PI);
+    Expect(MathF.Abs(degMoved - 6f) < 0.1f, $"Expected 6° slew in 0.5s at 12°/s, got {degMoved:F2}°.");
+
+    Console.WriteLine($"[PASS] IrFlareAndDircm: Gen1={r1Dry.CentroidWeight01:F2}, Gen3(Dry/AB)={r3Dry.CentroidWeight01:F2}/{r3Ab.CentroidWeight01:F2}, Gen4={r4Dry.CentroidWeight01:F2}, SS6(Peng/NSM)={pengSs6:F2}/{nsmSs6:F2}");
+}
+
+static void CheckIrExternalProfileOverrides()
+{
+    var rf = new RfSeekerClassifier();
+    var ir = new IrSeekerClassifier();
+    var cm = new IrDecoyCatalog();
+    using (var rs = Assembly.GetExecutingAssembly().GetManifestResourceStream("SPEAR.Seeker.Data.03_IR_IIR_Seekers.csv")!)
+    using (var rr = new StreamReader(rs))
+        ir.LoadCsv(rr);
+    using (var cs = Assembly.GetExecutingAssembly().GetManifestResourceStream("SPEAR.Seeker.Data.07_Countermeasures.csv")!)
+    using (var cr = new StreamReader(cs))
+        cm.LoadCsv(cr);
+
+    var src = new SeekerExternalIniSource("test", "seeker_profiles.ini",
+        "[Seeker:dts_aim-9m]\nIrSlewRateDegPerSec=52\nIrTwoColorReject=0.72\nIrDircmResist=1.4\n" +
+        "[Countermeasure:all_air_chaff_standard]\nIrPeakIntensity=2.9\nIrMwirShare=0.75\n");
+
+    var blocked = SeekerExternalProfileParser.ParseAndApply(rf, new[] { src }, allowOverrides: false, irClassifier: ir, irDecoys: cm);
+    Expect(blocked.BlockedOverrideCount == 2, $"Expected 2 blocked built-in IR overrides, got {blocked.BlockedOverrideCount}.");
+
+    var applied = SeekerExternalProfileParser.ParseAndApply(rf, new[] { src }, allowOverrides: true, irClassifier: ir, irDecoys: cm);
+    Expect(applied.IrSeekerCount == 1 && applied.IrDecoyCount == 1,
+        $"Expected 1 IR + 1 decoy override, got {applied.IrSeekerCount}/{applied.IrDecoyCount}.");
+
+    var aim9m = ir.Classify("dts_aim-9m");
+    Expect(MathF.Abs(aim9m.SlewRateDegPerSec - 52f) < 0.01f && MathF.Abs(aim9m.TwoColorRatioReject - 0.72f) < 0.01f,
+        "IR seeker override values did not round-trip.");
+    var flare = cm.Resolve("all_air_chaff_standard", true);
+    Expect(MathF.Abs(flare.PeakIntensity - 2.9f) < 0.01f && MathF.Abs(flare.MwirShare - 0.75f) < 0.01f,
+        "IR decoy override values did not round-trip.");
+    Console.WriteLine("[PASS] IrExternalOverrides: [Seeker:*] and [Countermeasure:*] round-tripped cleanly");
+}
+
+static void CheckIrSeekerSteadyStateZeroGc()
+{
+    var cls = new IrSeekerClassifier();
+    var gen3 = cls.Classify("dts_aim-9m");
+    var decoyProf = new IrCountermeasureProfile(IrDecoyKind.AirMtvFlare, 1.8f, 0.92f, 0.15f, 2.2f, 2.0f, 2.2f, 3.5f, 0f);
+    var laircm = IrSeekerPhysicsMath.ResolveDircmSuiteProfile("AN/AAQ-24 LAIRCM");
+    const int iterations = 100_000;
+
+    RunBench();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    double sink = RunBench();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+    Expect(sink > 0.0, "IR zero-GC benchmark sink unexpectedly zero.");
+    Expect(allocated == 0, $"IR seeker physics allocated {allocated} bytes across {iterations:N0} iterations.");
+    Console.WriteLine($"[PASS] Seeker.IrZeroGc: {iterations:N0} flare/DIRCM/burn iterations allocated {allocated} bytes");
+
+    double RunBench()
+    {
+        Span<IrDecoyCandidate> cands = stackalloc IrDecoyCandidate[2];
+        double acc = 0.0;
+        for (int i = 0; i < iterations; i++)
+        {
+            IrSeekerPhysicsMath.ComputeDecoyBandIntensity(in decoyProf, (i % 5) + 0.1f, out float m, out float l);
+            cands[0] = new IrDecoyCandidate(1, 0.5f, 1500f, 80f, 0.4f, m, l, 0.15f, false);
+            cands[1] = new IrDecoyCandidate(2, 1.2f, 1520f, 95f, 0.6f, m * 0.8f, l * 0.8f, 0.15f, false);
+            var res = IrSeekerPhysicsMath.EvaluateFlareCompetition(in gen3, 0.6f, 0.25f, 1500f, 0.25f, cands);
+            float dircm = IrSeekerPhysicsMath.ComputeDircmJamRate(in laircm, in gen3, 2500f, 5f, IrCloudRelation.Clear, false, false);
+            acc += res.CentroidWeight01 + dircm;
         }
         return acc;
     }

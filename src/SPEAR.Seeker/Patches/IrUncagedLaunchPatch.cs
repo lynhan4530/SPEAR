@@ -2,22 +2,23 @@
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using DynamicIrMod;
 using DynamicIrMod.Thermal;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Seeker.State;
 using UnityEngine;
 
-namespace DynamicIrMod.Patches
+namespace SPEAR.Seeker.Patches
 {
     /// <summary>
     /// Allows uncaged all-aspect IR missiles (AIM-9L/M/X, R-73, R-27ET, IRIS-T, etc.)
     /// on aircraft rails to cue and engage out to their true thermal seeker lock-on range
     /// in EMCON without being capped down to pilot eyeball range by ApplyLocalAirVisibilityLimit.
     /// Early rear-aspect IR missiles, radar missiles, and guns remain untouched.
-    /// Also provides zero-GC throttled diagnostics capturing the exact IR missile launch gate state.
     /// </summary>
     [HarmonyPatch]
-    internal static class UncagedIrSeekerPatch
+    internal static class IrUncagedLaunchPatch
     {
         internal static int BypassCount;
         internal static int PassthroughCount;
@@ -45,7 +46,7 @@ namespace DynamicIrMod.Patches
             Ammunition ammo,
             ref ObjectBase.EstimatedSensorRangeData launchSensorLimit)
         {
-            if (!DynamicIrConfig.EnableDynamicIR || !DynamicIrConfig.EnableUncagedIrSeeker)
+            if (!SeekerPlugin.IsActive || SeekerPlugin.YieldIrHooks || !DynamicIrConfig.EnableDynamicIR)
                 return true;
 
             if (!(__instance is Aircraft) || targetObject == null || !targetObject.isAirTarget())
@@ -55,6 +56,9 @@ namespace DynamicIrMod.Patches
                 return true;
 
             if (ammo._ap.GuidanceTypeForTarget(targetObject) != AmmunitionParameters.GuidanceType.IRHoming)
+                return true;
+
+            if (SeekerStateManager.ResolveIrProfile(ammo._ap).IsExcludedNonThermal)
                 return true;
 
             bool isPlayer = __instance.IsPlayerObject;
@@ -142,7 +146,7 @@ namespace DynamicIrMod.Patches
                 ObjectBase targetObject,
                 ref ObjectBase.FcrRangeData __result)
             {
-                if (!DynamicIrConfig.EnableDynamicIR || !DynamicIrConfig.EnableUncagedIrSeeker)
+                if (!SeekerPlugin.IsActive || SeekerPlugin.YieldIrHooks || !DynamicIrConfig.EnableDynamicIR)
                     return;
 
                 if (__result.Range < 0f)
@@ -160,9 +164,9 @@ namespace DynamicIrMod.Patches
                 if (ammo._ap._midCourseCorrection != null && ammo._ap._midCourseCorrection.AllowsLauncherGuidance)
                     return;
 
-                // Standalone all-aspect IR missiles require no FCR or mid-course launcher guidance.
-                // Restore unlimited FCR (-1f) if another mod (e.g., CecMod 0.9.4 EgBridge.FcrRange_Postfix)
-                // overwrote ExtendedGuidance's -1f return with an organic FCR clamp in EMCON.
+                if (SeekerStateManager.ResolveIrProfile(ammo._ap).IsExcludedNonThermal)
+                    return;
+
                 __result.Range = -1f;
                 __result.Issue = null;
             }
@@ -173,7 +177,9 @@ namespace DynamicIrMod.Patches
         {
             private static void Postfix(WeaponSystemHardpoint __instance)
             {
-                if (!DynamicIrConfig.EnableDynamicIR
+                if (!SeekerPlugin.IsActive
+                    || SeekerPlugin.YieldIrHooks
+                    || !DynamicIrConfig.EnableDynamicIR
                     || __instance == null
                     || !__instance._executingEngageTask
                     || __instance._baseObject == null
@@ -221,9 +227,9 @@ namespace DynamicIrMod.Patches
                     __instance._sensorPreLaunchAligned);
 
                 LastGateSummary = summary;
-                if (isLaunch)
+                if (isLaunch && SeekerConfig.VerboseLogging)
                 {
-                    DynamicIrPlugin.Log?.LogInfo(summary);
+                    SeekerPlugin.Log?.LogInfo(summary);
                 }
             }
         }

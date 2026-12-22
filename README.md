@@ -53,6 +53,8 @@ Pass `-GameDir "<path>"` if *Sea Power* is not in the default Steam library path
 - **Stage 1 (Done):** Integrated RCS, IR, CEC, and EW package.
 - **Stage 2 (In Progress):** Core-backed **Seeker** (RF propagation, kinematics/INS coast, and physical chaff complete; Optical/Laser & IR/IIR next) and **Radar** (propagation/weather/FCR coast, planar array scan loss/cadence/elevation cone, track uncertainty, 2D/3D altitude masking, and live Sensor Info complete; passive chaff clutter & CW illuminator next, Unit Reference stat cards deferred to Stage 4).
 - **Stage 3:** Player EW warnings, **Guns**, and **CIC** (honoring OODA difficulty settings).
+- **Stage 4:** All-pillar native **Unit Reference** / Encyclopedia stat cards and live Sensor Info enrichment.
+- **Stage 5:** **Sonar** & underwater ASW realism (torpedo sonar seekers & physical acoustic countermeasures, towed array hydrodynamics, active Doppler vs. reverberation, bistatic ASW, MAD dipole & sonobuoy VHF horizon).
 
 ---
 
