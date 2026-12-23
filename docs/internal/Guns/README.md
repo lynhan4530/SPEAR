@@ -11,5 +11,6 @@
 5. [Phalanx ammunition accounting](CIWS_AMMUNITION_ACCOUNTING.md) traces the vanilla firing loop and shows why a short burst can leave ammunition uncharged.
 6. [Shared fire-control radar](SHARED_FIRE_CONTROL.md) shows how two targets can receive one radar's help and why ending a gun task can disrupt other users.
 7. [Source review of the remaining gaps](GUNS_SOURCE_REVIEW.md) covers surface collisions, disabled mounts, pending rounds, target knowledge, aim corrections, loading, fuzes and wrecks.
+8. [Phase 1 implementation plan](PHASE_1_IMPLEMENTATION_PLAN.md) proposes the firing, availability and velocity changes, worked examples, delivery order and release checks. No implementation has started.
 
 Keep new Guns work independent of ExtendedGuidance. Check the installed build again before using the line references.
