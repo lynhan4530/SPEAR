@@ -1,6 +1,6 @@
 # Proposed Guns and CIWS roadmap
 
-**Status — for review.** This plan stays within [Stage 3](../../../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap). No code, configuration, missions or gameplay changes are included. Gap IDs refer to the [discovery report](GUNS_DISCOVERY_AND_ANALYSIS.md#gap-register). Each phase can end with a documented decision to retain vanilla.
+**Status — for review.** This plan stays within [Stage 3](../../../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap). The first comparison scenarios are authored. No gameplay implementation is included. Gap IDs refer to the [discovery report](GUNS_DISCOVERY_AND_ANALYSIS.md#gap-register). Each phase can end with a documented decision to retain vanilla.
 
 ## Recommended sequence
 
@@ -17,7 +17,7 @@
 
 ## Proposed cases for later verification
 
-These are test designs. No mission files exist as part of this report. Use comparable geometry and weather across controls, keep other defenses from obscuring the result, and distinguish automatic defense from explicit orders. A named hull refers to its stock file in the [inventory](GUNS_DISCOVERY_AND_ANALYSIS.md#representative-wiring-to-reproduce).
+The [first review guide](../../../tests/manual/SPEAR-Guns-00-First-Review.md) covers the initial mission files. Use comparable geometry and weather across controls, keep other defenses from obscuring the result, and distinguish automatic defense from explicit orders. A named hull refers to its stock file in the [inventory](GUNS_DISCOVERY_AND_ANALYSIS.md#representative-wiring-to-reproduce).
 
 | Case | Controlled comparison | Record and evaluate |
 | --- | --- | --- |

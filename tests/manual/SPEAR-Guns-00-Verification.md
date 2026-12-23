@@ -1,6 +1,6 @@
 # Guns and CIWS · Phase 0 test sheet
 
-**No tests run.** These are specifications for future scenarios. There are no playable Guns missions in this change. Use the [verification plan](../../docs/internal/Guns/PHASE_0_VERIFICATION_PLAN.md) for repeat counts, evidence rules and release decisions. [Discovery gap register](../../docs/internal/Guns/GUNS_DISCOVERY_AND_ANALYSIS.md#gap-register)
+**No tests run.** The [first ten cases](SPEAR-Guns-00-First-Review.md) have 14 mission files. The other cases are proposed scenarios. Use the [verification plan](../../docs/internal/Guns/PHASE_0_VERIFICATION_PLAN.md) for repeat counts, evidence rules and release decisions. [Discovery gap register](../../docs/internal/Guns/GUNS_DISCOVERY_AND_ANALYSIS.md#gap-register)
 
 **First review** — Q01, Q02, A01, A02, A03, B01, D01, D02, D03 and G01. The first two qualify the setup. Keep a separate row in the run log for every trial, including failed setups. The status columns below summarize vanilla (V) and the current SPEAR build (S).
 
@@ -8,7 +8,7 @@
 
 ## Setup cards
 
-All examples use original content. These are suggested game placements for repeatability, not historical engagement specifications. Confirm the loaded variant, line of sight, actual arcs and permissions. Use a stationary ship heading north. Bearings below are relative to its bow, port negative and starboard positive. Distances are nautical miles unless marked otherwise.
+All examples use original content. The cards give general starting points. For the first ten cases use the mission-specific routes, scripted target eligibility and controls in the [first review guide](SPEAR-Guns-00-First-Review.md). Confirm the loaded variant, line of sight, actual arcs and permissions. Use a stationary ship heading north. Bearings below are relative to its bow, port negative and starboard positive. Distances are nautical miles unless marked otherwise.
 
 | Card | Proposed setup | Check before counting |
 | --- | --- | --- |

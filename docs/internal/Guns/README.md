@@ -7,5 +7,6 @@
 1. [Vanilla engine and real-world comparison](GUNS_DISCOVERY_AND_ANALYSIS.md) covers the installed build, stock ship inventory, reference systems and evidence for each gap.
 2. [Proposed roadmap and acceptance cases](GUNS_ROADMAP.md) identifies what to measure first and when to leave native behavior intact.
 3. [Phase 0 verification plan](PHASE_0_VERIFICATION_PLAN.md) and [test sheet](../../../tests/manual/SPEAR-Guns-00-Verification.md) define the baseline comparison and evidence needed before a fix.
+4. [First review mission guide](../../../tests/manual/SPEAR-Guns-00-First-Review.md) maps the ten initial cases to 14 original-content scenarios. All await in-game verification.
 
 Keep new Guns work independent of ExtendedGuidance. Check the installed build again before using the line references.

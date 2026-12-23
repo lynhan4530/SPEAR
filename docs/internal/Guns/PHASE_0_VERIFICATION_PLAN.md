@@ -1,6 +1,6 @@
 # Guns and CIWS · Phase 0 verification plan
 
-**Planning only · no results yet.** The decision is whether the first Guns release should correct ammunition accounting, director sharing, both, or neither. Preserve useful native behavior. A surprising result earns an investigation, never an automatic change to weapon effectiveness.
+**First review missions prepared · no results yet.** The decision is whether the first Guns release should correct ammunition accounting, director sharing, both, or neither. Preserve useful native behavior. A surprising result earns an investigation, never an automatic change to weapon effectiveness.
 
 [Case sheet and blank scorecard](../../../tests/manual/SPEAR-Guns-00-Verification.md) · [Discovery and evidence](GUNS_DISCOVERY_AND_ANALYSIS.md) · [Roadmap](GUNS_ROADMAP.md)
 
@@ -29,7 +29,7 @@
 
 Use a fixed build pair throughout. Recheck the [discovery hashes](GUNS_DISCOVERY_AND_ANALYSIS.md#evidence-and-limits) and actual loaded platform variant, magazines, sensors and ammo at the start. If the build or mission changes, start a new series. Do not mix results from active Radar development. Run the same saved **scenario definition** from a fresh start in each profile. Never carry a running save between profiles. Only the save/load case restores a run.
 
-For later automated work use the shared Sea Power QA connection only, after the game is available. Record mission identity and pause state at both ends. A profile switch requires verifying the actual loaded mod set. The current work authorizes no game session, mission creation, deployment or additional telemetry.
+For later automated work use the shared Sea Power QA connection only, after the game is available. Record mission identity and pause state at both ends. A profile switch requires verifying the actual loaded mod set. The [first review guide](../../../tests/manual/SPEAR-Guns-00-First-Review.md) documents the scripted conditions and differences from the generic setup. Staging mission files gives no live results.
 
 ### Standard trial
 
