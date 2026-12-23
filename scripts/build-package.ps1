@@ -11,6 +11,7 @@ $tables = Join-Path $package 'rcs_tables'
 New-Item -ItemType Directory -Path $tables -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'src\SPEAR.Game\bin\Release\netstandard2.1\SPEAR.Game.dll') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\_info.ini') -Destination $package
+Copy-Item -LiteralPath (Join-Path $root 'workshop\preview.jpg') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\cec_profiles.template.ini') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\ew_profiles.template.ini') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\radar_profiles.template.ini') -Destination $package

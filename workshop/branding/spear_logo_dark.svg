@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#0D1014"/>
+  
+  <g stroke="#222831" stroke-width="2" fill="none">
+    <path d="M 48,72 L 48,48 L 72,48"/>
+    <path d="M 1232,72 L 1232,48 L 1208,48"/>
+    <path d="M 48,648 L 48,672 L 72,672"/>
+    <path d="M 1232,648 L 1232,672 L 1208,672"/>
+  </g>
+  <g transform="translate(321.08, 264.00) scale(1.3600)">
+  <path d="M 14,0 L 74,0 L 74,21 L 22,21 L 22,39 L 62,39 L 76,53 L 76,86 L 62,100 L 2,100 L 2,79 L 54,79 L 54,60 L 14,60 L 0,46 L 0,14 Z" transform="translate(0,0)" fill="#FFFFFF"/>
+  <path d="M 0,0 L 62,0 L 76,14 L 76,48 L 62,62 L 22,62 L 22,100 L 0,100 Z M 22,21 L 22,41 L 54,41 L 54,21 Z" transform="translate(100,0)" fill="#FFFFFF" fill-rule="evenodd"/>
+  <path d="M 0,0 L 70,0 L 70,21 L 22,21 L 22,39.5 L 60,39.5 L 60,60.5 L 22,60.5 L 22,79 L 70,79 L 70,100 L 0,100 Z" transform="translate(200,0)" fill="#FFFFFF"/>
+  <path d="M 45,-10 L 90,100 L 65,100 L 45,45 L 25,100 L 0,100 Z" transform="translate(286,0)" fill="#BA2619"/>
+  <path d="M 45,63 L 57,96 L 45,87 L 33,96 Z" transform="translate(286,0)" fill="#FFFFFF"/>
+  <path d="M 0,0 L 62,0 L 76,14 L 76,47 L 63,60 L 54,60 L 77,100 L 53,100 L 30,60 L 22,60 L 22,100 L 0,100 Z M 22,21 L 22,40 L 54,40 L 54,21 Z" transform="translate(392,0)" fill="#FFFFFF" fill-rule="evenodd"/>
+</g>
+  
+  <line x1="321.1" y1="434.0" x2="608.0" y2="434.0" stroke="#252C36" stroke-width="2"/>
+  <line x1="617.0" y1="434.0" x2="663.0" y2="434.0" stroke="#BA2619" stroke-width="3"/>
+  <line x1="672.0" y1="434.0" x2="958.9" y2="434.0" stroke="#252C36" stroke-width="2"/>
+  <text x="640" y="472.0" text-anchor="middle"
+        font-family="Bahnschrift, 'Segoe UI', Arial, sans-serif" font-weight="600"
+        font-size="17.5" letter-spacing="5.8" fill="#949EA9">SEA POWER  ·  ENHANCED ALL-DOMAIN REALISM</text>
+
+</svg>
