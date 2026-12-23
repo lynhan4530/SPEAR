@@ -28,6 +28,7 @@ Player guides live on the **[SPEAR GitHub Wiki](https://github.com/lynhan4530/SP
 | Seeker (Stage 2) | [docs/internal/Seeker/](internal/Seeker/) |
 | Guns (Stage 3) | [docs/internal/Guns/](internal/Guns/) |
 | CIC (Stage 3) | [docs/internal/CIC/](internal/CIC/) |
+| BMD (Future) | [docs/internal/BMD/](internal/BMD/) |
 | Shared Core, Packaging & QA | [docs/internal/Shared/](internal/Shared/) |
 | Agent Plans & Specs | [docs/internal/superpowers/](internal/superpowers/) |
 

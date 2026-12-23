@@ -15,8 +15,8 @@ namespace SPEAR.Seeker.Patches
         [HarmonyPostfix]
         private static void Postfix(ObjectBase __instance)
         {
-            if (__instance is Missile)
-                SeekerStateManager.RemoveMissile(__instance.UniqueID);
+            if (__instance is WeaponBase)
+                SeekerStateManager.RemoveWeapon(__instance.UniqueID);
             else if (__instance is ChaffCloud)
                 ChaffCloudManager.Remove(__instance.UniqueID);
             else if (__instance is Aircraft || __instance is Helicopter)
@@ -30,8 +30,8 @@ namespace SPEAR.Seeker.Patches
         [HarmonyPostfix]
         private static void Postfix(ObjectBase __instance)
         {
-            if (__instance is Missile)
-                SeekerStateManager.RemoveMissile(__instance.UniqueID);
+            if (__instance is WeaponBase)
+                SeekerStateManager.RemoveWeapon(__instance.UniqueID);
             else if (__instance is ChaffCloud)
                 ChaffCloudManager.Remove(__instance.UniqueID);
             else if (__instance is Aircraft || __instance is Helicopter)
@@ -68,6 +68,30 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             WeaponBase wb = RefWeapon(__instance);
+            if (wb == null)
+                return;
+
+            if (SeekerStateManager.IsLaserSeekerWeapon(wb) || SeekerStateManager.IsTvSeekerWeapon(wb))
+            {
+                OpticalSeekerProfile optProfile = SeekerStateManager.IsTvSeekerWeapon(wb)
+                    ? SeekerStateManager.ResolveTvProfile(wb._ap, wb)
+                    : SeekerStateManager.ResolveLaserProfile(wb._ap, wb);
+                if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
+                {
+                    SetSeekerInfoText(__instance, __instance.SeekerInfoText + "  ·  " + OpticalSeekerProfile.ToShortBadge(in optProfile));
+                }
+
+                if (SetStateText != null && !string.IsNullOrEmpty(__instance.StateText) &&
+                    SeekerStateManager.TryGetOpticalRecord(wb.UniqueID, out var optRec) &&
+                    (GameTime.missionElapsedTime - optRec.LastEvalTime) <= 3.0)
+                {
+                    string optTag = OpticalSeekerPhysicsMath.FormatStatusBadge(optRec.Flags);
+                    if (!string.IsNullOrEmpty(optTag))
+                        SetStateText(__instance, __instance.StateText + optTag);
+                }
+                return;
+            }
+
             if (wb is not Missile missile)
                 return;
 
