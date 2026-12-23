@@ -4,7 +4,7 @@
 
 Add CIC design notes, reference files, and test reports directly to this folder.
 
-[Stage 3 roadmap](../../../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap) · [Discovery & vanilla audit](CIC_DISCOVERY_AND_ANALYSIS.md) · [Manual QA sheet](../../../tests/manual/SPEAR-CIC-01-Verification.md) · [AI boundary](../AI/README.md) · [Shared crew skill contract](../Shared/CREW_SKILL.md)
+[Stage 3 roadmap](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap) · [Discovery & vanilla audit](CIC_DISCOVERY_AND_ANALYSIS.md) · [Manual QA sheet](../../../tests/manual/SPEAR-CIC-01-Verification.md) · [AI boundary](../AI/README.md) · [Shared crew skill contract](../Shared/CREW_SKILL.md)
 
 **Scope boundary:** `SPEAR.CIC` owns perception, prioritization, reaction delay, and weapon gates for both player and AI crews. Active tactical maneuvers and doctrine (such as RWR-gated notching, overcast descents, EMCON, and ordnance selection) belong in [`SPEAR.AI`](../AI/README.md).
 

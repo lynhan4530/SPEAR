@@ -2,7 +2,7 @@
 
 [All SPEAR documentation](../../README.md)
 
-[Architecture & pillar map](../../../SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--13-modular-pillars) · [RCS](../RCS/README.md) · [IR](../IR/README.md) · [CIC](../CIC/README.md) · [AI](../AI/README.md) · [Damage](../Damage/README.md)
+[Architecture & pillar map](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--13-modular-pillars) · [RCS](../RCS/README.md) · [IR](../IR/README.md) · [CIC](../CIC/README.md) · [AI](../AI/README.md) · [Damage](../Damage/README.md)
 
 ## Why a Dedicated `SPEAR.AirOps` Pillar Is Needed
 

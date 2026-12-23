@@ -184,7 +184,7 @@ You are working in an isolated git worktree of SPEAR ($worktreeDir) on branch ``
 $laneBullets
 
 ## Non-Negotiable Rules
-1. Edit ONLY files inside the Allowed Paths above. Do NOT modify ``src/SPEAR.Core/``, ``src/SPEAR.Game/``, ``CHANGELOG.md``, ``SPEAR_VISION_AND_ARCHITECTURE.md``, ``AGENTS.md``, or ``scripts/`` unless explicitly listed above.
+1. Edit ONLY files inside the Allowed Paths above. Do NOT modify ``src/SPEAR.Core/``, ``src/SPEAR.Game/``, ``CHANGELOG.md``, ``docs/internal/Shared/SPEAR_VISION_AND_ARCHITECTURE.md``, ``AGENTS.md``, or ``scripts/`` unless explicitly listed above.
 2. Target Unity 2022.3 Mono / .NET Standard 2.1. Keep hot simulation loops on the main thread and allocation-free (no LINQ, closures, or per-frame allocations).
 3. **Offline verification ONLY:** Do **NOT** launch Sea Power, do **NOT** run ``run_qa_matrix.py`` or ``run_qa.ps1``, and do **NOT** call any ``seapower-qa`` MCP tools.
 4. **Do NOT waste turns fighting Windows sandbox MSBuild restrictions:** The dispatcher automatically runs ``.\scripts\test-offline.ps1`` outside the sandbox immediately after you finish. Only run lightweight checks inside the sandbox if needed, and never create temporary NuGet configs in ``obj/``.

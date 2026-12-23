@@ -2,7 +2,7 @@
 
 [All SPEAR documentation](../../README.md)
 
-[Architecture & pillar map](../../../SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--13-modular-pillars) · [CIC](../CIC/README.md) · [CEC](../CEC/README.md) · [Radar](../Radar/README.md) · [IR](../IR/README.md) · [AirOps](../AirOps/README.md)
+[Architecture & pillar map](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--13-modular-pillars) · [CIC](../CIC/README.md) · [CEC](../CEC/README.md) · [Radar](../Radar/README.md) · [IR](../IR/README.md) · [AirOps](../AirOps/README.md)
 
 ## Why a Dedicated `SPEAR.Damage` Pillar Is Needed
 

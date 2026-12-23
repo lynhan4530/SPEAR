@@ -1,0 +1,79 @@
+[h1]SPEAR — Sea Power: Enhanced All-Domain Realism[/h1]
+
+[b]SPEAR[/b] is an all-in-one, physics-first realism overhaul for [i]Sea Power: Naval Combat in the Missile Age[/i]. Built on a single unified, zero-allocation core engine with [b]zero .ini file overrides[/b], SPEAR integrates radar signatures, thermal physics, networked datalinks, electronic warfare, realistic radars, multi-spectrum missile seekers, and honest CIC crew loops into one cohesive simulation.
+
+[b]Full Player Manuals & Guides:[/b] [url=https://github.com/lynhan4530/SPEAR/wiki]SPEAR GitHub Wiki[/url]
+[b]Source Code, Roadmap & Issue Tracker:[/b] [url=https://github.com/lynhan4530/SPEAR]SPEAR on GitHub[/url]
+
+[hr][/hr]
+
+[h2]Core Features (7 Integrated Pillars)[/h2]
+Every subsystem is documented in detail on our [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] — explaining what vanilla [i]Sea Power[/i] does, how it works in real life, the math behind it, and what to expect in-game:
+
+[list]
+[*][b][url=https://github.com/lynhan4530/SPEAR/wiki/DynamicRCS]DynamicRCS[/url][/b] — Live 3D aspect Radar Cross Section (yaw, pitch, roll), external stores ("Beast Mode"), weapon-bay door blooms, missile motor plumes, stealth warships, and battle-damage signature spikes.
+[*][b][url=https://github.com/lynhan4530/SPEAR/wiki/DynamicIR]DynamicIR[/url][/b] — Unified dual-band (MWIR + LWIR) thermal signatures, afterburner spool-up & cool-down inertia, propulsion-specific ship funnels & fire beacons, HIRSS helicopters, sunlit sea glint, and lifted IRST/FLIR ranges.
+[*][b][url=https://github.com/lynhan4530/SPEAR/wiki/CEC]CEC (Cooperative Engagement Capability)[/url][/b] — 4-tier networked warfare (CEC/NIFC-CA, Link 16, Link 11, standalone), per-standard datalink horizons, 1-hop OTH relay, progressive radar battle-damage degradation, and repair recovery.
+[*][b][url=https://github.com/lynhan4530/SPEAR/wiki/DynamicEW]DynamicEW[/url][/b] — Directional mainlobe/sidelobe jamming, finite band power & friendly EMI, continuous terminal burn-through & deception, full RWR/ESM/MAWS warning overhaul (2D map cones + procedural audio), Counter-ARM blinking, Auto-EW Crew, Compass Call C2 attack, anti-jam relay, and live ELINT.
+[*][b][url=https://github.com/lynhan4530/SPEAR/wiki/Radar]Radar[/url][/b] — 1,254 pre-classified Vanilla + Workshop radars; look-down & sea clutter, Doppler notch, multipath & wave shadowing, ITU-R rain/snow/fog attenuation, FCR coast memory, planar array off-boresight scan loss across 9 topologies, physical scan cadence, zenith blind cones, SNR/EW track uncertainty, true 2D altitude blindness, live Sensor Info range curves, and 3D passive chaff clutter + CW illuminator shadowing.
+[*][b][url=https://github.com/lynhan4530/SPEAR/wiki/Seeker]Seeker[/url][/b] — Unified zero-dice missile & guided-bomb seekers across [b]RF[/b] (ARH/SARH/Command), [b]Optical[/b] (TV/EO contrast, dusk washout, sun glare, two-leg Laser extinction, daylight-only pod audit, overcast hard-blocks), and [b]IR/IIR[/b] (Air + ASuW/Land, physical expanding chaff/flares/ship decoys, active laser DIRCM, sun spoofing, gimbal slew limits, and zero-cheat blind 3D INS coast).
+[*][b][url=https://github.com/lynhan4530/SPEAR/wiki/CIC]CIC (Combat Information Center)[/url][/b] — Honest OODA loop tied to live CEC tier & battle damage, removal of psychic seeker-intent peeking, relative-velocity CPA threat prioritization, a separate non-air surface/subsurface orient lane (with urgent torpedo cap), live Engagement Board badges, and full save/load persistence.
+[/list]
+
+[hr][/hr]
+
+[h2]Documentation & Player Wiki[/h2]
+SPEAR is deep — if you want to understand why a missile notched into clutter, how to use Compass Call or 1-hop relays, why overcast blocks laser-guided bombs, or how to read your Engagement Board and ELINT panel, start on the Wiki:
+[list]
+[*][url=https://github.com/lynhan4530/SPEAR/wiki]Wiki Home — Complete Feature Index[/url]
+[*][url=https://github.com/lynhan4530/SPEAR/wiki/Getting-Started]Getting Started — Install, Load Order, Compatibility & Settings[/url]
+[*][url=https://github.com/lynhan4530/SPEAR/wiki/Pillars-Overview]Pillars Overview — At-a-Glance Comparison[/url]
+[/list]
+
+[hr][/hr]
+
+[h2]Requirements & Installation[/h2]
+[b]Required Dependencies:[/b] [b]BepInEx 5.4.x[/b], [b]Harmony 2.2[/b], and [b]Keel[/b].
+[list=1]
+[*]Ensure BepInEx, Harmony, and Keel are installed and working in [i]Sea Power[/i].
+[*]Subscribe to [b]SPEAR[/b] and enable it in your mod manager.
+[*][b]Disable the four standalone mods[/b] ([i]SP_DynamicRCS[/i], [i]DynamicIR[/i], [i]CEC_mod[/i], [i]DynamicEW[/i]) if you were previously using them — SPEAR includes all four and migrates your existing settings automatically. (If a standalone mod is left enabled, SPEAR automatically yields that module to avoid conflicts.)
+[*]Restart [i]Sea Power[/i] cleanly after changing load order.
+[/list]
+
+[hr][/hr]
+
+[h2]Mod Compatibility[/h2]
+[list]
+[*][b]Vanilla & Workshop Unit Packs:[/b] SPEAR never edits .ini files. New Workshop ships, aircraft, radars, jammers, and missiles are auto-classified at runtime, and modders can ship optional [i]*_profiles.ini[/i] overrides.
+[*][b]Dynamic Campaign Mod (DCM), Pacific 2027 & Ninesix's BDC Tweaks:[/b] Compatible out of the box. SPEAR automatically detects DCM battle sessions and yields macro jammer positioning and ON/OFF holds to DCM while keeping SPEAR's directional EW physics, Surge, C2 Attack, and ELINT active.
+[*][b]ExtendedGuidance:[/b] [b]Not supported[/b] for SPEAR's Radar, Seeker, CIC, and new EW systems. Do not run ExtendedGuidance alongside SPEAR's full suite.
+[/list]
+
+[hr][/hr]
+
+[h2]In-Game Controls & Configuration[/h2]
+[list]
+[*][b]F10 → SPEAR[/b] or [b]Ctrl+Shift+F8[/b] — Main SPEAR hub (per-pillar enable/disable switches & diagnostics shortcuts)
+[*][b]Ctrl+Shift+F6[/b] — Radar Diagnostics | [b]Ctrl+Shift+F7[/b] — Seeker Diagnostics
+[*][b]Ctrl+Shift+F9[/b] — RCS Diagnostics | [b]Ctrl+Shift+F11[/b] — Thermal / IRST Diagnostics | [b]Ctrl+Shift+F12[/b] — EW Diagnostics
+[*][b]Alt+E[/b] (or bottom-right [b]EW[/b] button) — Tactical Map EW Overlay
+[*][b]Radio Routine → Electronic Warfare[/b] — Per-unit EW controls, Auto-EW Crew, 3D Profile & Live ELINT Panel
+[/list]
+Settings are stored in [i]BepInEx/config/com.spear.seapower.cfg[/i].
+
+[hr][/hr]
+
+[h2]Roadmap[/h2]
+SPEAR is under active development. See the full roadmap on [url=https://github.com/lynhan4530/SPEAR#roadmap--what-we-are-building]GitHub[/url]:
+[list]
+[*][b]Next up:[/b] [b]SPEAR.Guns[/b] (CIWS fire control, burst limits, director leasing & closed-loop ballistics) and [b]Native Unit Reference Stat Cards[/b] across all pillars.
+[*][b]Upcoming domains:[/b] [b]SPEAR.Sonar[/b] (torpedo seekers, physical acoustic decoys, towed array hydrodynamics & bistatic ASW), [b]SPEAR.AI[/b] (tactical notching, weather-aware strikes & AWS doctrine), [b]SPEAR.BMD[/b] (exoatmospheric hit-to-kill & full AEGIS fidelity), [b]SPEAR.Damage[/b] (under-keel whipping shock & power/chilled-water cascades), and [b]SPEAR.AirOps[/b] (Wind-Over-Deck, RAST sea-state limits & carrier cyclic ops).
+[/list]
+
+[hr][/hr]
+
+[h2]Bug Reports & Source Code[/h2]
+If you encounter a bug or realism discrepancy, please check the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] first and report issues on [url=https://github.com/lynhan4530/SPEAR/issues]GitHub Issues[/url] with your [i]BepInEx/LogOutput.log[/i], mod list, and repro steps.
+
+Full source code and automated build verification live on [url=https://github.com/lynhan4530/SPEAR]GitHub[/url].
