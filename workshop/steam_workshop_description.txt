@@ -1,12 +1,10 @@
-[h1]SPEAR — Sea Power: Enhanced All-Domain Realism[/h1]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/spear_banner_github.png[/img]
 
 [b]SPEAR[/b] is an all-in-one, physics-first realism overhaul for [i]Sea Power: Naval Combat in the Missile Age[/i]. Built on a single zero-allocation core with [b]zero .ini file overrides[/b], SPEAR brings real-world radar, infrared, datalink, electronic warfare, missile seeker, and CIC crew behavior into one unified mod.
 
-[b]Player Manuals & Wiki:[/b] [url=https://github.com/lynhan4530/SPEAR/wiki]SPEAR GitHub Wiki[/url] | [b]Source & Bug Tracker:[/b] [url=https://github.com/lynhan4530/SPEAR]GitHub[/url]
+[url=https://github.com/lynhan4530/SPEAR/wiki][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_wiki.png[/img][/url] [url=https://github.com/lynhan4530/SPEAR][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_github.png[/img][/url]
 
-[hr][/hr]
-
-[h2]Features[/h2]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_01_features.png[/img]
 [list]
 [*][b]Dynamic 3D RCS[/b] — Live aspect radar cross section (yaw, pitch, roll), external stores, weapon-bay blooms, missile plumes, stealth hulls, and battle-damage signature spikes.
 [*][b]Dual-Band IR & Thermal Physics[/b] — MWIR/LWIR signatures, afterburner spool & cool-down inertia, ship funnels and fires, HIRSS helicopters, sunlit sea glint, and realistic IRST/FLIR ranges.
@@ -19,9 +17,7 @@
 
 See the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] for full manuals, math breakdowns, and in-game guides.
 
-[hr][/hr]
-
-[h2]Requirements & Installation[/h2]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_02_installation.png[/img]
 [b]Requires:[/b] [b]Keel[/b] (includes BepInEx and Harmony).
 [list=1]
 [*]Install and enable [b]Keel[/b] in [i]Sea Power[/i].
@@ -30,9 +26,9 @@ See the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] for full
 [*]Restart [i]Sea Power[/i] cleanly after changing load order.
 [/list]
 
-[hr][/hr]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_03_compatibility.png[/img]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/warn_incompatible.png[/img]
 
-[h2]Mod Compatibility[/h2]
 [b]Compatible:[/b]
 [list]
 [*][b]Vanilla & Workshop Unit / Nation Packs:[/b] Works with [b]EuroMod[/b] packs, [b]PLAN[/b] mods, [b]NTU[/b], and more. SPEAR makes zero .ini edits and auto-classifies Workshop ships, aircraft, radars, jammers, and missiles at runtime (optional [i]*_profiles.ini[/i] overrides supported for modders).
@@ -47,9 +43,7 @@ See the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] for full
 [*][b]Other Code-Level Sensor / Seeker / EW / CIC Overhaul Plugins[/b] — Third-party BepInEx/Harmony mods patching radar, RCS/IR, seekers, chaff/flares/ECM, datalinks, or OODA loops will conflict.
 [/list]
 
-[hr][/hr]
-
-[h2]In-Game Controls[/h2]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_04_controls.png[/img]
 [list]
 [*][b]F10 → SPEAR[/b] or [b]Ctrl+Shift+F8[/b] — Main SPEAR hub & module toggles
 [*][b]Ctrl+Shift+F6 / F7 / F9 / F11 / F12[/b] — Radar / Seeker / RCS / IR / EW Diagnostics
@@ -58,15 +52,11 @@ See the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] for full
 [/list]
 Config: [i]BepInEx/config/com.spear.seapower.cfg[/i]
 
-[hr][/hr]
-
-[h2]Roadmap[/h2]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_05_roadmap.png[/img]
 [list]
 [*][b]Next:[/b] Realistic CIWS & naval gunnery fire control ([b]SPEAR.Guns[/b]) and Native Unit Reference stat cards.
 [*][b]Planned:[/b] Underwater/ASW sonar & torpedo realism, tactical AI doctrine, exoatmospheric BMD & AEGIS fidelity, ship damage cascades, and carrier flight-deck ops.
 [/list]
 
-[hr][/hr]
-
-[h2]Bug Reports & License[/h2]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_06_support.png[/img]
 Report issues on [url=https://github.com/lynhan4530/SPEAR/issues]GitHub Issues[/url] with your [i]BepInEx/LogOutput.log[/i], active mod list, and repro steps. Open-source under [b]GNU GPLv3[/b] — contributions and forks are welcome under GPLv3 with attribution.
