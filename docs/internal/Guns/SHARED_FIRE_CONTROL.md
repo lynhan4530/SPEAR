@@ -45,7 +45,7 @@ The key question is how many **different targets** receive help from one radar. 
 
 ## Stock exposure and decision
 
-Using the [numbered ship inventory](GUNS_DISCOVERY_AND_ANALYSIS.md#stock-ship-inventory), group direct `AssociatedSensors` references by hull file and sensor section, joining `SystemName` to `systems/sensors.ini` where `Kind=Radar`. Count a numbered weapon once per linked sensor. Exclude suffixed loadout sections. Use full-line bracketed headers after comment removal. Include other numbered weapon types only to identify shared consumers.
+Using the [numbered ship inventory](GUNS_DISCOVERY_AND_ANALYSIS.md#stock-ship-inventory), group direct `AssociatedSensors` references by hull file and sensor section, joining `SystemName` to `systems/sensors.ini` where `Kind=Radar`. Count a numbered weapon once per linked sensor. Exclude suffixed loadout sections. Use full-line bracketed vessel headers after comment removal. In the sensor catalog, a bracketed header can have a trailing note. End the previous record there. Include other numbered weapon types only to identify shared consumers.
 
 | Shared radar groups | Records | Hull files |
 | --- | ---: | ---: |
@@ -56,4 +56,4 @@ Using the [numbered ship inventory](GUNS_DISCOVERY_AND_ANALYSIS.md#stock-ship-in
 
 Groups overlap. There are 134 distinct shared radar sections across 76 hull files, including 126 targeting, six search and two directed-search sections. All 43 CIWS pairs have one authored target channel each, split between 31 Bass Tilt and 12 Drum Tilt. These are wiring counts. They do not establish simultaneous use, compatibility with a given missile, or an affected engagement count.
 
-**Phase 2 priority.** Protect existing users when one consumer releases a director. Then require target-specific support before granting director quality. Preserve same-target sharing, correct alternatives when a director is busy or damaged, independent directors, self-contained mounts and existing missile guidance. Keep the [earlier D and E cases](../../../tests/manual/SPEAR-Guns-00-Verification.md#d--shared-and-independent-control--g4) separate from the source findings. No new live verdicts or gameplay changes are included.
+**[Phase 2 priority](PHASE_2_IMPLEMENTATION_PLAN.md)** Protect existing users when one consumer releases a director. Then require target-specific support before granting director quality. Preserve same-target sharing, correct alternatives when a director is busy or damaged, independent directors, self-contained mounts and existing missile guidance. Keep the [earlier D and E cases](../../../tests/manual/SPEAR-Guns-00-Verification.md#d--shared-and-independent-control--g4) separate from the source findings. No new live verdicts or gameplay changes are included.

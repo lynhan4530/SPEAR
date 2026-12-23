@@ -13,5 +13,6 @@
 7. [Source review of the remaining gaps](GUNS_SOURCE_REVIEW.md) covers surface collisions, disabled mounts, pending rounds, target knowledge, aim corrections, loading, fuzes and wrecks.
 8. [Phase 1 implementation plan](PHASE_1_IMPLEMENTATION_PLAN.md) proposes the firing, availability and velocity changes, worked examples, delivery order and release checks.
 9. [Phase 1 logic review](PHASE_1_LOGIC_REVIEW.md) identifies eleven failure modes, their source evidence and the checks required before release.
+10. [Phase 2 implementation plan](PHASE_2_IMPLEMENTATION_PLAN.md) separates safe release, single-target radar assistance and mixed weapons. It adds the stock fit breakdown and verification cases.
 
 Keep new Guns work independent of ExtendedGuidance. Check the installed build again before using the line references.
