@@ -205,6 +205,7 @@ namespace SPEAR.Seeker.State
         internal static readonly RfCountermeasureCatalog Countermeasures = SPEAR.Game.Chaff.ChaffCloudRegistry.Countermeasures;
         internal static readonly IrSeekerClassifier IrClassifier = new IrSeekerClassifier();
         internal static readonly IrDecoyCatalog IrDecoys = new IrDecoyCatalog();
+        internal static readonly OpticalSeekerClassifier OpticalClassifier = new OpticalSeekerClassifier();
 
         internal static void RecordCountermeasureIniFlags(string id, bool isAirDecoy, bool matchLauncherRcs)
         {
@@ -284,6 +285,40 @@ namespace SPEAR.Seeker.State
 
         private static readonly Stack<SeekerTelemetryRecord> _pool =
             new Stack<SeekerTelemetryRecord>(64);
+
+        internal sealed class OpticalWeaponRecord
+        {
+            internal int WeaponUid;
+            internal string AmmoName = string.Empty;
+            internal string TargetName = string.Empty;
+            internal string SourceName = string.Empty;
+            internal OpticalSeekerProfile Profile;
+            internal float SlantRangeNm;
+            internal float Transmittance = 1f;
+            internal OpticalStatusFlags Flags;
+            internal bool LastBlocked;
+            internal double LastEvalTime = -1000.0;
+
+            internal void Reset(int weaponUid, string ammoName, in OpticalSeekerProfile profile)
+            {
+                WeaponUid = weaponUid;
+                AmmoName = ammoName ?? string.Empty;
+                TargetName = string.Empty;
+                SourceName = string.Empty;
+                Profile = profile;
+                SlantRangeNm = 0f;
+                Transmittance = 1f;
+                Flags = profile.IsBeamRider ? OpticalStatusFlags.BeamRider : OpticalStatusFlags.None;
+                LastBlocked = false;
+                LastEvalTime = -1000.0;
+            }
+        }
+
+        private static readonly Dictionary<int, OpticalWeaponRecord> _opticalRecords =
+            new Dictionary<int, OpticalWeaponRecord>(32);
+
+        private static readonly Stack<OpticalWeaponRecord> _opticalPool =
+            new Stack<OpticalWeaponRecord>(32);
 
         // IR/IIR seeker state (separate pooled table so RF telemetry stays untouched)
         internal sealed class IrMissileRecord
@@ -468,8 +503,15 @@ namespace SPEAR.Seeker.State
         internal static int IrNormalizedAntiCmCount;
         internal static string LastSunSpoofSummary = string.Empty;
 
+        // Optical / Laser telemetry counters
+        internal static int LaserCloudBlockedEvents;
+        internal static int LaserWeatherBlockedEvents;
+        internal static int LaserDayOnlyBlockedEvents;
+        internal static int LaserDayOnlyPodAuditedCount;
+
         internal static int ActiveTrackedCount => _records.Count;
         internal static int ActiveIrTrackedCount => _irRecords.Count;
+        internal static int ActiveOpticalTrackedCount => _opticalRecords.Count;
         internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
 
         internal static void ClearAll()
@@ -486,6 +528,12 @@ namespace SPEAR.Seeker.State
                     _irPool.Push(kv.Value);
             }
             _irRecords.Clear();
+            foreach (var kv in _opticalRecords)
+            {
+                if (_opticalPool.Count < 64)
+                    _opticalPool.Push(kv.Value);
+            }
+            _opticalRecords.Clear();
             SalvoCoordinator.ClearAll();
             if (!SPEAR.Radar.RadarPlugin.IsActive)
                 ChaffCloudManager.ClearAll();
@@ -514,6 +562,75 @@ namespace SPEAR.Seeker.State
             DircmBreakEvents = 0;
             SunSpoofEvents = 0;
             LastSunSpoofSummary = string.Empty;
+            LaserCloudBlockedEvents = 0;
+            LaserWeatherBlockedEvents = 0;
+            LaserDayOnlyBlockedEvents = 0;
+        }
+
+        internal static void RemoveWeapon(int weaponUid)
+        {
+            if (_opticalRecords.TryGetValue(weaponUid, out OpticalWeaponRecord optRec))
+            {
+                _opticalRecords.Remove(weaponUid);
+                if (_opticalPool.Count < 64)
+                    _opticalPool.Push(optRec);
+            }
+            RemoveMissile(weaponUid);
+        }
+
+        internal static OpticalSeekerProfile ResolveLaserProfile(AmmunitionParameters ap, WeaponBase weapon = null)
+        {
+            if (ap == null)
+                return default;
+            bool isBomb = ap._type == Ammunition.Type.Bomb || weapon is Bomb;
+            bool isProjectile = ap._type == Ammunition.Type.Projectile;
+            float rawPassiveNm = ap._seekerPassiveRange * SpearUnits.NmiPerUnity;
+            return OpticalClassifier.ResolveLaserProfile(ap._ammunitionFileName, isBomb, isProjectile, rawPassiveNm);
+        }
+
+        internal static bool IsLaserSeekerWeapon(WeaponBase wb)
+        {
+            if (wb == null || wb._ap == null)
+                return false;
+            return wb._seeker is LaserSeeker || wb._ap._guidanceType == AmmunitionParameters.GuidanceType.LaserHoming;
+        }
+
+        internal static OpticalWeaponRecord GetOrCreateOpticalRecord(WeaponBase weapon, in OpticalSeekerProfile profile)
+        {
+            if (weapon == null)
+                return null;
+
+            int uid = weapon.UniqueID;
+            if (!_opticalRecords.TryGetValue(uid, out OpticalWeaponRecord rec))
+            {
+                rec = _opticalPool.Count > 0 ? _opticalPool.Pop() : new OpticalWeaponRecord();
+                string ammoName = weapon._ap != null ? weapon._ap._ammunitionFileName : weapon.DisplayNameShort;
+                rec.Reset(uid, ammoName, in profile);
+                rec.LastEvalTime = GameTime.missionElapsedTime;
+                _opticalRecords[uid] = rec;
+            }
+            else
+            {
+                rec.Profile = profile;
+            }
+            return rec;
+        }
+
+        internal static bool TryGetOpticalRecord(int weaponUid, out OpticalWeaponRecord rec)
+        {
+            return _opticalRecords.TryGetValue(weaponUid, out rec);
+        }
+
+        internal static void CopyActiveOpticalRecords(List<OpticalWeaponRecord> dest)
+        {
+            dest.Clear();
+            double now = GameTime.missionElapsedTime;
+            foreach (var kv in _opticalRecords)
+            {
+                OpticalWeaponRecord rec = kv.Value;
+                if (now - rec.LastEvalTime <= 15.0)
+                    dest.Add(rec);
+            }
         }
 
         internal static void RemoveMissile(int missileUid)
@@ -762,6 +879,18 @@ namespace SPEAR.Seeker.State
             float windKnots = 0f;
             float windDirX = 1f;
             float windDirZ = 0f;
+            float cloudBaseMeters = 1067f;
+            float cloudTopMeters = 1158f;
+            if (clouds == CloudCoverKind.Scattered)
+            {
+                cloudBaseMeters = 15.874985f * SpearUnits.MetersPerUnity;
+                cloudTopMeters = 43.089245f * SpearUnits.MetersPerUnity;
+            }
+            else if (clouds == CloudCoverKind.Broken)
+            {
+                cloudBaseMeters = 15.874985f * SpearUnits.MetersPerUnity;
+                cloudTopMeters = 65.76779f * SpearUnits.MetersPerUnity;
+            }
             if (Singleton<CloudsManager>.InstanceExists())
             {
                 CloudsManager cm = Singleton<CloudsManager>.Instance;
@@ -769,6 +898,15 @@ namespace SPEAR.Seeker.State
                 Vector3 wd = cm.GetWindDirectionVector();
                 windDirX = wd.x;
                 windDirZ = wd.z;
+                if (clouds == CloudCoverKind.Overcast)
+                {
+                    CloudParameters cp = cm.getCloudParameters();
+                    if (cp != null && cp._cloudLayerBlendEndHeight > cp._cloudLayerBlendStartHeight)
+                    {
+                        cloudBaseMeters = cp._cloudLayerBlendStartHeight * SpearUnits.MetersPerUnity;
+                        cloudTopMeters = cp._cloudLayerBlendEndHeight * SpearUnits.MetersPerUnity;
+                    }
+                }
             }
 
             _cachedEnv = EnvironmentSnapshot.FromSeaState(
@@ -778,6 +916,8 @@ namespace SPEAR.Seeker.State
                 isSnowing,
                 isFog,
                 clouds,
+                cloudBaseMeters: cloudBaseMeters,
+                cloudTopMeters: cloudTopMeters,
                 sunlightIntensity: sunlight,
                 windSpeedKnots: windKnots,
                 windDirX: windDirX,

@@ -30,6 +30,9 @@ CheckIrDecoyCatalogAndZeroIrGuarantees();
 CheckIrFlareCompetitionAndDircmPhysics();
 CheckIrExternalProfileOverrides();
 CheckIrSeekerSteadyStateZeroGc();
+CheckOpticalLaserCatalogAndAudit();
+CheckOpticalLaserWeatherAndCloudExtinction();
+CheckOpticalLaserZeroGc();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1333,6 +1336,126 @@ static void CheckIrSeekerSteadyStateZeroGc()
             var res = IrSeekerPhysicsMath.EvaluateFlareCompetition(in gen3, 0.6f, 0.25f, 1500f, 0.25f, cands);
             float dircm = IrSeekerPhysicsMath.ComputeDircmJamRate(in laircm, in gen3, 2500f, 5f, IrCloudRelation.Clear, false, false);
             acc += res.CentroidWeight01 + dircm;
+        }
+        return acc;
+    }
+}
+
+static void CheckOpticalLaserCatalogAndAudit()
+{
+    var cls = new OpticalSeekerClassifier();
+    string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    string laserCsv = Path.Combine(repoRoot, "data", "seeker_tables", "05_Laser_Seekers.csv");
+    string desCsv = Path.Combine(repoRoot, "data", "seeker_tables", "08_Laser_Designators.csv");
+    Expect(File.Exists(laserCsv) && File.Exists(desCsv), "Missing 05_Laser_Seekers.csv or 08_Laser_Designators.csv.");
+
+    using (var r = new StreamReader(laserCsv))
+        Expect(cls.LoadLaserSeekersCsv(r) == 67, $"Expected 67 laser seekers, got {cls.LaserCount}.");
+    using (var r = new StreamReader(desCsv))
+        Expect(cls.LoadLaserDesignatorsCsv(r) == 59, $"Expected 59 laser designators, got {cls.DesignatorCount}.");
+
+    // Historically daylight-only Cold War pods overridden to false even when INI says True.
+    Expect(!cls.ResolveLaserPodNightCapable("AN/AVQ-23", true), "AN/AVQ-23 (Pave Spike) must be daylight-only.");
+    Expect(!cls.ResolveLaserPodNightCapable("ATLIS", true), "ATLIS must be daylight-only.");
+    Expect(!cls.ResolveLaserPodNightCapable("SU-25_Laser", true), "SU-25_Laser (Klen-PS) must be daylight-only.");
+    Expect(!cls.ResolveLaserPodNightCapable("Kaira-23L", true), "Kaira-23L must be daylight-only.");
+
+    // Verified FLIR/thermal-equipped pods remain night capable.
+    Expect(cls.ResolveLaserPodNightCapable("AN/AVQ-26", true), "AN/AVQ-26 (Pave Tack) has FLIR and must remain night-capable.");
+    Expect(cls.ResolveLaserPodNightCapable("AN/TVQ-2", true), "AN/TVQ-2 (GLLD + AN/TAS-4) must remain night-capable.");
+    Expect(cls.ResolveLaserPodNightCapable("AN/AAQ-28", true), "AN/AAQ-28 (Litening) must remain night-capable.");
+    Expect(!cls.ResolveLaserPodNightCapable("AN/AAQ-28", false), "Explicit INI NightCapable=False must be respected.");
+
+    // Zero-range fallbacks & beam-rider identification.
+    var clgp = cls.ResolveLaserProfile("usn_cal_203mm_clgp", isBomb: false, isProjectile: true, rawPassiveRangeNm: 0f);
+    Expect(clgp.FallbackPassiveRangeNm >= 7.9f && clgp.IsProjectile, "203mm CLGP must receive a valid projectile fallback range.");
+    var vulcano = cls.ResolveLaserProfile("ger_cal_127mm_vulcano_glr_sal", isBomb: false, isProjectile: true, rawPassiveRangeNm: 0f);
+    Expect(vulcano.FallbackPassiveRangeNm >= 7.9f && vulcano.IsProjectile, "127mm Vulcano SAL must receive a valid projectile fallback range.");
+    var maverickE = cls.ResolveLaserProfile("usn_agm-65e", isBomb: false, isProjectile: false, rawPassiveRangeNm: 0f);
+    Expect(maverickE.FallbackPassiveRangeNm >= 11.9f, "usn_agm-65e (0nm INI) must receive 12nm fallback.");
+    var starstreak = cls.ResolveLaserProfile("rn_starstreak", isBomb: false, isProjectile: false, rawPassiveRangeNm: 3f);
+    Expect(starstreak.IsBeamRider && starstreak.SeekerClass == OpticalSeekerClass.LaserBeamRider, "rn_starstreak must be flagged as LaserBeamRider.");
+
+    Console.WriteLine($"[PASS] Optical.LaserCatalog: {cls.LaserCount} seekers, {cls.DesignatorCount} designators, daylight-only & beam-rider checks");
+}
+
+static void CheckOpticalLaserWeatherAndCloudExtinction()
+{
+    var clear = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Clear, sunlightIntensity: 1f);
+    var resClear = OpticalSeekerPhysicsMath.EvaluateTwoLegLaserLink(12000f, 3000f, 5f, 10000f, 2500f, true, in clear);
+    Expect(resClear.Allowed && resClear.CombinedTransmittance > 0.40f && resClear.Flags == OpticalStatusFlags.None,
+        $"Clear laser link should succeed cleanly, got allowed={resClear.Allowed}, T={resClear.CombinedTransmittance:F2}.");
+
+    // Overcast strictly hard-blocks crossing the cloud deck on leg 1 or leg 2.
+    var overcast = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 914f, cloudTopMeters: 2743f, sunlightIntensity: 1f);
+    var blockedDes = OpticalSeekerPhysicsMath.EvaluateTwoLegLaserLink(12000f, 4500f, 5f, 3000f, 600f, true, in overcast);
+    Expect(!blockedDes.Allowed && (blockedDes.Flags & OpticalStatusFlags.CloudBlocked) != 0 && blockedDes.CombinedTransmittance == 0f,
+        "Overcast across designator leg must hard-block laser link.");
+
+    var blockedSeeker = OpticalSeekerPhysicsMath.EvaluateTwoLegLaserLink(3000f, 600f, 5f, 6000f, 4500f, true, in overcast);
+    Expect(!blockedSeeker.Allowed && (blockedSeeker.Flags & OpticalStatusFlags.CloudBlocked) != 0 && blockedSeeker.TargetToSeekerTransmittance == 0f,
+        "Overcast across seeker leg must hard-block laser link.");
+
+    // Underneath solid overcast deck (both below 914m), laser succeeds!
+    var underDeck = OpticalSeekerPhysicsMath.EvaluateTwoLegLaserLink(6000f, 600f, 5f, 5000f, 500f, true, in overcast);
+    Expect(underDeck.Allowed && (underDeck.Flags & OpticalStatusFlags.CloudBlocked) == 0,
+        "Laser entirely below overcast base must remain usable.");
+
+    // Overcast inside deck (> 350m) blocks.
+    var insideDeck = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(2000f, 1500f, 1500f, true, in overcast);
+    Expect(!insideDeck.Allowed && (insideDeck.Flags & OpticalStatusFlags.CloudBlocked) != 0,
+        "Laser inside overcast deck at 2km must be blocked.");
+
+    // Fog strongly extinguishes near-IR laser at medium range while succeeding point-blank.
+    var fog = EnvironmentSnapshot.FromSeaState(1, isFog: true, clouds: CloudCoverKind.Clear, sunlightIntensity: 1f);
+    var fogFar = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(6000f, 500f, 5f, true, in fog);
+    var fogNear = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(800f, 150f, 5f, true, in fog);
+    Expect(!fogFar.Allowed && fogNear.Allowed, $"Fog should block 6km laser ({fogFar.DesignatorToTargetTransmittance:F2}) while allowing 800m ({fogNear.DesignatorToTargetTransmittance:F2}).");
+
+    // Rain & snow attenuate progressively (Clear > Rain > Snow > Fog).
+    var rain = EnvironmentSnapshot.FromSeaState(2, isRaining: true, sunlightIntensity: 1f);
+    var snow = EnvironmentSnapshot.FromSeaState(2, isSnowing: true, sunlightIntensity: 1f);
+    float tClear = OpticalSeekerPhysicsMath.EvaluateLaserLeg(5000f, 500f, 5f, in clear).Transmittance;
+    float tRain = OpticalSeekerPhysicsMath.EvaluateLaserLeg(5000f, 500f, 5f, in rain).Transmittance;
+    float tSnow = OpticalSeekerPhysicsMath.EvaluateLaserLeg(5000f, 500f, 5f, in snow).Transmittance;
+    float tFog = OpticalSeekerPhysicsMath.EvaluateLaserLeg(5000f, 500f, 5f, in fog).Transmittance;
+    Expect(tClear > tRain && tRain > tSnow && tSnow > tFog,
+        $"Expected Clear>Rain>Snow>Fog transmittance, got {tClear:F3}/{tRain:F3}/{tSnow:F3}/{tFog:F3}.");
+
+    // Daylight-only pod blocked at night, allowed in day.
+    var night = EnvironmentSnapshot.FromSeaState(1, clouds: CloudCoverKind.Clear, sunlightIntensity: 0.10f);
+    var dayBlocked = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(4000f, 1500f, 5f, podNightCapable: false, in night);
+    var flirNight = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(4000f, 1500f, 5f, podNightCapable: true, in night);
+    Expect(!dayBlocked.Allowed && (dayBlocked.Flags & OpticalStatusFlags.DayOnlyPodNight) != 0 && flirNight.Allowed,
+        "Day-only pod must be blocked at night while FLIR pod stays allowed.");
+
+    // Badge ordering check.
+    Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.BeamRider).Contains("BEAM RIDER"), "BeamRider badge missing.");
+    Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.CloudBlocked).Contains("CLOUD BLOCKED"), "CloudBlocked badge missing.");
+
+    Console.WriteLine("[PASS] Optical.LaserPhysics: two-leg extinction, overcast hard-block, weather ordering, and night pod gating");
+}
+
+static void CheckOpticalLaserZeroGc()
+{
+    var env = EnvironmentSnapshot.FromSeaState(4, isRaining: true, clouds: CloudCoverKind.Broken, cloudBaseMeters: 1067f, cloudTopMeters: 3500f, sunlightIntensity: 0.8f);
+    const int iterations = 100_000;
+    RunBench();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    double sink = RunBench();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(sink > 0.0, "Optical laser benchmark sink unexpectedly zero.");
+    Expect(allocated == 0, $"Optical laser physics allocated {allocated} bytes across {iterations:N0} iterations.");
+    Console.WriteLine($"[PASS] Optical.LaserZeroGc: {iterations:N0} two-leg evaluations allocated {allocated} bytes");
+
+    double RunBench()
+    {
+        double acc = 0.0;
+        for (int i = 0; i < iterations; i++)
+        {
+            var r = OpticalSeekerPhysicsMath.EvaluateTwoLegLaserLink(
+                8000f, 600f + (i % 500), 5f, 5000f, 400f + (i % 400), true, in env);
+            acc += r.CombinedTransmittance;
         }
         return acc;
     }

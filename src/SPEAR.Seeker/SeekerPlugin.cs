@@ -71,6 +71,7 @@ namespace SPEAR.Seeker
             SeekerStateManager.Classifier.Clear();
             SeekerStateManager.IrClassifier.Clear();
             SeekerStateManager.IrDecoys.Clear();
+            SeekerStateManager.OpticalClassifier.Clear();
 
             if (_harmony != null)
             {
@@ -150,6 +151,30 @@ namespace SPEAR.Seeker
             catch (Exception ex)
             {
                 logger?.LogWarning($"[Seeker] Failed to load IR/IIR catalog: {ex.Message}");
+            }
+            try
+            {
+                SeekerStateManager.OpticalClassifier.Clear();
+                using Stream laserStream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.05_Laser_Seekers.csv");
+                if (laserStream != null)
+                {
+                    using var reader = new StreamReader(laserStream);
+                    int laserCount = SeekerStateManager.OpticalClassifier.LoadLaserSeekersCsv(reader);
+                    if (laserCount > 0)
+                        logger?.LogInfo($"[Seeker] Loaded {laserCount} laser seeker catalog entries.");
+                }
+                using Stream desStream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.08_Laser_Designators.csv");
+                if (desStream != null)
+                {
+                    using var reader = new StreamReader(desStream);
+                    int desCount = SeekerStateManager.OpticalClassifier.LoadLaserDesignatorsCsv(reader);
+                    if (desCount > 0)
+                        logger?.LogInfo($"[Seeker] Loaded {desCount} laser designator catalog entries.");
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning($"[Seeker] Failed to load optical/laser catalogs: {ex.Message}");
             }
             try
             {

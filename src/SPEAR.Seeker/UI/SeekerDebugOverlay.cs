@@ -13,10 +13,11 @@ namespace SPEAR.Seeker.UI
         private const int WindowId = 8946;
         internal static bool IsOpen;
 
-        private Rect _windowRect = new Rect(40f, 80f, 1160f, 520f);
+        private Rect _windowRect = new Rect(40f, 80f, 1160f, 620f);
         private Vector2 _scrollPos;
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
         private readonly List<SeekerStateManager.IrMissileRecord> _activeIrBuffer = new List<SeekerStateManager.IrMissileRecord>(32);
+        private readonly List<SeekerStateManager.OpticalWeaponRecord> _activeOpticalBuffer = new List<SeekerStateManager.OpticalWeaponRecord>(32);
 
         internal static void ToggleOpen() => IsOpen = !IsOpen;
 
@@ -78,6 +79,13 @@ namespace SPEAR.Seeker.UI
                 $"Sun: {SeekerStateManager.SunSpoofEvents} | " +
                 $"AntiCM Norm: {SeekerStateManager.IrNormalizedAntiCmCount} | " +
                 $"Excluded: {SeekerStateManager.IrExcludedNonThermalCount}");
+
+            GUILayout.Label(
+                $"Optical / Laser — Tracked: {SeekerStateManager.ActiveOpticalTrackedCount} | " +
+                $"Cloud Block: {SeekerStateManager.LaserCloudBlockedEvents} | " +
+                $"Wx Block: {SeekerStateManager.LaserWeatherBlockedEvents} | " +
+                $"Day-Only Night: {SeekerStateManager.LaserDayOnlyBlockedEvents} | " +
+                $"Audited Day Pods: {SeekerStateManager.LaserDayOnlyPodAuditedCount}");
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(SeekerExternalProfileLoader.Status);
@@ -253,6 +261,27 @@ namespace SPEAR.Seeker.UI
                     GUILayout.Label(wxTxt, GUILayout.Width(105f));
                     GUILayout.Label($"{ir.SlantRangeNm:F1}nm/{ir.OffBoresightDeg:F0}°", GUILayout.Width(105f));
                     GUILayout.EndHorizontal();
+                }
+            }
+
+            SeekerStateManager.CopyActiveOpticalRecords(_activeOpticalBuffer);
+            GUILayout.Space(4f);
+            GUILayout.Label($"Active Optical / Laser Seekers ({_activeOpticalBuffer.Count}):");
+            if (_activeOpticalBuffer.Count == 0)
+            {
+                GUILayout.Label("No active optical/laser seekers currently tracked.");
+            }
+            else
+            {
+                for (int i = 0; i < _activeOpticalBuffer.Count; i++)
+                {
+                    var opt = _activeOpticalBuffer[i];
+                    string state = opt.LastBlocked ? "BLOCKED" : "LOCKED";
+                    string badge = OpticalSeekerPhysicsMath.FormatStatusBadge(opt.Flags).Trim();
+                    GUILayout.Label(
+                        $"{opt.AmmoName} ({OpticalSeekerProfile.ToShortBadge(in opt.Profile)}) | " +
+                        $"Src: {opt.SourceName} -> {opt.TargetName} | " +
+                        $"{opt.SlantRangeNm:F1}nm | T={opt.Transmittance:F2} | {state} {badge}");
                 }
             }
 
