@@ -44,10 +44,18 @@ SPEAR is deep — if you want to understand why a missile notched into clutter, 
 [hr][/hr]
 
 [h2]Mod Compatibility[/h2]
+[b]Compatible:[/b]
 [list]
-[*][b]Vanilla & Workshop Unit Packs:[/b] SPEAR never edits .ini files. New Workshop ships, aircraft, radars, jammers, and missiles are auto-classified at runtime, and modders can ship optional [i]*_profiles.ini[/i] overrides.
+[*][b]Vanilla & Workshop Unit / Scenario Packs:[/b] SPEAR never edits .ini files. New Workshop ships, aircraft, radars, jammers, and missiles are auto-classified at runtime, and modders can ship optional [i]*_profiles.ini[/i] overrides.
 [*][b]Dynamic Campaign Mod (DCM), Pacific 2027 & Ninesix's BDC Tweaks:[/b] Compatible out of the box. SPEAR automatically detects DCM battle sessions and yields macro jammer positioning and ON/OFF holds to DCM while keeping SPEAR's directional EW physics, Surge, C2 Attack, and ELINT active.
-[*][b]ExtendedGuidance:[/b] [b]Not supported[/b] for SPEAR's Radar, Seeker, CIC, and new EW systems. Do not run ExtendedGuidance alongside SPEAR's full suite.
+[/list]
+
+[b]Known Incompatible (Do Not Run Together):[/b]
+[list]
+[*][b]ExtendedGuidance[/b] (including Anchor Chain's Extended Guidance module) — Direct conflict with SPEAR's Radar, Seeker, CIC, and EW hooks. Do [b]not[/b] run ExtendedGuidance alongside SPEAR.
+[*][b]Deprecated Standalone Modules[/b] ([i]SP_DynamicRCS[/i], [i]DynamicIR[/i], [i]CEC_mod[/i], [i]DynamicEW[/i]) — Superseded by SPEAR. Unsubscribe or disable all four; leaving them active forces SPEAR to yield those pillars to the outdated standalone plugins and disables cross-pillar integration.
+[*][b]Legacy Anchor Chain Mod Loader[/b] — SPEAR targets [b]Keel[/b]; do not run Anchor Chain alongside Keel.
+[*][b]Other Code-Level Sensor / Seeker / EW / CIC Overhaul Plugins[/b] — Any third-party BepInEx/Harmony mod that patches radar detection, RCS/IR signatures, missile guidance/seekers, chaff/flares/ECM jamming, datalink sharing, or CIC/OODA contact processing will conflict with SPEAR.
 [/list]
 
 [hr][/hr]

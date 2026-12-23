@@ -28,6 +28,10 @@ Every active subsystem has dedicated plain-English player manuals on the **[SPEA
 - **Zero `.ini` overrides:** New Workshop ships, aircraft, radars, jammers, and missiles are auto-classified at runtime, with optional `*_profiles.ini` override templates for mod authors.
 - **Dynamic Campaign Mod (DCM) friendly:** Built-in zero-GC compatibility guard yields macro jammer positioning and ON/OFF holds to **Dynamic Campaign Mod**, **Pacific 2027**, and **Ninesix's BDC Tweaks** while keeping SPEAR's directional EW physics, Surge, C2 Attack, and ELINT active.
 - **Supersedes the 4 legacy standalone mods (deprecated):** *SP_DynamicRCS*, *DynamicIR*, *CEC_mod*, and *DynamicEW* are now **deprecated** and replaced by SPEAR—all active development and bug fixes live here. Unsubscribe/disable the old standalones when switching to SPEAR; your existing standalone settings migrate automatically on first launch (and if any standalone is accidentally left enabled, SPEAR safely yields that module to avoid double-patching).
+- **Known incompatible (do not run together):**
+  - **ExtendedGuidance** *(including Anchor Chain's Extended Guidance module)* — conflicts directly with SPEAR's Radar, Seeker, CIC, and EW hooks.
+  - **Legacy Anchor Chain mod loader** — SPEAR targets **Keel**; do not run Anchor Chain alongside Keel.
+  - **Other code-level sensor, seeker, EW, or CIC/OODA overhaul plugins** — third-party BepInEx/Harmony mods patching radar detection, RCS/IR signatures, missile seekers, chaff/flares/ECM jamming, datalink sharing, or CIC contact processing will conflict with SPEAR.
 
 ---
 
