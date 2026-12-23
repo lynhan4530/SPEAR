@@ -222,7 +222,8 @@ namespace SPEAR.Core
             TvBackgroundKind background,
             float cosSunAngle,
             bool sunObscuredByClouds,
-            in EnvironmentSnapshot env)
+            in EnvironmentSnapshot env,
+            float cosSeaGlintAngle = -1f)
         {
             bool isModern = profile.SeekerClass == OpticalSeekerClass.ModernEoDsmac
                 || profile.NightVisionLevel >= 1f;
@@ -255,11 +256,12 @@ namespace SPEAR.Core
             };
 
             // 2. Dusk / flat-overcast luminance washout (analog contrast trackers suffer heavily at twilight).
+            // Sea Power environment.ini keeps SunLightIntensity at 0.50 in Sunrise (2-5 deg) and 0.25 in Dawn.
             float sun = Math.Clamp(env.SunlightIntensity, 0f, 1f);
             float duskFactor = 1.00f;
-            if (sun < 0.45f)
+            if (sun < 0.55f)
             {
-                float tLow = Math.Clamp((0.45f - sun) / 0.30f, 0f, 1f);
+                float tLow = Math.Clamp((0.55f - sun) / 0.35f, 0f, 1f);
                 duskFactor = isModern
                     ? 1.00f - 0.14f * tLow
                     : 1.00f - 0.45f * tLow;
@@ -274,21 +276,44 @@ namespace SPEAR.Core
                 duskFactor *= isModern ? 0.98f : 0.93f;
             }
 
-            // 3. Forward-looking sun glare / vidicon blooming.
+            // 3. Forward-looking sun glare (direct sun disc + mirror-reflected ocean sun-glint).
+            float glintRoughness = env.SeaState >= 3 ? Math.Clamp((env.SeaState - 2) / 5f, 0f, 1f) : 0f;
             float glareFactor = 1.00f;
             bool glareActive = false;
-            if (!sunObscuredByClouds && sun > 0.20f && cosSunAngle > 0.88f)
+            if (!sunObscuredByClouds && sun > 0.18f)
             {
-                float angleDeg = MathF.Acos(Math.Clamp(cosSunAngle, -1f, 1f)) * 57.2957795f;
-                float coneDeg = isModern ? 10f : 24f;
-                float worstMult = isModern ? 0.76f : 0.42f;
-                if (angleDeg < coneDeg)
+                // Low-angle golden-hour sun (0.45+) stays full-strength glare; fades smoothly into twilight.
+                float dayScale = Math.Clamp((sun - 0.15f) / 0.30f, 0f, 1f);
+                if (cosSunAngle > 0.88f)
                 {
-                    float gT = Math.Clamp((coneDeg - angleDeg) / Math.Max(1f, coneDeg - 2f), 0f, 1f);
-                    float dayScale = Math.Clamp((sun - 0.20f) / 0.50f, 0f, 1f);
-                    glareFactor = 1.0f - (1.0f - worstMult) * (gT * gT * dayScale);
-                    glareActive = glareFactor < 0.92f;
+                    float angleDeg = MathF.Acos(Math.Clamp(cosSunAngle, -1f, 1f)) * 57.2957795f;
+                    float coneDeg = isModern ? 10f : 24f;
+                    float worstMult = isModern ? 0.76f : 0.42f;
+                    if (angleDeg < coneDeg)
+                    {
+                        float gT = Math.Clamp((coneDeg - angleDeg) / Math.Max(1f, coneDeg - 2f), 0f, 1f);
+                        glareFactor = 1.0f - (1.0f - worstMult) * (gT * gT * dayScale);
+                    }
                 }
+
+                // Reflected specular ocean sun-glint when looking down at sea toward the sun azimuth.
+                if (background == TvBackgroundKind.Sea && sAlt > tAlt && cosSeaGlintAngle > 0.80f)
+                {
+                    float glintDeg = MathF.Acos(Math.Clamp(cosSeaGlintAngle, -1f, 1f)) * 57.2957795f;
+                    float glintConeDeg = isModern
+                        ? (10f + 5f * glintRoughness)
+                        : (24f + 10f * glintRoughness);
+                    float glintWorstMult = isModern ? 0.84f : 0.58f;
+                    if (glintDeg < glintConeDeg)
+                    {
+                        float sT = Math.Clamp((glintConeDeg - glintDeg) / Math.Max(1f, glintConeDeg - 2f), 0f, 1f);
+                        float glintFactor = 1.0f - (1.0f - glintWorstMult) * (sT * sT * dayScale);
+                        if (glintFactor < glareFactor)
+                            glareFactor = glintFactor;
+                    }
+                }
+
+                glareActive = glareFactor < 0.92f;
             }
 
             // 4. Low-altitude sea-spray haze contrast loss.
@@ -337,6 +362,24 @@ namespace SPEAR.Core
                 rangeErrorMeters: Math.Clamp(rangeM * 0.18f, 150f, 7500f),
                 altitudeErrorMeters: Math.Clamp(rangeM * 0.10f, 150f, 3600f));
         }
+
+        public static float ResolveOpticalSlewRateDegPerSec(in OpticalSeekerProfile profile) => profile.SeekerClass switch
+        {
+            OpticalSeekerClass.ModernEoDsmac => 55f,
+            OpticalSeekerClass.EarlyTvContrast => 35f,
+            OpticalSeekerClass.LaserBeamRider => 30f,
+            OpticalSeekerClass.LaserSalh => (profile.IsBomb || profile.IsProjectile) ? 40f : 60f,
+            _ => 40f
+        };
+
+        public static float ResolveOpticalCoastWindowSec(in OpticalSeekerProfile profile) => profile.SeekerClass switch
+        {
+            OpticalSeekerClass.ModernEoDsmac => 5.0f,
+            OpticalSeekerClass.EarlyTvContrast => 3.5f,
+            OpticalSeekerClass.LaserBeamRider => 2.0f,
+            OpticalSeekerClass.LaserSalh => 5.0f,
+            _ => 3.0f
+        };
 
         /// <summary>
         /// Converts optical status flags into a concise player-facing badge string.

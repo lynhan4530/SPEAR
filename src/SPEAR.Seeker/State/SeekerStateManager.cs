@@ -297,7 +297,20 @@ namespace SPEAR.Seeker.State
             internal float Transmittance = 1f;
             internal OpticalStatusFlags Flags;
             internal bool LastBlocked;
+            internal bool HasSunTelemetry;
+            internal float LastSunAngleDeg;
+            internal float LastGlintAngleDeg;
+            internal float LastSunlight;
             internal double LastEvalTime = -1000.0;
+            internal Vec3 GimbalLookDirUnit;
+            internal bool HasGimbalLookDir;
+            internal float OffBoresightDeg;
+            internal bool GimbalLimited;
+            internal bool Coasting;
+            internal double CoastStartTime = -1000.0;
+            internal double LastGimbalUpdateTime = -1000.0;
+            internal double LastReacquireTime = -1000.0;
+            internal bool HadPreviousLock;
 
             internal void Reset(int weaponUid, string ammoName, in OpticalSeekerProfile profile)
             {
@@ -310,7 +323,20 @@ namespace SPEAR.Seeker.State
                 Transmittance = 1f;
                 Flags = profile.IsBeamRider ? OpticalStatusFlags.BeamRider : OpticalStatusFlags.None;
                 LastBlocked = false;
+                HasSunTelemetry = false;
+                LastSunAngleDeg = 0f;
+                LastGlintAngleDeg = 0f;
+                LastSunlight = 0f;
                 LastEvalTime = -1000.0;
+                GimbalLookDirUnit = default;
+                HasGimbalLookDir = false;
+                OffBoresightDeg = 0f;
+                GimbalLimited = false;
+                Coasting = false;
+                CoastStartTime = -1000.0;
+                LastGimbalUpdateTime = -1000.0;
+                LastReacquireTime = -1000.0;
+                HadPreviousLock = false;
             }
         }
 
@@ -511,6 +537,9 @@ namespace SPEAR.Seeker.State
         internal static int TvCloudBlockedEvents;
         internal static int TvSunGlareEvents;
         internal static int TvLowContrastEvents;
+        internal static int OpticalGimbalLimitEvents;
+        internal static int OpticalCoastEvents;
+        internal static int OpticalReacquireEvents;
 
         internal static int ActiveTrackedCount => _records.Count;
         internal static int ActiveIrTrackedCount => _irRecords.Count;
@@ -571,6 +600,9 @@ namespace SPEAR.Seeker.State
             TvCloudBlockedEvents = 0;
             TvSunGlareEvents = 0;
             TvLowContrastEvents = 0;
+            OpticalGimbalLimitEvents = 0;
+            OpticalCoastEvents = 0;
+            OpticalReacquireEvents = 0;
             SPEAR.Seeker.Patches.LaserSeekerHelpers.ClearFailureState();
             SPEAR.Seeker.Patches.TvSeekerHelpers.ClearFailureState();
         }

@@ -51,10 +51,15 @@ namespace SPEAR.Seeker.Patches
             TvBackgroundKind bg = TvSeekerHelpers.ResolveBackground(seekerPos, targetObject, targetPos);
 
             float cosSunAngle = -1f;
+            float cosSeaGlintAngle = -1f;
             bool sunObscured = true;
             if (distU > 1e-3f && TargetThermalEngine.TryGetSunDirection(seekerPos, out Vector3 dirToSun, out _, out float sunVis))
             {
-                cosSunAngle = Vector3.Dot(toTarget / distU, dirToSun);
+                Vector3 dirToTarget = toTarget / distU;
+                cosSunAngle = Vector3.Dot(dirToTarget, dirToSun);
+                // Mirror-reflected sun direction across the horizontal sea surface (normal = +Y).
+                Vector3 reflectedSun = new Vector3(dirToSun.x, -dirToSun.y, dirToSun.z);
+                cosSeaGlintAngle = Vector3.Dot(dirToTarget, reflectedSun);
                 sunObscured = sunVis <= 0.15f;
             }
 
@@ -62,7 +67,7 @@ namespace SPEAR.Seeker.Patches
             float targetAltM = Mathf.Max(0f, targetPos.y * SpearUnits.MetersPerUnity);
 
             TvEoContrastEvalResult contrast = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(
-                in profile, seekerAltM, targetAltM, bg, cosSunAngle, sunObscured, in env);
+                in profile, seekerAltM, targetAltM, bg, cosSunAngle, sunObscured, in env, cosSeaGlintAngle);
 
             float baseVisualU = SensorUtils.CalculateVisualRange(ammoObj, targetObject, ap._nightVisionLevel) * ap._zoom;
             float effVisualU = contrast.CloudBlocked ? 0f : baseVisualU * contrast.ContrastMultiplier;
@@ -88,7 +93,11 @@ namespace SPEAR.Seeker.Patches
                 slantM * (1f / SpearUnits.MetersPerNmi),
                 contrast.ContrastMultiplier,
                 flags,
-                !inRange);
+                !inRange,
+                cosSunAngle,
+                cosSeaGlintAngle,
+                env.SunlightIntensity,
+                !sunObscured);
 
             if (!inRange)
                 TvSeekerHelpers.RecordFailure(ammoObj.UniqueID, targetObject.UniqueID, flags);
@@ -133,10 +142,18 @@ namespace SPEAR.Seeker.Patches
             UniRx.Subject<Entity> subscribers = SubscribersRef(__instance);
 
             __instance._contactsInRange.Clear();
-            Vector3 forward = ammoObj.transform.forward;
             Vector3 unityPosition = ammoObj.getUnityPosition();
             SensorEcho prevBest = __instance._strongestSensorEcho;
+            ObjectBase prevLocked = __instance._lockedOnTarget;
             __instance._lockedOnTarget = null;
+
+            var optRec = SeekerStateManager.GetOrCreateOpticalRecord(ammoObj, in profile);
+            bool gimbalLimited = false;
+            Vector3 lookDir = optRec != null
+                ? OpticalGimbalHelper.StepLookDir(
+                    optRec, ammoObj, in profile, unityPosition, __instance._potentialContacts,
+                    prevLocked ?? prevBest?._objectBase, out gimbalLimited, out _)
+                : ammoObj.transform.forward;
 
             bool hasSun = TargetThermalEngine.TryGetSunDirection(unityPosition, out Vector3 dirToSun, out _, out float sunVis);
             bool sunObscured = !hasSun || sunVis <= 0.15f;
@@ -145,7 +162,7 @@ namespace SPEAR.Seeker.Patches
             for (int i = 0; i < __instance._potentialContacts.Count; i++)
             {
                 ObjectBase candidate = __instance._potentialContacts[i];
-                if (__instance.isInSensorFOV(unityPosition, forward, candidate))
+                if (__instance.isInSensorFOV(unityPosition, lookDir, candidate))
                     __instance._contactsInRange.Add(candidate);
             }
 
@@ -155,6 +172,8 @@ namespace SPEAR.Seeker.Patches
             float bestContrast = 1f;
             string bestTargetName = string.Empty;
             float bestRangeNm = 0f;
+            float bestCosSun = -1f;
+            float bestCosGlint = -1f;
 
             for (int i = 0; i < __instance._contactsInRange.Count; i++)
             {
@@ -166,9 +185,17 @@ namespace SPEAR.Seeker.Patches
                 float targetAltM = Mathf.Max(0f, tgtPos.y * SpearUnits.MetersPerUnity);
                 TvBackgroundKind bg = TvSeekerHelpers.ResolveBackground(unityPosition, item, tgtPos);
 
-                float cosSunAngle = (hasSun && distU > 1e-3f) ? Vector3.Dot(toTarget / distU, dirToSun) : -1f;
+                float cosSunAngle = -1f;
+                float cosSeaGlintAngle = -1f;
+                if (hasSun && distU > 1e-3f)
+                {
+                    Vector3 dirToTarget = toTarget / distU;
+                    cosSunAngle = Vector3.Dot(dirToTarget, dirToSun);
+                    Vector3 reflectedSun = new Vector3(dirToSun.x, -dirToSun.y, dirToSun.z);
+                    cosSeaGlintAngle = Vector3.Dot(dirToTarget, reflectedSun);
+                }
                 TvEoContrastEvalResult contrast = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(
-                    in profile, seekerAltM, targetAltM, bg, cosSunAngle, sunObscured, in env);
+                    in profile, seekerAltM, targetAltM, bg, cosSunAngle, sunObscured, in env, cosSeaGlintAngle);
 
                 worstFlags |= contrast.Flags;
                 if (contrast.CloudBlocked)
@@ -178,7 +205,7 @@ namespace SPEAR.Seeker.Patches
                 }
 
                 float minReflection = item._sensorData != null ? item._sensorData._visibilityFromFront : 0.5f;
-                SensorEcho echo = SensorUtils.calculateTargetReflectionValue(unityPosition, forward, item, minReflection, 1f);
+                SensorEcho echo = SensorUtils.calculateTargetReflectionValue(unityPosition, lookDir, item, minReflection, 1f);
                 echo._rcs *= contrast.ContrastMultiplier;
                 echo._signalValue *= contrast.ContrastMultiplier;
                 __instance._sensorEchoesInRange.Add(echo);
@@ -256,26 +283,43 @@ namespace SPEAR.Seeker.Patches
                     bestContrast = contrast.ContrastMultiplier;
                     bestTargetName = item.DisplayNameShort;
                     bestRangeNm = slantM * (1f / SpearUnits.MetersPerNmi);
+                    bestCosSun = cosSunAngle;
+                    bestCosGlint = cosSeaGlintAngle;
                 }
             }
 
             __instance.CheckMemorizedTarget();
-            if (__instance._strongestSensorEcho == null)
+            bool hasFreshLock = __instance._strongestSensorEcho != null;
+            OpticalStatusFlags coastFlags = OpticalStatusFlags.None;
+            if (optRec != null)
             {
-                if (GameTime.missionElapsedTime - TargetLastSeenTimeRef(__instance) < 2.0)
+                coastFlags = OpticalGimbalHelper.UpdateCoastAndReacquire(optRec, in profile, hasFreshLock, out bool allowCoastHold);
+                if (gimbalLimited)
+                    worstFlags |= OpticalStatusFlags.GimbalLimited;
+                worstFlags |= coastFlags;
+
+                if (!hasFreshLock && allowCoastHold)
                     __instance._strongestSensorEcho = prevBest;
             }
-            else if (prevBest == null || __instance._strongestSensorEcho._objectBase != prevBest._objectBase)
+            else if (!hasFreshLock && GameTime.missionElapsedTime - TargetLastSeenTimeRef(__instance) < 2.0)
             {
-                __instance.OffsetStrongestEchoPosition();
-                __instance._firstLockedOnTarget = __instance._strongestSensorEcho._objectBase;
-            }
-            else
-            {
-                __instance._strongestSensorEcho._localOffset = prevBest._localOffset;
+                __instance._strongestSensorEcho = prevBest;
             }
 
-            if (__instance._contactsInRange.Count > 0)
+            if (hasFreshLock)
+            {
+                if (prevBest == null || __instance._strongestSensorEcho._objectBase != prevBest._objectBase)
+                {
+                    __instance.OffsetStrongestEchoPosition();
+                    __instance._firstLockedOnTarget = __instance._strongestSensorEcho._objectBase;
+                }
+                else
+                {
+                    __instance._strongestSensorEcho._localOffset = prevBest._localOffset;
+                }
+            }
+
+            if (__instance._contactsInRange.Count > 0 || (optRec != null && optRec.Coasting))
             {
                 TvSeekerHelpers.RecordTvTelemetry(
                     ammoObj,
@@ -284,7 +328,11 @@ namespace SPEAR.Seeker.Patches
                     bestRangeNm,
                     bestContrast,
                     worstFlags,
-                    __instance._strongestSensorEcho == null);
+                    __instance._strongestSensorEcho == null,
+                    bestCosSun,
+                    bestCosGlint,
+                    env.SunlightIntensity,
+                    !sunObscured);
             }
 
             return false;
@@ -324,7 +372,11 @@ namespace SPEAR.Seeker.Patches
             float slantRangeNm,
             float contrastMult,
             OpticalStatusFlags flags,
-            bool blocked)
+            bool blocked,
+            float cosSunAngle = -1f,
+            float cosSeaGlintAngle = -1f,
+            float sunlight = 0f,
+            bool hasSun = false)
         {
             if (weapon == null || weapon._ap == null)
                 return;
@@ -334,13 +386,25 @@ namespace SPEAR.Seeker.Patches
             if (rec == null)
                 return;
 
+            OpticalStatusFlags prevFlags = rec.Flags;
             rec.TargetName = targetName ?? string.Empty;
             rec.SourceName = sourceLabel ?? "TV/EO";
             rec.SlantRangeNm = slantRangeNm;
             rec.Transmittance = contrastMult;
             rec.Flags = flags;
             rec.LastBlocked = blocked;
+            rec.HasSunTelemetry = hasSun;
+            rec.LastSunAngleDeg = hasSun ? Mathf.Acos(Mathf.Clamp(cosSunAngle, -1f, 1f)) * Mathf.Rad2Deg : -1f;
+            rec.LastGlintAngleDeg = hasSun ? Mathf.Acos(Mathf.Clamp(cosSeaGlintAngle, -1f, 1f)) * Mathf.Rad2Deg : -1f;
+            rec.LastSunlight = sunlight;
             rec.LastEvalTime = GameTime.missionElapsedTime;
+
+            OpticalStatusFlags interesting = OpticalStatusFlags.SunGlare | OpticalStatusFlags.LowContrast | OpticalStatusFlags.CloudBlocked;
+            if ((flags & interesting) != 0 && (prevFlags & interesting) != (flags & interesting) && SeekerPlugin.Log != null)
+            {
+                SeekerPlugin.Log.LogInfo(
+                    $"[Seeker] TV/EO '{rec.AmmoName}' -> {rec.TargetName}: rng={slantRangeNm:F1}nm, T={contrastMult:F2}, flags={flags}, sun={rec.LastSunAngleDeg:F0}°, glint={rec.LastGlintAngleDeg:F0}°, light={sunlight:F2}");
+            }
         }
 
         internal static void RecordFailure(int ownerUid, int targetUid, OpticalStatusFlags flags)

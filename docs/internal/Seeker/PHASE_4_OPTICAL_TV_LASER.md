@@ -2,7 +2,7 @@
 
 > **Branch:** `feat/seeker-optical-tv-laser` (3 test-gated commits)  
 > **Scope:** `SPEAR.Core` + `SPEAR.Seeker` (`TVSeeker`, `LaserSeeker`, `SensorSystemLaserDesignator`) + `SeekerStatusViewModel` / `Ctrl+Shift+F7` diagnostics  
-> **Status:** Commit 1 Live-Passed (`LS-01`–`LS-04`) · Commit 2 Implemented & Offline-Passed (`TV-01`–`TV-03` ready for live test)
+> **Status:** Complete on `feat/seeker-optical-tv-laser` (Laser `LS-01`–`LS-04` live-passed; TV `TV-01` live-passed + `TV-02`/`TV-03` live flight clean; Gimbal/Coast offline-passed — awaiting final PR manual QA)
 
 ## 1. Intent & Why
 
@@ -69,3 +69,5 @@ Stage 2's RF and IR seekers model real atmospheric, clutter, and gimbal physics,
 | `WeaponSystemHardpoint.cs:735`, `WeaponSystem.cs:2175` | `PrepareLaserDesignator()` retries `CanLaserHitTarget()` every tick and sets `EngageState.LaserCantPaintTarget` without aborting. Failure counters must deduplicate per `(owner, target, reason)` transition, and `WeaponSystem.GetStatus()` must replace `Weapon_LaserCantPaintTarget` with the specific optical block reason. |
 | `HighlightWithLaserTask.cs:53` | Manual `Designate with Laser` orders never call `CanLaserHitTarget()` — must prefix-check atmospheric/cloud/night blocking (while always allowing toggling OFF an existing designation). |
 | `Order.cs:90–96`, `AttackTask.cs:18–67` | Player laser-guided attack orders (`AGM-123`, LGBs, CLGP) go through `AttackTask.OnExecute()`. Prefix-reject upfront when no active taskforce buddy designator paints `target` (checked via `findLaserDesignatorFromTaskForceLink(target)`) and every operable pod on `source` is cloud-blocked, day-only at night, or weather-blocked inside pod range — avoiding stuck `LevelAttack` / `MoveToEngagementPosition` orbits while leaving LOAL buddy-lasing and `_isLasedByTrigger` intact. |
+| `TVSeeker.cs:47–197` | Vanilla `CalculateVisualRange` already applies clouds/rain/snow/fog/sunlight/NVL — never double-penalize them. `TvSeekerIsInRangePatch` & `TvSeekerSearchForTargetPatch` add only non-overlapping contrast (sky/sea/land, dusk/flat-overcast washout, forward sun glare, sea-spray haze), explicit overcast deck blocking, and honest monocular datalink error (`Bearing/Range/Alt`). Note `usn_agm-65b` activates at `TerminalApproachDist=5.0 nm` and `usn_walleye2` at `2.0 nm`. |
+| `OpticalGimbalHelper.cs` | Both `LaserSeekerSearchForTargetPatch` and `TvSeekerSearchForTargetPatch` reuse `SeekerKinematicsMath.StepLookDirection` (`35°/s` Early TV, `55°/s` Modern EO, `40°/s` LGB/CLGP, `60°/s` SALH missile, `30°/s` beam-rider) and hold last echo during blind coast (`5.0 s` SALH/Modern EO, `3.5 s` Early TV, `2.0 s` beam-rider) without peeking at fresh coordinates. `LaserSeekerSearchForTargetPatch` uses cached `Delegate.CreateDelegate` calls to stay allocation-free. |

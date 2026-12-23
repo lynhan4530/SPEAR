@@ -87,7 +87,10 @@ namespace SPEAR.Seeker.UI
                 $"Day-Only: {SeekerStateManager.LaserDayOnlyBlockedEvents} (Aud {SeekerStateManager.LaserDayOnlyPodAuditedCount}) | " +
                 $"TV Cloud: {SeekerStateManager.TvCloudBlockedEvents} | " +
                 $"Glare: {SeekerStateManager.TvSunGlareEvents} | " +
-                $"LowCtrl: {SeekerStateManager.TvLowContrastEvents}");
+                $"LowCtrl: {SeekerStateManager.TvLowContrastEvents} | " +
+                $"Gimbal: {SeekerStateManager.OpticalGimbalLimitEvents} | " +
+                $"Coast: {SeekerStateManager.OpticalCoastEvents} | " +
+                $"Reacq: {SeekerStateManager.OpticalReacquireEvents}");
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(SeekerExternalProfileLoader.Status);
@@ -278,12 +281,17 @@ namespace SPEAR.Seeker.UI
                 for (int i = 0; i < _activeOpticalBuffer.Count; i++)
                 {
                     var opt = _activeOpticalBuffer[i];
-                    string state = opt.LastBlocked ? "BLOCKED" : "LOCKED";
+                    string state = opt.Coasting
+                        ? "COASTING"
+                        : (opt.LastBlocked ? "BLOCKED" : "LOCKED");
                     string badge = OpticalSeekerPhysicsMath.FormatStatusBadge(opt.Flags).Trim();
+                    string sunInfo = opt.HasSunTelemetry
+                        ? $" | sun={opt.LastSunAngleDeg:F0}° glint={opt.LastGlintAngleDeg:F0}° light={opt.LastSunlight:F2}"
+                        : string.Empty;
                     GUILayout.Label(
                         $"{opt.AmmoName} ({OpticalSeekerProfile.ToShortBadge(in opt.Profile)}) | " +
                         $"Src: {opt.SourceName} -> {opt.TargetName} | " +
-                        $"{opt.SlantRangeNm:F1}nm | T={opt.Transmittance:F2} | {state} {badge}");
+                        $"{opt.SlantRangeNm:F1}nm OffB {opt.OffBoresightDeg:F0}° | T={opt.Transmittance:F2}{sunInfo} | {state} {badge}");
                 }
             }
 

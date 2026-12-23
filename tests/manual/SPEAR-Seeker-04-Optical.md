@@ -1,0 +1,17 @@
+# SPEAR.Seeker Phase 4 — Optical Seekers Master Manual Test Sheet
+
+**Branch:** `feat/seeker-optical-tv-laser`  
+**Spec:** [PHASE_4_OPTICAL_TV_LASER.md](../../docs/internal/Seeker/PHASE_4_OPTICAL_TV_LASER.md)  
+**Diagnostics:** `Ctrl+Shift+F7` (**SPEAR Seeker Diagnostics** → **Optical / Laser & TV** section)
+
+## Companion Missions & Detailed Tables (100% Vanilla Base-Game Assets)
+- **Laser Overcast & Fog:** [SPEAR-Seeker-04-Laser.md](SPEAR-Seeker-04-Laser.md) — `SPEAR-Seeker-04-Laser.ini`, `SPEAR-Seeker-04-Laser-Fog.ini` (`LS-01`–`LS-04` **PASS Live 2026-12-23**; `LS-05`–`LS-08` Offline verified)
+- **TV/EO Contrast, Dusk Glare & Datalink:** [SPEAR-Seeker-04-TV.md](SPEAR-Seeker-04-TV.md) — `SPEAR-Seeker-04-TV.ini`, `SPEAR-Seeker-04-TV-Dusk.ini` (`TV-01` **PASS Live 2026-12-23**; `TV-02`/`TV-03` Live flight clean + Offline verified; `TV-04`–`TV-06` Offline verified)
+
+## Gimbal Tracking, Ballistic Coasting & Reacquisition Checks
+
+| Test Case (ID / Scenario) | How to Test | Condition | Expected Result | Status |
+|---|---|---|---|---|
+| `GC-01` — Off-boresight gimbal tracking (`TV` & `Laser`) | In `SPEAR-Seeker-04-TV.ini` or `SPEAR-Seeker-04-Laser.ini` (under deck), launch against a crossing/offset target and watch `OffB` in `Ctrl+Shift+F7`. | Active seeker inside `TerminalApproachDist` (`5 nm` AGM-65B, `2 nm` Walleye II, immediate for AGM-123). | `OffB` tracks smoothly within hardware gimbal stop (`±27°` AGM-65B, `±22°` Walleye II, `±30°` AGM-123) and shows `[GIMBAL LIMIT]` if exceeded. | Offline verified (`SPEAR.Seeker.Tests`: `Optical.GimbalAndCoast`) |
+| `GC-02` — Ballistic coast & reacquisition | Briefly break laser designation (toggle pod OFF then ON within `5 s` during `AGM-123` terminal glide under deck) while watching `Ctrl+Shift+F7`. | Previously locked `LaserSalh` weapon loses spot temporarily. | Holds last echo as `COASTING` up to `5.0 s` (`3.5 s` Early TV, `5.0 s` Modern EO) without peeking at fresh coordinates; flashes `[REACQ]` for `2.0 s` when spot returns. | Offline verified (`SPEAR.Seeker.Tests`: `Optical.GimbalAndCoast`) |
+| `GC-03` — Zero-error & patch cleanliness | Launch any combination of `AGM-123`, `203mm CLGP`, `AGM-65B`, and `Walleye II`, then check `BepInEx/LogOutput.log`. | Active SPEAR Stage 2 profile. | `0` SPEAR patch errors and `0` runtime exceptions from optical patches. | Pending final PR check |

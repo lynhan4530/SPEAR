@@ -35,6 +35,7 @@ CheckOpticalLaserWeatherAndCloudExtinction();
 CheckOpticalLaserZeroGc();
 CheckOpticalTvCatalogAndContrast();
 CheckOpticalTvZeroGc();
+CheckOpticalGimbalAndCoast();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1522,6 +1523,17 @@ static void CheckOpticalTvCatalogAndContrast()
     Expect(glareObscured.SunGlareFactor > 0.99f && (glareObscured.Flags & OpticalStatusFlags.SunGlare) == 0,
         "Cloud-obscured sun must not trigger TV sun glare.");
 
+    // Reflected ocean sun-glint when looking down toward a low sun over water (direct sun out of cone).
+    float cos9Deg = MathF.Cos(9f * MathF.PI / 180f);
+    var seaGlintEarly = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 1437f, 5f, TvBackgroundKind.Sea, 0.70f, false, in clearDay, cos9Deg);
+    var seaGlintModern = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in popeyeE, 1437f, 5f, TvBackgroundKind.Sea, 0.70f, false, in clearDay, cos9Deg);
+    var landNoSeaGlint = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 1437f, 5f, TvBackgroundKind.Land, 0.70f, false, in clearDay, cos9Deg);
+    var seaGlintObscured = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 1437f, 5f, TvBackgroundKind.Sea, 0.70f, true, in clearDay, cos9Deg);
+    Expect(seaGlintEarly.SunGlareFactor < seaGlintModern.SunGlareFactor && (seaGlintEarly.Flags & OpticalStatusFlags.SunGlare) != 0,
+        $"Reflected ocean sun-glint must degrade Early TV with SunGlare ({seaGlintEarly.SunGlareFactor:F2}) more than Modern EO ({seaGlintModern.SunGlareFactor:F2}).");
+    Expect(landNoSeaGlint.SunGlareFactor > 0.99f && seaGlintObscured.SunGlareFactor > 0.99f,
+        "Ocean sun-glint must not apply over land or when clouds obscure the sun.");
+
     // Overcast hard-block across deck.
     var overcast = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 1067f, cloudTopMeters: 2743f, sunlightIntensity: 1.0f);
     var tvOvercast = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 3600f, 5f, TvBackgroundKind.Sea, -1f, true, in overcast);
@@ -1565,6 +1577,46 @@ static void CheckOpticalTvZeroGc()
         }
         return acc;
     }
+}
+
+static void CheckOpticalGimbalAndCoast()
+{
+    var cls = new OpticalSeekerClassifier();
+    var salh = cls.ResolveLaserProfile("usn_agm-123", isBomb: false, isProjectile: false, rawPassiveRangeNm: 14f);
+    var earlyTv = cls.ResolveTvProfile("usn_agm-65b", "AGM-65B", isBomb: false, nightVisionLevel: 0f, zoom: 2f, hasSharedSensorLink: false, rawPassiveRangeNm: 20f);
+    var modernEo = cls.ResolveTvProfile("raaf_agm-142e", "AGM-142E", isBomb: false, nightVisionLevel: 2f, zoom: 4f, hasSharedSensorLink: true, rawPassiveRangeNm: 0f);
+    var beamRider = cls.ResolveLaserProfile("rn_starstreak", isBomb: false, isProjectile: false, rawPassiveRangeNm: 3f);
+
+    // Slew rates & coast windows differentiate weapon classes cleanly.
+    Expect(OpticalSeekerPhysicsMath.ResolveOpticalSlewRateDegPerSec(in modernEo) > OpticalSeekerPhysicsMath.ResolveOpticalSlewRateDegPerSec(in earlyTv),
+        "Modern EO must slew faster than Early TV.");
+    Expect(OpticalSeekerPhysicsMath.ResolveOpticalCoastWindowSec(in modernEo) > OpticalSeekerPhysicsMath.ResolveOpticalCoastWindowSec(in earlyTv),
+        "Modern EO must coast longer than Early TV.");
+    Expect(MathF.Abs(OpticalSeekerPhysicsMath.ResolveOpticalCoastWindowSec(in salh) - 5.0f) < 0.01f &&
+           MathF.Abs(OpticalSeekerPhysicsMath.ResolveOpticalCoastWindowSec(in beamRider) - 2.0f) < 0.01f,
+        "SALH coast window must be 5.0s and beam-rider 2.0s.");
+
+    // Shared StepLookDirection clamps smoothly inside hardware gimbal stop.
+    Vec3 bore = new Vec3(0f, 0f, 1f);
+    Vec3 target60 = new Vec3(MathF.Sin(60f * MathF.PI / 180f), 0f, MathF.Cos(60f * MathF.PI / 180f));
+    Vec3 cur = bore;
+    float slew = OpticalSeekerPhysicsMath.ResolveOpticalSlewRateDegPerSec(in earlyTv);
+    for (int i = 0; i < 40; i++)
+        cur = SeekerKinematicsMath.StepLookDirection(in cur, in target60, in bore, slew, earlyTv.EffectiveGimbalHalfDeg, 0.05f);
+
+    float finalAngleDeg = MathF.Acos(Math.Clamp(Vec3.Dot(bore, cur), -1f, 1f)) * (180f / MathF.PI);
+    Expect(finalAngleDeg <= earlyTv.EffectiveGimbalHalfDeg + 0.1f && finalAngleDeg >= earlyTv.EffectiveGimbalHalfDeg - 1.0f,
+        $"Optical gimbal must clamp cleanly at ±{earlyTv.EffectiveGimbalHalfDeg:F1}°, got {finalAngleDeg:F1}°.");
+
+    // Badge precedence check.
+    Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.GimbalLimited | OpticalStatusFlags.Coasting).Contains("GIMBAL LIMIT"),
+        "GIMBAL LIMIT badge should precede COASTING.");
+    Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.Coasting | OpticalStatusFlags.Reacquired).Contains("COASTING"),
+        "COASTING badge should precede REACQ.");
+    Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.Reacquired).Contains("REACQ"),
+        "REACQ badge missing.");
+
+    Console.WriteLine($"[PASS] Optical.GimbalAndCoast: slew/coast tiers, ±{earlyTv.EffectiveGimbalHalfDeg:F0}° gimbal clamp & badge precedence verified");
 }
 
 static void Expect(bool condition, string message)

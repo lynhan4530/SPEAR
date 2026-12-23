@@ -510,6 +510,159 @@ namespace SPEAR.Seeker.Patches
         }
     }
 
+    /// <summary>
+    /// Adds smooth gimbal tracking (reusing SeekerKinematicsMath.StepLookDirection) and
+    /// extended blind ballistic coast/reacquire (5.0 s SALH, 2.0 s beam-rider) to LaserSeeker.
+    /// Leaves mission-script _isLasedByTrigger targets functional without interfering.
+    /// </summary>
+    [HarmonyPatch(typeof(LaserSeeker), "searchForTarget")]
+    internal static class LaserSeekerSearchForTargetPatch
+    {
+        private static readonly AccessTools.FieldRef<SeekerBase, WeaponBase> AmmoObjectRef =
+            AccessTools.FieldRefAccess<SeekerBase, WeaponBase>("_ammoObject");
+        private static readonly AccessTools.FieldRef<SeekerBase, AmmunitionParameters> ApRef =
+            AccessTools.FieldRefAccess<SeekerBase, AmmunitionParameters>("_ap");
+        private static readonly AccessTools.FieldRef<SeekerBase, double> TargetLastSeenTimeRef =
+            AccessTools.FieldRefAccess<SeekerBase, double>("_targetLastSeenTime");
+        private static readonly AccessTools.FieldRef<SeekerBase, List<ObjectBase>> IgnoredObjectsRef =
+            AccessTools.FieldRefAccess<SeekerBase, List<ObjectBase>>("_ignoredObjects");
+        private static readonly AccessTools.FieldRef<LaserSeeker, ObjectBase> TargetObjectRef =
+            AccessTools.FieldRefAccess<LaserSeeker, ObjectBase>("_targetObject");
+        private static readonly Func<LaserSeeker, ObjectBase, SensorEcho> CreateEchoFn =
+            CreateDelegate<Func<LaserSeeker, ObjectBase, SensorEcho>>("createSensorEchoForLaserSeeker");
+        private static readonly Func<LaserSeeker, SensorSystemLaserDesignator> AssignNewDesignatorFn =
+            CreateDelegate<Func<LaserSeeker, SensorSystemLaserDesignator>>("assignNewDesignator");
+
+        private static T CreateDelegate<T>(string name) where T : Delegate
+        {
+            MethodInfo mi = AccessTools.Method(typeof(LaserSeeker), name);
+            return mi != null ? (T)Delegate.CreateDelegate(typeof(T), mi) : null;
+        }
+
+        [HarmonyPrefix]
+        private static bool Prefix(LaserSeeker __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null ||
+                AmmoObjectRef == null || ApRef == null || TargetLastSeenTimeRef == null ||
+                IgnoredObjectsRef == null || TargetObjectRef == null || CreateEchoFn == null)
+                return true;
+
+            WeaponBase ammoObj = AmmoObjectRef(__instance);
+            AmmunitionParameters ap = ApRef(__instance);
+            if (ammoObj == null || ap == null)
+                return true;
+
+            OpticalSeekerProfile profile = SeekerStateManager.ResolveLaserProfile(ap, ammoObj);
+            var optRec = SeekerStateManager.GetOrCreateOpticalRecord(ammoObj, in profile);
+
+            __instance._contactsInRange.Clear();
+            Vector3 unityPosition = ammoObj.getUnityPosition();
+            SensorEcho prevBest = __instance._strongestSensorEcho;
+            ObjectBase prevLocked = __instance._lockedOnTarget ?? prevBest?._objectBase ?? TargetObjectRef(__instance);
+            __instance._lockedOnTarget = null;
+
+            bool gimbalLimited = false;
+            Vector3 lookDir = optRec != null
+                ? OpticalGimbalHelper.StepLookDir(
+                    optRec, ammoObj, in profile, unityPosition, __instance._potentialContacts,
+                    prevLocked, out gimbalLimited, out _)
+                : ammoObj.transform.forward;
+
+            for (int i = 0; i < __instance._potentialContacts.Count; i++)
+            {
+                ObjectBase candidate = __instance._potentialContacts[i];
+                if (__instance.isInSensorFOV(unityPosition, lookDir, candidate))
+                    __instance._contactsInRange.Add(candidate);
+            }
+
+            List<ObjectBase> ignored = IgnoredObjectsRef(__instance);
+            float bestScore = 0f;
+            __instance._strongestSensorEcho = null;
+
+            for (int i = 0; i < __instance._contactsInRange.Count; i++)
+            {
+                ObjectBase item = __instance._contactsInRange[i];
+                if (ignored != null && ignored.Contains(item))
+                    continue;
+
+                bool triggerLased = item._isLasedByTrigger;
+                if (!triggerLased &&
+                    (__instance.GuidingDesignator.Value == null ||
+                     __instance.GuidingDesignator.Value._mountObject == null ||
+                     !__instance.GuidingDesignator.Value.HasLaserDesignationSucceeded(item, ammoObj)))
+                {
+                    continue;
+                }
+
+                ammoObj.ConnectionLost.Value = false;
+                SensorEcho echo = CreateEchoFn(__instance, item);
+                if (echo == null)
+                    continue;
+
+                __instance._sensorEchoesInRange.Add(echo);
+                if (__instance._lockedOnCountermeasure != null || echo._rcs > bestScore)
+                {
+                    bestScore = echo._rcs;
+                    __instance._lockedOnTarget = item;
+                    TargetLastSeenTimeRef(__instance) = GameTime.missionElapsedTime;
+                    __instance._strongestSensorEcho = echo;
+                    if (__instance._lockedOnCountermeasure != null)
+                        break;
+                }
+            }
+
+            bool hasFreshLock = __instance._strongestSensorEcho != null;
+            if (optRec != null)
+            {
+                OpticalStatusFlags coastFlags = OpticalGimbalHelper.UpdateCoastAndReacquire(
+                    optRec, in profile, hasFreshLock, out bool allowCoastHold);
+
+                OpticalStatusFlags merged = optRec.Flags & ~(OpticalStatusFlags.GimbalLimited | OpticalStatusFlags.Coasting | OpticalStatusFlags.Reacquired);
+                if (gimbalLimited)
+                    merged |= OpticalStatusFlags.GimbalLimited;
+                merged |= coastFlags;
+                optRec.Flags = merged;
+                optRec.LastEvalTime = GameTime.missionElapsedTime;
+
+                if (!hasFreshLock)
+                {
+                    if (allowCoastHold)
+                    {
+                        __instance._strongestSensorEcho = prevBest;
+                        return false;
+                    }
+                    __instance.GuidingDesignator.Value = null;
+                    ammoObj.ConnectionLost.Value = true;
+                    ammoObj._lostGuidanceTime = GameTime.missionElapsedTime;
+                    if (AssignNewDesignatorFn != null)
+                        __instance.GuidingDesignator.Value = AssignNewDesignatorFn(__instance);
+                    return false;
+                }
+            }
+            else if (!hasFreshLock)
+            {
+                if (GameTime.missionElapsedTime - TargetLastSeenTimeRef(__instance) < 2.0)
+                {
+                    __instance._strongestSensorEcho = prevBest;
+                    return false;
+                }
+                __instance.GuidingDesignator.Value = null;
+                ammoObj.ConnectionLost.Value = true;
+                ammoObj._lostGuidanceTime = GameTime.missionElapsedTime;
+                if (AssignNewDesignatorFn != null)
+                    __instance.GuidingDesignator.Value = AssignNewDesignatorFn(__instance);
+                return false;
+            }
+
+            if (prevBest == null || __instance._strongestSensorEcho._objectBase != prevBest._objectBase)
+                __instance.OffsetStrongestEchoPosition();
+            else
+                __instance._strongestSensorEcho._localOffset = prevBest._localOffset;
+
+            return false;
+        }
+    }
+
     internal static class LaserSeekerHelpers
     {
         private readonly struct FailureKey : IEquatable<FailureKey>
