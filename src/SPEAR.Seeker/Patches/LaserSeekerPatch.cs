@@ -367,6 +367,109 @@ namespace SPEAR.Seeker.Patches
     }
 
     /// <summary>
+    /// Rejects manual player Attack orders for laser-guided weapons (AGM-123, LGBs, CLGP) upfront
+    /// when no active taskforce buddy designator can paint the target and every operable pod on the
+    /// shooter is blocked by overcast clouds, day-only night limits, or in-range weather/fog.
+    /// Prevents units from getting stuck orbiting in MoveToEngagementPosition / LevelAttack.
+    /// Leaves mission-script _isLasedByTrigger targets completely untouched.
+    /// </summary>
+    [HarmonyPatch(typeof(AttackTask), "OnExecute")]
+    internal static class AttackTaskLaserGatePatch
+    {
+        private static readonly AccessTools.FieldRef<ExtActionTask, ObjectBase> BaseObjectRef =
+            AccessTools.FieldRefAccess<ExtActionTask, ObjectBase>("_baseObject");
+        private static readonly MethodInfo FinishMethod =
+            AccessTools.Method(typeof(AttackTask), "finish");
+
+        [HarmonyPrefix]
+        private static bool Prefix(AttackTask __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || BaseObjectRef == null)
+                return true;
+
+            ObjectBase source = BaseObjectRef(__instance);
+            ObjectBase target = __instance.targetObject?.value;
+            string ammoName = __instance.ammunitionForEngage?.value;
+            if (source == null || target == null || string.IsNullOrEmpty(ammoName) || target._isLasedByTrigger)
+                return true;
+
+            Ammunition ammo = source.getAmmunitionByName(ammoName);
+            AmmunitionParameters ap = ammo?._ap;
+            if (ap == null || !ap._requiresGuidance ||
+                ap.GuidanceTypeForTarget(target) != AmmunitionParameters.GuidanceType.LaserHoming)
+                return true;
+
+            // Allow if any active taskforce buddy designator already paints this target cleanly
+            // (matches WeaponSystem.PrepareLaserDesignator() — LOAL buddy-lasing stays intact).
+            if (source._taskforce?._sensorSystemsLink != null &&
+                source._taskforce._sensorSystemsLink.findLaserDesignatorFromTaskForceLink(target) != null)
+                return true;
+
+            if (source._obp?._sensorSystems == null)
+                return true;
+
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            Vector3 targetPos = target.transform.position;
+            if (!source.isAirTarget())
+                targetPos.y += 0.024f;
+            float tgtAltM = Mathf.Max(0f, targetPos.y * SpearUnits.MetersPerUnity);
+
+            bool anyOperablePod = false;
+            bool anyAllowed = false;
+            OpticalStatusFlags blockFlags = OpticalStatusFlags.None;
+
+            for (int i = 0; i < source._obp._sensorSystems.Count; i++)
+            {
+                if (source._obp._sensorSystems[i] is not SensorSystemLaserDesignator des ||
+                    !des.IsOn.Value || des.Inoperable.Value || des._mountObject == null)
+                    continue;
+
+                anyOperablePod = true;
+                Vector3 desPos = des.SensorPosition;
+                float distU = Vector3.Distance(targetPos, desPos);
+                float slantM = distU * SpearUnits.MetersPerUnity;
+                float desAltM = Mathf.Max(0f, desPos.y * SpearUnits.MetersPerUnity);
+
+                LaserLinkEvalResult eval = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(
+                    slantM, desAltM, tgtAltM, des._nightCapable, in env);
+
+                // Cloud deck & day-only night limits block regardless of horizontal range;
+                // precipitation/fog attenuation rejects upfront only when already inside pod range.
+                bool hardBlocked = (eval.Flags & (OpticalStatusFlags.CloudBlocked | OpticalStatusFlags.DayOnlyPodNight)) != 0;
+                bool weatherBlockedInRange = !eval.Allowed && distU <= des._maxRange &&
+                                             (eval.Flags & OpticalStatusFlags.WeatherAttenuated) != 0;
+
+                if (!hardBlocked && !weatherBlockedInRange)
+                {
+                    anyAllowed = true;
+                    break;
+                }
+
+                blockFlags |= eval.Flags;
+            }
+
+            if (anyOperablePod && !anyAllowed)
+            {
+                LaserSeekerHelpers.RecordFailure(source.UniqueID, target.UniqueID, blockFlags);
+                if (__instance._displayOrderText)
+                {
+                    string reason = LaserSeekerHelpers.DescribeBlockReason(blockFlags);
+                    string weaponLabel = !string.IsNullOrEmpty(ap._displayedName) ? ap._displayedName : ammoName;
+                    string msg = string.IsNullOrEmpty(reason)
+                        ? Singleton<LanguageResourceHandler>.Instance.getText("OrderLog", "CannotLaser")
+                        : $"Cannot engage with {weaponLabel} — {reason}";
+                    Globals._mainGameViewModel?.RaiseAlert(source, target, msg);
+                    Singleton<VoiceMessage>.Instance?.PlayVoiceSequence("CannotLaser", source, target.GetMapContactID());
+                }
+                FinishMethod?.Invoke(__instance, null);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Surfaces the specific optical block reason ("Laser blocked by overcast clouds", etc.)
     /// in the weapon hardpoint/launcher tooltip instead of vanilla's generic "Laser can not paint target".
     /// </summary>
