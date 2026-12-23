@@ -41,6 +41,11 @@ Each endpoint's EW peer resistance scales by its own fraction. Existing immunity
 
 The [automated CEC 03 run](PROGRESSIVE_CEC_QA.md#automated-cec-03) checks all twelve cases in a dedicated integrated session and saves per-case evidence for offline replay.
 
+## Planned — AEGIS Time-Sharing & BMD Uplink
+
+- **Native own-ship `SPY-1`/`SPY-6 → SPG-62` time-sharing:** Mid-course datalink guidance on the array with final-seconds handoff to a free CW illuminator dish that time-shares across all targets it lights, independent of legacy `EgBridge` (replaces reliance on *ExtendedGuidance* or external *Aegis Time Share* mods).
+- **SM-3 S-band-only IFTU uplink & BMD cueing:** Enforce S-band mid-course uplink from BMD-capable radars (excluding `SPG-62` CW and surface-only radars such as `eu_SPS-67(V3)`, which currently appear in scanned `06_Missiles.csv` associations for `usn_rim-161b`/`d`) and support off-board Engage-on-Remote handoffs from [`SPEAR.BMD`](../BMD/README.md) space/ground sensors.
+
 ## Generate CEC tables
 
 Edit the [seven CSVs](../../data/cec_tables/) in SPEAR. Run `python tools/generate_cec_tables.py --verify` for CSV diagnostics, then `python tools/generate_cec_tables.py` to regenerate and `python tools/generate_cec_tables.py --check` to check parity without writing. Commit the generated [SPEAR.CEC source](../../src/SPEAR.CEC/CecDataTables.g.cs) with its inputs. The [external profile template](../../workshop/cec_profiles.template.ini) remains optional.
