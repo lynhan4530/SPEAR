@@ -74,6 +74,8 @@ Numbers after WS refer to the ship file's WeaponSystem sections. The numbers ide
 
 ## D · Shared and independent control · G4
 
+**Future D02 comparison.** The [source review](../../docs/internal/Guns/SHARED_FIRE_CONTROL.md) identifies a useful alternative to Udaloy. On Tarantul, put one eligible aircraft on each beam. WS4 and WS5 have separate arcs but share sensor 5. Record whether WS3 also uses it. Confirm distinct targets and the assistance each receives. This variant has no prepared mission or result.
+
 | Test case | How to test | Condition | Expected result or observation | V | S |
 | --- | --- | --- | --- | --- | --- |
 | D01 · One track, two mounts | Run one Air contact at −90° against Udaloy. Observe WS10/11 and sensor 14. Repeat at −165° as an arc control. | Confirm target remains within the intended arc at observation. Both mounts ready and undamaged. | Both may share one solution in overlap. At −165° only WS11 of the pair bears. Firing by only one in overlap does not prove sharing was blocked. | P · two flashes at −90°, aft only at −165° | NR |
@@ -83,6 +85,8 @@ Numbers after WS refer to the ship file's WeaponSystem sections. The numbers ide
 | D05 · Older and optical controls | Repeat D01–D02 on Kanin's port pair with sensor 7. Compare Bristol's port Oerlikon with optics under the same lighting. | Kanin sensor 8 remains available on starboard. Check actual equipment and mode. | Measure distinct assignments and guidance by fit. Bristol must not be credited with an unobserved integral tracking radar merely because it appears under CIWS. | NR | NR |
 
 ## E · Releasing equipment safely · G4
+
+**Future release comparisons.** For E01 include a gun refused by sensor 5 while the missile still uses it. Record registration immediately before and after the gun stops, then any reacquisition and actual guidance interruption. For E02 add Udaloy's AK-100 pair on sensor 13 to isolate a single-target limit.
 
 | Test case | How to test | Condition | Expected result or observation | V | S |
 | --- | --- | --- | --- | --- | --- |
