@@ -19,7 +19,10 @@
     <EmbeddedResource Include="../../data/ew_tables/*.csv" LogicalName="DynamicEwMod.Data.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/seeker_tables/02_RF_Seekers.csv" LogicalName="SPEAR.Seeker.Data.02_RF_Seekers.csv" />
     <EmbeddedResource Include="../../data/seeker_tables/03_IR_IIR_Seekers.csv" LogicalName="SPEAR.Seeker.Data.03_IR_IIR_Seekers.csv" />
+    <EmbeddedResource Include="../../data/seeker_tables/04_TV_EO_Seekers.csv" LogicalName="SPEAR.Seeker.Data.04_TV_EO_Seekers.csv" />
+    <EmbeddedResource Include="../../data/seeker_tables/05_Laser_Seekers.csv" LogicalName="SPEAR.Seeker.Data.05_Laser_Seekers.csv" />
     <EmbeddedResource Include="../../data/seeker_tables/07_Countermeasures.csv" LogicalName="SPEAR.Seeker.Data.07_Countermeasures.csv" />
+    <EmbeddedResource Include="../../data/seeker_tables/08_Laser_Designators.csv" LogicalName="SPEAR.Seeker.Data.08_Laser_Designators.csv" />
     <EmbeddedResource Include="../../data/radar_tables/01_Radar_Profiles.csv" LogicalName="SPEAR.Radar.Data.01_Radar_Profiles.csv" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
