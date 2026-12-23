@@ -1,8 +1,8 @@
-[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/spear_banner_github.png[/img]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/spear_logo_transparent_white.png[/img]
 
 [b]SPEAR[/b] is an all-in-one, physics-first realism overhaul for [i]Sea Power: Naval Combat in the Missile Age[/i]. Built on a single zero-allocation core with [b]zero .ini file overrides[/b], SPEAR brings real-world radar, infrared, datalink, electronic warfare, missile seeker, and CIC crew behavior into one unified mod.
 
-[url=https://github.com/lynhan4530/SPEAR/wiki][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_wiki.png[/img][/url] [url=https://github.com/lynhan4530/SPEAR][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_github.png[/img][/url]
+[url=https://github.com/lynhan4530/SPEAR/wiki][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_wiki.png?v=2[/img][/url] [url=https://github.com/lynhan4530/SPEAR][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_github.png?v=2[/img][/url]
 
 [img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_01_features.png[/img]
 [list]
@@ -59,4 +59,6 @@ Config: [i]BepInEx/config/com.spear.seapower.cfg[/i]
 [/list]
 
 [img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_06_support.png[/img]
-Report issues on [url=https://github.com/lynhan4530/SPEAR/issues]GitHub Issues[/url] with your [i]BepInEx/LogOutput.log[/i], active mod list, and repro steps. Open-source under [b]GNU GPLv3[/b] — contributions and forks are welcome under GPLv3 with attribution.
+[b]Bug Reports:[/b] Submit on [url=https://github.com/lynhan4530/SPEAR/issues]GitHub Issues[/url] with [i]LogOutput.log[/i] & mod list.
+
+[quote][b]License — GNU GPLv3:[/b] Open-source; forks & PRs welcome under GPLv3 with attribution.[/quote]
