@@ -12,7 +12,7 @@
 | **DynamicEW** | Directional jamming, anti-jam comms relay, counter-ARM, Auto-EW Crew, and live ELINT | [DynamicEW Guide](https://github.com/lynhan4530/SPEAR/wiki/DynamicEW) |
 | **Seeker** | RF look-down clutter, Doppler notch, multipath, blind 3D INS coast, and zero-dice physical chaff & active RF decoys | [Seeker Guide](https://github.com/lynhan4530/SPEAR/wiki/Seeker) |
 | **Radar** | Clutter, Doppler notch, multipath, ITU-R weather, FCR coast memory, planar array scan loss, scan cadence, and zenith cone of silence | [Radar Guide](https://github.com/lynhan4530/SPEAR/wiki/Radar) |
-| **Guns** | Counts short CIWS bursts, blocks fire while unavailable and uses onboard ammunition speed on selected stock ships. Gameplay verification is pending. | [Ships and checks](tests/manual/SPEAR-Guns-01-Verification.md) |
+| **Guns** | Counts short CIWS bursts, blocks fire while unavailable and uses onboard ammunition speed on selected stock ships. Selected live checks passed. Manual review is pending. | [Ships and checks](tests/manual/SPEAR-Guns-01-Verification.md) |
 
 ## Quick Install
 
