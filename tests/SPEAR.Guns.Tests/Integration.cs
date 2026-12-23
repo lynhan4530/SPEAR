@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
+using BepInEx.Logging;
+using HarmonyLib;
+using SeaPower;
+using SPEAR.Guns;
+using UniRx;
+
+internal static partial class Program
+{
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckInstructions()
+    {
+        Check(typeof(WeaponSystemCIWS).Assembly.Location.Length > 0, "unaltered installed reference");
+        CiwsMountState.VerifyBindings();
+        foreach (string name in new[] { "FireAtTarget", "OnFixedUpdate", "UpdateAmmoCount" })
+        {
+            var method = AccessTools.Method(name == "UpdateAmmoCount" ? typeof(ObjectBase) : typeof(WeaponSystemCIWS), name);
+            var code = PatchProcessor.GetOriginalInstructions(method, out var gen);
+            var patched = (name switch
+            {
+                "FireAtTarget" => AimPermission.Transpiler(code, method),
+                "OnFixedUpdate" => FiringLoop.Transpiler(code, method, gen),
+                _ => OnboardTotal.Transpiler(code, method)
+            }).ToList();
+            Check(patched.Count > 0, name);
+            if (name != "OnFixedUpdate") continue;
+            int Call(string site) => patched.FindIndex(x => x.operand is MethodInfo m && m.Name == site);
+            Check(Call("Admit") < Call("ResolveFireTick") && Call("Finish") > Call("ResolveFireTick"), "kill order");
+            Check(patched.Count(x => x.operand is MethodInfo m && m.Name == "ResolveFireTick") == 2 &&
+                Call("AllowArrival") > Call("Finish"), "fresh and arrival calls retained");
+            foreach (var mutate in new Action<List<CodeInstruction>>[] {
+                b => b.RemoveAt(0), b => b.Add(b[0]), b => b[0].opcode = OpCodes.Nop,
+                b => b.First(x => x.operand is Label).operand = b.Last(x => x.operand is Label).operand,
+                b => b.First(x => x.blocks.Count != 0).blocks.Clear(),
+                b => b.First(x => x.operand is MethodInfo m && m.Name == "RecordCiwsRoundsFired").operand = method })
+            {
+                var changed = PatchProcessor.GetOriginalInstructions(method, out var generator);
+                mutate(changed);
+                bool rejected = false;
+                try { FiringLoop.Transpiler(changed, method, generator); }
+                catch (InvalidOperationException) { rejected = true; }
+                Check(rejected, "modified body rejected");
+            }
+        }
+        var native = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick"));
+        Check(native.Count(i => i.StoresField(AccessTools.Field(typeof(WeaponSystemCIWS), "_roundsInFlightTarget"))) == 1 &&
+            !native.Any(i => i.operand is MethodInfo m && m.Name == "getLoadedAmmoCount"), "one native flight slot, no load test");
+        var speed = AccessTools.Field(typeof(AmmunitionParameters), "_muzzleVelocityInUnity");
+        Check(PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(WeaponSystemCIWS), "init"))
+            .Any(i => i.LoadsField(speed)), "magazine speed");
+        Check(PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(CIWS), "CtrateTraces"))
+            .Any(i => i.LoadsField(AccessTools.Field(typeof(CIWS), "_muzzleVelocityInUnity"))), "collision tracer speed");
+    }
+
+    private static IEnumerable<CodeInstruction> Conflict(IEnumerable<CodeInstruction> instructions)
+    {
+        yield return new CodeInstruction(OpCodes.Nop);
+        foreach (var ins in instructions) yield return ins;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Detours()
+    {
+        Check(typeof(WeaponSystemCIWS).Assembly.Location.Length == 0, "in-memory only");
+        const string owner = "com.spear.seapower.guns";
+        var log = new ManualLogSource("Guns offline");
+        var errors = new List<string>();
+        log.LogEvent += (_, e) => errors.Add(e.Data.ToString());
+        Check(GunsPlugin.Initialize(log), string.Join("\n", errors));
+        Check(new Harmony(owner).GetPatchedMethods().Count() == 8, "all hooks present");
+        Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick")) == null, "native resolver");
+        MountFixture();
+        GunsPlugin.Shutdown();
+        Check(!Harmony.HasAnyPatches(owner), "clean shutdown");
+        var foreign = new Harmony("spear.tests.conflict");
+        var method = AccessTools.Method(typeof(WeaponSystemCIWS), "OnFixedUpdate");
+        foreign.Patch(method, transpiler: new HarmonyMethod(typeof(Program), nameof(Conflict)));
+        Check(!GunsPlugin.Initialize(log), "reject conflicting firing loop");
+        Check(!GunsPlugin.Active && !Harmony.HasAnyPatches(owner) && Harmony.HasAnyPatches(foreign.Id),
+            "owner-only rollback");
+        foreign.UnpatchSelf();
+        Check(GunsPlugin.Initialize(log), "reinstall after rollback");
+        GunsPlugin.Shutdown();
+    }
+
+    private static T Blank<T>() => (T)FormatterServices.GetUninitializedObject(typeof(T));
+    private static void Set(object target, string field, object value) =>
+        AccessTools.Field(target.GetType(), field).SetValue(target, value);
+
+    private static void MountFixture()
+    {
+        var ship = Blank<Vessel>();
+        ship._obp = Blank<ObjectBaseParameters>();
+        ship._obp._systems = new List<BaseSystem>();
+        Set(ship, "<AmmunitionAmountDictionary>k__BackingField", new ReactiveDictionary<string, int>());
+        var force = Blank<Taskforce>();
+        Set(ship, "_innerTaskforceValue", force);
+        ship._campaignTag = "test";
+        string id = "unit:" + ship._type + ":test";
+        var unit = new WeaponReportUnitData { WasIdentified = true };
+        force._weaponReport = new TaskforceWeaponReport();
+        force._weaponReport.UnitsByReportId[id] = unit;
+        force._weaponsSpent = new Dictionary<string, WeaponsSpent>();
+        const string ammo = "wp_cal_30mm";
+        var row = unit.Ammo[ammo] = new WeaponReportAmmoData();
+        var legacy = force._weaponsSpent[ammo] = new WeaponsSpent();
+        var gun = Blank<WeaponSystemCIWS>();
+        gun._vwp = Blank<WeaponParameters>();
+        gun._vwp._internalAmmoCount = 2000;
+        gun._baseObject = ship;
+        gun._fireRatePerMinute = 5000;
+        gun._ammoForEngage = Blank<Ammunition>();
+        gun._ammoForEngage._ap = Blank<AmmunitionParameters>();
+        gun._ammoForEngage._ap._ammunitionFileName = ammo;
+        gun.setOnWeaponAmmunition(gun._ammoForEngage);
+        gun._loadedAmmunitionCount = new Dictionary<string, int> { [ammo] = 1900 };
+        Set(gun, "<Inoperable>k__BackingField", new ReactiveProperty<bool>(false));
+        ship._obp._systems.Add(gun);
+        ship.UpdateAmmoCount();
+        Check(ship.AmmunitionAmountDictionary[ammo] == 3900, "unsupported reconstruction untouched");
+        var state = (CiwsMountState)Activator.CreateInstance(typeof(CiwsMountState),
+            BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { gun }, null);
+        var mounts = (ConditionalWeakTable<WeaponSystemCIWS, CiwsMountState>)
+            AccessTools.Field(typeof(CiwsMountState), "_mounts").GetValue(null);
+        mounts.Add(gun, state);
+        foreach (int n in new[] { 2000, 1900, 0, 1 })
+        {
+            gun._loadedAmmunitionCount[ammo] = n;
+            ship.UpdateAmmoCount();
+            ship.UpdateAmmoCount();
+            Check(ship.AmmunitionAmountDictionary[ammo] == n && gun._vwp._internalAmmoCount == 2000, "onboard rebuild");
+        }
+        gun.StartFire();
+        Check(!gun._isFiring, "direct start without fresh authorization");
+        gun._isOffline = true;
+        gun.StartFire();
+        Check(!gun._isFiring, "direct offline start");
+        gun._isOffline = false;
+        gun._isReloading = true;
+        gun.StartFire();
+        Check(!gun._isFiring, "direct reloading start");
+        gun._isReloading = false;
+        gun.Inoperable.Value = true;
+        gun.StartFire();
+        Check(!gun._isFiring, "direct damaged start");
+        gun.Inoperable.Value = false;
+        foreach (var damage in new[] { DamageValues.DamageType.Light, DamageValues.DamageType.Medium,
+            DamageValues.DamageType.Severe, DamageValues.DamageType.Destroyed })
+        {
+            Set(gun, "_currentDamageType", damage);
+            Check(!CiwsMountState.CanEngage(gun), "damaged mount");
+        }
+        Set(gun, "_currentDamageType", DamageValues.DamageType.No);
+        Check(CiwsMountState.CanEngage(gun), "repaired mount");
+        AccessTools.Property(typeof(GameTime), "fixedDeltaTime").SetValue(null, .024f);
+        gun._currentClosestTarget = Blank<Aircraft>();
+        Set(gun, "_burstTarget", gun._currentClosestTarget);
+        Check(CiwsMountState.AllowArrival(gun), "same target");
+        gun._targetObject = Blank<Aircraft>();
+        gun._executingEngageTask = true;
+        Check(!CiwsMountState.AllowArrival(gun), "stale arrival after new order");
+        gun._executingEngageTask = false;
+        Set(gun, "_volleyActive", true);
+        Check(!CiwsMountState.CanResetRanging(gun), "ranging cannot erase an active volley");
+        Set(gun, "_volleyActive", false);
+        Check(CiwsMountState.CanResetRanging(gun), "free ranging cycle");
+        gun._isFiring = true;
+        gun._volleyMaxRounds = 400;
+        gun._volleyCooldown = 30;
+        Set(gun, "_cycleRoundsFired", 399.75f);
+        state.Ledger.Reset(ammo, ammo + "|0.75");
+        Check(CiwsMountState.Begin(gun) && !CiwsMountState.Begin(gun), "one update");
+        Check(CiwsMountState.Aligned(gun) && CiwsMountState.Admit(gun, out bool owned) && owned, "authorized");
+        gun._isFiring = false; // model terminal callback between the actual admission and finish adapters
+        gun._currentClosestTarget = null;
+        Set(gun, "_burstTarget", null!);
+        CiwsMountState.Finish(gun);
+        CiwsMountState.Finish(gun);
+        Check(gun.getLoadedAmmoCount(ammo) == 0 && ship.AmmunitionAmountDictionary[ammo] == 0 &&
+            row.CiwsRoundsFired == 1 && row.ProjectileFired == 1 && legacy._number == 1, "last shot conserved once");
+        Near((double)AccessTools.Field(typeof(WeaponSystemCIWS), "_volleyCooldownUntil").GetValue(gun), 30, "cooling");
+        Check(!CiwsMountState.CanEngage(gun), "depleted");
+        Check(!CiwsMountState.Begin(gun), "duplicate after depletion");
+        var equivalent = Blank<Ammunition>();
+        equivalent._ap = gun._ammoForEngage._ap;
+        gun._ammoForEngage = equivalent;
+        Check(CiwsMountState.Find(gun) == state, "manual order sharing ammunition ID");
+        Measure(gun, row, legacy, ammo);
+        ReloadFixture(ship, mounts);
+        Check(CiwsFit.CorrectSpeed(true, 16.369032f, 900 * .0148809375f) &&
+            !CiwsFit.CorrectSpeed(false, 16.369032f, 900 * .0148809375f) &&
+            !CiwsFit.CorrectSpeed(true, 5, 5) && !CiwsFit.CorrectSpeed(true, 5, float.NaN) &&
+            !CiwsFit.CorrectSpeed(true, 5, float.PositiveInfinity), "velocity ownership");
+        gun._ammoForEngage = null;
+        gun.StartFire();
+        Check(!gun._isFiring && CiwsMountState.Find(gun) == state, "temporarily missing round");
+        gun._ammoForEngage = Blank<Ammunition>();
+        gun._ammoForEngage._ap = Blank<AmmunitionParameters>();
+        gun._ammoForEngage._ap._ammunitionFileName = "replacement";
+        Check(CiwsMountState.Find(gun) == null, "replacement discarded");
+    }
+
+    private static void ReloadFixture(Vessel ship, ConditionalWeakTable<WeaponSystemCIWS, CiwsMountState> mounts)
+    {
+        const string id = "usn_cal_20mm";
+        var ammo = Blank<Ammunition>();
+        ammo._ap = Blank<AmmunitionParameters>();
+        ammo._ap._ammunitionFileName = id;
+        ammo._ap._magazineAmmoCount = 3;
+        var feed = Blank<WeaponMagazineSystem>();
+        feed._baseObject = ship;
+        feed._ammunitionDictionary = new Dictionary<string, Ammunition> { [id] = ammo };
+        feed._ammunitionList = new List<Ammunition> { ammo };
+        WeaponSystemCIWS MakeGun(int loaded)
+        {
+            var mount = Blank<WeaponSystemCIWS>();
+            mount._vwp = Blank<WeaponParameters>();
+            mount._vwp._sharesReloadWithSystems = new List<WeaponSystem>();
+            mount._vwp._maxAmmoCount = 60;
+            mount._vwp._associatedMagazine = feed;
+            mount._baseObject = ship;
+            mount._fireRatePerMinute = 250;
+            mount._ammoForEngage = ammo;
+            mount._loadedAmmunitionCount = new Dictionary<string, int> { [id] = loaded };
+            Set(mount, "<Inoperable>k__BackingField", new ReactiveProperty<bool>(false));
+            Set(mount, "<IsOn>k__BackingField", new ReactiveProperty<bool>(true));
+            mounts.Add(mount, (CiwsMountState)Activator.CreateInstance(typeof(CiwsMountState),
+                BindingFlags.NonPublic | BindingFlags.Instance, null, new object[] { mount }, null));
+            return mount;
+        }
+        var a = MakeGun(10);
+        var b = MakeGun(0);
+        var ledger = CiwsMountState.Find(a)!.Ledger;
+        ledger.Reset(id, id + "|0.75");
+        ship.AmmunitionAmountDictionary[id] = 13;
+        a.ForceReload();
+        Check(a._isReloading && !b._isReloading && a.getLoadedAmmoCount(id) == 0 &&
+            feed.getAmmunitionCount(id) == 13 && !CiwsMountState.CanEngage(a), "forced return");
+        b.FinishReload();
+        a.FinishReload();
+        Check(b.getLoadedAmmoCount(id) == 13 && a.getLoadedAmmoCount(id) == 0 &&
+            feed.getAmmunitionCount(id) == 0 && ship.AmmunitionAmountDictionary[id] == 13 &&
+            ledger.Carry == .75 && CiwsMountState.Find(b)!.Ledger.Carry == 0, "shared partial reserve");
+        feed.increaseAmmunitionCount(id, 2);
+        a._vwp._sharesReloadWithSystems.Add(b);
+        a.StartReload();
+        Check(b._isReloading && !CiwsMountState.CanEngage(b), "linked reload");
+        a.FinishReload();
+        Check(a.getLoadedAmmoCount(id) == 2 && feed.getAmmunitionCount(id) == 0 &&
+            ship.AmmunitionAmountDictionary[id] == 15, "limited resupply transfer");
+        var ini = new IniHandler("guns-test.ini");
+        a.SaveStateToFile(ini, "A");
+        string saved = ini.readValue("A", SaveProgress.Key, "");
+        Check(saved == id + "|0.75", "native INI writer");
+        ledger.Reset(id);
+        AccessTools.Method(typeof(RestoreProgress), "Postfix").Invoke(null, new object[] { a, ini, "A", false });
+        Check(ledger.Charge(250, .06, 2, 0, 0).Debit == 1 && ledger.Carry == 0, "post-restore first debit");
+        ledger.Reset(id, saved);
+        AccessTools.Method(typeof(RestoreProgress), "Postfix").Invoke(null, new object[] { a, ini, "A", true });
+        Check(ledger.Carry == 0, "campaign reset");
+        Check(ledger.Begin(17, false, .01), "new load");
+        ledger.Refill();
+        Check(!ledger.Begin(17, false, .01), "refill does not admit twice");
+    }
+
+    private static void Measure(WeaponSystemCIWS gun, WeaponReportAmmoData row, WeaponsSpent legacy, string ammo)
+    {
+        var ledgers = Enumerable.Range(0, 8).Select(_ => new DischargeLedger()).ToArray();
+        var report = new CiwsReport();
+        int Fire(int steps)
+        {
+            int rounds = 0;
+            for (int i = 0; i < steps; i++)
+                foreach (var ledger in ledgers)
+                {
+                    var s = ledger.Charge(5000, .0166667f, 2000, 0, 0);
+                    report.Record(gun, ammo, s.Debit);
+                    rounds += s.Debit;
+                }
+            return rounds;
+        }
+        Fire(100);
+        int before = row.CiwsRoundsFired;
+        var watch = Stopwatch.StartNew();
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        int total = Fire(10000);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        watch.Stop();
+        Check(row.CiwsRoundsFired == before + total && row.ProjectileFired == legacy._number &&
+            row.CiwsRoundsFired == legacy._number, "shared report");
+        Console.WriteLine($"8 ledgers, 80,000 charges with warm report rows: {bytes} B, {watch.ElapsedMilliseconds} ms");
+        Check(bytes == 0, "steady state allocations");
+    }
+}
