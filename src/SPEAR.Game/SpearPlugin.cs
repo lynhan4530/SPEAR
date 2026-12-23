@@ -15,6 +15,7 @@ using SPEAR.Core;
 using SPEAR.CEC;
 using SPEAR.Game.Chaff;
 using SPEAR.Guns;
+using SPEAR.CIC;
 using SPEAR.Radar;
 using SPEAR.Seeker;
 using UnityEngine;
@@ -41,6 +42,7 @@ namespace SPEAR.Game
         private ConfigEntry<bool> _ewEnabled = null!;
         private ConfigEntry<bool> _radarEnabled = null!;
         private ConfigEntry<bool> _seekerEnabled = null!;
+        private ConfigEntry<bool> _cicEnabled = null!;
 
         private void Awake()
         {
@@ -54,6 +56,7 @@ namespace SPEAR.Game
             _ewEnabled = BindPillar("EW");
             _radarEnabled = BindPillar("Radar");
             _seekerEnabled = BindPillar("Seeker");
+            _cicEnabled = BindPillar("CIC");
             InstallSettingsMenu();
             StartCoroutine(StartPillarsAfterLoaders());
 
@@ -102,6 +105,8 @@ namespace SPEAR.Game
             StartPillar(_seekerEnabled, "", "",
                 SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
             _pillarStatuses["Guns"] = GunsPlugin.Initialize(Logger) ? "Built-in active" : "Initialization failed";
+            StartPillar(_cicEnabled, "", "",
+                CicPlugin.InitializeCore, CicPlugin.Shutdown);
             if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
                 ChaffCloudRegistry.Initialize(Logger);
         }
@@ -190,6 +195,7 @@ namespace SPEAR.Game
 
             GunsPlugin.Shutdown();
             ChaffCloudRegistry.Shutdown();
+            CicPlugin.Shutdown();
             SeekerPlugin.Shutdown();
             RadarPlugin.Shutdown();
             EwPlugin.Shutdown();

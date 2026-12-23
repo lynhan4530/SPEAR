@@ -38,7 +38,7 @@ def profile_files(original, owners):
                               for i, (name, source) in enumerate(entries, 1)]
     lines.append(f"NumberOfModFiles={len(entries)}\n\n")
     config = "".join(f"[{p}]\nEnabled = {str(p in enabled).lower()}\n" for p in MODS)
-    config += f"[Seeker]\nEnabled = {str('Seeker' in enabled).lower()}\nEnablePrototype = false\n[Radar]\nEnabled = {str('Radar' in enabled).lower()}\n[RCS.Diagnostics]\nDebugLogging = true\n"
+    config += f"[Seeker]\nEnabled = {str('Seeker' in enabled).lower()}\nEnablePrototype = false\n[Radar]\nEnabled = {str('Radar' in enabled).lower()}\n[CIC]\nEnabled = {str('CIC' in enabled).lower()}\n[RCS.Diagnostics]\nDebugLogging = true\n"
     return ORDER.sub(lambda _: "\n".join(lines), original), config
 
 
