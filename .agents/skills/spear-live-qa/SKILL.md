@@ -31,3 +31,4 @@ See [AIO_INTEGRATION.md](../../../docs/internal/Shared/AIO_INTEGRATION.md#verify
 - Restore temporary config and load-order changes after QA runs.
 - Keep physics time compression ≤ 10×.
 - Inspect screenshots for any UI changes.
+- After live or automated QA against a feature with a companion manual test `.md` file, record each row's honest status and concise measured evidence in that file (see [sea-power-manual-qa](../sea-power-manual-qa/SKILL.md#recording-verification-status--evidence)).
