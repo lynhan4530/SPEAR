@@ -5,7 +5,7 @@
 ## What we learned
 
 - **The Mk 45 paused for a minute after 20 rounds.** It also continued past the scripted salvo value of 30. We observed 60 rounds before ending the exercise.
-- **The short-burst question remains open.** The 0.48 s continuous opportunity cost 10 rounds. Four 0.12 s opportunities cost zero. We need to establish that the gun fired during those short windows before estimating any missing ammunition. Separate target reacquisition from ammunition accounting.
+- **The short-burst question remains open.** One 0.48 s opportunity reduced inventory by 10 rounds. Four 0.12 s opportunities made no change. Full-speed fire throughout 0.48 s would give 24 rounds. We could not measure actual firing duration.
 - **Keep the Udaloy arcs.** Both port guns visibly fired on one beam contact and the aft gun alone was visible firing close to the stern. Both Bass Tilt radars reported on and operable. The bridge cannot tell which radar supported a specific firing mount at each instant.
 - **Pause checks were stable.** The clock, physics tick and ammunition held while paused during firing and in a gap between bursts. The barrel timer itself was unavailable.
 
@@ -33,6 +33,24 @@ The aircraft scenarios used a stationary defender on Free with unarmed Il-38 con
 | 13 Bunker Hill | 3,100 → 2,538. First change 15 rounds. | D03 both targets destroyed. Check the timing evidence below. |
 | 13 fresh repeat | 3,100 → 2,576. First change 31 rounds. Both targets destroyed again. | The first drop varied. Neither run resolves exact overlap by mount. |
 | 14 Mk 45 | 1,200 → 1,140 observed. One explicit salvo value of 30 against Boris Chilikin, stationary at 4 nm. No further order issued. | G01 forward gun flash and 60 single-round deductions. The observation stopped after the third group of 20. |
+
+## Phalanx Block 0 and the 10-round result
+
+**One mount firing continuously at full speed would fire about 24 rounds in 0.48 seconds.** [US GAO report NSIAD-00-149, Appendix II, p. 38](https://tile.loc.gov/storage-services/master/gdc/gdcebookspublic/20/23/71/00/10/2023710010/2023710010.pdf#page=40) gives Block 0 a cyclic rate of 3,000 rounds per minute. Stock `original/systems/weapons.ini` sets `[MK15]` to the same rate. That gives 3,000 ÷ 60 = 50 rounds per second. Ten rounds correspond to 0.20 seconds at that rate.
+
+| Mission | Scheduled time as hostile | Rounds if firing at full speed throughout | Observed inventory decrease |
+| --- | --- | ---: | ---: |
+| 03 mixed | 0.12 s + 0.36 s | 6 + 18 = 24 | 10 |
+| 04 continuous | 0.48 s | 24 | 10 |
+| 05 interrupted | 4 × 0.12 s | 4 × 6 = 24 | 0 |
+
+**Why the counts can differ.** The scenario controls how long the contact is hostile. Aiming or reacquiring it can consume part of that time. Real hardware also needs time to accelerate from rest. [NavWeaps, Gun Characteristics, note 3](https://www.navweaps.com/Weapons/WNUS_Phalanx.php) reports up to half a second for Block 0 to reach full speed. The exact number fired from rest requires a firing profile. We have no evidence that vanilla simulates this acceleration.
+
+**What the game recorded.** In mission 04 the last unchanged sample was near 38.29 s and the first lower sample near 38.38 s. Loaded rounds went from 1,978 to 1,968 and stayed there. These observations bracket an inventory update. They do not establish when firing began or ended.
+
+In the matched `Seapower/WeaponSystemCIWS.cs`, `OnFixedUpdate` (2064–2124) advances the volley count each firing step. It normally deducts whole rounds from inventory and updates the report together once more than 0.20 s has elapsed. `StartFire` resets that timer and `StopFire` has no general final deduction (2227–2302). The special handling for a configured burst under 0.20 s does not apply to the stock 1.0 s setting. One 10-round deduction is consistent with one such update. It cannot tell us whether the gun fired for only part of the window or whether some firing went uncounted.
+
+**Decision for A02 and A03.** Keep both inconclusive. In a repeat, independently measure the mount's active firing steps and compare their accumulated duration with the settled inventory change. Match the active durations across runs before comparing interruptions. Only count 14 rounds as missing if independent evidence confirms 0.48 s of full-rate fire and the final inventory still shows just 10 rounds deducted.
 
 ## The Mk 45 gap
 

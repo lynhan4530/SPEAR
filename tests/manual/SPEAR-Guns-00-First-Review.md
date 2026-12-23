@@ -36,7 +36,9 @@ Use the same mission in each profile. **V** means vanilla and **S** means the ex
 | 04 | 38.00–38.48 | 0.48 s |
 | 05 | 38.00–38.12, 38.40–38.52, 38.80–38.92 and 39.20–39.32 | 0.48 s |
 
-These are changes in permission. The ship can take time to aim or reacquire a target. Frame timing, cooling and early target loss can shorten or erase a burst. If the mount fires before 26 seconds, record that separately. If the timers or interface cannot resolve a short burst, save the evidence and mark it inconclusive. The report and inventory both use the same debit, so agreement between them cannot rule out a missing burst.
+One Block 0 mount would fire about **24 rounds** if it fired at full speed throughout 0.48 s. Use this as a reference only. The timers change permission and the ship can take time to aim or reacquire a target. See [how to interpret the 10-round result](SPEAR-Guns-00-Vanilla-Results.md#phalanx-block-0-and-the-10-round-result).
+
+Frame timing, cooling and early target loss can shorten or erase a burst. If the mount fires before 26 seconds, record that separately. If the timers or interface cannot resolve a short burst, save the evidence and mark it inconclusive. The report and inventory both use the same debit, so agreement between them cannot rule out a missing burst.
 
 **07–13 · Radar checks.** Watch the approach, before targets cross the ship. The wider Udaloy port arc contains the narrower one. The staggered mission encourages a split but cannot force one. The scenario identifies contacts for both player and AI comparisons. It cannot establish that the ship discovered them independently. In each two-aircraft exercise, one aircraft flies at 500 ft and the other at 650 ft.
 
