@@ -17,7 +17,8 @@ namespace SPEAR.Guns
         internal readonly string Ammo;
         internal readonly bool Onboard;
         private bool _authorized, _endCycle, _cool;
-        private double _seconds;
+        private double _seconds, _grant, _trackStart;
+        internal readonly CiwsFlight Flight = new();
 
         private static AccessTools.FieldRef<WeaponSystemCIWS, T> Field<T>(string name) =>
             AccessTools.FieldRefAccess<WeaponSystemCIWS, T>(name);
@@ -30,6 +31,9 @@ namespace SPEAR.Guns
         private static readonly AccessTools.FieldRef<WeaponSystemCIWS, ObjectBase> Burst = Field<ObjectBase>("_burstTarget");
         private static readonly AccessTools.FieldRef<WeaponSystemCIWS, ObjectBase> Engaged = Field<ObjectBase>("_engagementTarget");
         private static readonly AccessTools.FieldRef<WeaponSystemCIWS, ObjectBase> Flying = Field<ObjectBase>("_roundsInFlightTarget");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, double> Clock = Field<double>("_roundsOnTargetTime");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, double> TrackStart = Field<double>("_trackStartTime");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, ObjectBase> Tracked = Field<ObjectBase>("_trackedTarget");
         private static readonly AccessTools.FieldRef<CIWS, List<CIWS.Tracer>> Tracers =
             AccessTools.FieldRefAccess<CIWS, List<CIWS.Tracer>>("_tracerPositions");
         private static readonly Func<WeaponSystemCIWS, ObjectBase, float> Range =
@@ -131,6 +135,7 @@ namespace SPEAR.Guns
             double seconds = GameTime.fixedDeltaTime;
             if (!state.Ledger.Begin(GameTime.simulationTick, GameTime.IsPaused(), seconds)) return false;
             state._seconds = seconds;
+            state._grant = 0;
             state._authorized = state._endCycle = state._cool = false;
             if (gun._ammoForEngage?._ap == null)
             {
@@ -143,6 +148,16 @@ namespace SPEAR.Guns
         }
 
         internal static bool CanEngage(WeaponSystemCIWS gun) => Find(gun)?.Available(gun) ?? true;
+
+        // ProcessEngageTask owns cancellation and director release on complete depletion.
+        // Its dry branch returns before it can assign a new target.
+        internal static bool CanProcess(WeaponSystemCIWS gun)
+        {
+            var state = Find(gun);
+            return state == null || state.Available(gun) ||
+                (gun._executingEngageTask && !gun._isReloading && gun._ammoForEngage?._ap != null &&
+                 gun.getLoadedAmmoCount(state.Ammo) == 0 && gun.getMagazineAmmoCount(state.Ammo) == 0);
+        }
 
         // A ranging restart must not zero a live volley before the native 0.5 s stop test.
         internal static bool CanResetRanging(WeaponSystemCIWS gun) => Find(gun) == null || !Volley(gun);
@@ -189,6 +204,7 @@ namespace SPEAR.Guns
                 gun.decreaseLoadedAmmoCount(state.Ammo, shot.Debit);
                 state._report.Record(gun, state.Ammo, shot.Debit);
             }
+            state._grant = shot.Grant;
             if (shot.Grant > 0) return true;
             Finish(gun);
             Stop(gun);
@@ -204,9 +220,58 @@ namespace SPEAR.Guns
             if (state._cool && Volley(gun)) Cool(gun);
         }
 
-        internal static bool AllowArrival(WeaponSystemCIWS gun) => Find(gun) == null ||
-            (CiwsFit.CanArrive(Burst(gun), gun._currentClosestTarget, Engaged(gun)) &&
-             (!gun._executingEngageTask || gun._targetObject is null || ReferenceEquals(gun._targetObject, Burst(gun))));
+        private static bool OwnsEngagement(WeaponSystemCIWS gun, ObjectBase target) =>
+            CiwsFit.CanArrive(target, gun._currentClosestTarget, Engaged(gun)) &&
+            (!gun._executingEngageTask || gun._targetObject is null || ReferenceEquals(gun._targetObject, target));
+
+        internal static bool AllowArrival(WeaponSystemCIWS gun)
+        {
+            var state = Find(gun);
+            if (state == null) return true;
+            var target = Burst(gun);
+            // A remains in the native flight slot during B's reaction time. Never swap targets.
+            return OwnsEngagement(gun, target) || (Engaged(gun) is null &&
+                ReferenceEquals(Flying(gun), target) && state.Flight.Pending(target));
+        }
+
+        internal static bool CanEndEngagement(WeaponSystemCIWS gun, ObjectBase intercepted) =>
+            Find(gun) == null || OwnsEngagement(gun, intercepted);
+
+        internal static float TrackAge(float age, WeaponSystemCIWS gun, ObjectBase target)
+        {
+            if (ReferenceEquals(Tracked(gun), target) || !ReferenceEquals(Burst(gun), target) ||
+                !ReferenceEquals(Flying(gun), target)) return age;
+            var state = Find(gun);
+            return state != null && state.Flight.Pending(target)
+                ? (float)Math.Max(0, GameTime.missionElapsedTime - state._trackStart) : age;
+        }
+
+        // Called only after native validity, tracking and flight-clock initialization.
+        internal static void TrackFire(WeaponSystemCIWS gun, bool tail, float travel)
+        {
+            if (tail) return;
+            var state = Find(gun);
+            if (state == null) return;
+            var target = Flying(gun);
+            if (ReferenceEquals(Tracked(gun), target)) state._trackStart = TrackStart(gun);
+            bool overflow = state.Flight.Overflow;
+            state.Flight.Track(target, GameTime.simulationTick, GameTime.missionElapsedTime,
+                travel, state._grant, Clock(gun));
+            if (!overflow && state.Flight.Overflow)
+                GunsPlugin.Log?.LogWarning("[Guns] Arrival interval capacity exceeded. Leaving stream native.");
+        }
+
+        internal static bool PendingFire(WeaponSystemCIWS gun) =>
+            Find(gun) is { } state && !state.Flight.Overflow && state.Flight.Pending(Burst(gun));
+
+        // Replace only the arriving amount, after fresh logging and before any observation or random draw.
+        internal static float ArrivalAmount(WeaponSystemCIWS gun, float native)
+        {
+            var state = Find(gun);
+            if (state == null || state.Flight.Overflow) return native;
+            return (float)state.Flight.Take(Flying(gun), GameTime.simulationTick,
+                GameTime.missionElapsedTime, state._rpm * state._seconds / 60);
+        }
 
         // Native damage cleanup returns before attachment.update and arrivals. Advance existing fire once.
         internal static void AfterDamage(WeaponSystemCIWS gun)

@@ -35,6 +35,7 @@ internal static partial class Program
             else
             {
                 Accounting();
+                Arrivals();
                 CheckInstructions();
                 using var child = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--detours")
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
@@ -49,6 +50,33 @@ internal static partial class Program
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    private static void Arrivals()
+    {
+        var stream = new CiwsFlight();
+        object a = new object(), b = new object();
+        stream.Track(a, 1, 0, 1, 1, 1);
+        stream.Track(a, 1, 0, 1, 1, 1);
+        stream.Track(a, 2, .02, 1, .25, 1);
+        stream.Track(a, 20, .4, .9, 1, 1);
+        Near(stream.Take(a, 30, .999, 1), 0, "no early arrival");
+        Near(stream.Take(b, 50, 1, 1), 0, "B cannot inherit A");
+        Near(stream.Take(a, 50, 1, 1), 1, "prior full arrival");
+        Near(stream.Take(a, 50, 1, 1), 0, "one resolution per tick");
+        Near(stream.Take(a, 51, 1.02, 1), .25, "exhaustion fraction");
+        Near(stream.Take(a, 52, 1.04, 1), 0, "gap has no sampler input");
+        Near(stream.Take(a, 65, 1.31, 1), 1, "second interval");
+        stream.Track(a, 66, 1.32, .1, 1, 1);
+        Near(stream.Take(a, 66, 1.32, 1), 0, "no stale restart");
+        stream.Track(b, 67, 1.34, 1, .5, 2.34);
+        Near(stream.Take(a, 72, 1.44, 1), 0, "native slot replaced");
+        Near(stream.Take(b, 120, 2.4, 1), .5, "B has only B's credit");
+        stream.Clear();
+        for (int i = 0; i < 601; i++) stream.Track(a, i * 2, i / 30d, 20, 1, 20);
+        Check(!stream.Overflow && stream.Pending(a), "20 s alternating steps");
+        for (int i = 0; i < 601; i++) Near(stream.Take(a, 1201 + i * 2, 20.01 + i / 30d, 1), 1, "drain");
+        Check(!stream.Pending(a), "no residual fire");
     }
 
     private static Assembly Fixture(string path)

@@ -104,7 +104,7 @@ namespace SPEAR.Guns
             b[test].operand = owned;
             b.Insert(test + 1, Hook(nameof(CiwsMountState.Admit)));
             var decision = Mark(test - 1);
-            Before(b, select - 1, new(Ldarg_0), Hook(nameof(CiwsMountState.CanEngage)), new(Brfalse, decision));
+            Before(b, select - 1, new(Ldarg_0), Hook(nameof(CiwsMountState.CanProcess)), new(Brfalse, decision));
             Before(b, damaged, new(Ldarg_0), Hook(nameof(CiwsMountState.AfterDamage)));
             var proceed = generator.DefineLabel();
             Before(b, start, new(Ldarg_0), Hook(nameof(CiwsMountState.Begin)), new(Brtrue, proceed), new(Ret));

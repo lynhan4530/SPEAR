@@ -47,6 +47,7 @@ namespace SPEAR.Guns
             string? saved = __2 || !gun._loadedAmmunitionCount.ContainsKey(state.Ammo)
                 ? null : __0.readValue(__1, SaveProgress.Key, "", performLogging: false);
             state.Ledger.Reset(state.Ammo, saved);
+            state.Flight.Clear();
         }
     }
 

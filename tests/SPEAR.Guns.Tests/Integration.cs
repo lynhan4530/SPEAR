@@ -61,6 +61,11 @@ internal static partial class Program
         var native = PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick"));
         Check(native.Count(i => i.StoresField(AccessTools.Field(typeof(WeaponSystemCIWS), "_roundsInFlightTarget"))) == 1 &&
             !native.Any(i => i.operand is MethodInfo m && m.Name == "getLoadedAmmoCount"), "one native flight slot, no load test");
+        var resolver = AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick");
+        var guarded = ArrivalGuards.Transpiler(PatchProcessor.GetOriginalInstructions(resolver, out var il), resolver, il).ToList();
+        int Index(string site) => guarded.FindIndex(i => i.operand is MethodInfo m && m.Name == site);
+        Check(Index("TrackFire") < Index("ArrivalAmount") && Index("ArrivalAmount") < Index("ExpectedHitsForBurst") &&
+            guarded.Count(i => i.operand is MethodInfo m && m.Name == "SamplePoisson") == 1, "one sampler after arrival gate");
         var speed = AccessTools.Field(typeof(AmmunitionParameters), "_muzzleVelocityInUnity");
         Check(PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(WeaponSystemCIWS), "init"))
             .Any(i => i.LoadsField(speed)), "magazine speed");
@@ -83,8 +88,9 @@ internal static partial class Program
         var errors = new List<string>();
         log.LogEvent += (_, e) => errors.Add(e.Data.ToString());
         Check(GunsPlugin.Initialize(log), string.Join("\n", errors));
-        Check(new Harmony(owner).GetPatchedMethods().Count() == 8, "all hooks present");
-        Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick")) == null, "native resolver");
+        Check(new Harmony(owner).GetPatchedMethods().Count() == 10, "all hooks present");
+        Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick"))
+            .Transpilers.Single().owner == owner, "single guarded native resolver");
         MountFixture();
         GunsPlugin.Shutdown();
         Check(!Harmony.HasAnyPatches(owner), "clean shutdown");
@@ -175,6 +181,18 @@ internal static partial class Program
         gun._targetObject = Blank<Aircraft>();
         gun._executingEngageTask = true;
         Check(!CiwsMountState.AllowArrival(gun), "stale arrival after new order");
+        var oldTarget = gun._currentClosestTarget;
+        gun._currentClosestTarget = gun._targetObject;
+        Set(gun, "_roundsInFlightTarget", oldTarget);
+        state.Flight.Track(oldTarget, 1, 0, 1, 0.25, 1);
+        Check(CiwsMountState.AllowArrival(gun), "old burst may arrive while acquiring B");
+        Check(!CiwsMountState.CanEndEngagement(gun, oldTarget), "A cannot clean up B");
+        Set(gun, "_engagementTarget", gun._currentClosestTarget);
+        Check(!CiwsMountState.AllowArrival(gun), "no replay after B owns the engagement");
+        Check(CiwsMountState.CanEndEngagement(gun, gun._currentClosestTarget), "B cleanup remains native");
+        Set(gun, "_engagementTarget", null!);
+        state.Flight.Clear();
+        gun._currentClosestTarget = oldTarget;
         gun._executingEngageTask = false;
         Set(gun, "_volleyActive", true);
         Check(!CiwsMountState.CanResetRanging(gun), "ranging cannot erase an active volley");
@@ -196,6 +214,10 @@ internal static partial class Program
             row.CiwsRoundsFired == 1 && row.ProjectileFired == 1 && legacy._number == 1, "last shot conserved once");
         Near((double)AccessTools.Field(typeof(WeaponSystemCIWS), "_volleyCooldownUntil").GetValue(gun), 30, "cooling");
         Check(!CiwsMountState.CanEngage(gun), "depleted");
+        Check(!CiwsMountState.CanProcess(gun), "empty mount cannot acquire");
+        gun._executingEngageTask = true;
+        Check(CiwsMountState.CanProcess(gun) && !CiwsMountState.CanStart(gun), "dry order can terminate");
+        gun._executingEngageTask = false;
         Check(!CiwsMountState.Begin(gun), "duplicate after depletion");
         var equivalent = Blank<Ammunition>();
         equivalent._ap = gun._ammoForEngage._ap;
