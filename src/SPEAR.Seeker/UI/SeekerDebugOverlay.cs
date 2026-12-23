@@ -84,6 +84,7 @@ namespace SPEAR.Seeker.UI
                 $"Optical / Laser & TV — Tracked: {SeekerStateManager.ActiveOpticalTrackedCount} | " +
                 $"Laser Cloud: {SeekerStateManager.LaserCloudBlockedEvents} | " +
                 $"Laser Wx: {SeekerStateManager.LaserWeatherBlockedEvents} | " +
+                $"Masked: {SeekerStateManager.LaserPodMaskedEvents} | " +
                 $"Day-Only: {SeekerStateManager.LaserDayOnlyBlockedEvents} (Aud {SeekerStateManager.LaserDayOnlyPodAuditedCount}) | " +
                 $"TV Cloud: {SeekerStateManager.TvCloudBlockedEvents} | " +
                 $"Glare: {SeekerStateManager.TvSunGlareEvents} | " +

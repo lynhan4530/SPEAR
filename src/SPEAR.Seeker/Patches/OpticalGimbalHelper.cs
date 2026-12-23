@@ -1,5 +1,4 @@
 #nullable disable
-using System.Collections.Generic;
 using SeaPower;
 using SPEAR.Core;
 using SPEAR.Seeker.State;
@@ -9,8 +8,8 @@ namespace SPEAR.Seeker.Patches
 {
     /// <summary>
     /// Shared gimbal stepping and blind ballistic coast/reacquire helper for TV/EO and Laser seekers.
-    /// Reuses SPEAR.Core's SeekerKinematicsMath.StepLookDirection so optical heads track off-boresight
-    /// smoothly within hardware limits instead of locking rigidly to nose transform.forward.
+    /// Reuses SPEAR.Core's SeekerKinematicsMath.StepLookDirection without peeking at undetected
+    /// contacts or ground-truth targets while blind/coasting.
     /// </summary>
     internal static class OpticalGimbalHelper
     {
@@ -19,8 +18,7 @@ namespace SPEAR.Seeker.Patches
             WeaponBase ammoObj,
             in OpticalSeekerProfile profile,
             Vector3 seekerPos,
-            List<ObjectBase> potentialContacts,
-            ObjectBase preferredTarget,
+            ObjectBase activeLockedTarget,
             out bool gimbalLimited,
             out float offBoresightDeg)
         {
@@ -38,31 +36,14 @@ namespace SPEAR.Seeker.Patches
             Vec3 boreVec = new Vec3(boreWorld.x, boreWorld.y, boreWorld.z);
             Vec3 curVec = rec.HasGimbalLookDir ? rec.GimbalLookDirUnit : boreVec;
 
-            // Pick desired cue direction: preferred locked target, else closest potential contact.
-            ObjectBase cue = preferredTarget;
-            if (cue == null && potentialContacts != null && potentialContacts.Count > 0)
-            {
-                float bestDistSq = float.MaxValue;
-                for (int i = 0; i < potentialContacts.Count; i++)
-                {
-                    ObjectBase c = potentialContacts[i];
-                    if (c == null) continue;
-                    float dSq = (c.getUnityPosition() - seekerPos).sqrMagnitude;
-                    if (dSq < bestDistSq)
-                    {
-                        bestDistSq = dSq;
-                        cue = c;
-                    }
-                }
-            }
-
-            Vec3 desiredVec = boreVec;
+            Vec3 desiredVec = curVec;
             gimbalLimited = false;
             offBoresightDeg = 0f;
 
-            if (cue != null)
+            if (activeLockedTarget != null && !rec.Coasting)
             {
-                Vector3 toCue = cue.getUnityPosition() - seekerPos;
+                // Cue strictly onto an actively tracked target (never undetected _potentialContacts or ground truth).
+                Vector3 toCue = activeLockedTarget.getUnityPosition() - seekerPos;
                 if (toCue.sqrMagnitude > 1e-4f)
                 {
                     Vector3 desWorld = toCue.normalized;
@@ -70,6 +51,18 @@ namespace SPEAR.Seeker.Patches
                     gimbalLimited = offBoresightDeg > profile.EffectiveGimbalHalfDeg;
                     desiredVec = new Vec3(desWorld.x, desWorld.y, desWorld.z);
                 }
+            }
+            else if (!rec.Coasting)
+            {
+                // Unlocked and not coasting: return smoothly toward nose boresight.
+                desiredVec = boreVec;
+            }
+            else
+            {
+                // Blind coasting: hold last world look vector, clamped to gimbal cone.
+                float cosCur = Mathf.Clamp(Vec3.Dot(boreVec, curVec), -1f, 1f);
+                offBoresightDeg = Mathf.Acos(cosCur) * Mathf.Rad2Deg;
+                gimbalLimited = offBoresightDeg > profile.EffectiveGimbalHalfDeg;
             }
 
             float slewDegPerSec = OpticalSeekerPhysicsMath.ResolveOpticalSlewRateDegPerSec(in profile);
@@ -129,6 +122,13 @@ namespace SPEAR.Seeker.Patches
                 {
                     allowCoastHold = true;
                     extraFlags |= OpticalStatusFlags.Coasting;
+                }
+                else
+                {
+                    // Coast expired: clear Coasting cleanly so diagnostics show BLOCKED/ballistic, not stuck COASTING.
+                    rec.Coasting = false;
+                    rec.CoastStartTime = -1000.0;
+                    rec.HadPreviousLock = false;
                 }
             }
 

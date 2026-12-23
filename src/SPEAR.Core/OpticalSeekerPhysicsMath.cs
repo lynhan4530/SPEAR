@@ -381,6 +381,19 @@ namespace SPEAR.Core
             _ => 3.0f
         };
 
+        // Belly/chin airborne laser pod masking threshold: sin(12 deg) above the aircraft wing/fuselage plane.
+        public const float AirbornePodMaskSinThreshold = 0.2079117f;
+
+        /// <summary>
+        /// Returns true when the unit direction from a belly/chin airborne laser pod to the target
+        /// rises above the aircraft's local wing/fuselage plane (due to banking away, climbing, or inversion).
+        /// Pass localDir.y from aircraft.transform.InverseTransformDirection(toTargetNormalized).
+        /// </summary>
+        public static bool IsAirborneLaserPodMasked(float localDirY, float sinThreshold = AirbornePodMaskSinThreshold)
+        {
+            return localDirY > sinThreshold;
+        }
+
         /// <summary>
         /// Converts optical status flags into a concise player-facing badge string.
         /// </summary>
@@ -392,6 +405,8 @@ namespace SPEAR.Core
                 return " [DAY-ONLY POD]";
             if ((flags & OpticalStatusFlags.CloudBlocked) != 0)
                 return " [CLOUD BLOCKED]";
+            if ((flags & OpticalStatusFlags.PodMasked) != 0)
+                return " [POD MASKED]";
             if ((flags & OpticalStatusFlags.SunGlare) != 0)
                 return " [SUN GLARE]";
             if ((flags & OpticalStatusFlags.LowContrast) != 0)

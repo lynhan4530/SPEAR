@@ -151,7 +151,7 @@ namespace SPEAR.Seeker.Patches
             bool gimbalLimited = false;
             Vector3 lookDir = optRec != null
                 ? OpticalGimbalHelper.StepLookDir(
-                    optRec, ammoObj, in profile, unityPosition, __instance._potentialContacts,
+                    optRec, ammoObj, in profile, unityPosition,
                     prevLocked ?? prevBest?._objectBase, out gimbalLimited, out _)
                 : ammoObj.transform.forward;
 
@@ -162,7 +162,7 @@ namespace SPEAR.Seeker.Patches
             for (int i = 0; i < __instance._potentialContacts.Count; i++)
             {
                 ObjectBase candidate = __instance._potentialContacts[i];
-                if (__instance.isInSensorFOV(unityPosition, lookDir, candidate))
+                if (candidate != null && __instance.isInSensorFOV(unityPosition, lookDir, candidate))
                     __instance._contactsInRange.Add(candidate);
             }
 
@@ -178,6 +178,8 @@ namespace SPEAR.Seeker.Patches
             for (int i = 0; i < __instance._contactsInRange.Count; i++)
             {
                 ObjectBase item = __instance._contactsInRange[i];
+                if (item == null)
+                    continue;
                 Vector3 tgtPos = item.getUnityPosition();
                 Vector3 toTarget = tgtPos - unityPosition;
                 float distU = toTarget.magnitude;
@@ -203,6 +205,7 @@ namespace SPEAR.Seeker.Patches
                     TvSeekerHelpers.RecordFailure(ammoObj.UniqueID, item.UniqueID, contrast.Flags);
                     continue;
                 }
+                TvSeekerHelpers.ClearFailure(ammoObj.UniqueID, item.UniqueID);
 
                 float minReflection = item._sensorData != null ? item._sensorData._visibilityFromFront : 0.5f;
                 SensorEcho echo = SensorUtils.calculateTargetReflectionValue(unityPosition, lookDir, item, minReflection, 1f);
@@ -290,6 +293,10 @@ namespace SPEAR.Seeker.Patches
 
             __instance.CheckMemorizedTarget();
             bool hasFreshLock = __instance._strongestSensorEcho != null;
+            if (hasFreshLock && __instance._strongestSensorEcho._objectBase != null)
+            {
+                bestTargetName = __instance._strongestSensorEcho._objectBase.DisplayNameShort;
+            }
             OpticalStatusFlags coastFlags = OpticalStatusFlags.None;
             if (optRec != null)
             {
@@ -319,7 +326,7 @@ namespace SPEAR.Seeker.Patches
                 }
             }
 
-            if (__instance._contactsInRange.Count > 0 || (optRec != null && optRec.Coasting))
+            if (__instance._contactsInRange.Count > 0)
             {
                 TvSeekerHelpers.RecordTvTelemetry(
                     ammoObj,
@@ -333,6 +340,23 @@ namespace SPEAR.Seeker.Patches
                     bestCosGlint,
                     env.SunlightIntensity,
                     !sunObscured);
+            }
+            else if (optRec != null && optRec.Coasting)
+            {
+                // Trap fix: preserve last-seen target/range/contrast/sun telemetry while coasting blindly.
+                OpticalStatusFlags merged = optRec.Flags & ~(OpticalStatusFlags.GimbalLimited | OpticalStatusFlags.Coasting | OpticalStatusFlags.Reacquired);
+                if (gimbalLimited)
+                    merged |= OpticalStatusFlags.GimbalLimited;
+                merged |= coastFlags;
+                optRec.Flags = merged;
+                optRec.LastEvalTime = GameTime.missionElapsedTime;
+            }
+            else if (optRec != null && !hasFreshLock && (optRec.Flags & OpticalStatusFlags.Coasting) != 0)
+            {
+                // Coast expired with zero contacts: clear stale [COASTING] badge cleanly.
+                optRec.Flags &= ~OpticalStatusFlags.Coasting;
+                optRec.LastBlocked = true;
+                optRec.LastEvalTime = GameTime.missionElapsedTime;
             }
 
             return false;

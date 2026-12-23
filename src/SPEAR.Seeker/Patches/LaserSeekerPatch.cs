@@ -61,6 +61,14 @@ namespace SPEAR.Seeker.Patches
             if (__instance._baseObject != null && !__instance._baseObject.isAirTarget())
                 targetPos.y += 0.024f;
 
+            int ownerUid = __instance._baseObject != null ? __instance._baseObject.UniqueID : 0;
+            if (LaserSeekerHelpers.IsPodMasked(__instance._baseObject, desPos, targetPos))
+            {
+                __result = false;
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetObject.UniqueID, OpticalStatusFlags.PodMasked);
+                return;
+            }
+
             float slantM = (targetPos - desPos).magnitude * SpearUnits.MetersPerUnity;
             float desAltM = Mathf.Max(0f, desPos.y * SpearUnits.MetersPerUnity);
             float tgtAltM = Mathf.Max(0f, targetPos.y * SpearUnits.MetersPerUnity);
@@ -69,7 +77,6 @@ namespace SPEAR.Seeker.Patches
             LaserLinkEvalResult eval = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(
                 slantM, desAltM, tgtAltM, __instance._nightCapable, in env);
 
-            int ownerUid = __instance._baseObject != null ? __instance._baseObject.UniqueID : 0;
             if (!eval.Allowed)
             {
                 __result = false;
@@ -145,6 +152,26 @@ namespace SPEAR.Seeker.Patches
 
             int ownerUid = __instance._baseObject != null ? __instance._baseObject.UniqueID : 0;
             int weaponUid = guidingWeapon != null ? guidingWeapon.UniqueID : 0;
+            if (LaserSeekerHelpers.IsPodMasked(__instance._baseObject, desPos, targetPos))
+            {
+                OpticalStatusFlags maskedFlags = OpticalStatusFlags.PodMasked | (isBeamRider ? OpticalStatusFlags.BeamRider : OpticalStatusFlags.None);
+                if (guidingWeapon != null)
+                {
+                    LaserSeekerHelpers.RecordLaserTelemetry(
+                        guidingWeapon,
+                        targetObject.DisplayNameShort,
+                        __instance._systemName,
+                        desSlantM * (1f / SpearUnits.MetersPerNmi),
+                        0f,
+                        maskedFlags,
+                        false);
+                    guidingWeapon.ConnectionLost.Value = true;
+                }
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetObject.UniqueID, maskedFlags, weaponUid);
+                __result = false;
+                return false;
+            }
+
             if (guidingWeapon != null)
             {
                 LaserSeekerHelpers.RecordLaserTelemetry(
@@ -233,11 +260,31 @@ namespace SPEAR.Seeker.Patches
                 return false;
             }
 
+            int ownerUid = des._baseObject != null ? des._baseObject.UniqueID : 0;
+            int targetUid = targetObj != null ? targetObj.UniqueID : 0;
+            float seekerSlantM = seekerDistU * SpearUnits.MetersPerUnity;
+            if (LaserSeekerHelpers.IsPodMasked(des._baseObject, desPos, targetPosition))
+            {
+                OpticalStatusFlags maskedFlags = OpticalStatusFlags.PodMasked;
+                if (profile.IsBeamRider) maskedFlags |= OpticalStatusFlags.BeamRider;
+                if (usedRangeFallback) maskedFlags |= OpticalStatusFlags.RangeFallback;
+                LaserSeekerHelpers.RecordLaserTelemetry(
+                    ammoObj,
+                    targetObj != null ? targetObj.DisplayNameShort : "Target",
+                    des._systemName,
+                    seekerSlantM * (1f / SpearUnits.MetersPerNmi),
+                    0f,
+                    maskedFlags,
+                    false);
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetUid, maskedFlags, ammoObj.UniqueID);
+                __result = false;
+                return false;
+            }
+
             EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
             float desSlantM = desDistU * SpearUnits.MetersPerUnity;
             float desAltM = Mathf.Max(0f, desPos.y * SpearUnits.MetersPerUnity);
             float tgtAltM = Mathf.Max(0f, targetPosition.y * SpearUnits.MetersPerUnity);
-            float seekerSlantM = seekerDistU * SpearUnits.MetersPerUnity;
             float seekerAltM = Mathf.Max(0f, seekerPos.y * SpearUnits.MetersPerUnity);
 
             LaserLinkEvalResult eval = profile.IsBeamRider
@@ -259,8 +306,6 @@ namespace SPEAR.Seeker.Patches
                 flags,
                 eval.Allowed);
 
-            int ownerUid = des._baseObject != null ? des._baseObject.UniqueID : 0;
-            int targetUid = targetObj != null ? targetObj.UniqueID : 0;
             if (!eval.Allowed)
                 LaserSeekerHelpers.RecordFailure(ownerUid, targetUid, flags, ammoObj.UniqueID);
             else
@@ -334,6 +379,11 @@ namespace SPEAR.Seeker.Patches
                     continue;
 
                 anyEligiblePod = true;
+                if (LaserSeekerHelpers.IsPodMasked(source, desPos, targetPos))
+                {
+                    blockFlags |= OpticalStatusFlags.PodMasked;
+                    continue;
+                }
                 float slantM = distU * SpearUnits.MetersPerUnity;
                 float desAltM = Mathf.Max(0f, desPos.y * SpearUnits.MetersPerUnity);
                 LaserLinkEvalResult eval = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(
@@ -558,20 +608,21 @@ namespace SPEAR.Seeker.Patches
             __instance._contactsInRange.Clear();
             Vector3 unityPosition = ammoObj.getUnityPosition();
             SensorEcho prevBest = __instance._strongestSensorEcho;
-            ObjectBase prevLocked = __instance._lockedOnTarget ?? prevBest?._objectBase ?? TargetObjectRef(__instance);
+            // Trap fix: never fall back to TargetObjectRef ground truth while blind/coasting.
+            ObjectBase prevLocked = __instance._lockedOnTarget ?? prevBest?._objectBase;
             __instance._lockedOnTarget = null;
 
             bool gimbalLimited = false;
             Vector3 lookDir = optRec != null
                 ? OpticalGimbalHelper.StepLookDir(
-                    optRec, ammoObj, in profile, unityPosition, __instance._potentialContacts,
+                    optRec, ammoObj, in profile, unityPosition,
                     prevLocked, out gimbalLimited, out _)
                 : ammoObj.transform.forward;
 
             for (int i = 0; i < __instance._potentialContacts.Count; i++)
             {
                 ObjectBase candidate = __instance._potentialContacts[i];
-                if (__instance.isInSensorFOV(unityPosition, lookDir, candidate))
+                if (candidate != null && __instance.isInSensorFOV(unityPosition, lookDir, candidate))
                     __instance._contactsInRange.Add(candidate);
             }
 
@@ -582,7 +633,7 @@ namespace SPEAR.Seeker.Patches
             for (int i = 0; i < __instance._contactsInRange.Count; i++)
             {
                 ObjectBase item = __instance._contactsInRange[i];
-                if (ignored != null && ignored.Contains(item))
+                if (item == null || (ignored != null && ignored.Contains(item)))
                     continue;
 
                 bool triggerLased = item._isLasedByTrigger;
@@ -741,6 +792,8 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.LaserDayOnlyBlockedEvents++;
             else if (category == OpticalStatusFlags.CloudBlocked)
                 SeekerStateManager.LaserCloudBlockedEvents++;
+            else if (category == OpticalStatusFlags.PodMasked)
+                SeekerStateManager.LaserPodMaskedEvents++;
             else if (category == OpticalStatusFlags.WeatherAttenuated)
                 SeekerStateManager.LaserWeatherBlockedEvents++;
         }
@@ -763,12 +816,27 @@ namespace SPEAR.Seeker.Patches
             return false;
         }
 
+        internal static bool IsPodMasked(ObjectBase owner, Vector3 designatorPos, Vector3 targetPos)
+        {
+            if (owner == null || !owner.isAirTarget())
+                return false;
+
+            Vector3 toTarget = targetPos - designatorPos;
+            if (toTarget.sqrMagnitude < 1e-6f)
+                return false;
+
+            Vector3 localDir = owner.transform.InverseTransformDirection(toTarget.normalized);
+            return OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(localDir.y);
+        }
+
         internal static string DescribeBlockReason(OpticalStatusFlags flags)
         {
             if ((flags & OpticalStatusFlags.DayOnlyPodNight) != 0)
                 return "Day-only laser pod (night)";
             if ((flags & OpticalStatusFlags.CloudBlocked) != 0)
                 return "Laser blocked by overcast clouds";
+            if ((flags & OpticalStatusFlags.PodMasked) != 0)
+                return "Laser pod masked by aircraft body";
             if ((flags & OpticalStatusFlags.WeatherAttenuated) != 0)
                 return "Laser blocked by weather/fog";
             return string.Empty;
@@ -813,6 +881,8 @@ namespace SPEAR.Seeker.Patches
                 return OpticalStatusFlags.DayOnlyPodNight;
             if ((flags & OpticalStatusFlags.CloudBlocked) != 0)
                 return OpticalStatusFlags.CloudBlocked;
+            if ((flags & OpticalStatusFlags.PodMasked) != 0)
+                return OpticalStatusFlags.PodMasked;
             if ((flags & OpticalStatusFlags.WeatherAttenuated) != 0)
                 return OpticalStatusFlags.WeatherAttenuated;
             return OpticalStatusFlags.None;

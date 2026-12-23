@@ -533,6 +533,7 @@ namespace SPEAR.Seeker.State
         internal static int LaserCloudBlockedEvents;
         internal static int LaserWeatherBlockedEvents;
         internal static int LaserDayOnlyBlockedEvents;
+        internal static int LaserPodMaskedEvents;
         internal static int LaserDayOnlyPodAuditedCount;
         internal static int TvCloudBlockedEvents;
         internal static int TvSunGlareEvents;
@@ -597,6 +598,7 @@ namespace SPEAR.Seeker.State
             LaserCloudBlockedEvents = 0;
             LaserWeatherBlockedEvents = 0;
             LaserDayOnlyBlockedEvents = 0;
+            LaserPodMaskedEvents = 0;
             TvCloudBlockedEvents = 0;
             TvSunGlareEvents = 0;
             TvLowContrastEvents = 0;

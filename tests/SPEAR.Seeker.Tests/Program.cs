@@ -1616,7 +1616,17 @@ static void CheckOpticalGimbalAndCoast()
     Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.Reacquired).Contains("REACQ"),
         "REACQ badge missing.");
 
-    Console.WriteLine($"[PASS] Optical.GimbalAndCoast: slew/coast tiers, ±{earlyTv.EffectiveGimbalHalfDeg:F0}° gimbal clamp & badge precedence verified");
+    // Airborne belly/chin laser pod masking (sin(12°) threshold).
+    Expect(!OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(-0.50f), "Target below aircraft belly must be unmasked.");
+    Expect(!OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(0.05f), "Target just near nose horizon must stay unmasked.");
+    Expect(OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(0.25f), "Target >12° above aircraft wing plane (banking away/climbing) must mask belly pod.");
+    Expect(OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(0.85f), "Inverted/overhead target must mask belly pod.");
+    Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.PodMasked).Contains("POD MASKED"),
+        "POD MASKED badge missing.");
+    Expect(OpticalSeekerPhysicsMath.FormatStatusBadge(OpticalStatusFlags.CloudBlocked | OpticalStatusFlags.PodMasked).Contains("CLOUD BLOCKED"),
+        "CLOUD BLOCKED badge should precede POD MASKED.");
+
+    Console.WriteLine($"[PASS] Optical.GimbalAndCoast: slew/coast tiers, ±{earlyTv.EffectiveGimbalHalfDeg:F0}° gimbal clamp, pod masking & badge precedence verified");
 }
 
 static void Expect(bool condition, string message)

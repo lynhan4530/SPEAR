@@ -30,7 +30,8 @@ namespace SPEAR.Core
         GimbalLimited = 1 << 6,
         Coasting = 1 << 7,
         Reacquired = 1 << 8,
-        RangeFallback = 1 << 9
+        RangeFallback = 1 << 9,
+        PodMasked = 1 << 10
     }
 
     public readonly struct OpticalSeekerProfile
