@@ -729,13 +729,18 @@ namespace SPEAR.Core
                     true);
             }
 
-            float rNcj = CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult, chaffEval.ClutterToNoiseRatio);
+            float rNcjNoChaff = CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult);
+            float rNcj = chaffEval.ClutterToNoiseRatio > 0f
+                ? CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult, chaffEval.ClutterToNoiseRatio)
+                : rNcjNoChaff;
             float chaffPathMult = chaffEval.TwoWayPathAttenDb > 0f
                 ? Clamp(chaffEval.PathAttenRangeMultiplier, 0.10f, 1.0f)
                 : 1.0f;
+            float rAfterChaff = rNcj * chaffPathMult;
+            bool isChaffDegraded = rNcjNoChaff > 1e-3f && rAfterChaff < rNcjNoChaff * 0.98f;
             // Apply antenna scan loss, elevation taper, and passive chaff path loss BEFORE Lambert-W weather
             // attenuation so reduced range traverses correspondingly less rain column.
-            float rAntenna = rNcj * chaffPathMult * mpMult * antennaEval.ScanLossMultiplier * antennaEval.ElevationMultiplier;
+            float rAntenna = rAfterChaff * mpMult * antennaEval.ScanLossMultiplier * antennaEval.ElevationMultiplier;
 
             float weatherMult = 1f;
             bool isWeatherDegraded = false;
@@ -772,7 +777,7 @@ namespace SPEAR.Core
                 false,
                 chaffEval.ClutterRangeMultiplier > 0f ? chaffEval.ClutterRangeMultiplier : 1f,
                 chaffEval.TwoWayPathAttenDb,
-                chaffEval.IsDegraded);
+                isChaffDegraded);
         }
 
         /// <summary>

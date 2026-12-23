@@ -13,7 +13,7 @@ namespace SPEAR.Seeker.UI
         private const int WindowId = 8946;
         internal static bool IsOpen;
 
-        private Rect _windowRect = new Rect(40f, 80f, 1110f, 520f);
+        private Rect _windowRect = new Rect(40f, 80f, 1160f, 520f);
         private Vector2 _scrollPos;
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
         private readonly List<SeekerStateManager.IrMissileRecord> _activeIrBuffer = new List<SeekerStateManager.IrMissileRecord>(32);

@@ -1519,6 +1519,26 @@ namespace SPEAR.Radar.Tests
                 && RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.EarlyPulseDoppler)
                 > RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.ModernDigitalPd),
                 "Pulse range-gate half-widths must tighten from Pulse -> MTI -> EarlyPD -> ModernDigitalPd");
+
+            // (j) Live-QA regression: UHF escort at 1.2 km standoff sees minimal bleed from 2x X-band blooms (< 4% range loss).
+            RadarProfile uhfPulse = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.Uhf);
+            PassiveChaffCloudSnapshot[] twoXBandBlooms = new[]
+            {
+                new PassiveChaffCloudSnapshot(30, new Vec3(1180f * uPerM, 40f * uPerM, 0f), default, 4800f, 4800f, 150f, 45f, 5.0f, RfCountermeasureKind.PassiveShipChaff),
+                new PassiveChaffCloudSnapshot(31, new Vec3(1220f * uPerM, 40f * uPerM, 0f), default, 4800f, 4800f, 150f, 45f, 5.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Vec3 farSurfaceU = new Vec3(16000f * uPerM, 10f * uPerM, 0f);
+            RadarChaffEval uhfStandoff = RadarChaffMath.EvaluateMonostatic(in uhfPulse, twoXBandBlooms, 2, in sPosU, in shipVelZero, in farSurfaceU, in shipVelZero, 2.0f);
+            Assert(uhfStandoff.ClutterRangeMultiplier >= 0.96f,
+                $"UHF standoff radar at 1.2 km must lose < 4% range from 2x X-band blooms, got x{uhfStandoff.ClutterRangeMultiplier:F3}");
+
+            // (k) Live-QA regression: jam-dominated contact (R0=75km, Rjam=2km) must NOT flag IsChaffDegraded
+            // when clutter-only chaff causes < 2% actual range loss.
+            var clutterOnlyChaff = new RadarChaffEval(120f, 0.30f, 0f, 1.0f, true, 0);
+            var jamDomEval = RadarPropagationMath.Evaluate(in pulseX, in env, sPosU, behindTargetU, matchedDriftVel, 40f, 10f, 0f, 10f, false,
+                RadarTargetDomain.SurfaceVessel, 1, 2, 75000f, 2000f, false, true, true, true, true, AntennaEval.Neutral(), in clutterOnlyChaff);
+            Assert(!jamDomEval.IsChaffDegraded && jamDomEval.ChaffClutterRangeMult < 0.35f,
+                $"Jam-dominated contact must not set IsChaffDegraded when clutter-only chaff causes < 2% actual range loss (final={jamDomEval.FinalRangeMeters:F0}m)");
         }
 
         private static void TestNaNAndZeroGc()

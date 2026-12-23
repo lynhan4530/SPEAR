@@ -98,7 +98,7 @@ namespace SPEAR.Core
         private const float MaxTwoWayAttenDb = 24.0f;
 
         // Near-field STC-compressed C/N saturation scale and range-independent same-cell C/S scale.
-        private const float NearFieldCnScale = 0.045f;
+        private const float NearFieldCnScale = 0.055f;
         private const float SameCellCsScale = 0.012f;
         private const float StcKneeMeters = 250.0f;
         private const float MaxLinearCnRatio = 250.0f;
@@ -669,11 +669,12 @@ namespace SPEAR.Core
                 float relVrKt = (vrTargetMps - vrCloudMps) * SpearUnits.KnotsPerMps;
                 float dopplerFactor = ComputeDopplerClutterFactor(profile.SignalClass, relVrKt);
 
-                // Combine near-field STC-compressed C/N saturation with range-independent same-cell C/S masking
-                // so a distant target hiding inside its own chaff cloud still masks NonCoherentPulse/MTI radars.
+                // Combine near-field STC-compressed C/N saturation (cubic rolloff so low-band standoff radars
+                // at >= 1 km see minimal off-band bleed while own-ship 100-250 m remains strongly saturated)
+                // with range-independent same-cell C/S masking.
                 float invEffRange = 1.0f / (rCloudM + StcKneeMeters);
                 float stcWeight = StcKneeMeters * invEffRange;
-                float nearFieldCn = NearFieldCnScale * stcWeight * stcWeight;
+                float nearFieldCn = NearFieldCnScale * stcWeight * stcWeight * stcWeight;
 
                 float rangeSepM = MathF.Abs(rTargetM - rCloudM);
                 float sameCellWindowM = safeGateM + cloud.HorizontalRadiusMeters;
