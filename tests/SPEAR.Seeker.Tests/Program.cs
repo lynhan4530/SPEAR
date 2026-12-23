@@ -1406,11 +1406,13 @@ static void CheckOpticalLaserWeatherAndCloudExtinction()
     Expect(!insideDeck.Allowed && (insideDeck.Flags & OpticalStatusFlags.CloudBlocked) != 0,
         "Laser inside overcast deck at 2km must be blocked.");
 
-    // Fog strongly extinguishes near-IR laser at medium range while succeeding point-blank.
+    // Fog extinguishes near-IR laser past ~2.75 nm while matching Sea Power's ~4.3 nm visual fog at 2.08 nm.
     var fog = EnvironmentSnapshot.FromSeaState(1, isFog: true, clouds: CloudCoverKind.Clear, sunlightIntensity: 1f);
     var fogFar = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(6000f, 500f, 5f, true, in fog);
+    var fogMidVisible = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(3850f, 20f, 5f, true, in fog);
     var fogNear = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(800f, 150f, 5f, true, in fog);
-    Expect(!fogFar.Allowed && fogNear.Allowed, $"Fog should block 6km laser ({fogFar.DesignatorToTargetTransmittance:F2}) while allowing 800m ({fogNear.DesignatorToTargetTransmittance:F2}).");
+    Expect(!fogFar.Allowed && fogMidVisible.Allowed && fogNear.Allowed,
+        $"Fog should block 6km ({fogFar.DesignatorToTargetTransmittance:F2}) while allowing 2.08nm/3.85km ({fogMidVisible.DesignatorToTargetTransmittance:F2}) and 800m ({fogNear.DesignatorToTargetTransmittance:F2}).");
 
     // Rain & snow attenuate progressively (Clear > Rain > Snow > Fog).
     var rain = EnvironmentSnapshot.FromSeaState(2, isRaining: true, sunlightIntensity: 1f);

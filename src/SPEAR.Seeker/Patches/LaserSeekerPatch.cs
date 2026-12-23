@@ -144,6 +144,7 @@ namespace SPEAR.Seeker.Patches
             }
 
             int ownerUid = __instance._baseObject != null ? __instance._baseObject.UniqueID : 0;
+            int weaponUid = guidingWeapon != null ? guidingWeapon.UniqueID : 0;
             if (guidingWeapon != null)
             {
                 LaserSeekerHelpers.RecordLaserTelemetry(
@@ -158,14 +159,14 @@ namespace SPEAR.Seeker.Patches
 
             if (!eval.Allowed)
             {
-                LaserSeekerHelpers.RecordFailure(ownerUid, targetObject.UniqueID, eval.Flags);
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetObject.UniqueID, eval.Flags, weaponUid);
                 if (guidingWeapon != null)
                     guidingWeapon.ConnectionLost.Value = true;
                 __result = false;
                 return false;
             }
 
-            LaserSeekerHelpers.ClearFailure(ownerUid, targetObject.UniqueID);
+            LaserSeekerHelpers.ClearFailure(ownerUid, targetObject.UniqueID, weaponUid);
             return true;
         }
     }
@@ -261,9 +262,9 @@ namespace SPEAR.Seeker.Patches
             int ownerUid = des._baseObject != null ? des._baseObject.UniqueID : 0;
             int targetUid = targetObj != null ? targetObj.UniqueID : 0;
             if (!eval.Allowed)
-                LaserSeekerHelpers.RecordFailure(ownerUid, targetUid, flags);
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetUid, flags, ammoObj.UniqueID);
             else
-                LaserSeekerHelpers.ClearFailure(ownerUid, targetUid);
+                LaserSeekerHelpers.ClearFailure(ownerUid, targetUid, ammoObj.UniqueID);
 
             __result = eval.Allowed;
             return false;
@@ -511,6 +512,36 @@ namespace SPEAR.Seeker.Patches
 
     internal static class LaserSeekerHelpers
     {
+        private readonly struct FailureKey : IEquatable<FailureKey>
+        {
+            internal readonly int OwnerUid;
+            internal readonly int TargetUid;
+            internal readonly int WeaponUid; // 0 = single-leg designator, >0 = two-leg weapon-specific
+
+            internal FailureKey(int ownerUid, int targetUid, int weaponUid)
+            {
+                OwnerUid = ownerUid;
+                TargetUid = targetUid;
+                WeaponUid = weaponUid;
+            }
+
+            public bool Equals(FailureKey other) =>
+                OwnerUid == other.OwnerUid && TargetUid == other.TargetUid && WeaponUid == other.WeaponUid;
+
+            public override bool Equals(object obj) => obj is FailureKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int h = OwnerUid;
+                    h = (h * 397) ^ TargetUid;
+                    h = (h * 397) ^ WeaponUid;
+                    return h;
+                }
+            }
+        }
+
         private struct FailureEntry
         {
             internal OpticalStatusFlags ReasonBucket;
@@ -518,21 +549,23 @@ namespace SPEAR.Seeker.Patches
             internal double LastSeenTime;
         }
 
-        // Deduplicates per-tick CanLaserHitTarget retries into unique blocked engagements per (owner, target).
-        private static readonly Dictionary<long, FailureEntry> _activeFailures = new Dictionary<long, FailureEntry>(32);
+        // Deduplicates per-tick retries into unique blocked engagements per (owner, target, weapon).
+        // Keeping weaponUid=0 separate from weaponUid>0 prevents single-leg buddy CanLaserHitTarget()
+        // passes from clearing a two-leg weapon's CloudBlocked entry and re-incrementing Cloud Block.
+        private static readonly Dictionary<FailureKey, FailureEntry> _activeFailures = new Dictionary<FailureKey, FailureEntry>(32);
 
         internal static void ClearFailureState()
         {
             _activeFailures.Clear();
         }
 
-        internal static void RecordFailure(int ownerUid, int targetUid, OpticalStatusFlags flags)
+        internal static void RecordFailure(int ownerUid, int targetUid, OpticalStatusFlags flags, int weaponUid = 0)
         {
             OpticalStatusFlags bucket = NormalizeReasonBucket(flags);
             if (bucket == OpticalStatusFlags.None)
                 return;
 
-            long key = MakeKey(ownerUid, targetUid);
+            var key = new FailureKey(ownerUid, targetUid, weaponUid);
             double now = GameTime.missionElapsedTime;
             bool isNewTransition = true;
             if (_activeFailures.TryGetValue(key, out FailureEntry existing))
@@ -559,15 +592,14 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.LaserWeatherBlockedEvents++;
         }
 
-        internal static void ClearFailure(int ownerUid, int targetUid)
+        internal static void ClearFailure(int ownerUid, int targetUid, int weaponUid = 0)
         {
-            long key = MakeKey(ownerUid, targetUid);
-            _activeFailures.Remove(key);
+            _activeFailures.Remove(new FailureKey(ownerUid, targetUid, weaponUid));
         }
 
         internal static bool TryGetActiveBlockReason(int ownerUid, int targetUid, out OpticalStatusFlags flags)
         {
-            long key = MakeKey(ownerUid, targetUid);
+            var key = new FailureKey(ownerUid, targetUid, 0);
             if (_activeFailures.TryGetValue(key, out FailureEntry entry) &&
                 (GameTime.missionElapsedTime - entry.LastSeenTime) <= 5.0)
             {
@@ -632,8 +664,5 @@ namespace SPEAR.Seeker.Patches
                 return OpticalStatusFlags.WeatherAttenuated;
             return OpticalStatusFlags.None;
         }
-
-        private static long MakeKey(int ownerUid, int targetUid) =>
-            ((long)ownerUid << 32) | (uint)targetUid;
     }
 }

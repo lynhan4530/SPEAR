@@ -12,10 +12,12 @@ namespace SPEAR.Core
         public const float DaylightSunlightThreshold = 0.25f;
 
         // Beer-Lambert 1.064 um extinction coefficients (1/km) at sea level.
+        // Calibrated against Sea Power's visual weather multipliers (Fog = 0.33x ~ 4.3 nm on a Large ship):
+        // Fog cutoff ~2.75 nm (5.1 km) single-leg instead of over-punishing 1.18 nm.
         public const float ClearSeaLevelExtinctionPerKm = 0.045f;
-        public const float RainExtinctionAddPerKm = 0.16f;
-        public const float SnowExtinctionAddPerKm = 0.42f;
-        public const float FogExtinctionAddPerKm = 0.85f;
+        public const float RainExtinctionAddPerKm = 0.14f;
+        public const float SnowExtinctionAddPerKm = 0.26f;
+        public const float FogExtinctionAddPerKm = 0.34f;
         public const float SeaSprayMaxAddPerKm = 0.16f;
 
         // Transmittance thresholds for reliable coded laser spot lock.
