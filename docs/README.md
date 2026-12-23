@@ -30,6 +30,8 @@ Player guides live on the **[SPEAR GitHub Wiki](https://github.com/lynhan4530/SP
 | CIC (Stage 3) | [docs/internal/CIC/](internal/CIC/) |
 | AI (Future) | [docs/internal/AI/](internal/AI/) |
 | BMD (Future) | [docs/internal/BMD/](internal/BMD/) |
+| Damage (Future) | [docs/internal/Damage/](internal/Damage/) |
+| AirOps (Future) | [docs/internal/AirOps/](internal/AirOps/) |
 | Shared Core, Packaging & QA | [docs/internal/Shared/](internal/Shared/) |
 | Agent Plans & Specs | [docs/internal/superpowers/](internal/superpowers/) |
 
