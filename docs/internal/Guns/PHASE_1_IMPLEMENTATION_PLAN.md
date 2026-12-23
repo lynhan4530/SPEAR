@@ -1,6 +1,6 @@
 # Guns and CIWS · Phase 1 implementation plan
 
-**Proposed for review. No implementation or test runs.** The aim is to make ammunition, firing permission and projectile travel agree with what the mount actually did. A player should be able to interrupt a burst, disable a gun or reload a save without gaining free fire or losing ammunition twice.
+**Original plan.** The [implementation record](CIWS_FIRING.md) supersedes the proposed delivery and verification status. The aim is to make ammunition, firing permission and projectile travel agree with what the mount actually did. A player should be able to interrupt a burst, disable a gun or reload a save without gaining free fire or losing ammunition twice.
 
 [Roadmap](GUNS_ROADMAP.md) · [Ammunition evidence](CIWS_AMMUNITION_ACCOUNTING.md) · [Collision and lifecycle evidence](GUNS_SOURCE_REVIEW.md) · [Phase 0 results](../../../tests/manual/SPEAR-Guns-00-Vanilla-Results.md) · [Case sheet](../../../tests/manual/SPEAR-Guns-00-Verification.md)
 

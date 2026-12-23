@@ -2,7 +2,7 @@
 
 **Recommendation — revise before coding.** Begin with an isolated counting model and independent observations. The first draft let current firing, delayed damage and reporting share too much state. The [revised plan](PHASE_1_IMPLEMENTATION_PLAN.md) separates those decisions. A correct ammunition total alone cannot establish that the right target took a hit.
 
-This is a static review of the [same build](GUNS_DISCOVERY_AND_ANALYSIS.md#evidence-and-limits). File references are relative to `.game-ref/Seapower-Scripts/Seapower/` unless noted. **Source** means the control flow or data operation is visible in vanilla. **Risk** means a proposed change or a particular sequence could cause the result. **Example** means a worked counterexample, never a measured game result. No Guns code exists in this branch. The [original screening](../../../tests/manual/SPEAR-Guns-00-Vanilla-Results.md) and its verdicts stand.
+This is a static review of the [same build](GUNS_DISCOVERY_AND_ANALYSIS.md#evidence-and-limits). File references are relative to `.game-ref/Seapower-Scripts/Seapower/` unless noted. **Source** means the control flow or data operation is visible in vanilla. **Risk** means a proposed change or a particular sequence could cause the result. **Example** means a worked counterexample, never a measured game result. The [implementation record](CIWS_FIRING.md) tracks the response to this review. The [original screening](../../../tests/manual/SPEAR-Guns-00-Vanilla-Results.md) and its verdicts stand.
 
 ## Four decisions before integrating the firing loop
 
