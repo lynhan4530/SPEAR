@@ -11,6 +11,11 @@ CheckEnvironmentAllocations();
 CheckRfSeekerClassifierAndCatalog();
 CheckRfSeekerCatalogAllocations();
 CheckExternalProfiles();
+CheckCicDatalinkResolution();
+CheckCicDatalinkAllocations();
+CheckCicThreatAndPriorityMath();
+CheckCicThreatAllocations();
+CheckCicStateCodec();
 
 static void CheckExternalProfiles()
 {
@@ -381,6 +386,272 @@ static void CheckRfSeekerCatalogAllocations()
         }
         return count;
     }
+}
+
+static void CheckCicDatalinkResolution()
+{
+    // CEC-listed platforms: intact mapping
+    Expect(CicDatalinkMath.Resolve(true, 1, false, false, 0, -1, 1995)
+        is { ReactionTier: 5, Role: CicDatalinkRole.Cooperative, CanSend: true },
+        "CEC Tier 1 intact must map to Cooperative (tier 5, CanSend=true).");
+    Expect(CicDatalinkMath.Resolve(true, 2, false, false, 0, -1, 1983)
+        is { ReactionTier: 4, Role: CicDatalinkRole.AutomatedC2, CanSend: true },
+        "CEC Tier 2 intact must map to AutomatedC2 (tier 4, CanSend=true).");
+    Expect(CicDatalinkMath.Resolve(true, 3, false, false, 0, -1, 1978)
+        is { ReactionTier: 3, Role: CicDatalinkRole.TrackRelay, CanSend: true },
+        "CEC Tier 3 intact must map to TrackRelay (tier 3, CanSend=true).");
+    Expect(CicDatalinkMath.Resolve(true, 0, false, false, 0, 5, 2020)
+        is { ReactionTier: 0, Role: CicDatalinkRole.Offline, CanSend: false },
+        "CEC Tier 0 must always map to Offline standalone (tier 0, CanSend=false).");
+
+    // CEC-listed platforms: battle damage degradation
+    Expect(CicDatalinkMath.Resolve(true, 1, false, true, 4, -1, 2020)
+        is { ReactionTier: 4, Role: CicDatalinkRole.AutomatedC2, CanSend: true },
+        "CEC Tier 1 minor damage (4s delay) must step down to AutomatedC2 (tier 4).");
+    Expect(CicDatalinkMath.Resolve(true, 1, false, true, 12, -1, 2020)
+        is { ReactionTier: 2, Role: CicDatalinkRole.ReceiveOnly, CanSend: false },
+        "CEC Tier 1 heavy damage (12s delay) must drop to ReceiveOnly (tier 2, CanSend=false).");
+    Expect(CicDatalinkMath.Resolve(true, 2, false, true, 4, -1, 1983)
+        is { ReactionTier: 3, Role: CicDatalinkRole.TrackRelay, CanSend: true },
+        "CEC Tier 2 minor damage (4s delay) must step down to TrackRelay (tier 3).");
+    Expect(CicDatalinkMath.Resolve(true, 2, false, true, 12, -1, 1983)
+        is { ReactionTier: 2, Role: CicDatalinkRole.ReceiveOnly, CanSend: false },
+        "CEC Tier 2 heavy damage (12s delay) must drop to ReceiveOnly (tier 2, CanSend=false).");
+    Expect(CicDatalinkMath.Resolve(true, 3, false, true, 4, -1, 1978)
+        is { ReactionTier: 2, Role: CicDatalinkRole.ReceiveOnly, CanSend: false },
+        "CEC Tier 3 with any radar damage must drop to ReceiveOnly (tier 2, CanSend=false).");
+    Expect(CicDatalinkMath.Resolve(true, 1, true, true, 0, -1, 2025)
+        is { ReactionTier: 0, Role: CicDatalinkRole.Offline, CanSend: false },
+        "All air-search radars offline must drop any CEC platform to tier 0 (CanSend=false).");
+
+    // Unlisted platforms: undated fallback fix (must NOT grant vanilla Tier 4)
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, -1, 0)
+        is { ReactionTier: 0, Role: CicDatalinkRole.Offline, CanSend: false },
+        "Unlisted undated unit with no authored tier must default to standalone tier 0.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, -1, -5)
+        is { ReactionTier: 0, Role: CicDatalinkRole.Offline, CanSend: false },
+        "Unlisted negative service year must default to standalone tier 0.");
+
+    // Unlisted platforms: explicit authored tier & dated fallback
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, 0, 2010)
+        is { ReactionTier: 0, Role: CicDatalinkRole.Offline, CanSend: false },
+        "Explicit authored tier 0 must override service year.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, 3, 0)
+        is { ReactionTier: 3, Role: CicDatalinkRole.TrackRelay, CanSend: true },
+        "Explicit authored tier 3 must be respected even without service year.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, 99, 0)
+        is { ReactionTier: 5, Role: CicDatalinkRole.Cooperative, CanSend: true },
+        "Authored tier above 5 must clamp to 5.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, -1, 1962)
+        is { ReactionTier: 1, CanSend: true },
+        "Unlisted pre-1970 dated unit keeps era tier 1.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, -1, 1978)
+        is { ReactionTier: 4, Role: CicDatalinkRole.AutomatedC2, CanSend: true },
+        "Unlisted 1970-1984 dated unit keeps era tier 4.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, false, 0, -1, 1995)
+        is { ReactionTier: 5, Role: CicDatalinkRole.Cooperative, CanSend: true },
+        "Unlisted 1985+ dated unit keeps era tier 5.");
+
+    // Unlisted platforms: battle damage degradation
+    Expect(CicDatalinkMath.Resolve(false, 0, true, true, 0, 4, 1995)
+        is { ReactionTier: 0, Role: CicDatalinkRole.Offline, CanSend: false },
+        "Unlisted unit with all radars offline must drop to tier 0.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, true, 4, 4, 1980)
+        is { ReactionTier: 3, Role: CicDatalinkRole.TrackRelay, CanSend: true },
+        "Unlisted tier 4 unit with minor damage must step down to tier 3.");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, true, 12, 4, 1980)
+        is { ReactionTier: 2, Role: CicDatalinkRole.ReceiveOnly, CanSend: false },
+        "Unlisted tier 4 unit with heavy damage must drop to ReceiveOnly (tier 2).");
+    Expect(CicDatalinkMath.Resolve(false, 0, false, true, 4, 1, 1962)
+        is { ReactionTier: 1, Role: CicDatalinkRole.ReceiveOnly, CanSend: false },
+        "Unlisted tier 1 unit with damage must not gain tier and must lose transmit.");
+
+    Console.WriteLine("PASS: CIC datalink tier mapping, radar damage degradation, and undated standalone fallback");
+}
+
+static void CheckCicDatalinkAllocations()
+{
+    const int iterations = 100_000;
+    RunLoop();
+
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int sink = RunLoop();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+    Expect(sink > 0, "CIC datalink allocation benchmark produced zero.");
+    Expect(allocated == 0, $"CIC datalink resolution allocated {allocated} bytes.");
+    Console.WriteLine($"PASS: {iterations:N0} CIC datalink evaluations allocated {allocated} bytes");
+
+    static int RunLoop()
+    {
+        int sum = 0;
+        for (int i = 0; i < iterations; i++)
+        {
+            var decision = CicDatalinkMath.Resolve(
+                (i & 1) == 0,
+                i % 4,
+                (i & 15) == 0,
+                (i & 3) == 1,
+                (i & 4) == 0 ? 4 : 12,
+                (i % 7) - 1,
+                (i & 2) == 0 ? 0 : 1982);
+            sum += decision.ReactionTier + (decision.CanSend ? 1 : 0);
+        }
+        return sum;
+    }
+}
+
+static void CheckCicThreatAndPriorityMath()
+{
+    // Direct inbound missile (10 km ahead, closing straight at 300 m/s ~= 4.464 u/s)
+    float directSpeed = 300f / CicThreatMath.MetersPerUnityUnit;
+    float directDist = 10000f / CicThreatMath.MetersPerUnityUnit;
+    float directScore = CicThreatMath.ComputeOrientPriority(
+        true, false, directDist, 0f, 0f, -directSpeed, 0f, 0f, out bool directInbound);
+    Expect(directInbound && directScore > 30f && directScore < 36f,
+        $"Direct inbound missile must score ~33.3s TTI in inbound band, got {directScore}.");
+
+    // Passing missile (closing slightly toward host, aimed 8 km off-axis -> CPA > 3 km)
+    float passScore = CicThreatMath.ComputeOrientPriority(
+        true, false, 150f, 0f, 150f, -directSpeed * 0.8f, 0f, -directSpeed * 0.05f, out bool passInbound);
+    // Player-ordered air target at 120 units
+    float orderedScore = CicThreatMath.ComputeOrientPriority(
+        false, true, 120f, 0f, 0f, 0f, 0f, 0f, out bool orderedInbound);
+    // Receding missile
+    float recedingScore = CicThreatMath.ComputeOrientPriority(
+        true, false, 100f, 0f, 0f, directSpeed, 0f, 0f, out bool recedingInbound);
+    // Routine air contact
+    float routineScore = CicThreatMath.ComputeOrientPriority(
+        false, false, 120f, 0f, 0f, -1f, 0f, 0f, out bool routineInbound);
+
+    Expect(!passInbound && !orderedInbound && !recedingInbound && !routineInbound,
+        "Only closing weapons inside self-defense CPA should flag isInboundThreat.");
+    Expect(directScore < orderedScore && orderedScore < passScore && passScore < routineScore,
+        $"Expected priority order inbound < ordered < passing < routine, got {directScore}, {orderedScore}, {passScore}, {routineScore}.");
+    Expect(recedingScore >= CicThreatMath.RoutineBandBase && recedingScore > orderedScore,
+        $"Receding weapon must never outrank ordered target, got {recedingScore}.");
+
+    // Observable missile threat checks (zero psychic target fields)
+    float missileRange = 15000f / CicThreatMath.MetersPerUnityUnit;
+    Expect(CicThreatMath.IsMissileObservableThreat(
+        false, false, false, false, false, false,
+        100f, 0f, 0f, 1f, 0f, 0f, directSpeed, 0f, 0f, missileRange),
+        "Hostile anti-ship missile closing nose-on inside envelope must be observable threat.");
+    Expect(!CicThreatMath.IsMissileObservableThreat(
+        false, false, false, false, false, false,
+        100f, 0f, 100f, 1f, 0f, 0f, directSpeed, 0f, 0f, missileRange),
+        "Hostile missile 45 deg off-axis must NOT trigger threat.");
+    Expect(!CicThreatMath.IsMissileObservableThreat(
+        false, false, false, false, false, false,
+        100f, 0f, 0f, 1f, 0f, 0f, -directSpeed, 0f, 0f, missileRange),
+        "Receding hostile missile must NOT trigger threat.");
+    Expect(!CicThreatMath.IsMissileObservableThreat(
+        true, false, false, false, false, false,
+        100f, 0f, 0f, 1f, 0f, 0f, directSpeed, 0f, 0f, missileRange),
+        "Passive friendly missile must NOT trigger threat.");
+    Expect(CicThreatMath.IsMissileObservableThreat(
+        true, true, false, false, false, false,
+        100f, 0f, 0f, 1f, 0f, 0f, directSpeed, 0f, 0f, missileRange),
+        "Active friendly missile closing dead-ahead inside envelope must trigger threat.");
+    Expect(!CicThreatMath.IsMissileObservableThreat(
+        false, true, false, false, true, true,
+        100f, 0f, 0f, 1f, 0f, 0f, directSpeed, 0f, 0f, missileRange),
+        "Air-target SAM must not trigger surface ship threat.");
+    Expect(!CicThreatMath.IsMissileObservableThreat(
+        false, true, true, false, false, false,
+        100f, 0f, 0f, 1f, 0f, 0f, directSpeed, 0f, 0f, missileRange),
+        "Submerged submarine must not trigger missile threat.");
+
+    // Surface / torpedo separate lane timing
+    float shipSurf = CicThreatMath.ComputeSurfaceOrientBaseSeconds(10f, false, false, false, 0, 4);
+    float shipShared = CicThreatMath.ComputeSurfaceOrientBaseSeconds(10f, false, false, true, 4, 4);
+    float shipOwn = CicThreatMath.ComputeSurfaceOrientBaseSeconds(10f, false, true, false, 0, 4);
+    float torp = CicThreatMath.ComputeSurfaceOrientBaseSeconds(53.3f, true, false, false, 0, 0);
+    Expect(Math.Abs(shipSurf - 5f) < 1e-5f, $"Expected 5s surface base, got {shipSurf}.");
+    Expect(Math.Abs(shipShared - 1f) < 1e-5f, $"Expected 1s shared surface base (0.2x), got {shipShared}.");
+    Expect(Math.Abs(shipOwn - 1.5f) < 1e-5f, $"Expected 1.5s own-repeat surface base (0.3x), got {shipOwn}.");
+    Expect(torp <= CicThreatMath.TorpedoMaxBaseSeconds && torp >= CicThreatMath.TorpedoMinBaseSeconds,
+        $"Torpedo orient base must stay clamped to [0.5, 3.0], got {torp}.");
+
+    Console.WriteLine("PASS: CIC observable missile threats, inbound-vs-passing priority sorting, and surface/torpedo lane timing");
+}
+
+static void CheckCicThreatAllocations()
+{
+    const int iterations = 100_000;
+    RunLoop();
+
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    float sink = RunLoop();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+    Expect(sink > 0f, "CIC threat allocation benchmark produced zero.");
+    Expect(allocated == 0, $"CIC threat math allocated {allocated} bytes.");
+    Console.WriteLine($"PASS: {iterations:N0} CIC threat & priority evaluations allocated {allocated} bytes");
+
+    static float RunLoop()
+    {
+        float sum = 0f;
+        for (int i = 0; i < iterations; i++)
+        {
+            sum += CicThreatMath.ComputeOrientPriority(
+                (i & 1) == 0, (i & 3) == 0,
+                120f, 0f, 30f, -4f, 0f, -0.5f, out _);
+            if (CicThreatMath.IsMissileObservableThreat(
+                (i & 7) == 0, (i & 1) == 0, false, false, false, false,
+                100f, 0f, 5f, 1f, 0f, 0f, 4f, 0f, 0f, 200f))
+                sum += 1f;
+            sum += CicThreatMath.ComputeSurfaceOrientBaseSeconds(10f, (i & 3) == 0, (i & 1) == 0, true, 3, 4);
+        }
+        return sum;
+    }
+}
+
+static void CheckCicStateCodec()
+{
+    var ids = new System.Collections.Generic.List<int> { 10, 42, 7001 };
+    string encodedIds = CicStateCodec.FormatIntList(ids);
+    var parsedIds = new System.Collections.Generic.List<int>();
+    CicStateCodec.ParseIntList(encodedIds + ",42, bad, ,-5", parsedIds);
+    Expect(parsedIds.Count == 4 && parsedIds[0] == 10 && parsedIds[1] == 42 && parsedIds[2] == 7001 && parsedIds[3] == -5,
+        $"Int list round-trip/dedup failed: '{encodedIds}' -> count {parsedIds.Count}.");
+
+    var orient = new System.Collections.Generic.List<CicSavedOrientEntry>
+    {
+        new CicSavedOrientEntry(101, 2.345f, 10.5f, false),
+        new CicSavedOrientEntry(202, 1.25f, 4.7f, true),
+        new CicSavedOrientEntry(303, float.NaN, float.PositiveInfinity, true)
+    };
+    string encodedOrient = CicStateCodec.FormatOrientEntries(orient);
+    var parsedOrient = new System.Collections.Generic.List<CicSavedOrientEntry>();
+    CicStateCodec.ParseOrientEntries(encodedOrient + ";bad:1:2;404:-1:5:0;505:NaN:5:1;101:9:9:1", parsedOrient);
+    Expect(parsedOrient.Count == 3
+        && parsedOrient[0].TargetUid == 101 && Math.Abs(parsedOrient[0].ElapsedSeconds - 2.345f) < 0.002f && !parsedOrient[0].Queued
+        && parsedOrient[1].TargetUid == 202 && parsedOrient[1].Queued && Math.Abs(parsedOrient[1].CostSeconds - 4.7f) < 0.002f
+        && parsedOrient[2].TargetUid == 303 && parsedOrient[2].ElapsedSeconds == 0f && parsedOrient[2].CostSeconds == 0f,
+        $"Orient codec round-trip or malformed-guard failed: '{encodedOrient}'.");
+
+    var ages = new System.Collections.Generic.List<CicSavedAgeEntry>
+    {
+        new CicSavedAgeEntry(7, 12.5f),
+        new CicSavedAgeEntry(8, 300f),
+        new CicSavedAgeEntry(9, 450f), // exceeds 300s max -> dropped
+        new CicSavedAgeEntry(10, -3f)  // negative -> dropped
+    };
+    string encodedAges = CicStateCodec.FormatAgeEntries(ages);
+    var parsedAges = new System.Collections.Generic.List<CicSavedAgeEntry>();
+    CicStateCodec.ParseAgeEntries(encodedAges + ";11:301;12:Infinity;13:x", parsedAges);
+    Expect(parsedAges.Count == 2 && parsedAges[0].TargetUid == 7 && Math.Abs(parsedAges[0].AgeSeconds - 12.5f) < 0.002f
+        && parsedAges[1].TargetUid == 8 && Math.Abs(parsedAges[1].AgeSeconds - 300f) < 0.002f,
+        $"Age codec round-trip or bounds-guard failed: '{encodedAges}'.");
+
+    CicStateCodec.ParseIntList(null, parsedIds);
+    CicStateCodec.ParseOrientEntries("   ", parsedOrient);
+    CicStateCodec.ParseAgeEntries("", parsedAges);
+    Expect(parsedIds.Count == 0 && parsedOrient.Count == 0 && parsedAges.Count == 0,
+        "Empty/null inputs must yield empty lists.");
+
+    Console.WriteLine("PASS: CIC save/load codec round-trip, deduplication, bounds, and malformed input safety");
 }
 
 static void Expect(bool condition, string message)

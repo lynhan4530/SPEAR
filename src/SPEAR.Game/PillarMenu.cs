@@ -18,7 +18,7 @@ namespace SPEAR.Game
         private readonly Dictionary<string, string> _pillarStatuses = new Dictionary<string, string>();
         private Harmony? _settingsHarmony;
         private bool _settingsOpen;
-        private Rect _settingsWindow = new Rect(315f, 100f, 440f, 285f);
+        private Rect _settingsWindow = new Rect(315f, 100f, 440f, 315f);
 
         private void InstallSettingsMenu()
         {
@@ -64,6 +64,7 @@ namespace SPEAR.Game
             DrawPillar(_ewEnabled, () => EwDebugOverlay.IsOpen = !EwDebugOverlay.IsOpen);
             DrawPillar(_radarEnabled, RadarDebugOverlay.ToggleOpen);
             DrawPillar(_seekerEnabled, SeekerDebugOverlay.ToggleOpen);
+            DrawPillarToggleOnly(_cicEnabled);
             if (GUILayout.Button("Close"))
                 _settingsOpen = false;
 
@@ -88,6 +89,19 @@ namespace SPEAR.Game
                 toggleDiagnostics();
                 _settingsOpen = false;
             }
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawPillarToggleOnly(ConfigEntry<bool> entry)
+        {
+            string pillar = entry.Definition.Section;
+            GUILayout.BeginHorizontal();
+            bool enabled = GUILayout.Toggle(entry.Value, pillar, GUILayout.Width(110f));
+            if (enabled != entry.Value)
+                entry.Value = enabled;
+
+            GUILayout.Label(_pillarStatuses.TryGetValue(pillar, out var status) ? status : "Starting",
+                GUILayout.Width(140f));
             GUILayout.EndHorizontal();
         }
     }

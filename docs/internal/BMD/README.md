@@ -2,7 +2,7 @@
 
 [All SPEAR documentation](../../README.md)
 
-[Architecture & pillar map](../../../SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--11-modular-pillars) · [CEC](../CEC/README.md) · [Radar](../Radar/README.md) · [IR](../IR/README.md) · [Seeker](../Seeker/README.md) · [CIC](../CIC/README.md)
+[Architecture & pillar map](../../../SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--11-modular-pillars) · [CEC](../CEC/README.md) · [Radar](../Radar/README.md) · [IR](../IR/README.md) · [Seeker](../Seeker/README.md) · [CIC](../CIC/README.md) · [AI](../AI/README.md)
 
 ## Why a Dedicated `SPEAR.BMD` Pillar Is Needed
 
