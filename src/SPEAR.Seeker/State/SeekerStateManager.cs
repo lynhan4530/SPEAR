@@ -565,6 +565,7 @@ namespace SPEAR.Seeker.State
             LaserCloudBlockedEvents = 0;
             LaserWeatherBlockedEvents = 0;
             LaserDayOnlyBlockedEvents = 0;
+            SPEAR.Seeker.Patches.LaserSeekerHelpers.ClearFailureState();
         }
 
         internal static void RemoveWeapon(int weaponUid)

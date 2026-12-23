@@ -1,4 +1,7 @@
 #nullable disable
+using System;
+using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
@@ -9,8 +12,10 @@ namespace SPEAR.Seeker.Patches
 {
     /// <summary>
     /// Enforces historically verified daylight-only laser pod night limits and
-    /// two-leg 1.064 um atmospheric/cloud-deck extinction across SensorSystemLaserDesignator
-    /// and LaserSeeker (fixing the vanilla double-TransformPoint position bug and 0-range weapons).
+    /// two-leg 1.064 um atmospheric/cloud-deck extinction across SensorSystemLaserDesignator,
+    /// LaserSeeker (fixing double-TransformPoint & 0-range weapons), HighlightWithLaserTask
+    /// (blocking manual laser orders through overcast/fog/night), and WeaponSystem.GetStatus()
+    /// (surfacing the specific optical block reason instead of generic "Laser can not paint target").
     /// Leaves mission-script _isLasedByTrigger targets completely untouched.
     /// </summary>
     [HarmonyPatch(typeof(SensorSystemLaserDesignator), nameof(SensorSystemLaserDesignator.LoadFromInI))]
@@ -64,10 +69,15 @@ namespace SPEAR.Seeker.Patches
             LaserLinkEvalResult eval = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(
                 slantM, desAltM, tgtAltM, __instance._nightCapable, in env);
 
+            int ownerUid = __instance._baseObject != null ? __instance._baseObject.UniqueID : 0;
             if (!eval.Allowed)
             {
                 __result = false;
-                LaserSeekerHelpers.CountFailure(eval.Flags);
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetObject.UniqueID, eval.Flags);
+            }
+            else
+            {
+                LaserSeekerHelpers.ClearFailure(ownerUid, targetObject.UniqueID);
             }
         }
     }
@@ -133,6 +143,7 @@ namespace SPEAR.Seeker.Patches
                     eval.WorstCloudRelation);
             }
 
+            int ownerUid = __instance._baseObject != null ? __instance._baseObject.UniqueID : 0;
             if (guidingWeapon != null)
             {
                 LaserSeekerHelpers.RecordLaserTelemetry(
@@ -147,13 +158,14 @@ namespace SPEAR.Seeker.Patches
 
             if (!eval.Allowed)
             {
-                LaserSeekerHelpers.CountFailure(eval.Flags);
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetObject.UniqueID, eval.Flags);
                 if (guidingWeapon != null)
                     guidingWeapon.ConnectionLost.Value = true;
                 __result = false;
                 return false;
             }
 
+            LaserSeekerHelpers.ClearFailure(ownerUid, targetObject.UniqueID);
             return true;
         }
     }
@@ -246,16 +258,234 @@ namespace SPEAR.Seeker.Patches
                 flags,
                 eval.Allowed);
 
+            int ownerUid = des._baseObject != null ? des._baseObject.UniqueID : 0;
+            int targetUid = targetObj != null ? targetObj.UniqueID : 0;
             if (!eval.Allowed)
-                LaserSeekerHelpers.CountFailure(flags);
+                LaserSeekerHelpers.RecordFailure(ownerUid, targetUid, flags);
+            else
+                LaserSeekerHelpers.ClearFailure(ownerUid, targetUid);
 
             __result = eval.Allowed;
             return false;
         }
     }
 
+    /// <summary>
+    /// Prevents manual "Designate with Laser" orders from latching a channel onto a target
+    /// when clouds, fog/weather, or daylight-only night limits block every eligible pod on the unit.
+    /// Turning OFF an existing designation (StopLaser) always passes through untouched.
+    /// </summary>
+    [HarmonyPatch(typeof(HighlightWithLaserTask), "OnExecute")]
+    internal static class HighlightWithLaserTaskPatch
+    {
+        private static readonly AccessTools.FieldRef<ExtActionTask, ObjectBase> BaseObjectRef =
+            AccessTools.FieldRefAccess<ExtActionTask, ObjectBase>("_baseObject");
+        private static readonly MethodInfo FinishMethod =
+            AccessTools.Method(typeof(HighlightWithLaserTask), "finish");
+
+        [HarmonyPrefix]
+        private static bool Prefix(HighlightWithLaserTask __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || BaseObjectRef == null)
+                return true;
+
+            ObjectBase source = BaseObjectRef(__instance);
+            ObjectBase target = __instance._targetObject;
+            if (source == null || target == null || source._obp == null || target._isLasedByTrigger)
+                return true;
+
+            // Never block turning OFF an existing laser designation.
+            if (source._obp._laserSystems != null)
+            {
+                for (int i = 0; i < source._obp._laserSystems.Count; i++)
+                {
+                    SensorSystemLaserDesignator ls = source._obp._laserSystems[i];
+                    if (ls != null && ls._associatedTargets != null && ls._associatedTargets.Contains(target))
+                        return true;
+                }
+            }
+
+            if (source._obp._sensorSystems == null)
+                return true;
+
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            Vector3 targetPos = target.transform.position;
+            if (!source.isAirTarget())
+                targetPos.y += 0.024f;
+            float tgtAltM = Mathf.Max(0f, targetPos.y * SpearUnits.MetersPerUnity);
+
+            bool anyEligiblePod = false;
+            bool anyAllowed = false;
+            OpticalStatusFlags blockFlags = OpticalStatusFlags.None;
+
+            for (int i = 0; i < source._obp._sensorSystems.Count; i++)
+            {
+                if (source._obp._sensorSystems[i] is not SensorSystemLaserDesignator des ||
+                    !des.IsOn.Value || des.Inoperable.Value || des._mountObject == null)
+                    continue;
+
+                Vector3 desPos = des.SensorPosition;
+                float distU = Vector3.Distance(targetPos, desPos);
+                if (distU > des._maxRange)
+                    continue;
+
+                if (!des.IsObjectInFOV(desPos, des._mountObject.transform.forward, targetPos))
+                    continue;
+
+                anyEligiblePod = true;
+                float slantM = distU * SpearUnits.MetersPerUnity;
+                float desAltM = Mathf.Max(0f, desPos.y * SpearUnits.MetersPerUnity);
+                LaserLinkEvalResult eval = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(
+                    slantM, desAltM, tgtAltM, des._nightCapable, in env);
+
+                if (eval.Allowed)
+                {
+                    anyAllowed = true;
+                    break;
+                }
+                blockFlags |= eval.Flags;
+            }
+
+            if (anyEligiblePod && !anyAllowed)
+            {
+                LaserSeekerHelpers.RecordFailure(source.UniqueID, target.UniqueID, blockFlags);
+                if (__instance._displayOrderText)
+                {
+                    string reason = LaserSeekerHelpers.DescribeBlockReason(blockFlags);
+                    string msg = string.IsNullOrEmpty(reason)
+                        ? Singleton<LanguageResourceHandler>.Instance.getText("OrderLog", "CannotLaser")
+                        : $"Cannot laser — {reason}";
+                    Globals._mainGameViewModel?.RaiseAlert(source, target, msg);
+                    Singleton<VoiceMessage>.Instance?.PlayVoiceSequence("CannotLaser", source, target.GetMapContactID());
+                }
+                FinishMethod?.Invoke(__instance, null);
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Surfaces the specific optical block reason ("Laser blocked by overcast clouds", etc.)
+    /// in the weapon hardpoint/launcher tooltip instead of vanilla's generic "Laser can not paint target".
+    /// </summary>
+    [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.GetStatus))]
+    internal static class WeaponSystemLaserStatusPatch
+    {
+        private static string _cachedVanillaText;
+
+        [HarmonyPostfix]
+        private static void Postfix(WeaponSystem __instance, ref string __result)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || string.IsNullOrEmpty(__result))
+                return;
+
+            if (__instance._engageState != WeaponSystem.EngageState.LaserCantPaintTarget)
+                return;
+
+            ObjectBase owner = __instance._baseObject;
+            ObjectBase target = __instance._targetObject;
+            if (owner == null || target == null)
+                return;
+
+            if (!LaserSeekerHelpers.TryGetActiveBlockReason(owner.UniqueID, target.UniqueID, out OpticalStatusFlags flags))
+                return;
+
+            string reason = LaserSeekerHelpers.DescribeBlockReason(flags);
+            if (string.IsNullOrEmpty(reason))
+                return;
+
+            if (_cachedVanillaText == null && Singleton<LanguageResourceHandler>.InstanceExists())
+                _cachedVanillaText = Singleton<LanguageResourceHandler>.Instance.getText("Status", "Weapon_LaserCantPaintTarget");
+
+            if (!string.IsNullOrEmpty(_cachedVanillaText) && __result.Contains(_cachedVanillaText))
+            {
+                __result = __result.Replace(_cachedVanillaText, reason);
+            }
+        }
+    }
+
     internal static class LaserSeekerHelpers
     {
+        private struct FailureEntry
+        {
+            internal OpticalStatusFlags ReasonBucket;
+            internal OpticalStatusFlags RawFlags;
+            internal double LastSeenTime;
+        }
+
+        // Deduplicates per-tick CanLaserHitTarget retries into unique blocked engagements per (owner, target).
+        private static readonly Dictionary<long, FailureEntry> _activeFailures = new Dictionary<long, FailureEntry>(32);
+
+        internal static void ClearFailureState()
+        {
+            _activeFailures.Clear();
+        }
+
+        internal static void RecordFailure(int ownerUid, int targetUid, OpticalStatusFlags flags)
+        {
+            OpticalStatusFlags bucket = NormalizeReasonBucket(flags);
+            if (bucket == OpticalStatusFlags.None)
+                return;
+
+            long key = MakeKey(ownerUid, targetUid);
+            double now = GameTime.missionElapsedTime;
+            bool isNewTransition = true;
+            if (_activeFailures.TryGetValue(key, out FailureEntry existing))
+            {
+                if (existing.ReasonBucket == bucket && (now - existing.LastSeenTime) <= 10.0)
+                    isNewTransition = false;
+            }
+
+            _activeFailures[key] = new FailureEntry
+            {
+                ReasonBucket = bucket,
+                RawFlags = flags,
+                LastSeenTime = now
+            };
+
+            if (!isNewTransition)
+                return;
+
+            if (bucket == OpticalStatusFlags.DayOnlyPodNight)
+                SeekerStateManager.LaserDayOnlyBlockedEvents++;
+            else if (bucket == OpticalStatusFlags.CloudBlocked)
+                SeekerStateManager.LaserCloudBlockedEvents++;
+            else if (bucket == OpticalStatusFlags.WeatherAttenuated)
+                SeekerStateManager.LaserWeatherBlockedEvents++;
+        }
+
+        internal static void ClearFailure(int ownerUid, int targetUid)
+        {
+            long key = MakeKey(ownerUid, targetUid);
+            _activeFailures.Remove(key);
+        }
+
+        internal static bool TryGetActiveBlockReason(int ownerUid, int targetUid, out OpticalStatusFlags flags)
+        {
+            long key = MakeKey(ownerUid, targetUid);
+            if (_activeFailures.TryGetValue(key, out FailureEntry entry) &&
+                (GameTime.missionElapsedTime - entry.LastSeenTime) <= 5.0)
+            {
+                flags = entry.RawFlags;
+                return true;
+            }
+            flags = OpticalStatusFlags.None;
+            return false;
+        }
+
+        internal static string DescribeBlockReason(OpticalStatusFlags flags)
+        {
+            if ((flags & OpticalStatusFlags.DayOnlyPodNight) != 0)
+                return "Day-only laser pod (night)";
+            if ((flags & OpticalStatusFlags.CloudBlocked) != 0)
+                return "Laser blocked by overcast clouds";
+            if ((flags & OpticalStatusFlags.WeatherAttenuated) != 0)
+                return "Laser blocked by weather/fog";
+            return string.Empty;
+        }
+
         internal static void RecordLaserTelemetry(
             WeaponBase weapon,
             string targetName,
@@ -289,14 +519,18 @@ namespace SPEAR.Seeker.Patches
             }
         }
 
-        internal static void CountFailure(OpticalStatusFlags flags)
+        private static OpticalStatusFlags NormalizeReasonBucket(OpticalStatusFlags flags)
         {
             if ((flags & OpticalStatusFlags.DayOnlyPodNight) != 0)
-                SeekerStateManager.LaserDayOnlyBlockedEvents++;
-            else if ((flags & OpticalStatusFlags.CloudBlocked) != 0)
-                SeekerStateManager.LaserCloudBlockedEvents++;
-            else if ((flags & OpticalStatusFlags.WeatherAttenuated) != 0)
-                SeekerStateManager.LaserWeatherBlockedEvents++;
+                return OpticalStatusFlags.DayOnlyPodNight;
+            if ((flags & OpticalStatusFlags.CloudBlocked) != 0)
+                return OpticalStatusFlags.CloudBlocked;
+            if ((flags & OpticalStatusFlags.WeatherAttenuated) != 0)
+                return OpticalStatusFlags.WeatherAttenuated;
+            return OpticalStatusFlags.None;
         }
+
+        private static long MakeKey(int ownerUid, int targetUid) =>
+            ((long)ownerUid << 32) | (uint)targetUid;
     }
 }
