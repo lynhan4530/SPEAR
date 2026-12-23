@@ -2,7 +2,7 @@
 
 **SPEAR** is a unified, physics-first realism overhaul for *Sea Power: Naval Combat in the Missile Age*. Built around a single zero-allocation core engine (`SPEAR.Game.dll`) with **zero `.ini` file overrides**, SPEAR integrates **DynamicRCS**, **DynamicIR**, **CEC**, **DynamicEW**, **Radar**, **Seeker**, and **CIC** into one cohesive, Workshop-friendly simulation pipeline.
 
-> **[Full Player Documentation & Manuals (GitHub Wiki)](https://github.com/lynhan4530/SPEAR/wiki)** · **[Getting Started](https://github.com/lynhan4530/SPEAR/wiki/Getting-Started)** · **[Changelog](CHANGELOG.md)** · **[License](LICENSE)**
+> **[Full Player Documentation & Manuals (GitHub Wiki)](https://github.com/lynhan4530/SPEAR/wiki)** · **[Getting Started](https://github.com/lynhan4530/SPEAR/wiki/Getting-Started)** · **[Changelog](CHANGELOG.md)** · **[License (GPLv3)](LICENSE)**
 
 ---
 
@@ -23,7 +23,7 @@ Every active subsystem has dedicated plain-English player manuals on the **[SPEA
 ### Designed for Broad Mod Compatibility
 - **Zero `.ini` overrides:** New Workshop ships, aircraft, radars, jammers, and missiles are auto-classified at runtime, with optional `*_profiles.ini` override templates for mod authors.
 - **Dynamic Campaign Mod (DCM) friendly:** Built-in zero-GC compatibility guard yields macro jammer positioning and ON/OFF holds to **Dynamic Campaign Mod**, **Pacific 2027**, and **Ninesix's BDC Tweaks** while keeping SPEAR's directional EW physics, Surge, C2 Attack, and ELINT active.
-- **Safe transition from standalone mods:** Disable standalone *SP_DynamicRCS*, *DynamicIR*, *CEC_mod*, and *DynamicEW* for the full integrated pipeline. Existing standalone settings migrate automatically on first launch; if any standalone stays enabled, SPEAR cleanly yields that pillar to it.
+- **Supersedes the 4 legacy standalone mods (deprecated):** *SP_DynamicRCS*, *DynamicIR*, *CEC_mod*, and *DynamicEW* are now **deprecated** and replaced by SPEAR—all active development and bug fixes live here. Unsubscribe/disable the old standalones when switching to SPEAR; your existing standalone settings migrate automatically on first launch (and if any standalone is accidentally left enabled, SPEAR safely yields that module to avoid double-patching).
 
 ---
 
@@ -31,7 +31,7 @@ Every active subsystem has dedicated plain-English player manuals on the **[SPEA
 
 1. Install required dependencies for *Sea Power*: **BepInEx 5.4.x**, **Harmony 2.2**, and **Keel**.
 2. Subscribe on Steam Workshop *(or for local builds, copy `dist/SPEAR` into `Sea Power_Data/StreamingAssets/SPEAR` with the game closed)*.
-3. Enable **SPEAR** in the *Sea Power* mod manager, disable the four standalone mods if previously installed, and **restart the game**.
+3. Enable **SPEAR** in the *Sea Power* mod manager, **unsubscribe/disable** the four deprecated standalone mods if previously installed, and **restart the game**.
 
 See **[Getting Started](https://github.com/lynhan4530/SPEAR/wiki/Getting-Started)** for load order, configuration migration, mod compatibility, and troubleshooting.
 
@@ -85,10 +85,11 @@ Pass `-GameDir "<path>"` if *Sea Power* is not in the default Steam library path
 
 ---
 
-## Bug Reports & Contributing
+## Bug Reports, Contributing & License
 
 - **Found a bug?** Please check the **[GitHub Wiki](https://github.com/lynhan4530/SPEAR/wiki)** first, then open an issue on **[GitHub Issues](https://github.com/lynhan4530/SPEAR/issues)** with your `BepInEx/LogOutput.log`, active mod list, and steps to reproduce.
-- **License:** See [LICENSE](LICENSE).
+- **Contributing:** Pull requests and community contributions are welcome on GitHub.
+- **License:** SPEAR is free and open-source software licensed under the **[GNU General Public License v3.0 (GPLv3)](LICENSE)**. You are free to inspect, modify, and redistribute it under the terms of the GPLv3, provided that attribution is preserved and any redistributed changes remain open source under GPLv3.
 
 ---
 

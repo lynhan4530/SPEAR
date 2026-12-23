@@ -37,7 +37,7 @@ SPEAR is deep — if you want to understand why a missile notched into clutter, 
 [list=1]
 [*]Ensure BepInEx, Harmony, and Keel are installed and working in [i]Sea Power[/i].
 [*]Subscribe to [b]SPEAR[/b] and enable it in your mod manager.
-[*][b]Disable the four standalone mods[/b] ([i]SP_DynamicRCS[/i], [i]DynamicIR[/i], [i]CEC_mod[/i], [i]DynamicEW[/i]) if you were previously using them — SPEAR includes all four and migrates your existing settings automatically. (If a standalone mod is left enabled, SPEAR automatically yields that module to avoid conflicts.)
+[*][b]Unsubscribe / disable the four deprecated standalone mods[/b] ([i]SP_DynamicRCS[/i], [i]DynamicIR[/i], [i]CEC_mod[/i], [i]DynamicEW[/i]). All four are superseded by SPEAR and no longer receive standalone updates — your existing standalone settings migrate automatically on first launch. (If a legacy standalone is accidentally left enabled, SPEAR safely yields that module to prevent conflicts.)
 [*]Restart [i]Sea Power[/i] cleanly after changing load order.
 [/list]
 
@@ -73,7 +73,7 @@ SPEAR is under active development. See the full roadmap on [url=https://github.c
 
 [hr][/hr]
 
-[h2]Bug Reports & Source Code[/h2]
+[h2]Bug Reports, Contributing & License[/h2]
 If you encounter a bug or realism discrepancy, please check the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] first and report issues on [url=https://github.com/lynhan4530/SPEAR/issues]GitHub Issues[/url] with your [i]BepInEx/LogOutput.log[/i], mod list, and repro steps.
 
-Full source code and automated build verification live on [url=https://github.com/lynhan4530/SPEAR]GitHub[/url].
+SPEAR is entirely open-source and hosted on [url=https://github.com/lynhan4530/SPEAR]GitHub[/url] under the [b]GNU General Public License v3.0 (GPLv3)[/b]. Contributions and pull requests are welcome; anyone is free to fork or modify SPEAR provided that attribution is preserved and distributed modifications remain open-source under GPLv3.

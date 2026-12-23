@@ -1,0 +1,16 @@
+[h1][DEPRECATED — SUPERSEDED BY SPEAR][/h1]
+[b]This standalone mod is deprecated and no longer receives updates.[/b]
+
+All features, bug fixes, and active development have been merged into [b][url=SPEAR_WORKSHOP_URL]SPEAR — Sea Power: Enhanced All-Domain Realism[/url][/b], which unifies [b]DynamicRCS[/b], [b]DynamicIR[/b], [b]CEC[/b], [b]DynamicEW[/b], [b]Radar[/b], [b]Seeker[/b], and [b]CIC[/b] into a single zero-override package with shared zero-GC performance and direct cross-system integration.
+
+[h2]How to Upgrade to SPEAR[/h2]
+[list=1]
+[*]Unsubscribe from (or disable) the four legacy standalone mods ([i]SP_DynamicRCS[/i], [i]DynamicIR[/i], [i]CEC_mod[/i], [i]DynamicEW[/i]).
+[*]Subscribe to and enable [b][url=SPEAR_WORKSHOP_URL]SPEAR[/url][/b] (requires BepInEx, Harmony, and Keel).
+[*]Restart [i]Sea Power[/i] — SPEAR automatically imports your existing standalone configuration on first launch!
+[/list]
+
+[b]Documentation & Guides:[/b] [url=https://github.com/lynhan4530/SPEAR/wiki]SPEAR GitHub Wiki[/url]
+[b]Source Code (GPLv3) & Roadmap:[/b] [url=https://github.com/lynhan4530/SPEAR]SPEAR on GitHub[/url]
+
+[hr][/hr]
