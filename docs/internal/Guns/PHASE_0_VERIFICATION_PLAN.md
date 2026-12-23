@@ -1,6 +1,6 @@
 # Guns and CIWS · Phase 0 verification plan
 
-**First review missions prepared · no results yet.** The decision is whether the first Guns release should correct ammunition accounting, director sharing, both, or neither. Preserve useful native behavior. A surprising result earns an investigation, never an automatic change to weapon effectiveness.
+**[Vanilla screening results](../../../tests/manual/SPEAR-Guns-00-Vanilla-Results.md) · SPEAR unrun.** The decision is whether the first Guns release should correct ammunition accounting, director sharing, both, or neither. Preserve useful native behavior. A surprising result earns an investigation, never an automatic change to weapon effectiveness.
 
 [Case sheet and blank scorecard](../../../tests/manual/SPEAR-Guns-00-Verification.md) · [Discovery and evidence](GUNS_DISCOVERY_AND_ANALYSIS.md) · [Roadmap](GUNS_ROADMAP.md)
 
