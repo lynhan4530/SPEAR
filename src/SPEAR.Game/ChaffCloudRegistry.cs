@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using SeaPower;
@@ -88,18 +89,35 @@ namespace SPEAR.Game.Chaff
         private static bool _sceneHooked;
         private static double _cachedWindTime = double.NegativeInfinity;
         private static Vec3 _cachedWindVelU;
+        private static double _lastPruneTime = double.NegativeInfinity;
 
         internal static bool IsActive => RadarPlugin.IsActive || SeekerPlugin.IsActive;
         internal static int ActiveCloudCount => _activeList.Count;
         internal static PassiveChaffCloudSnapshot[] PassiveSnapshots => _passiveSnapshots;
         internal static int PassiveSnapshotCount => _passiveSnapshotCount;
 
+        internal static bool EnableChaffClutter =>
+            _enableChaffClutterEntry?.Value ?? RadarConfig.EnableChaffClutter;
+
+        private static ConfigEntry<bool> _enableChaffClutterEntry;
+
+        internal static void PreloadCatalog(ManualLogSource logger)
+        {
+            if (Countermeasures.BuiltInCount == 0)
+                LoadEmbeddedCatalog(logger);
+        }
+
+        internal static void BindSharedConfig(ConfigEntry<bool> enableChaffClutterEntry)
+        {
+            _enableChaffClutterEntry = enableChaffClutterEntry;
+        }
+
         internal static void Initialize(ManualLogSource logger)
         {
             if (_harmony != null)
                 return;
 
-            LoadEmbeddedCatalog(logger);
+            PreloadCatalog(logger);
             _harmony = PillarHooks.Install("Chaff", OwnerId, typeof(ChaffCloudRegistry), logger, _patchErrors);
             if (_harmony == null)
                 return;
@@ -125,6 +143,8 @@ namespace SPEAR.Game.Chaff
             Countermeasures.Clear();
             _cachedWindTime = double.NegativeInfinity;
             _cachedWindVelU = default;
+            _lastPruneTime = double.NegativeInfinity;
+            _enableChaffClutterEntry = null;
 
             if (_harmony != null)
             {
@@ -136,13 +156,10 @@ namespace SPEAR.Game.Chaff
         private static void OnSceneUnloaded(Scene scene)
         {
             ClearAll();
-            _cachedWindTime = double.NegativeInfinity;
-            _cachedWindVelU = default;
         }
 
         private static void LoadEmbeddedCatalog(ManualLogSource logger)
         {
-            Countermeasures.Clear();
             try
             {
                 using Stream stream = typeof(ChaffCloudRegistry).Assembly
@@ -162,7 +179,11 @@ namespace SPEAR.Game.Chaff
 
         internal static void RecordCountermeasureIniFlags(string id, bool isAirDecoy, bool matchLauncherRcs)
         {
-            if (!string.IsNullOrEmpty(id))
+            if (string.IsNullOrEmpty(id))
+                return;
+            if (!isAirDecoy && !matchLauncherRcs)
+                _cmIniFlagsByAmmoName.Remove(id);
+            else
                 _cmIniFlagsByAmmoName[id] = new CountermeasureIniFlags(isAirDecoy, matchLauncherRcs);
         }
 
@@ -190,6 +211,9 @@ namespace SPEAR.Game.Chaff
             _activeList.Clear();
             _byUid.Clear();
             _passiveSnapshotCount = 0;
+            _cachedWindTime = double.NegativeInfinity;
+            _cachedWindVelU = default;
+            _lastPruneTime = double.NegativeInfinity;
 
             if (SeekerPlugin.IsActive)
                 ChaffCloudManager.ClearEntriesOnly();
@@ -200,9 +224,20 @@ namespace SPEAR.Game.Chaff
             _cmIniFlagsByAmmoName.Clear();
         }
 
+        internal static void EnsurePruned()
+        {
+            if (_activeList.Count == 0)
+                return;
+            double now = GameTime.missionElapsedTime;
+            if (!double.IsNegativeInfinity(_lastPruneTime) && now >= _lastPruneTime && (now - _lastPruneTime) < 1.0)
+                return;
+            _lastPruneTime = now;
+            PruneDead();
+        }
+
         internal static void RegisterLaunch(ChaffCloud cloud)
         {
-            if (cloud == null || cloud._ap == null)
+            if (cloud == null || cloud.IsDestroyed || cloud._ap == null)
                 return;
 
             int uid = cloud.UniqueID;
@@ -226,22 +261,26 @@ namespace SPEAR.Game.Chaff
                 rawMaxRcs);
 
             float launcherRefRcs = isAirborne ? 15f : 8000f;
-            if (launcher != null && launcher._sensorData != null && launcher._sensorData._maxRCS > 0.01f)
+            if (launcher != null && launcher._sensorData != null && float.IsFinite(launcher._sensorData._maxRCS) && launcher._sensorData._maxRCS > 0.01f)
                 launcherRefRcs = launcher._sensorData._maxRCS;
 
             // Deterministic port/starboard off-beam direction so ship salvos bloom cleanly away from the hull.
             Vector3 rightDir = launcher != null ? launcher.transform.right : cloud.transform.right;
             float sideSign = (uid & 1) == 0 ? 1f : -1f;
-            Vec3 offBeamDir = new Vec3(rightDir.x * sideSign, 0f, rightDir.z * sideSign);
+            Vec3 offBeamDir = SanitizeVec3(rightDir.x * sideSign, 0f, rightDir.z * sideSign);
 
             Vector3 spawnPos = launcher != null
                 ? launcher.transform.position
                 : cloud.transform.position;
+            if (!IsFinitePos(spawnPos) || spawnPos.y < -100f)
+                spawnPos = launcher != null && IsFinitePos(launcher.transform.position) ? launcher.transform.position : Vector3.zero;
+
             Vector3 launcherVel = launcher != null ? launcher.UnityVelocityVector : Vector3.zero;
             double now = GameTime.missionElapsedTime;
-            float lifeSec = cloud._ap._defensiveEffectTime > 0.5f ? cloud._ap._defensiveEffectTime : 60f;
-            Vec3 spawnPosU = new Vec3(spawnPos.x, spawnPos.y, spawnPos.z);
-            Vec3 launcherVelU = new Vec3(launcherVel.x, launcherVel.y, launcherVel.z);
+            float defTime = cloud._ap._defensiveEffectTime;
+            float lifeSec = float.IsFinite(defTime) && defTime > 0.5f ? defTime : 60f;
+            Vec3 spawnPosU = SanitizeVec3(spawnPos.x, Math.Max(0f, spawnPos.y), spawnPos.z);
+            Vec3 launcherVelU = SanitizeVec3(launcherVel.x, launcherVel.y, launcherVel.z);
 
             SharedChaffEntry entry = _pool.Count > 0 ? _pool.Pop() : new SharedChaffEntry();
             entry.Reset();
@@ -264,7 +303,11 @@ namespace SPEAR.Game.Chaff
 
             _byUid[uid] = entry;
             _activeList.Add(entry);
-            UpsertPassiveSnapshot(entry, ageSec: 0f);
+
+            // Delay passive radar snapshot publication until burst-center anchoring so a pre-burst
+            // launcher-origin cloud (d_c = 0 m) never self-blinds own-ship radar for 0.0..0.6 s.
+            if (entry.VanillaBurstAnchored)
+                UpsertPassiveSnapshot(entry, ageSec: 0f);
 
             if (SeekerPlugin.IsActive)
             {
@@ -291,15 +334,24 @@ namespace SPEAR.Game.Chaff
 
             // Leave vanilla's 3D chaff spawn & ParticleSystem FX 100% untouched.
             // Anchor SPEAR's logical RF radar cloud to vanilla's exact burst center.
+            // Guard against PoolManager's (0, -10000, 0) initial position when _numberOfEffects <= 2.
             int launchNum = RefLaunchNumber != null ? RefLaunchNumber(cloud) : 1;
             int totalEffects = RefNumberOfEffects != null ? RefNumberOfEffects(cloud) : 1;
             int midRound = Math.Max(1, (totalEffects - 1) / 2);
 
-            if (launchNum == midRound || totalEffects <= 1)
+            if (launchNum == midRound || totalEffects <= 2)
             {
                 Vector3 centerPos = cloud.transform.position;
+                if (!IsFinitePos(centerPos) || centerPos.y < -100f)
+                {
+                    if (cloud._launchPlatform != null && IsFinitePos(cloud._launchPlatform.transform.position))
+                        centerPos = cloud._launchPlatform.transform.position;
+                    else
+                        return;
+                }
+
                 cloud.setGeoPosition(Utils.worldPositionFromUnityToLongLat(centerPos, Globals._currentCenterTile));
-                Vec3 centerPosU = new Vec3(centerPos.x, centerPos.y, centerPos.z);
+                Vec3 centerPosU = SanitizeVec3(centerPos.x, Math.Max(0f, centerPos.y), centerPos.z);
                 entry.State.PositionU = centerPosU;
                 entry.State.LastUpdateTime = GameTime.missionElapsedTime;
                 entry.VanillaBurstAnchored = true;
@@ -324,10 +376,10 @@ namespace SPEAR.Game.Chaff
             }
 
             double now = GameTime.missionElapsedTime;
-            if (!double.IsNegativeInfinity(_cachedWindTime) && now < _cachedWindTime - 1e-4)
+            if ((!double.IsNegativeInfinity(_cachedWindTime) && now < _cachedWindTime - 1e-4)
+                || now < entry.State.LaunchTime - 1e-4)
             {
                 ClearAll();
-                _cachedWindTime = double.NegativeInfinity;
                 return;
             }
 
@@ -337,7 +389,7 @@ namespace SPEAR.Game.Chaff
 
             Vec3 windVelU = CaptureWindVelocityUnityPerSec(now);
             entry.State.LastUpdateTime = now;
-            float dt = (float)dtDouble;
+            float dt = (float)Math.Min(dtDouble, 0.5);
             float ageSec = (float)Math.Max(0.0, now - entry.State.LaunchTime);
 
             bool stepped = false;
@@ -348,17 +400,22 @@ namespace SPEAR.Game.Chaff
                     if (ageSec >= 0.6f)
                     {
                         Vector3 p = cloud.transform.position;
-                        entry.State.PositionU = new Vec3(p.x, p.y, p.z);
+                        if (!IsFinitePos(p) || p.y < -100f)
+                        {
+                            p = cloud._launchPlatform != null && IsFinitePos(cloud._launchPlatform.transform.position)
+                                ? cloud._launchPlatform.transform.position
+                                : new Vector3(entry.State.PositionU.X, entry.State.PositionU.Y, entry.State.PositionU.Z);
+                        }
+                        entry.State.PositionU = SanitizeVec3(p.x, Math.Max(0f, p.y), p.z);
                         entry.VanillaBurstAnchored = true;
                     }
                     else
                     {
                         entry.LastEffectiveRcsSqm = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in entry.State, ageSec);
-                        UpsertPassiveSnapshot(entry, ageSec);
                         if (SeekerPlugin.IsActive)
                         {
                             ChaffCloudManager.OnSharedPreAnchorTick(
-                                cloud.UniqueID, in entry.State, entry.LastEffectiveRcsSqm);
+                                cloud.UniqueID, in entry.State, entry.LastEffectiveRcsSqm, ageSec, dt, in windVelU);
                         }
                         return;
                     }
@@ -374,7 +431,8 @@ namespace SPEAR.Game.Chaff
             else
             {
                 Vector3 p = cloud.transform.position;
-                entry.State.PositionU = new Vec3(p.x, p.y, p.z);
+                if (IsFinitePos(p) && p.y >= -100f)
+                    entry.State.PositionU = new Vec3(p.x, p.y, p.z);
                 entry.LastEffectiveRcsSqm = 0f;
             }
 
@@ -390,23 +448,32 @@ namespace SPEAR.Game.Chaff
 
         internal static void ApplyRelocationAll(Vector3 deltaPos)
         {
+            if (!IsFinitePos(deltaPos))
+                return;
+
             Vec3 delta = new Vec3(deltaPos.x, deltaPos.y, deltaPos.z);
             double now = GameTime.missionElapsedTime;
             for (int i = 0; i < _activeList.Count; i++)
             {
                 SharedChaffEntry entry = _activeList[i];
-                if (entry.Cloud != null && !entry.Cloud.IsDestroyed)
+                if (entry.VanillaBurstAnchored && entry.Cloud != null && !entry.Cloud.IsDestroyed)
                 {
                     Vector3 p = entry.Cloud.transform.position;
-                    entry.State.PositionU = new Vec3(p.x, p.y, p.z);
+                    if (IsFinitePos(p) && p.y >= -100f)
+                        entry.State.PositionU = new Vec3(p.x, p.y, p.z);
+                    else
+                        entry.State.ApplyRelocation(in delta);
                 }
                 else
                 {
                     entry.State.ApplyRelocation(in delta);
                 }
 
-                float ageSec = (float)Math.Max(0.0, now - entry.State.LaunchTime);
-                UpsertPassiveSnapshot(entry, ageSec);
+                if (entry.VanillaBurstAnchored)
+                {
+                    float ageSec = (float)Math.Max(0.0, now - entry.State.LaunchTime);
+                    UpsertPassiveSnapshot(entry, ageSec);
+                }
             }
 
             if (SeekerPlugin.IsActive)
@@ -424,12 +491,15 @@ namespace SPEAR.Game.Chaff
 
             RemovePassiveSnapshot(entry);
             _byUid.Remove(cloudUid);
-            int idx = _activeList.IndexOf(entry);
-            if (idx >= 0)
+            for (int i = _activeList.Count - 1; i >= 0; i--)
             {
-                int last = _activeList.Count - 1;
-                _activeList[idx] = _activeList[last];
-                _activeList.RemoveAt(last);
+                if (_activeList[i].CloudUid == cloudUid)
+                {
+                    int last = _activeList.Count - 1;
+                    _activeList[i] = _activeList[last];
+                    _activeList.RemoveAt(last);
+                    break;
+                }
             }
             entry.Reset();
             if (_pool.Count < 128)
@@ -464,7 +534,7 @@ namespace SPEAR.Game.Chaff
 
         private static void UpsertPassiveSnapshot(SharedChaffEntry entry, float ageSec)
         {
-            if (!entry.IsPassiveEligible || entry.LastEffectiveRcsSqm <= 0.01f)
+            if (!entry.IsPassiveEligible || !entry.VanillaBurstAnchored || entry.LastEffectiveRcsSqm <= 0.01f)
             {
                 if (entry.PassiveSnapshotIndex >= 0)
                     RemovePassiveSnapshot(entry);
@@ -489,7 +559,9 @@ namespace SPEAR.Game.Chaff
                 ageSec,
                 entry.State.Profile.Kind);
 
-            if (entry.PassiveSnapshotIndex >= 0 && entry.PassiveSnapshotIndex < _passiveSnapshotCount)
+            if (entry.PassiveSnapshotIndex >= 0
+                && entry.PassiveSnapshotIndex < _passiveSnapshotCount
+                && _passiveSnapshotOwnerUids[entry.PassiveSnapshotIndex] == entry.CloudUid)
             {
                 _passiveSnapshots[entry.PassiveSnapshotIndex] = snap;
                 return;
@@ -511,7 +583,7 @@ namespace SPEAR.Game.Chaff
         private static void RemovePassiveSnapshot(SharedChaffEntry entry)
         {
             int idx = entry.PassiveSnapshotIndex;
-            if (idx < 0 || idx >= _passiveSnapshotCount)
+            if (idx < 0 || idx >= _passiveSnapshotCount || _passiveSnapshotOwnerUids[idx] != entry.CloudUid)
             {
                 entry.PassiveSnapshotIndex = -1;
                 return;
@@ -543,14 +615,18 @@ namespace SPEAR.Game.Chaff
             if (Singleton<CloudsManager>.InstanceExists())
             {
                 CloudsManager cm = Singleton<CloudsManager>.Instance;
-                windKnots = cm.GetWindSpeedInKnots();
+                float rawKt = cm.GetWindSpeedInKnots();
+                windKnots = float.IsFinite(rawKt) ? Math.Max(0f, rawKt) : 0f;
                 Vector3 wd = cm.GetWindDirectionVector();
-                windDirX = wd.x;
-                windDirZ = wd.z;
+                if (float.IsFinite(wd.x) && float.IsFinite(wd.z))
+                {
+                    windDirX = wd.x;
+                    windDirZ = wd.z;
+                }
             }
 
             float len = Mathf.Sqrt(windDirX * windDirX + windDirZ * windDirZ);
-            if (len > 1e-4f)
+            if (float.IsFinite(len) && len > 1e-4f)
             {
                 windDirX /= len;
                 windDirZ /= len;
@@ -561,11 +637,17 @@ namespace SPEAR.Game.Chaff
                 windDirZ = 0f;
             }
 
-            float speedU = Math.Max(0f, windKnots) * SpearUnits.UnityPerSecPerKnot;
+            float speedU = windKnots * SpearUnits.UnityPerSecPerKnot;
             _cachedWindVelU = new Vec3(windDirX * speedU, 0f, windDirZ * speedU);
             _cachedWindTime = now;
             return _cachedWindVelU;
         }
+
+        private static bool IsFinitePos(Vector3 v) =>
+            float.IsFinite(v.x) && float.IsFinite(v.y) && float.IsFinite(v.z);
+
+        private static Vec3 SanitizeVec3(float x, float y, float z) =>
+            new Vec3(float.IsFinite(x) ? x : 0f, float.IsFinite(y) ? y : 0f, float.IsFinite(z) ? z : 0f);
 
         [HarmonyPatch(typeof(AmmunitionParameters), "loadWeaponParameters", new[] { typeof(IniHandler) })]
         internal static class CountermeasureIniFlagsPatch
@@ -582,8 +664,7 @@ namespace SPEAR.Game.Chaff
                     || ini.readValue("ECM", "IsAirDecoy", false);
                 bool matchLauncherRcs = ini.readValue("AirDecoy", "MatchLauncherRCS", false)
                     || ini.readValue("ECM", "MatchLauncherRCS", false);
-                if (isAirDecoy || matchLauncherRcs)
-                    RecordCountermeasureIniFlags(__instance._ammunitionFileName, isAirDecoy, matchLauncherRcs);
+                RecordCountermeasureIniFlags(__instance._ammunitionFileName, isAirDecoy, matchLauncherRcs);
             }
         }
 

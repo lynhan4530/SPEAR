@@ -141,12 +141,19 @@ namespace SPEAR.Seeker.State
             entry.VanillaBurstAnchored = true;
         }
 
-        internal static void OnSharedPreAnchorTick(int cloudUid, in ChaffCloudPhysicsState state, float effectiveRcsSqm)
+        internal static void OnSharedPreAnchorTick(
+            int cloudUid,
+            in ChaffCloudPhysicsState state,
+            float effectiveRcsSqm,
+            float ageSec,
+            float dt,
+            in Vec3 windVelU)
         {
             if (!_byUid.TryGetValue(cloudUid, out ChaffCloudEntry entry))
                 return;
             entry.State = state;
             entry.LastEffectiveRcsSqm = effectiveRcsSqm;
+            StepIrDecoy(entry, ageSec, dt, in windVelU);
         }
 
         internal static void OnSharedStepped(
@@ -165,29 +172,36 @@ namespace SPEAR.Seeker.State
             entry.State = state;
             entry.LastEffectiveRcsSqm = effectiveRcsSqm;
             entry.VanillaBurstAnchored = vanillaBurstAnchored;
+            StepIrDecoy(entry, ageSec, dt, in windVelU);
+        }
 
-            // Step independent physical IR flare / ship IR decoy kinematics & burn curve.
+        private static void StepIrDecoy(ChaffCloudEntry entry, float ageSec, float rawDt, in Vec3 windVelU)
+        {
+            float dt = float.IsFinite(rawDt) ? Math.Min(Math.Max(0f, rawDt), 0.5f) : 0f;
             entry.IrBurnAgeSec = ageSec;
             if (entry.IrProfile.HasIrReturn)
             {
-                if (entry.IrProfile.DragCoeffPerSec > 0.01f)
+                if (dt > 0f)
                 {
-                    float dragFactor = (float)Math.Exp(-entry.IrProfile.DragCoeffPerSec * dt);
-                    float vx = windVelU.X + (entry.IrVelocityU.X - windVelU.X) * dragFactor;
-                    float vz = windVelU.Z + (entry.IrVelocityU.Z - windVelU.Z) * dragFactor;
-                    float vy = -entry.IrProfile.SinkSpeedMps * SpearUnits.UnityPerMeter;
-                    entry.IrVelocityU = new Vec3(vx, vy, vz);
-                    entry.IrPositionU = entry.IrPositionU + entry.IrVelocityU * dt;
-                    if (entry.IrPositionU.Y < 0f)
-                        entry.IrPositionU = new Vec3(entry.IrPositionU.X, 0f, entry.IrPositionU.Z);
-                }
-                else
-                {
-                    float vy = -entry.IrProfile.SinkSpeedMps * SpearUnits.UnityPerMeter;
-                    entry.IrVelocityU = new Vec3(windVelU.X, vy, windVelU.Z);
-                    entry.IrPositionU = entry.IrPositionU + entry.IrVelocityU * dt;
-                    if (entry.IrPositionU.Y < 0f)
-                        entry.IrPositionU = new Vec3(entry.IrPositionU.X, 0f, entry.IrPositionU.Z);
+                    if (entry.IrProfile.DragCoeffPerSec > 0.01f)
+                    {
+                        float dragFactor = (float)Math.Exp(-entry.IrProfile.DragCoeffPerSec * dt);
+                        float vx = windVelU.X + (entry.IrVelocityU.X - windVelU.X) * dragFactor;
+                        float vz = windVelU.Z + (entry.IrVelocityU.Z - windVelU.Z) * dragFactor;
+                        float vy = -entry.IrProfile.SinkSpeedMps * SpearUnits.UnityPerMeter;
+                        entry.IrVelocityU = new Vec3(vx, vy, vz);
+                        entry.IrPositionU = entry.IrPositionU + entry.IrVelocityU * dt;
+                        if (entry.IrPositionU.Y < 0f)
+                            entry.IrPositionU = new Vec3(entry.IrPositionU.X, 0f, entry.IrPositionU.Z);
+                    }
+                    else
+                    {
+                        float vy = -entry.IrProfile.SinkSpeedMps * SpearUnits.UnityPerMeter;
+                        entry.IrVelocityU = new Vec3(windVelU.X, vy, windVelU.Z);
+                        entry.IrPositionU = entry.IrPositionU + entry.IrVelocityU * dt;
+                        if (entry.IrPositionU.Y < 0f)
+                            entry.IrPositionU = new Vec3(entry.IrPositionU.X, 0f, entry.IrPositionU.Z);
+                    }
                 }
 
                 IrSeekerPhysicsMath.ComputeDecoyBandIntensity(
@@ -212,10 +226,18 @@ namespace SPEAR.Seeker.State
             for (int i = 0; i < _activeList.Count; i++)
             {
                 ChaffCloudEntry entry = _activeList[i];
-                if (entry.Cloud != null && !entry.Cloud.IsDestroyed)
-                    entry.State.PositionU = SeekerStateManager.ToVec3(entry.Cloud.transform.position);
+                if (entry.VanillaBurstAnchored && entry.Cloud != null && !entry.Cloud.IsDestroyed)
+                {
+                    Vector3 p = entry.Cloud.transform.position;
+                    if (float.IsFinite(p.x) && float.IsFinite(p.y) && float.IsFinite(p.z) && p.y >= -100f)
+                        entry.State.PositionU = SeekerStateManager.ToVec3(p);
+                    else
+                        entry.State.ApplyRelocation(in delta);
+                }
                 else
+                {
                     entry.State.ApplyRelocation(in delta);
+                }
                 entry.IrPositionU = entry.IrPositionU + delta;
             }
         }

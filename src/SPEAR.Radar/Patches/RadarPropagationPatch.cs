@@ -499,16 +499,24 @@ namespace SPEAR.Radar.Patches
                     RadarConfig.EnableElevationEnvelope);
 
                 RadarChaffEval chaffEval = RadarChaffEval.Neutral;
-                if (RadarConfig.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
+                if (ChaffCloudRegistry.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
                 {
-                    chaffEval = RadarChaffMath.EvaluateMonostatic(
-                        in RadarEvalScope.CurrentProfile,
-                        ChaffCloudRegistry.PassiveSnapshots,
-                        ChaffCloudRegistry.PassiveSnapshotCount,
-                        new Vec3(sPos.x, sPos.y, sPos.z),
-                        new Vec3(tPos.x, tPos.y, tPos.z),
-                        new Vec3(tVel.x, tVel.y, tVel.z),
-                        antennaEval.BroadenedBeamWidthDeg > 0.1f ? antennaEval.BroadenedBeamWidthDeg : nomBw);
+                    ChaffCloudRegistry.EnsurePruned();
+                    if (ChaffCloudRegistry.PassiveSnapshotCount > 0)
+                    {
+                        Vector3 sVel = ssr._baseObject != null ? ssr._baseObject.UnityVelocityVector : Vector3.zero;
+                        float rangeGateHalfM = RadarChaffMath.ResolveRangeGateHalfMeters(RadarEvalScope.CurrentProfile.SignalClass);
+                        chaffEval = RadarChaffMath.EvaluateMonostatic(
+                            in RadarEvalScope.CurrentProfile,
+                            ChaffCloudRegistry.PassiveSnapshots,
+                            ChaffCloudRegistry.PassiveSnapshotCount,
+                            new Vec3(sPos.x, sPos.y, sPos.z),
+                            new Vec3(sVel.x, sVel.y, sVel.z),
+                            new Vec3(tPos.x, tPos.y, tPos.z),
+                            new Vec3(tVel.x, tVel.y, tVel.z),
+                            antennaEval.BroadenedBeamWidthDeg > 0.1f ? antennaEval.BroadenedBeamWidthDeg : nomBw,
+                            rangeGateHalfM);
+                    }
                 }
 
                 RadarPropagationResult res = RadarPropagationMath.Evaluate(

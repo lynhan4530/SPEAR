@@ -42,9 +42,10 @@ namespace SPEAR.Core
 
         public bool IsEligible =>
             (Kind == RfCountermeasureKind.PassiveShipChaff || Kind == RfCountermeasureKind.PassiveAirChaff)
-            && EffectiveRcsSqm > 0.01f
-            && HorizontalRadiusMeters > 0.1f
-            && VerticalHalfHeightMeters > 0.1f;
+            && float.IsFinite(EffectiveRcsSqm) && EffectiveRcsSqm > 0.01f
+            && float.IsFinite(HorizontalRadiusMeters) && HorizontalRadiusMeters > 0.1f
+            && float.IsFinite(VerticalHalfHeightMeters) && VerticalHalfHeightMeters > 0.1f
+            && float.IsFinite(PositionU.X) && float.IsFinite(PositionU.Y) && float.IsFinite(PositionU.Z);
     }
 
     public readonly struct RadarChaffEval
@@ -79,14 +80,15 @@ namespace SPEAR.Core
 
     /// <summary>
     /// Pure zero-GC physics solver for passive chaff radar clutter, STC/sidelobe saturation,
-    /// Doppler rejection relative to live cloud drift velocity, and 3D ray-ellipsoid path attenuation.
-    /// Evaluates clouds symmetrically for friendly and enemy radars with no altitude shortcuts.
+    /// same-cell C/S masking, Doppler rejection relative to live cloud drift velocity, and
+    /// 3D ray-ellipsoid path attenuation. Evaluates clouds symmetrically for friendly and
+    /// enemy radars with no altitude shortcuts.
     /// </summary>
     public static class RadarChaffMath
     {
         private const float RadToDeg = 180f / MathF.PI;
-        private const float DegToRad = MathF.PI / 180f;
         private const float FourThirdsPi = (4f / 3f) * MathF.PI;
+        private const float TwoRearthInv = 1f / (2f * SpearUnits.EarthRadiusRadarMeters);
 
         // Calibrated against 07_Countermeasures.csv PeakRcsSqm (ship: 2,200-7,500 m^2, air: 22-45 m^2).
         // Bloomed 4,200 m^2 ship cloud (rH=200m, rV=55m, chord=400m) -> ~0.82 dB 1-way (~1.64 dB 2-way) in X-band.
@@ -95,10 +97,15 @@ namespace SPEAR.Core
         private const float MaxOneWayAttenDb = 16.0f;
         private const float MaxTwoWayAttenDb = 24.0f;
 
-        // Backscatter C/N calibration (dimensionless linear ratio) with STC near-range taper.
-        private const float BackscatterRefScale = 0.045f;
+        // Near-field STC-compressed C/N saturation scale and range-independent same-cell C/S scale.
+        private const float NearFieldCnScale = 0.045f;
+        private const float SameCellCsScale = 0.012f;
         private const float StcKneeMeters = 250.0f;
         private const float MaxLinearCnRatio = 250.0f;
+
+        // Gentle post-bloom turbulent dipole cloud expansion rate (capped at 1.6x bloomed radius).
+        private const float PostBloomExpansionPerSec = 0.015f;
+        private const float MaxPostBloomExpansion = 1.6f;
 
         public static bool IsPassiveChaffKind(RfCountermeasureKind kind) =>
             kind == RfCountermeasureKind.PassiveShipChaff || kind == RfCountermeasureKind.PassiveAirChaff;
@@ -126,6 +133,13 @@ namespace SPEAR.Core
             }
         }
 
+        public static RfBand ResolveEffectiveBand(in RadarProfile profile)
+        {
+            if (profile.Band != RfBand.Unknown)
+                return profile.Band;
+            return ClassifyBandFromWavelength(profile.WavelengthMeters);
+        }
+
         public static RfBand ClassifyBandFromWavelength(float wavelengthMeters)
         {
             if (!float.IsFinite(wavelengthMeters) || wavelengthMeters <= 0.0005f)
@@ -142,6 +156,18 @@ namespace SPEAR.Core
             return RfBand.Vhf;
         }
 
+        public static float ResolveRangeGateHalfMeters(RadarSignalClass signalClass)
+        {
+            switch (signalClass)
+            {
+                case RadarSignalClass.NonCoherentPulse: return 450f;
+                case RadarSignalClass.Mti: return 260f;
+                case RadarSignalClass.EarlyPulseDoppler: return 150f;
+                case RadarSignalClass.ModernDigitalPd: return 80f;
+                default: return 150f;
+            }
+        }
+
         public static void ComputeCloudSemiAxesMeters(
             RfCountermeasureKind kind,
             float ageSec,
@@ -152,16 +178,19 @@ namespace SPEAR.Core
             float safeBloom = bloomSec > 0.1f && float.IsFinite(bloomSec) ? bloomSec : 4.0f;
             float safeAge = MathF.Max(0f, float.IsFinite(ageSec) ? ageSec : 0f);
             float b = MathF.Sqrt(Clamp01(safeAge / safeBloom));
+            float postBloom = safeAge > safeBloom
+                ? MathF.Min(MaxPostBloomExpansion, 1.0f + PostBloomExpansionPerSec * (safeAge - safeBloom))
+                : 1.0f;
 
             if (kind == RfCountermeasureKind.PassiveAirChaff)
             {
-                horizontalRadiusMeters = 60f + 60f * b;
-                verticalHalfHeightMeters = 25f + 15f * b;
+                horizontalRadiusMeters = (60f + 60f * b) * postBloom;
+                verticalHalfHeightMeters = (25f + 15f * b) * postBloom;
             }
             else if (kind == RfCountermeasureKind.PassiveShipChaff)
             {
-                horizontalRadiusMeters = 100f + 100f * b;
-                verticalHalfHeightMeters = 35f + 20f * b;
+                horizontalRadiusMeters = (100f + 100f * b) * postBloom;
+                verticalHalfHeightMeters = (35f + 20f * b) * postBloom;
             }
             else
             {
@@ -171,7 +200,28 @@ namespace SPEAR.Core
         }
 
         /// <summary>
-        /// Computes exact elevation-angle bounds of a sea-clamped cloud from an observer position.
+        /// Volume (m^3) of the vertical-axis ellipsoid above the sea surface (y >= 0).
+        /// Uses the exact spherical-cap formula when the cloud settles partially below y = 0.
+        /// </summary>
+        public static float ComputeSeaClampedEllipsoidVolume(float rH, float rV, float centerAltMeters)
+        {
+            if (!(rH > 0.1f) || !(rV > 0.1f) || !float.IsFinite(rH) || !float.IsFinite(rV))
+                return 0f;
+            float fullVol = FourThirdsPi * rH * rH * rV;
+            float hC = MathF.Max(0f, SanitizeFinite(centerAltMeters));
+            if (hC >= rV)
+                return fullVol;
+
+            // Fraction of ellipsoid volume above plane y = 0: u = hC / rV in [0, 1].
+            // Integral from -u to 1 of (3/4)*(1 - s^2) ds = 0.5 + 0.75*u - 0.25*u^3.
+            float u = Clamp01(hC / rV);
+            float frac = 0.5f + 0.75f * u - 0.25f * u * u * u;
+            return fullVol * Clamp(frac, 0.5f, 1.0f);
+        }
+
+        /// <summary>
+        /// Computes exact elevation-angle bounds of a sea-clamped cloud from an observer position,
+        /// accounting for standard 4/3-earth radar horizon curvature dip at range.
         /// Returns false if horizontal distance is degenerate (&lt; 1 m).
         /// </summary>
         public static bool ComputeCloudElevationBoundsDeg(
@@ -182,8 +232,8 @@ namespace SPEAR.Core
             out float topElevDeg,
             out float horizDistMeters)
         {
-            float dx = cloudPosM.X - observerPosM.X;
-            float dz = cloudPosM.Z - observerPosM.Z;
+            float dx = SanitizeFinite(cloudPosM.X) - SanitizeFinite(observerPosM.X);
+            float dz = SanitizeFinite(cloudPosM.Z) - SanitizeFinite(observerPosM.Z);
             horizDistMeters = MathF.Sqrt(dx * dx + dz * dz);
             if (!float.IsFinite(horizDistMeters) || horizDistMeters < 1.0f)
             {
@@ -198,8 +248,9 @@ namespace SPEAR.Core
 
             float hTop = hC + rV;
             float hBot = MathF.Max(0f, hC - rV);
-            topElevDeg = MathF.Atan2(hTop - hS, horizDistMeters) * RadToDeg;
-            bottomElevDeg = MathF.Atan2(hBot - hS, horizDistMeters) * RadToDeg;
+            float dipRad = horizDistMeters * TwoRearthInv;
+            topElevDeg = (MathF.Atan2(hTop - hS, horizDistMeters) - dipRad) * RadToDeg;
+            bottomElevDeg = (MathF.Atan2(hBot - hS, horizDistMeters) - dipRad) * RadToDeg;
             return true;
         }
 
@@ -216,16 +267,22 @@ namespace SPEAR.Core
             float rV,
             float excludeEndCellMeters = 0f)
         {
-            if (rH <= 0.1f || rV <= 0.1f)
+            if (!(rH > 0.1f) || !(rV > 0.1f) || !float.IsFinite(rH) || !float.IsFinite(rV))
+                return 0f;
+            if (!float.IsFinite(cloudPosM.X) || !float.IsFinite(cloudPosM.Y) || !float.IsFinite(cloudPosM.Z))
+                return 0f;
+            if (!float.IsFinite(startPosM.X) || !float.IsFinite(startPosM.Y) || !float.IsFinite(startPosM.Z))
+                return 0f;
+            if (!float.IsFinite(endPosM.X) || !float.IsFinite(endPosM.Y) || !float.IsFinite(endPosM.Z))
                 return 0f;
 
-            float sx = SanitizeFinite(startPosM.X);
-            float sy = MathF.Max(0f, SanitizeFinite(startPosM.Y));
-            float sz = SanitizeFinite(startPosM.Z);
+            float sx = startPosM.X;
+            float sy = MathF.Max(0f, startPosM.Y);
+            float sz = startPosM.Z;
 
-            float dx = SanitizeFinite(endPosM.X) - sx;
-            float dy = MathF.Max(0f, SanitizeFinite(endPosM.Y)) - sy;
-            float dz = SanitizeFinite(endPosM.Z) - sz;
+            float dx = endPosM.X - sx;
+            float dy = MathF.Max(0f, endPosM.Y) - sy;
+            float dz = endPosM.Z - sz;
 
             float rayLen = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
             if (!float.IsFinite(rayLen) || rayLen < 1.0f)
@@ -239,9 +296,9 @@ namespace SPEAR.Core
                     return 0f;
             }
 
-            float cx = SanitizeFinite(cloudPosM.X);
-            float cy = MathF.Max(0f, SanitizeFinite(cloudPosM.Y));
-            float cz = SanitizeFinite(cloudPosM.Z);
+            float cx = cloudPosM.X;
+            float cy = MathF.Max(0f, cloudPosM.Y);
+            float cz = cloudPosM.Z;
 
             float ox = (sx - cx) / rH;
             float oy = (sy - cy) / rV;
@@ -292,10 +349,19 @@ namespace SPEAR.Core
             float rV,
             float chordMeters,
             float bandWeight)
+            => ComputeOneWayCloudAttenDb(effectiveRcsSqm, rH, rV, chordMeters, bandWeight, centerAltMeters: rV);
+
+        public static float ComputeOneWayCloudAttenDb(
+            float effectiveRcsSqm,
+            float rH,
+            float rV,
+            float chordMeters,
+            float bandWeight,
+            float centerAltMeters)
         {
-            if (effectiveRcsSqm <= 0.01f || chordMeters <= 0f || bandWeight <= 0f || rH <= 0.1f || rV <= 0.1f)
+            if (!(effectiveRcsSqm > 0.01f) || !(chordMeters > 0f) || !(bandWeight > 0f))
                 return 0f;
-            float volume = FourThirdsPi * rH * rH * rV;
+            float volume = ComputeSeaClampedEllipsoidVolume(rH, rV, centerAltMeters);
             if (volume <= 1f || !float.IsFinite(volume))
                 return 0f;
             float density = effectiveRcsSqm / volume;
@@ -362,20 +428,22 @@ namespace SPEAR.Core
 
         public static float ConvertOneWayDbToLegRangeMult(float oneWayDb, float minMult = 0.15f)
         {
+            float safeMin = float.IsFinite(minMult) ? Clamp(minMult, 0.01f, 1f) : 0.15f;
             if (!float.IsFinite(oneWayDb) || oneWayDb <= 0f)
                 return 1f;
             float clampedDb = MathF.Min(oneWayDb, MaxOneWayAttenDb);
             float mult = MathF.Pow(10f, -clampedDb / 20f);
-            return Clamp(mult, minMult, 1f);
+            return Clamp(mult, safeMin, 1f);
         }
 
         public static float ConvertOneWayDbToSymmetricRangeMult(float oneWayDb, float minMult = 0.40f)
         {
+            float safeMin = float.IsFinite(minMult) ? Clamp(minMult, 0.01f, 1f) : 0.40f;
             if (!float.IsFinite(oneWayDb) || oneWayDb <= 0f)
                 return 1f;
             float clampedDb = MathF.Min(oneWayDb, MaxOneWayAttenDb);
             float mult = MathF.Pow(10f, -clampedDb / 40f);
-            return Clamp(mult, minMult, 1f);
+            return Clamp(mult, safeMin, 1f);
         }
 
         /// <summary>
@@ -396,7 +464,7 @@ namespace SPEAR.Core
                 return 0f;
 
             float bandWeight = GetBandWeight(band);
-            if (bandWeight <= 0f)
+            if (!(bandWeight > 0f))
                 return 0f;
 
             float mPerU = SpearUnits.MetersPerUnity;
@@ -412,7 +480,7 @@ namespace SPEAR.Core
                     continue;
 
                 Vec3 cPosM = new Vec3(cloud.PositionU.X * mPerU, MathF.Max(0f, cloud.PositionU.Y * mPerU), cloud.PositionU.Z * mPerU);
-                float excludeDist = excludeTargetCellMarginMeters > 0f
+                float excludeDist = excludeTargetCellMarginMeters > 0f && float.IsFinite(excludeTargetCellMarginMeters)
                     ? cloud.HorizontalRadiusMeters + excludeTargetCellMarginMeters
                     : 0f;
 
@@ -422,7 +490,7 @@ namespace SPEAR.Core
                     continue;
 
                 totalDb += ComputeOneWayCloudAttenDb(
-                    cloud.EffectiveRcsSqm, cloud.HorizontalRadiusMeters, cloud.VerticalHalfHeightMeters, chordM, bandWeight);
+                    cloud.EffectiveRcsSqm, cloud.HorizontalRadiusMeters, cloud.VerticalHalfHeightMeters, chordM, bandWeight, cPosM.Y);
                 if (totalDb >= MaxOneWayAttenDb)
                     return MaxOneWayAttenDb;
             }
@@ -430,12 +498,6 @@ namespace SPEAR.Core
             return Clamp(totalDb, 0f, MaxOneWayAttenDb);
         }
 
-        /// <summary>
-        /// Evaluates monostatic passive chaff effects for a platform radar:
-        /// (1) same-cell / behind-cloud backscatter clutter with Doppler rejection vs. live cloud drift velocity,
-        /// (2) near-field STC-tapered saturation &amp; sidelobe noise floor elevation, and
-        /// (3) exact 3D ray-ellipsoid two-way path attenuation (never Doppler-rejected).
-        /// </summary>
         public static RadarChaffEval EvaluateMonostatic(
             in RadarProfile profile,
             PassiveChaffCloudSnapshot[] clouds,
@@ -445,17 +507,39 @@ namespace SPEAR.Core
             in Vec3 targetVelU,
             float beamWidthDeg,
             float targetRangeGateHalfMeters = 150f)
+            => EvaluateMonostatic(
+                in profile, clouds, cloudCount, in sensorPosU, default,
+                in targetPosU, in targetVelU, beamWidthDeg, targetRangeGateHalfMeters);
+
+        /// <summary>
+        /// Evaluates monostatic passive chaff effects for a platform radar:
+        /// (1) same-cell C/S masking (range-independent when cloud lies inside target cell),
+        /// (2) near-field STC-tapered saturation &amp; sidelobe noise floor elevation,
+        /// (3) Doppler rejection relative to own-ship &amp; live cloud drift velocity, and
+        /// (4) exact 3D ray-ellipsoid two-way path attenuation (never Doppler-rejected).
+        /// </summary>
+        public static RadarChaffEval EvaluateMonostatic(
+            in RadarProfile profile,
+            PassiveChaffCloudSnapshot[] clouds,
+            int cloudCount,
+            in Vec3 sensorPosU,
+            in Vec3 sensorVelU,
+            in Vec3 targetPosU,
+            in Vec3 targetVelU,
+            float beamWidthDeg,
+            float targetRangeGateHalfMeters = 150f)
         {
             if (clouds == null || cloudCount <= 0)
                 return RadarChaffEval.Neutral;
 
-            float bandWeight = GetBandWeight(profile.Band);
-            if (bandWeight <= 0f)
+            RfBand effBand = ResolveEffectiveBand(in profile);
+            float bandWeight = GetBandWeight(effBand);
+            if (!(bandWeight > 0f))
                 return RadarChaffEval.Neutral;
 
             float mPerU = SpearUnits.MetersPerUnity;
-            Vec3 sPosM = new Vec3(sensorPosU.X * mPerU, MathF.Max(0f, sensorPosU.Y * mPerU), sensorPosU.Z * mPerU);
-            Vec3 tPosM = new Vec3(targetPosU.X * mPerU, MathF.Max(0f, targetPosU.Y * mPerU), targetPosU.Z * mPerU);
+            Vec3 sPosM = new Vec3(SanitizeFinite(sensorPosU.X) * mPerU, MathF.Max(0f, SanitizeFinite(sensorPosU.Y) * mPerU), SanitizeFinite(sensorPosU.Z) * mPerU);
+            Vec3 tPosM = new Vec3(SanitizeFinite(targetPosU.X) * mPerU, MathF.Max(0f, SanitizeFinite(targetPosU.Y) * mPerU), SanitizeFinite(targetPosU.Z) * mPerU);
 
             float tDx = tPosM.X - sPosM.X;
             float tDy = tPosM.Y - sPosM.Y;
@@ -465,17 +549,36 @@ namespace SPEAR.Core
                 return RadarChaffEval.Neutral;
 
             float tHorizM = MathF.Sqrt(tDx * tDx + tDz * tDz);
-            float tElevDeg = tHorizM > 0.1f ? MathF.Atan2(tDy, tHorizM) * RadToDeg : (tDy >= 0f ? 90f : -90f);
+            float tDipRad = tHorizM * TwoRearthInv;
+            float tElevDeg = tHorizM > 0.1f
+                ? (MathF.Atan2(tDy, tHorizM) - tDipRad) * RadToDeg
+                : (tDy >= 0f ? 90f : -90f);
             float tDirHx = tHorizM > 0.1f ? tDx / tHorizM : 0f;
             float tDirHz = tHorizM > 0.1f ? tDz / tHorizM : 0f;
 
-            float halfBwDeg = MathF.Max(0.5f, (float.IsFinite(beamWidthDeg) && beamWidthDeg > 0.1f ? beamWidthDeg : 2.0f) * 0.5f);
+            float tLosX = tDx / rTargetM;
+            float tLosY = tDy / rTargetM;
+            float tLosZ = tDz / rTargetM;
+
+            float clampedBw = float.IsFinite(beamWidthDeg) && beamWidthDeg > 0.1f ? Clamp(beamWidthDeg, 0.5f, 90f) : 2.0f;
+            float halfBwDeg = clampedBw * 0.5f;
             float sidelobeGain = GetSidelobeLinearGain(in profile);
             float safeGateM = MathF.Max(25f, SanitizeFinite(targetRangeGateHalfMeters));
 
-            float tVxMps = SanitizeFinite(targetVelU.X) * mPerU;
-            float tVyMps = SanitizeFinite(targetVelU.Y) * mPerU;
-            float tVzMps = SanitizeFinite(targetVelU.Z) * mPerU;
+            // 2D fan-beam search radars have no elevation resolution inside their vertical fan;
+            // only 3D/phased-array/targeting radars resolve cloud elevation angle for backscatter clutter.
+            bool isFanBeam2D = !profile.Is3D
+                && profile.Antenna != RadarAntennaKind.Pesa
+                && profile.Antenna != RadarAntennaKind.Aesa;
+            float fanMaxElevDeg = profile.MaxElevationDeg > 5f ? profile.MaxElevationDeg : 45f;
+
+            float sVxMps = SanitizeFinite(sensorVelU.X) * mPerU;
+            float sVyMps = SanitizeFinite(sensorVelU.Y) * mPerU;
+            float sVzMps = SanitizeFinite(sensorVelU.Z) * mPerU;
+            float tRelVxMps = SanitizeFinite(targetVelU.X) * mPerU - sVxMps;
+            float tRelVyMps = SanitizeFinite(targetVelU.Y) * mPerU - sVyMps;
+            float tRelVzMps = SanitizeFinite(targetVelU.Z) * mPerU - sVzMps;
+            float vrTargetMps = tRelVxMps * tLosX + tRelVyMps * tLosY + tRelVzMps * tLosZ;
 
             float totalCn = 0f;
             float totalTwoWayDb = 0f;
@@ -496,66 +599,95 @@ namespace SPEAR.Core
                 if (!float.IsFinite(rCloudM))
                     continue;
 
-                float rCloudClampedM = MathF.Max(1.0f, rCloudM);
-
                 // (1) Two-way path attenuation along actual 3D ray-ellipsoid intersection.
-                float chordM = ComputeRayEllipsoidChordMeters(
-                    in sPosM, in tPosM, in cPosM, cloud.HorizontalRadiusMeters, cloud.VerticalHalfHeightMeters);
-                if (chordM > 0f)
+                if (totalTwoWayDb < MaxTwoWayAttenDb)
                 {
-                    intersectingCount++;
-                    totalTwoWayDb += 2.0f * ComputeOneWayCloudAttenDb(
-                        cloud.EffectiveRcsSqm, cloud.HorizontalRadiusMeters, cloud.VerticalHalfHeightMeters, chordM, bandWeight);
+                    float chordM = ComputeRayEllipsoidChordMeters(
+                        in sPosM, in tPosM, in cPosM, cloud.HorizontalRadiusMeters, cloud.VerticalHalfHeightMeters);
+                    if (chordM > 0f)
+                    {
+                        intersectingCount++;
+                        totalTwoWayDb += 2.0f * ComputeOneWayCloudAttenDb(
+                            cloud.EffectiveRcsSqm, cloud.HorizontalRadiusMeters, cloud.VerticalHalfHeightMeters, chordM, bandWeight, cPosM.Y);
+                        if (totalTwoWayDb > MaxTwoWayAttenDb)
+                            totalTwoWayDb = MaxTwoWayAttenDb;
+                    }
                 }
 
                 // (2) Backscatter clutter & near-field saturation:
+                // Skip degenerate clouds centered on top of the radar (< 1 m) to avoid false 360° blinding.
+                if (rCloudM < 1.0f || totalCn >= MaxLinearCnRatio)
+                    continue;
+
                 // Applies only when the cloud is at or in front of the target (within range gate).
                 if (rTargetM < rCloudM - safeGateM)
                     continue;
 
-                float azErrDeg = 0f;
-                float cloudAzHalfDeg = 90f;
-                bool inAzCone = true;
-                bool inElCone = true;
-
+                bool inAzCone;
+                bool inElCone;
                 if (ComputeCloudElevationBoundsDeg(in sPosM, in cPosM, cloud.VerticalHalfHeightMeters,
                     out float botElDeg, out float topElDeg, out float cHorizM))
                 {
-                    cloudAzHalfDeg = MathF.Atan2(cloud.HorizontalRadiusMeters, cHorizM) * RadToDeg;
+                    float sinArg = Clamp(cloud.HorizontalRadiusMeters / cHorizM, 0f, 1f);
+                    float cloudAzHalfDeg = MathF.Asin(sinArg) * RadToDeg;
+
                     if (tHorizM > 0.1f)
                     {
                         float cDirHx = cDx / cHorizM;
                         float cDirHz = cDz / cHorizM;
                         float dotH = Clamp(tDirHx * cDirHx + tDirHz * cDirHz, -1f, 1f);
-                        azErrDeg = MathF.Acos(dotH) * RadToDeg;
+                        float azErrDeg = MathF.Acos(dotH) * RadToDeg;
                         inAzCone = azErrDeg <= (halfBwDeg + cloudAzHalfDeg);
                     }
-                    inElCone = tElevDeg >= (botElDeg - halfBwDeg) && tElevDeg <= (topElDeg + halfBwDeg);
+                    else
+                    {
+                        // Overhead target: only clouds enveloping the zenith column lie in the beam.
+                        inAzCone = cHorizM <= cloud.HorizontalRadiusMeters;
+                    }
+
+                    inElCone = isFanBeam2D
+                        ? (botElDeg <= fanMaxElevDeg && topElDeg >= -10f)
+                        : (tElevDeg >= (botElDeg - halfBwDeg) && tElevDeg <= (topElDeg + halfBwDeg));
+                }
+                else
+                {
+                    // Cloud directly above/below radar mast: only targets looking near vertical enter mainbeam.
+                    inAzCone = tHorizM <= cloud.HorizontalRadiusMeters;
+                    inElCone = MathF.Abs(tElevDeg) >= (90f - MathF.Max(15f, halfBwDeg));
                 }
 
                 float angularGain = (inAzCone && inElCone) ? 1.0f : sidelobeGain;
 
-                // Doppler rejection vs. live cloud drift velocity along sensor->cloud LOS.
-                float losX = cDx / rCloudClampedM;
-                float losY = cDy / rCloudClampedM;
-                float losZ = cDz / rCloudClampedM;
-                float cVxMps = SanitizeFinite(cloud.VelocityU.X) * mPerU;
-                float cVyMps = SanitizeFinite(cloud.VelocityU.Y) * mPerU;
-                float cVzMps = SanitizeFinite(cloud.VelocityU.Z) * mPerU;
-                float vrTargetMps = tVxMps * losX + tVyMps * losY + tVzMps * losZ;
-                float vrCloudMps = cVxMps * losX + cVyMps * losY + cVzMps * losZ;
+                // True monostatic Doppler separation relative to own-ship velocity and live cloud drift.
+                float cLosX = cDx / rCloudM;
+                float cLosY = cDy / rCloudM;
+                float cLosZ = cDz / rCloudM;
+                float cRelVxMps = SanitizeFinite(cloud.VelocityU.X) * mPerU - sVxMps;
+                float cRelVyMps = SanitizeFinite(cloud.VelocityU.Y) * mPerU - sVyMps;
+                float cRelVzMps = SanitizeFinite(cloud.VelocityU.Z) * mPerU - sVzMps;
+                float vrCloudMps = cRelVxMps * cLosX + cRelVyMps * cLosY + cRelVzMps * cLosZ;
                 float relVrKt = (vrTargetMps - vrCloudMps) * SpearUnits.KnotsPerMps;
                 float dopplerFactor = ComputeDopplerClutterFactor(profile.SignalClass, relVrKt);
 
-                // Near-range STC taper avoids NaN/infinite 360° blindness at 70-150 m while keeping strong sector C/N.
-                float invEffRange = 1.0f / (rCloudClampedM + StcKneeMeters);
-                float stcWeight = (StcKneeMeters * invEffRange);
-                float rangeFactor = stcWeight * stcWeight; // smooth 1/R^2 STC-compressed backscatter envelope
+                // Combine near-field STC-compressed C/N saturation with range-independent same-cell C/S masking
+                // so a distant target hiding inside its own chaff cloud still masks NonCoherentPulse/MTI radars.
+                float invEffRange = 1.0f / (rCloudM + StcKneeMeters);
+                float stcWeight = StcKneeMeters * invEffRange;
+                float nearFieldCn = NearFieldCnScale * stcWeight * stcWeight;
 
-                // Mainbeam same-cell / chord intersection gets full weight; sidelobe saturation scales down sharply.
-                float cnContrib = BackscatterRefScale * cloud.EffectiveRcsSqm * bandWeight * angularGain * dopplerFactor * rangeFactor;
+                float rangeSepM = MathF.Abs(rTargetM - rCloudM);
+                float sameCellWindowM = safeGateM + cloud.HorizontalRadiusMeters;
+                float sameCellCs = (inAzCone && inElCone && rangeSepM <= sameCellWindowM)
+                    ? SameCellCsScale * (1.0f - rangeSepM / MathF.Max(1f, sameCellWindowM))
+                    : 0f;
+
+                float cnContrib = (nearFieldCn + sameCellCs) * cloud.EffectiveRcsSqm * bandWeight * angularGain * dopplerFactor;
                 if (cnContrib > 0f && float.IsFinite(cnContrib))
+                {
                     totalCn += cnContrib;
+                    if (totalCn > MaxLinearCnRatio)
+                        totalCn = MaxLinearCnRatio;
+                }
             }
 
             totalCn = Clamp(totalCn, 0f, MaxLinearCnRatio);

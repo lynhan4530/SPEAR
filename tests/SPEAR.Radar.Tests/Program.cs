@@ -1429,6 +1429,96 @@ namespace SPEAR.Radar.Tests
             float spyDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(driftingCloud, 1, in sPosU, in behindTargetU, RfBand.S);
             Assert(spgDb > spyDb * 2.5f && RadarChaffMath.ConvertOneWayDbToLegRangeMult(spgDb) < RadarChaffMath.ConvertOneWayDbToLegRangeMult(spyDb),
                 $"X-band illuminator ({spgDb:F2} dB) must attenuate far more than S-band tracker ({spyDb:F2} dB)");
+
+            // 10. Regression checks for audit fixes:
+            // (a) Sea-clamped ellipsoid volume halves at sea surface (h_c = 0).
+            float fullVol = RadarChaffMath.ComputeSeaClampedEllipsoidVolume(100f, 40f, 40f);
+            float halfVol = RadarChaffMath.ComputeSeaClampedEllipsoidVolume(100f, 40f, 0f);
+            Assert(MathF.Abs(halfVol - 0.5f * fullVol) < 1f, "Sea-clamped volume at h_c=0 must equal 0.5x full ellipsoid");
+
+            // (b) Distant target hiding inside its OWN chaff cloud still masks NonCoherentPulse (range-independent C/S).
+            PassiveChaffCloudSnapshot[] distantSameCell = new[]
+            {
+                new PassiveChaffCloudSnapshot(20, new Vec3(15000f * uPerM, 30f * uPerM, 0f), default, 4200f, 4200f, 180f, 45f, 3.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Vec3 distantTargetU = new Vec3(15000f * uPerM, 20f * uPerM, 0f);
+            Vec3 shipVelZero = default;
+            RadarChaffEval distPulse = RadarChaffMath.EvaluateMonostatic(
+                in pulseX, distantSameCell, 1, in sPosU, in shipVelZero, in distantTargetU, in shipVelZero, 2.0f,
+                RadarChaffMath.ResolveRangeGateHalfMeters(pulseX.SignalClass));
+            Assert(distPulse.IsDegraded && distPulse.ClutterRangeMultiplier < 0.70f,
+                $"Distant same-cell chaff must still mask NonCoherentPulse radar, got x{distPulse.ClutterRangeMultiplier:F3}");
+
+            // (c) 2D fan-beam radar has no elevation resolution -> still suffers clutter inside its fan beam.
+            RadarProfile fan2D = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.X);
+            RadarProfile pen3D = RadarProfile.Create(RadarAntennaKind.Mechanical3D, RadarSignalClass.NonCoherentPulse, RfBand.X);
+            Vec3 offElTargetU = new Vec3(10000f * uPerM, 4500f * uPerM, 0f); // ~24 deg el above cloud at 100m/80m? Use cloud at 400m
+            PassiveChaffCloudSnapshot[] fanCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(21, new Vec3(400f * uPerM, 40f * uPerM, 0f), default, 4200f, 4200f, 150f, 40f, 2.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            RadarChaffEval fanEval = RadarChaffMath.EvaluateMonostatic(in fan2D, fanCloud, 1, in sPosU, in shipVelZero, in offElTargetU, in shipVelZero, 2.0f);
+            RadarChaffEval penEval = RadarChaffMath.EvaluateMonostatic(in pen3D, fanCloud, 1, in sPosU, in shipVelZero, in offElTargetU, in shipVelZero, 2.0f);
+            Assert(fanEval.ClutterRangeMultiplier < penEval.ClutterRangeMultiplier,
+                $"2D fan-beam ({fanEval.ClutterRangeMultiplier:F3}) must suffer more elevation-overlapping chaff clutter than 3D radar ({penEval.ClutterRangeMultiplier:F3})");
+
+            // (d) Post-bloom turbulent expansion grows radius cleanly during decay without exceeding 1.6x.
+            RadarChaffMath.ComputeCloudSemiAxesMeters(RfCountermeasureKind.PassiveShipChaff, 2.5f, 2.5f, out float bloomRh, out _);
+            RadarChaffMath.ComputeCloudSemiAxesMeters(RfCountermeasureKind.PassiveShipChaff, 30.0f, 2.5f, out float agedRh, out _);
+            RadarChaffMath.ComputeCloudSemiAxesMeters(RfCountermeasureKind.PassiveShipChaff, 120.0f, 2.5f, out float capRh, out _);
+            Assert(agedRh > bloomRh && capRh <= bloomRh * 1.601f,
+                $"Post-bloom expansion must grow then cap at 1.6x (bloom={bloomRh:F1}, aged={agedRh:F1}, cap={capRh:F1})");
+
+            // (e) Exact additive power-sum combiner must NOT double-penalize when clutter/jamming already dominates.
+            float rBase = 50000f;
+            float rJammed = 20000f;
+            float rComb = RadarPropagationMath.CombinePowerSumRangeMeters(rBase, rJammed, 1.0f, 10.0f);
+            float rNaiveMult = rJammed * MathF.Pow(11f, -0.25f);
+            Assert(rComb > rNaiveMult && rComb <= rJammed,
+                $"Additive power-sum ({rComb:F0}m) must exceed naive multiplication ({rNaiveMult:F0}m) while staying <= rJam ({rJammed:F0}m)");
+
+            // (f) NaN position cloud is rejected as ineligible (never teleports to origin) and degenerate rCloud < 1m does not 360-blind.
+            PassiveChaffCloudSnapshot[] nanCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(22, new Vec3(float.NaN, 0f, 0f), default, 4200f, 4200f, 150f, 45f, 1.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Assert(!nanCloud[0].IsEligible && RadarChaffMath.EvaluateOneWayPathAttenuationDb(nanCloud, 1, in sPosU, in behindTargetU, RfBand.X) == 0f,
+                "NaN-position cloud must be ineligible");
+
+            PassiveChaffCloudSnapshot[] onMastCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(23, sPosU, default, 4200f, 4200f, 150f, 45f, 1.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            RadarChaffEval onMastEval = RadarChaffMath.EvaluateMonostatic(in pulseX, onMastCloud, 1, in sPosU, in shipVelZero, in behindTargetU, in shipVelZero, 2.0f);
+            Assert(onMastEval.ClutterRangeMultiplier == 1f, "Degenerate cloud at rCloud < 1m must not trigger 360-degree clutter blinding");
+
+            // (g) NaN minMult safely clamped; Unknown band falls back to wavelength.
+            Assert(float.IsFinite(RadarChaffMath.ConvertOneWayDbToLegRangeMult(3.0f, float.NaN)),
+                "ConvertOneWayDbToLegRangeMult must sanitize NaN minMult");
+            RadarProfile unknownBandX = RadarProfile.Create(RadarAntennaKind.Mechanical2D, RadarSignalClass.NonCoherentPulse, RfBand.Unknown, 0.03f);
+            Assert(RadarChaffMath.ResolveEffectiveBand(in unknownBandX) == RfBand.X,
+                "Unknown band with 0.03m wavelength must resolve to X-band");
+
+            // (h) Moving airborne radar velocity (own-ship frame) stays consistent with co-moving target & cloud.
+            Vec3 fighterVel = new Vec3(500f * uPerKt, 0f, 0f);
+            Vec3 coMovingCloudPos = new Vec3(500f * uPerM, 25f * uPerM, 100f * uPerM);
+            PassiveChaffCloudSnapshot[] airCloud = new[]
+            {
+                new PassiveChaffCloudSnapshot(24, coMovingCloudPos, fighterVel, 4200f, 4200f, 150f, 45f, 1.0f, RfCountermeasureKind.PassiveShipChaff)
+            };
+            Vec3 coMovingTargetU = new Vec3(5000f * uPerM, 25f * uPerM, 100f * uPerM);
+            RadarChaffEval airborneAesa = RadarChaffMath.EvaluateMonostatic(in aesaX, airCloud, 1, in sPosU, in fighterVel, in coMovingTargetU, in fighterVel, 2.0f);
+            Assert(airborneAesa.ClutterRangeMultiplier < 0.70f,
+                $"Co-moving airborne target and cloud must have ~0 relative Doppler even at 500kt, got x{airborneAesa.ClutterRangeMultiplier:F3}");
+
+            // (i) Range gate helper scales monotonically with signal processing class.
+            Assert(RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.NonCoherentPulse)
+                > RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.Mti)
+                && RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.Mti)
+                > RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.EarlyPulseDoppler)
+                && RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.EarlyPulseDoppler)
+                > RadarChaffMath.ResolveRangeGateHalfMeters(RadarSignalClass.ModernDigitalPd),
+                "Pulse range-gate half-widths must tighten from Pulse -> MTI -> EarlyPD -> ModernDigitalPd");
         }
 
         private static void TestNaNAndZeroGc()

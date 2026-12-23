@@ -102,7 +102,7 @@ namespace SPEAR.Seeker.UI
             GUILayout.Label("Target", GUILayout.Width(100f));
             GUILayout.Label("Rng/Alt", GUILayout.Width(90f));
             GUILayout.Label("LD/Notch", GUILayout.Width(135f));
-            GUILayout.Label("MP/Glint", GUILayout.Width(125f));
+            GUILayout.Label("MP/Glint", GUILayout.Width(145f));
             GUILayout.Label("Retain", GUILayout.Width(65f));
             GUILayout.EndHorizontal();
 
@@ -190,7 +190,7 @@ namespace SPEAR.Seeker.UI
                     GUILayout.Label(rec.TargetName, GUILayout.Width(100f));
                     GUILayout.Label($"{rec.SlantRangeNm:F1}nm/{rec.TargetAltMeters:F0}m", GUILayout.Width(90f));
                     GUILayout.Label(ldText, GUILayout.Width(135f));
-                    GUILayout.Label(mpText, GUILayout.Width(125f));
+                    GUILayout.Label(mpText, GUILayout.Width(145f));
                     GUILayout.Label($"{(eval.EffectiveHitRetention > 0f ? eval.EffectiveHitRetention : 1f) * 100f:F0}%", GUILayout.Width(65f));
                     GUILayout.EndHorizontal();
                 }

@@ -465,17 +465,48 @@ namespace SPEAR.Core
             return MathF.Min(rNcj, MathF.Min(rClut, rJam));
         }
 
+        /// <summary>
+        /// Exact S/(N+C+J+C_chaff) power-sum range combiner: adds passive chaff clutter power
+        /// additively alongside receiver noise, look-down/sea clutter, and jamming rather than
+        /// double-penalizing an already clutter- or jammer-limited link.
+        /// </summary>
         public static float CombinePowerSumRangeMeters(
             float r0Meters,
             float rJamMeters,
             float clutterMult,
             float chaffClutterToNoiseRatio)
         {
-            float rNcj = CombinePowerSumRangeMeters(r0Meters, rJamMeters, clutterMult);
-            if (rNcj <= 0f || !float.IsFinite(chaffClutterToNoiseRatio) || chaffClutterToNoiseRatio <= 0f)
-                return rNcj;
-            float factor = MathF.Pow(1.0f + chaffClutterToNoiseRatio, -0.25f);
-            return MathF.Max(0f, SanitizeFinite(rNcj * Clamp(factor, 0.10f, 1.0f)));
+            float r0 = MathF.Max(0f, SanitizeFinite(r0Meters));
+            float rJam = MathF.Max(0f, SanitizeFinite(rJamMeters));
+            float chaffCn = float.IsFinite(chaffClutterToNoiseRatio) && chaffClutterToNoiseRatio > 0f
+                ? chaffClutterToNoiseRatio
+                : 0f;
+            if (chaffCn <= 0f)
+                return CombinePowerSumRangeMeters(r0, rJam, clutterMult);
+            if (r0 <= 1e-3f || rJam <= 1e-3f)
+                return 0f;
+
+            float cMult = Clamp(SanitizeFinite(clutterMult), 0.05f, 1f);
+            float rRef = MathF.Max(r0, rJam);
+            float rClut = rRef * cMult;
+
+            double invR0 = 1.0 / rRef;
+            double invRc = 1.0 / rClut;
+            double invRj = 1.0 / rJam;
+            double p0 = invR0 * invR0; p0 *= p0;
+            double pc = invRc * invRc; pc *= pc;
+            double pj = invRj * invRj; pj *= pj;
+            double pChaff = chaffCn * p0;
+            double sum = pc + pj - p0 + pChaff;
+            if (sum <= 0.0 || !double.IsFinite(sum))
+                return MathF.Min(rClut, rJam);
+
+            float rChaffOnly = rRef * MathF.Pow(1.0f + chaffCn, -0.25f);
+            float rNcj = (float)Math.Pow(sum, -0.25);
+            if (!float.IsFinite(rNcj))
+                return MathF.Min(rChaffOnly, MathF.Min(rClut, rJam));
+
+            return MathF.Max(0f, MathF.Min(rNcj, MathF.Min(rChaffOnly, MathF.Min(rClut, rJam))));
         }
 
         /// <summary>

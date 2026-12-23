@@ -379,7 +379,7 @@ namespace SPEAR.Seeker.Patches
             float illumAttenDb = 0f;
             float missileAttenDb = 0f;
             float chaffLegMult = 1f;
-            if (RadarConfig.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
+            if (ChaffCloudRegistry.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
             {
                 RfBand illumBand = profile.Band;
                 if (guidingRadar != null)
@@ -487,7 +487,7 @@ namespace SPEAR.Seeker.Patches
             float uplinkAttenDb = 0f;
             float targetLegAttenDb = 0f;
             float chaffConnMult = 1f;
-            if (RadarConfig.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
+            if (ChaffCloudRegistry.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
             {
                 RfBand guidingBand = RadarPlugin.IsActive
                     ? RadarStateManager.ResolveProfile(guidingRadar).Band
@@ -521,9 +521,9 @@ namespace SPEAR.Seeker.Patches
             {
                 SeekerStateManager.RecordEval(
                     __instance, target, in profile, in eval, isBistatic: false, lockBlocked: eval.IsLockBlocked);
-                if (SeekerStateManager.TryGetRecord(__instance.UniqueID, out SeekerTelemetryRecord connRec))
-                    connRec.IllumChaffAttenDb = System.Math.Max(uplinkAttenDb, targetLegAttenDb);
             }
+            if (SeekerStateManager.TryGetRecord(__instance.UniqueID, out SeekerTelemetryRecord connRec))
+                connRec.IllumChaffAttenDb = uplinkAttenDb + targetLegAttenDb;
 
             float fcrMaxU = guidingRadar._radar._rp._maxRange;
             if (fcrMaxU <= 0f)
@@ -557,9 +557,33 @@ namespace SPEAR.Seeker.Patches
                 }
             }
 
-            if (eval.IsLockBlocked || deepNotch || distU > fcrMaxU * eval.CombinedRangeMultiplier * chaffConnMult)
+            bool baseLinkLost = eval.IsLockBlocked || deepNotch || distU > fcrMaxU * eval.CombinedRangeMultiplier;
+            if (baseLinkLost)
             {
                 __instance.ConnectionLost.Value = true;
+                return;
+            }
+
+            // Soft 3.0 s hysteresis on chaff-only connection loss so a single transient frame
+            // crossing a fresh chaff cloud does not instantly sever an in-flight SARH/CMD missile.
+            bool chaffLinkExceeded = distU > fcrMaxU * eval.CombinedRangeMultiplier * chaffConnMult;
+            SeekerTelemetryRecord hysteresisRec = SeekerStateManager.GetOrCreateRecord(__instance, in profile);
+            double now = GameTime.missionElapsedTime;
+            if (chaffLinkExceeded && hysteresisRec != null)
+            {
+                if (hysteresisRec.LastChaffCheckTime > 0.0 && now >= hysteresisRec.LastChaffCheckTime)
+                {
+                    float dt = (float)System.Math.Min(now - hysteresisRec.LastChaffCheckTime, 0.5);
+                    hysteresisRec.ChaffLossAccumSec += dt;
+                }
+                hysteresisRec.LastChaffCheckTime = now;
+                if (hysteresisRec.ChaffLossAccumSec >= 3.0f)
+                    __instance.ConnectionLost.Value = true;
+            }
+            else if (hysteresisRec != null)
+            {
+                hysteresisRec.ChaffLossAccumSec = 0f;
+                hysteresisRec.LastChaffCheckTime = now;
             }
         }
     }

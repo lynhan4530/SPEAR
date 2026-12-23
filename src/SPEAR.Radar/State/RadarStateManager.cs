@@ -150,7 +150,8 @@ namespace SPEAR.Radar.State
             Altitude2DMaskedEvents = 0;
             FcrTightLockEvents = 0;
             DatalinkCueUncertaintyEvents = 0;
-            ChaffCloudRegistry.ClearAll();
+            if (!SPEAR.Seeker.SeekerPlugin.IsActive)
+                ChaffCloudRegistry.ClearAll();
         }
 
         internal static void ClearRadarMetaCache()
@@ -380,7 +381,10 @@ namespace SPEAR.Radar.State
             if (!double.IsNegativeInfinity(_cachedEnvTime))
             {
                 if (now < _cachedEnvTime - 1e-4)
+                {
                     ClearMissionState();
+                    ChaffCloudRegistry.ClearAll();
+                }
                 else if (!forceRefresh && Math.Abs(now - _cachedEnvTime) < 1e-6)
                     return _cachedEnv;
             }

@@ -22,6 +22,8 @@ namespace SPEAR.Seeker.State
         internal bool TargetIsAirborne;
         internal float LiveRadialVelocityKt;
         internal float IllumChaffAttenDb;
+        internal float ChaffLossAccumSec;
+        internal double LastChaffCheckTime;
         internal bool IsBistatic;
         internal bool ActiveLockBlocked;
 
@@ -103,6 +105,8 @@ namespace SPEAR.Seeker.State
             TargetIsAirborne = false;
             LiveRadialVelocityKt = 0f;
             IllumChaffAttenDb = 0f;
+            ChaffLossAccumSec = 0f;
+            LastChaffCheckTime = -1000.0;
             IsBistatic = false;
             ActiveLockBlocked = false;
             PrevInLookdown = false;
@@ -235,7 +239,8 @@ namespace SPEAR.Seeker.State
         internal static void ClearIniFlags()
         {
             _iniFlagsByAmmoName.Clear();
-            SPEAR.Game.Chaff.ChaffCloudRegistry.ClearIniFlags();
+            if (!SPEAR.Radar.RadarPlugin.IsActive)
+                SPEAR.Game.Chaff.ChaffCloudRegistry.ClearIniFlags();
         }
 
         internal static string DisplayBadge(string id, in RfSeekerProfile profile)
@@ -482,7 +487,10 @@ namespace SPEAR.Seeker.State
             }
             _irRecords.Clear();
             SalvoCoordinator.ClearAll();
-            ChaffCloudManager.ClearAll();
+            if (!SPEAR.Radar.RadarPlugin.IsActive)
+                ChaffCloudManager.ClearAll();
+            else
+                ChaffCloudManager.ClearEntriesOnly();
             IrDircmManager.ClearAll();
             _cachedEnvTime = double.NegativeInfinity;
             LookdownEvents = 0;

@@ -89,11 +89,18 @@ namespace SPEAR.Game
                 CecPlugin.InitializeCore, CecPlugin.Shutdown);
             StartPillar(_ewEnabled, EwPlugin.StandaloneId, "DynamicEwMod.dll",
                 EwPlugin.InitializeCore, EwPlugin.Shutdown);
+            if (_radarEnabled.Value || _seekerEnabled.Value)
+            {
+                ChaffCloudRegistry.PreloadCatalog(Logger);
+                ChaffCloudRegistry.BindSharedConfig(
+                    Config.Bind("Radar.Propagation", "EnableChaffClutter", true,
+                        "Apply symmetric 3D passive chaff clutter, STC/sidelobe saturation, two-way radar path attenuation, and one-way CW/SARH illuminator shadowing."));
+            }
             StartPillar(_radarEnabled, "", "",
                 RadarPlugin.InitializeCore, RadarPlugin.Shutdown);
             StartPillar(_seekerEnabled, "", "",
                 SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
-            if (_radarEnabled.Value || _seekerEnabled.Value)
+            if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
                 ChaffCloudRegistry.Initialize(Logger);
         }
 
