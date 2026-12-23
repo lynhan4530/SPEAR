@@ -6,6 +6,8 @@ using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
 using DynamicEwMod.State;
 using SeaPower;
+using SPEAR.Core;
+using SPEAR.Game;
 using UnityEngine;
 using Report = DynamicEwMod.State.EwPassiveIntercepts.Contact;
 using Record = DynamicEwMod.State.ElintJournalStore.Record;
@@ -14,9 +16,10 @@ namespace DynamicEwMod.UI
 {
     internal sealed class EwElintWindow : MonoBehaviour
     {
-        private const int WindowId = 8946;
+        private const int WindowId = OverlayWindowIds.EwElint;
         private static ObjectBase _unit;
         private static bool _open;
+        private static int _bringToFrontFrames;
         private Rect _rect = new Rect(80, 110, 762, 336);
         internal Ew3DProfileWindow ProfileWindow;
         private static readonly Vector2 DefaultSize = new Vector2(762, 336);
@@ -48,6 +51,10 @@ namespace DynamicEwMod.UI
         {
             _open = !_open || _unit != unit;
             _unit = _open ? unit : null;
+            if (_open)
+                _bringToFrontFrames = 2;
+            else
+                SpearOverlayUi.UnregisterWindow(WindowId);
         }
 
         private static bool Alert(string state) => ElintJournalStore.Alert(state);
@@ -285,7 +292,9 @@ namespace DynamicEwMod.UI
             if (resetView) _view = JournalView.Live;
         }
 
-        private void OnDestroy() { _unit = null; _open = false; }
+        private void OnDisable() { SpearOverlayUi.UnregisterWindow(WindowId); }
+
+        private void OnDestroy() { SpearOverlayUi.UnregisterWindow(WindowId); _unit = null; _open = false; }
 
         private void ReleaseResize()
         {
@@ -398,6 +407,7 @@ namespace DynamicEwMod.UI
             if (ProfileWindow != null) ProfileWindow.RenderWindow();
             if (!_open)
             {
+                SpearOverlayUi.UnregisterWindow(WindowId);
                 ReleaseResize();
                 if (_last != null)
                 {
@@ -409,13 +419,14 @@ namespace DynamicEwMod.UI
             bool hidden = EwGuiStyles.ShouldHideGui(true, out bool left);
             if (left || !EwConfig.EnableMod || _unit == null || _unit.IsDestroyed || !_unit.IsPlayerObject)
             {
+                SpearOverlayUi.UnregisterWindow(WindowId);
                 ReleaseResize();
                 _open = false;
                 _unit = _last = null;
                 ClearSelection();
                 return;
             }
-            if (hidden) { ReleaseResize(); return; }
+            if (hidden) { SpearOverlayUi.UnregisterWindow(WindowId); ReleaseResize(); return; }
             var selected = Globals._mainGameViewModel?.SelectedObject?.Value;
             var current = (selected as ObjectBase) ?? (selected as Vehicle)?.Object;
             if (current != null && current.IsPlayerObject && !current.IsDestroyed) _unit = current;
@@ -429,6 +440,8 @@ namespace DynamicEwMod.UI
                 Refresh();
             }
             _rect = GUI.Window(WindowId, _rect, Draw, "", GUIStyle.none);
+            SpearOverlayUi.ApplyBringToFront(WindowId, ref _bringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(WindowId, _rect);
         }
 
         private static void Row(string[] cells, float y, float width, GUIStyle style)

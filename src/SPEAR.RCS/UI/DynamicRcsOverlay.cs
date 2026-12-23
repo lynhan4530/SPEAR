@@ -5,6 +5,8 @@ using DynamicRcsMod.Bridges;
 using DynamicRcsMod.Core;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Core;
+using SPEAR.Game;
 using UnityEngine;
 
 namespace DynamicRcsMod.UI
@@ -19,12 +21,14 @@ namespace DynamicRcsMod.UI
         public static DynamicRcsOverlay Instance { get; private set; }
         public static bool IsOpen;
 
-        private const int OverlayWindowId = 8942;
-        private static Rect _windowRect = new Rect(60f, 70f, 520f, 620f);
+        private const int OverlayWindowId = OverlayWindowIds.RcsDebug;
+        private const float PreferredWidth = 520f;
+        private const float PreferredHeight = 620f;
+
+        private static Rect _windowRect = new Rect(OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight);
         private static Vector2 _scrollPos = Vector2.zero;
-        private static bool _isMouseOverStatic;
-        private static bool _bringToFrontPending;
-        private static int _lastDmDrawFrame = -1;
+        private static bool _positioned;
+        private static int _bringToFrontFrames;
         private static ObjectBase _pinnedUnit;
         private static int _quickPickTab; // 0 = Air, 1 = Ships, 2 = Missiles
         private static readonly ObjectBase[] _quickPickBuffer = new ObjectBase[4];
@@ -48,12 +52,20 @@ namespace DynamicRcsMod.UI
             IsOpen = !IsOpen;
             if (IsOpen)
             {
-                _bringToFrontPending = true;
+                if (!_positioned)
+                {
+                    _windowRect = SpearOverlayUi.PlaceClearOfF10(
+                        new Rect(OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight),
+                        minWidth: 360f,
+                        minHeight: 260f);
+                    _positioned = true;
+                }
+                _bringToFrontFrames = 2;
                 EnsureHostExists();
             }
             else
             {
-                SetMouseOverStatic(false);
+                SpearOverlayUi.UnregisterWindow(OverlayWindowId);
             }
         }
 
@@ -70,37 +82,14 @@ namespace DynamicRcsMod.UI
             }
         }
 
-        private static void SetMouseOverStatic(bool over)
-        {
-            if (!Singleton<MouseControlState>.InstanceExists())
-            {
-                _isMouseOverStatic = false;
-                return;
-            }
-
-            if (over)
-            {
-                _isMouseOverStatic = true;
-                Singleton<MouseControlState>.Instance.setMouseIsOverUIWindow(isOverUIWindow: true);
-            }
-            else if (_isMouseOverStatic)
-            {
-                _isMouseOverStatic = false;
-                if (!DM._isMouseOver)
-                {
-                    Singleton<MouseControlState>.Instance.setMouseIsOverUIWindow(isOverUIWindow: false);
-                }
-            }
-        }
-
         private void OnDisable()
         {
-            SetMouseOverStatic(false);
+            SpearOverlayUi.UnregisterWindow(OverlayWindowId);
         }
 
         private void OnDestroy()
         {
-            SetMouseOverStatic(false);
+            SpearOverlayUi.UnregisterWindow(OverlayWindowId);
             if (Instance == this)
                 Instance = null;
         }
@@ -121,67 +110,34 @@ namespace DynamicRcsMod.UI
             {
                 DM._allowDMHotkey = true;
             }
-
-            if (!IsOpen && _isMouseOverStatic)
-            {
-                SetMouseOverStatic(false);
-            }
         }
 
         private void OnGUI()
         {
-            if (Mathf.Abs(Time.frameCount - _lastDmDrawFrame) > 2)
+            if (!IsOpen || SpearOverlayUi.ShouldHideDebugOverlay())
             {
-                RenderOverlayGui(fromDmDrawAll: false);
-            }
-        }
-
-        internal static void RenderOverlayGui(bool fromDmDrawAll)
-        {
-            if (fromDmDrawAll)
-            {
-                _lastDmDrawFrame = Time.frameCount;
-            }
-
-            if (Singleton<InputHandler>.InstanceExists() && Singleton<InputHandler>.Instance.menuOpen)
-            {
-                SetMouseOverStatic(false);
+                SpearOverlayUi.UnregisterWindow(OverlayWindowId);
                 return;
             }
 
-            if (!IsOpen)
-            {
-                SetMouseOverStatic(false);
-                return;
-            }
-
-            _windowRect.x = Mathf.Clamp(_windowRect.x, 0f, Mathf.Max(0f, Screen.width - _windowRect.width));
-            _windowRect.y = Mathf.Clamp(_windowRect.y, 0f, Mathf.Max(0f, Screen.height - _windowRect.height));
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 360f, 260f);
             _windowRect = GUI.Window(
                 OverlayWindowId,
                 _windowRect,
                 DrawWindowStatic,
                 "SPEAR RCS Diagnostics (Ctrl+Shift+F9)");
-            _windowRect.x = Mathf.Clamp(_windowRect.x, 0f, Mathf.Max(0f, Screen.width - _windowRect.width));
-            _windowRect.y = Mathf.Clamp(_windowRect.y, 0f, Mathf.Max(0f, Screen.height - _windowRect.height));
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 360f, 260f);
 
-            if (_bringToFrontPending)
-            {
-                GUI.BringWindowToFront(OverlayWindowId);
-                _bringToFrontPending = false;
-            }
-
-            bool over = IsOpen && Event.current != null && _windowRect.Contains(Event.current.mousePosition);
-            SetMouseOverStatic(over);
+            SpearOverlayUi.ApplyBringToFront(OverlayWindowId, ref _bringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(OverlayWindowId, _windowRect);
         }
 
         private static void DrawWindowStatic(int windowId)
         {
-            GUI.DragWindow(new Rect(0f, 0f, _windowRect.width - 34f, 25f));
-            if (GUI.Button(new Rect(_windowRect.width - 28f, 3f, 22f, 18f), "X"))
+            if (SpearOverlayUi.DrawTitleBarCloseButton(_windowRect))
             {
                 IsOpen = false;
-                SetMouseOverStatic(false);
+                SpearOverlayUi.UnregisterWindow(OverlayWindowId);
                 return;
             }
 
@@ -219,6 +175,8 @@ namespace DynamicRcsMod.UI
                 if (areaStarted)
                     GUILayout.EndArea();
             }
+
+            SpearOverlayUi.DragTitleBar(_windowRect);
         }
 
         private static bool IsSupportedUnit(ObjectBase obj)
@@ -587,20 +545,6 @@ namespace DynamicRcsMod.UI
             catch (Exception ex)
             {
                 DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] MenuWindowPostfix error: {ex.Message}");
-            }
-        }
-
-        [HarmonyPatch(typeof(DM), nameof(DM.drawAll))]
-        [HarmonyPostfix]
-        private static void DrawAllPostfix()
-        {
-            try
-            {
-                DynamicRcsOverlay.RenderOverlayGui(fromDmDrawAll: true);
-            }
-            catch (Exception ex)
-            {
-                DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] DrawAllPostfix error: {ex.Message}");
             }
         }
     }

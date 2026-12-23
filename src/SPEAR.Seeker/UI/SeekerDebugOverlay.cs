@@ -1,6 +1,7 @@
 #nullable disable
 using System.Collections.Generic;
 using SPEAR.Core;
+using SPEAR.Game;
 using SPEAR.Game.Chaff;
 using SPEAR.Seeker.Data;
 using SPEAR.Seeker.State;
@@ -10,10 +11,43 @@ namespace SPEAR.Seeker.UI
 {
     internal sealed class SeekerDebugOverlay : MonoBehaviour
     {
-        private const int WindowId = 8946;
-        internal static bool IsOpen;
+        private const int WindowId = OverlayWindowIds.SeekerDebug;
+        private const float PreferredWidth = 1160f;
+        private const float PreferredHeight = 640f;
 
-        private Rect _windowRect = new Rect(40f, 80f, 1160f, 620f);
+        private static SeekerDebugOverlay _instance;
+        private static bool _isOpen;
+        private static bool _positioned;
+        private static int _bringToFrontFrames;
+
+        internal static bool IsOpen
+        {
+            get => _isOpen;
+            set
+            {
+                if (_isOpen == value)
+                    return;
+                _isOpen = value;
+                if (_isOpen)
+                {
+                    if (_instance != null && !_positioned)
+                    {
+                        _instance._windowRect = SpearOverlayUi.PlaceClearOfF10(
+                            new Rect(40f, 80f, PreferredWidth, PreferredHeight),
+                            minWidth: 520f,
+                            minHeight: 320f);
+                        _positioned = true;
+                    }
+                    _bringToFrontFrames = 2;
+                }
+                else
+                {
+                    SpearOverlayUi.UnregisterWindow(WindowId);
+                }
+            }
+        }
+
+        private Rect _windowRect = new Rect(40f, 80f, PreferredWidth, PreferredHeight);
         private Vector2 _scrollPos;
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
         private readonly List<SeekerStateManager.IrMissileRecord> _activeIrBuffer = new List<SeekerStateManager.IrMissileRecord>(32);
@@ -21,25 +55,63 @@ namespace SPEAR.Seeker.UI
 
         internal static void ToggleOpen() => IsOpen = !IsOpen;
 
+        private void Awake()
+        {
+            _instance = this;
+        }
+
+        private void OnDisable()
+        {
+            SpearOverlayUi.UnregisterWindow(WindowId);
+        }
+
+        private void OnDestroy()
+        {
+            SpearOverlayUi.UnregisterWindow(WindowId);
+            if (_instance == this)
+                _instance = null;
+        }
+
+        private void Update()
+        {
+            if (Input.GetKeyDown(KeyCode.F7)
+                && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+                && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                && !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt))
+            {
+                ToggleOpen();
+            }
+        }
+
         private void OnGUI()
         {
-            Event current = Event.current;
-            if (current != null && current.type == EventType.KeyDown &&
-                current.control && current.shift && !current.alt &&
-                current.keyCode == KeyCode.F7)
+            if (!IsOpen || SpearOverlayUi.ShouldHideDebugOverlay())
             {
-                IsOpen = !IsOpen;
-                current.Use();
+                SpearOverlayUi.UnregisterWindow(WindowId);
+                return;
             }
 
-            if (!IsOpen)
-                return;
-
-            _windowRect = GUILayout.Window(WindowId, _windowRect, DrawWindow, "SPEAR Seeker Diagnostics (Ctrl+Shift+F7)");
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 520f, 320f);
+            _windowRect = GUI.Window(WindowId, _windowRect, DrawWindow, "SPEAR Seeker Diagnostics (Ctrl+Shift+F7)");
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 520f, 320f);
+            SpearOverlayUi.ApplyBringToFront(WindowId, ref _bringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(WindowId, _windowRect);
         }
 
         private void DrawWindow(int id)
         {
+            if (SpearOverlayUi.DrawTitleBarCloseButton(_windowRect))
+            {
+                IsOpen = false;
+                return;
+            }
+
+            GUILayout.BeginArea(new Rect(10f, 24f, _windowRect.width - 20f, _windowRect.height - 32f));
+            bool scrollStarted = false;
+            try
+            {
+                _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.ExpandHeight(true));
+                scrollStarted = true;
             EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot(forceRefresh: true);
             GUILayout.Label(
                 $"Status: {(SeekerPlugin.IsActive ? "Active" : "Inactive")} | " +
@@ -120,7 +192,6 @@ namespace SPEAR.Seeker.UI
             GUILayout.Label("Retain", GUILayout.Width(65f));
             GUILayout.EndHorizontal();
 
-            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(250f));
             if (_activeBuffer.Count == 0)
             {
                 GUILayout.Label("No active RF missiles currently tracked.");
@@ -209,7 +280,6 @@ namespace SPEAR.Seeker.UI
                     GUILayout.EndHorizontal();
                 }
             }
-            GUILayout.EndScrollView();
 
             SeekerStateManager.CopyActiveIrRecords(_activeIrBuffer);
             GUILayout.Space(4f);
@@ -296,6 +366,10 @@ namespace SPEAR.Seeker.UI
                 }
             }
 
+            GUILayout.EndScrollView();
+            scrollStarted = false;
+
+            GUILayout.Space(4f);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Reset Counters", GUILayout.Width(120f)))
                 SeekerStateManager.ClearAll();
@@ -303,8 +377,15 @@ namespace SPEAR.Seeker.UI
             if (GUILayout.Button("Close", GUILayout.Width(80f)))
                 IsOpen = false;
             GUILayout.EndHorizontal();
+            }
+            finally
+            {
+                if (scrollStarted)
+                    GUILayout.EndScrollView();
+                GUILayout.EndArea();
+            }
 
-            GUI.DragWindow();
+            SpearOverlayUi.DragTitleBar(_windowRect);
         }
 
         private static void DrawToggle(BepInEx.Configuration.ConfigEntry<bool> entry, string label)

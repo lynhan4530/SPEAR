@@ -16,6 +16,8 @@ CheckCicDatalinkAllocations();
 CheckCicThreatAndPriorityMath();
 CheckCicThreatAllocations();
 CheckCicStateCodec();
+CheckOverlayWindowGuard();
+CheckOverlayWindowGuardAllocations();
 
 static void CheckExternalProfiles()
 {
@@ -652,6 +654,117 @@ static void CheckCicStateCodec()
         "Empty/null inputs must yield empty lists.");
 
     Console.WriteLine("PASS: CIC save/load codec round-trip, deduplication, bounds, and malformed input safety");
+}
+
+static void CheckOverlayWindowGuard()
+{
+    // 1. All SPEAR IMGUI window IDs must be strictly unique and disjoint from Sea Power's native IDs.
+    var seenIds = new System.Collections.Generic.HashSet<int>();
+    int[] vanillaIds = { 0, 1, 2, 3, 100, 101, 7000, 7001, 7002, 7200 };
+    foreach (int vid in vanillaIds)
+        seenIds.Add(vid);
+    foreach (int id in OverlayWindowIds.All)
+        Expect(seenIds.Add(id), $"Duplicate or vanilla-colliding overlay window ID: {id}");
+    Expect(OverlayWindowIds.SeekerDebug != OverlayWindowIds.EwElint,
+        "SeekerDebug and EwElint must have distinct IMGUI window IDs.");
+
+    // 2. Clamping and F10 clearance.
+    var wide = OverlayLayoutMath.ClampToScreen(new OverlayBox(30f, 90f, 1360f, 560f), 1360f, 560f, 1280f, 720f);
+    Expect(wide.Width <= 1260f && wide.X >= 0f && wide.X + wide.Width <= 1280f && wide.Y + wide.Height <= 720f,
+        $"Wide overlay was not clamped to 1280x720: ({wide.X},{wide.Y},{wide.Width},{wide.Height})");
+
+    var clearF10 = OverlayLayoutMath.PlaceClearOfF10(new OverlayBox(40f, 80f, 540f, 560f), 1920f, 1080f, f10Visible: true);
+    Expect(clearF10.X >= OverlayLayoutMath.F10ClearX,
+        $"Expected overlay to shift clear of F10 menu on 1920x1080, got X={clearF10.X}");
+
+    var narrowF10 = OverlayLayoutMath.PlaceClearOfF10(new OverlayBox(40f, 80f, 1160f, 620f), 1280f, 720f, f10Visible: true);
+    Expect(narrowF10.X >= 0f && narrowF10.X + narrowF10.Width <= 1280f,
+        "Narrow screen F10 placement overflowed screen width.");
+
+    // 3. Fullscreen map pointer capture, drag-latch, vanilla DM coexistence, outside-drag safety, stale expiry.
+    var guard = new OverlayPointerCaptureState();
+    guard.Register(OverlayWindowIds.EwDebug, new OverlayBox(630f, 60f, 540f, 560f), frameCount: 10);
+
+    // Hover outside -> no capture.
+    guard.Evaluate(100f, 100f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 10,
+        out bool eff, out bool changed);
+    Expect(!eff && changed, "Initial outside hover should report capture=false with stateChanged=true.");
+    guard.MarkApplied(eff);
+
+    // Move inside SPEAR debug window -> capture turns ON once.
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 11,
+        out eff, out changed);
+    Expect(eff && changed && guard.SpearWantsCapture, "Hovering inside SPEAR window must capture pointer.");
+    guard.MarkApplied(eff);
+
+    // Start dragging title bar inside SPEAR window, then swipe cursor outside window rect while LMB held.
+    guard.Evaluate(700f, 70f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 11,
+        out eff, out changed);
+    Expect(eff && guard.IsDragLatched, "LMB press inside SPEAR window must engage drag latch.");
+    guard.Evaluate(200f, 300f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(eff && guard.IsDragLatched, "Fast drag outside window rect must stay captured until LMB release.");
+
+    // Vanilla DM calls setMouseIsOverUIWindow(false) while SPEAR owns drag -> must stay true!
+    guard.OnVanillaRequest(false, out bool vanillaEff, out bool invokeVanilla);
+    Expect(vanillaEff && !invokeVanilla, "Vanilla DM release must not disable capture while SPEAR owns pointer.");
+
+    // Release LMB outside window -> drag latch releases cleanly.
+    guard.Evaluate(200f, 300f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(!eff && changed && !guard.IsDragLatched, "Releasing LMB outside window must release capture.");
+    guard.MarkApplied(eff);
+
+    // Dragging fullscreen map from outside across a SPEAR window must NOT hijack map pan.
+    guard.Evaluate(200f, 300f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out _);
+    Expect(!eff, "Outside LMB press must not capture pointer.");
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out _);
+    Expect(!eff, "Dragging fullscreen map across a SPEAR window must not hijack map drag.");
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(eff && changed, "Releasing mouse over SPEAR window must resume SPEAR hover capture.");
+    guard.MarkApplied(eff);
+
+    // Moving from SPEAR window onto vanilla DM F10 window -> vanilla takes over without dropping capture.
+    guard.OnVanillaRequest(true, out vanillaEff, out invokeVanilla);
+    Expect(vanillaEff && !invokeVanilla, "Vanilla DM entering while already captured should keep capture without redundant call.");
+    guard.Evaluate(50f, 80f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(eff && !changed && !guard.SpearWantsCapture, "Leaving SPEAR while vanilla DM wants capture must keep effective capture true.");
+
+    // Pause menu opens -> SPEAR drops capture, vanilla drops capture.
+    guard.OnVanillaRequest(false, out vanillaEff, out invokeVanilla);
+    Expect(!vanillaEff && invokeVanilla, "When both vanilla and SPEAR release, capture must become false.");
+
+    // Stale window registration auto-expires after >2 frames.
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 16,
+        out eff, out _);
+    Expect(!eff && guard.ActiveWindowCount == 0, "Stale overlay rect must auto-expire so Noesis mouse is never stranded.");
+
+    Console.WriteLine("PASS: overlay window IDs, screen clamping, F10 clearance, drag-latch & vanilla DM pointer handoff");
+}
+
+static void CheckOverlayWindowGuardAllocations()
+{
+    var guard = new OverlayPointerCaptureState();
+    var box = new OverlayBox(630f, 60f, 540f, 560f);
+    void RunLoop()
+    {
+        for (int i = 0; i < 50_000; i++)
+        {
+            guard.Register(OverlayWindowIds.EwDebug, box, i);
+            guard.Evaluate(700f, 120f, false, false, false, i, out bool eff, out bool ch);
+            if (ch) guard.MarkApplied(eff);
+        }
+    }
+    RunLoop();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    RunLoop();
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(bytes == 0, $"OverlayPointerCaptureState hot path allocated {bytes} bytes.");
+    Console.WriteLine($"PASS: overlay pointer capture 50k ticks ({bytes} bytes)");
 }
 
 static void Expect(bool condition, string message)

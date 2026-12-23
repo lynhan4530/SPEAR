@@ -56,6 +56,7 @@ namespace SPEAR.Game
             _radarEnabled = BindPillar("Radar");
             _seekerEnabled = BindPillar("Seeker");
             _cicEnabled = BindPillar("CIC");
+            SpearOverlayUi.Install(Id + ".overlayui");
             InstallSettingsMenu();
             StartCoroutine(StartPillarsAfterLoaders());
 
@@ -200,6 +201,7 @@ namespace SPEAR.Game
             DynamicIrPlugin.Shutdown();
             DynamicRcsPlugin.Shutdown();
             _settingsHarmony?.UnpatchSelf();
+            SpearOverlayUi.Uninstall();
             _instance = null;
         }
     }

@@ -50,7 +50,7 @@ namespace DynamicIrMod.Patches
                 string label = DynamicIrOverlay.IsVisible ? "<color=cyan>Dynamic IR</color>" : "Dynamic IR";
                 if (GUI.Button(new Rect(15f, 295f, 92f, 20f), label))
                 {
-                    DynamicIrOverlay.IsVisible = !DynamicIrOverlay.IsVisible;
+                    DynamicIrOverlay.ToggleOpen();
                 }
             }
         }

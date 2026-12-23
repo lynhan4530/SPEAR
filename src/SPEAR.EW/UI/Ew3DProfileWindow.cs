@@ -5,13 +5,15 @@ using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
 using DynamicEwMod.State;
 using SeaPower;
+using SPEAR.Core;
+using SPEAR.Game;
 using UnityEngine;
 
 namespace DynamicEwMod.UI
 {
     internal sealed class Ew3DProfileWindow : MonoBehaviour
     {
-        private const int WindowId = 8947;
+        private const int WindowId = OverlayWindowIds.Ew3DProfile;
         private const int CanvasW = 620;
         private const int CanvasH = 188;
         private const int PlotLeft = 46;
@@ -24,7 +26,23 @@ namespace DynamicEwMod.UI
         private const float ElevStepDeg = 0.5f;
         private const float RadToDeg = 57.29578f;
 
-        internal static bool IsOpen;
+        private static bool _isOpen;
+        private static int _bringToFrontFrames;
+
+        internal static bool IsOpen
+        {
+            get => _isOpen;
+            set
+            {
+                if (_isOpen == value)
+                    return;
+                _isOpen = value;
+                if (_isOpen)
+                    _bringToFrontFrames = 2;
+                else
+                    SpearOverlayUi.UnregisterWindow(WindowId);
+            }
+        }
 
         private struct EnemyPoint
         {
@@ -111,8 +129,14 @@ namespace DynamicEwMod.UI
         private static readonly Color32 ColNotchFill = new Color32(239, 68, 68, 46);
         private static readonly Color32 ColNotchEdge = new Color32(245, 130, 65, 225);
 
+        private void OnDisable()
+        {
+            SpearOverlayUi.UnregisterWindow(WindowId);
+        }
+
         private void OnDestroy()
         {
+            SpearOverlayUi.UnregisterWindow(WindowId);
             IsOpen = false;
             if (_tex != null)
             {
@@ -124,12 +148,16 @@ namespace DynamicEwMod.UI
         internal void RenderWindow()
         {
             if (!IsOpen)
+            {
+                SpearOverlayUi.UnregisterWindow(WindowId);
                 return;
+            }
 
             if (EwGuiStyles.ShouldHideGui(respectHudHidden: true, out bool leftMission))
             {
                 if (leftMission)
                     IsOpen = false;
+                SpearOverlayUi.UnregisterWindow(WindowId);
                 return;
             }
 
@@ -149,6 +177,8 @@ namespace DynamicEwMod.UI
             }
 
             _windowRect = GUI.Window(WindowId, _windowRect, DrawWindow, string.Empty, GUIStyle.none);
+            SpearOverlayUi.ApplyBringToFront(WindowId, ref _bringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(WindowId, _windowRect);
         }
 
         private void EnsureStyles()
