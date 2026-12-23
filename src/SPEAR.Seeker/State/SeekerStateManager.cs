@@ -21,6 +21,9 @@ namespace SPEAR.Seeker.State
         internal float TargetAltMeters;
         internal bool TargetIsAirborne;
         internal float LiveRadialVelocityKt;
+        internal float IllumChaffAttenDb;
+        internal float ChaffLossAccumSec;
+        internal double LastChaffCheckTime;
         internal bool IsBistatic;
         internal bool ActiveLockBlocked;
 
@@ -101,6 +104,9 @@ namespace SPEAR.Seeker.State
             TargetAltMeters = 0f;
             TargetIsAirborne = false;
             LiveRadialVelocityKt = 0f;
+            IllumChaffAttenDb = 0f;
+            ChaffLossAccumSec = 0f;
+            LastChaffCheckTime = -1000.0;
             IsBistatic = false;
             ActiveLockBlocked = false;
             PrevInLookdown = false;
@@ -196,40 +202,18 @@ namespace SPEAR.Seeker.State
     {
         internal static readonly SensorCatalog Catalog = new SensorCatalog();
         internal static readonly RfSeekerClassifier Classifier = new RfSeekerClassifier();
-        internal static readonly RfCountermeasureCatalog Countermeasures = new RfCountermeasureCatalog();
+        internal static readonly RfCountermeasureCatalog Countermeasures = SPEAR.Game.Chaff.ChaffCloudRegistry.Countermeasures;
         internal static readonly IrSeekerClassifier IrClassifier = new IrSeekerClassifier();
         internal static readonly IrDecoyCatalog IrDecoys = new IrDecoyCatalog();
 
-        private readonly struct CountermeasureIniFlags
-        {
-            internal readonly bool IsAirDecoy, MatchLauncherRcs;
-
-            internal CountermeasureIniFlags(bool isAirDecoy, bool matchLauncherRcs)
-            {
-                IsAirDecoy = isAirDecoy;
-                MatchLauncherRcs = matchLauncherRcs;
-            }
-        }
-
-        private static readonly Dictionary<string, CountermeasureIniFlags> _cmIniFlagsByAmmoName =
-            new(StringComparer.OrdinalIgnoreCase);
-
         internal static void RecordCountermeasureIniFlags(string id, bool isAirDecoy, bool matchLauncherRcs)
         {
-            if (!string.IsNullOrEmpty(id))
-                _cmIniFlagsByAmmoName[id] = new CountermeasureIniFlags(isAirDecoy, matchLauncherRcs);
+            SPEAR.Game.Chaff.ChaffCloudRegistry.RecordCountermeasureIniFlags(id, isAirDecoy, matchLauncherRcs);
         }
 
         internal static void GetCountermeasureIniFlags(string id, out bool isAirDecoy, out bool matchLauncherRcs)
         {
-            if (!string.IsNullOrEmpty(id) && _cmIniFlagsByAmmoName.TryGetValue(id, out var flags))
-            {
-                isAirDecoy = flags.IsAirDecoy;
-                matchLauncherRcs = flags.MatchLauncherRcs;
-                return;
-            }
-            isAirDecoy = false;
-            matchLauncherRcs = false;
+            SPEAR.Game.Chaff.ChaffCloudRegistry.GetCountermeasureIniFlags(id, out isAirDecoy, out matchLauncherRcs);
         }
 
         private readonly struct IniSeekerFlags
@@ -255,7 +239,8 @@ namespace SPEAR.Seeker.State
         internal static void ClearIniFlags()
         {
             _iniFlagsByAmmoName.Clear();
-            _cmIniFlagsByAmmoName.Clear();
+            if (!SPEAR.Radar.RadarPlugin.IsActive)
+                SPEAR.Game.Chaff.ChaffCloudRegistry.ClearIniFlags();
         }
 
         internal static string DisplayBadge(string id, in RfSeekerProfile profile)
@@ -502,7 +487,10 @@ namespace SPEAR.Seeker.State
             }
             _irRecords.Clear();
             SalvoCoordinator.ClearAll();
-            ChaffCloudManager.ClearAll();
+            if (!SPEAR.Radar.RadarPlugin.IsActive)
+                ChaffCloudManager.ClearAll();
+            else
+                ChaffCloudManager.ClearEntriesOnly();
             IrDircmManager.ClearAll();
             _cachedEnvTime = double.NegativeInfinity;
             LookdownEvents = 0;

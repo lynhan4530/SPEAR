@@ -2,6 +2,9 @@
 using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
+using SPEAR.Game.Chaff;
+using SPEAR.Radar;
+using SPEAR.Radar.State;
 using SPEAR.Seeker.State;
 using UnityEngine;
 
@@ -373,15 +376,56 @@ namespace SPEAR.Seeker.Patches
                 missile.UniqueID,
                 target.UniqueID);
 
+            float illumAttenDb = 0f;
+            float missileAttenDb = 0f;
+            float chaffLegMult = 1f;
+            if (ChaffCloudRegistry.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
+            {
+                RfBand illumBand = profile.Band;
+                if (guidingRadar != null)
+                {
+                    RfBand catBand = RadarPlugin.IsActive
+                        ? RadarStateManager.ResolveProfile(guidingRadar).Band
+                        : RfBand.Unknown;
+                    if (catBand != RfBand.Unknown)
+                        illumBand = catBand;
+                    else if (guidingRadar._radar?._rp != null && guidingRadar._radar._rp._waveLength > 0.001f)
+                        illumBand = RadarChaffMath.ClassifyBandFromWavelength(guidingRadar._radar._rp._waveLength);
+                }
+
+                Vec3 illumVec = SeekerStateManager.ToVec3(illumPos);
+                Vec3 missileVec = SeekerStateManager.ToVec3(missile.transform.position);
+                Vec3 targetVec = SeekerStateManager.ToVec3(target.transform.position);
+                illumAttenDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(
+                    ChaffCloudRegistry.PassiveSnapshots,
+                    ChaffCloudRegistry.PassiveSnapshotCount,
+                    in illumVec,
+                    in targetVec,
+                    illumBand,
+                    excludeTargetCellMarginMeters: 0f);
+                // Exclude target-self cell on missile->target leg so PhysicalChaffPatch owns terminal seduction.
+                missileAttenDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(
+                    ChaffCloudRegistry.PassiveSnapshots,
+                    ChaffCloudRegistry.PassiveSnapshotCount,
+                    in missileVec,
+                    in targetVec,
+                    illumBand,
+                    excludeTargetCellMarginMeters: 150f);
+                chaffLegMult = RadarChaffMath.ConvertOneWayDbToLegRangeMult(illumAttenDb, minMult: 0.15f)
+                    * RadarChaffMath.ConvertOneWayDbToLegRangeMult(missileAttenDb, minMult: 0.15f);
+            }
+
             float distU = (target.transform.position - missile.transform.position).magnitude;
             float seekerMaxU = missile._ap._seekerPassiveRange > 0f ? missile._ap._seekerPassiveRange : 550f;
             bool deepNotch = eval.Lookdown.IsNotched
                 && eval.Lookdown.NotchDepth01 >= 0.70f;
-            bool beyondDegradedRange = distU > seekerMaxU * eval.CombinedRangeMultiplier;
+            bool beyondDegradedRange = distU > seekerMaxU * eval.CombinedRangeMultiplier * chaffLegMult;
             bool blocked = eval.IsLockBlocked || deepNotch || beyondDegradedRange;
 
             SeekerStateManager.RecordEval(
                 missile, target, in profile, in eval, isBistatic: true, lockBlocked: eval.IsLockBlocked);
+            if (SeekerStateManager.TryGetRecord(missile.UniqueID, out SeekerTelemetryRecord illumRec))
+                illumRec.IllumChaffAttenDb = illumAttenDb + missileAttenDb;
 
             return !blocked;
         }
@@ -440,11 +484,46 @@ namespace SPEAR.Seeker.Patches
                 __instance.UniqueID,
                 target.UniqueID);
 
+            float uplinkAttenDb = 0f;
+            float targetLegAttenDb = 0f;
+            float chaffConnMult = 1f;
+            if (ChaffCloudRegistry.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
+            {
+                RfBand guidingBand = RadarPlugin.IsActive
+                    ? RadarStateManager.ResolveProfile(guidingRadar).Band
+                    : RfBand.Unknown;
+                if (guidingBand == RfBand.Unknown && guidingRadar._radar._rp._waveLength > 0.001f)
+                    guidingBand = RadarChaffMath.ClassifyBandFromWavelength(guidingRadar._radar._rp._waveLength);
+
+                Vec3 radarVec = SeekerStateManager.ToVec3(radarPos);
+                Vec3 missileVec = SeekerStateManager.ToVec3(__instance.transform.position);
+                Vec3 targetVec = SeekerStateManager.ToVec3(target.transform.position);
+                uplinkAttenDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(
+                    ChaffCloudRegistry.PassiveSnapshots,
+                    ChaffCloudRegistry.PassiveSnapshotCount,
+                    in radarVec,
+                    in missileVec,
+                    guidingBand,
+                    excludeTargetCellMarginMeters: 0f);
+                targetLegAttenDb = RadarChaffMath.EvaluateOneWayPathAttenuationDb(
+                    ChaffCloudRegistry.PassiveSnapshots,
+                    ChaffCloudRegistry.PassiveSnapshotCount,
+                    in radarVec,
+                    in targetVec,
+                    guidingBand,
+                    excludeTargetCellMarginMeters: 150f);
+                float uplinkMult = RadarChaffMath.ConvertOneWayDbToSymmetricRangeMult(uplinkAttenDb, minMult: 0.40f);
+                float targetLegMult = RadarChaffMath.ConvertOneWayDbToLegRangeMult(targetLegAttenDb, minMult: 0.15f);
+                chaffConnMult = uplinkMult * targetLegMult;
+            }
+
             if (isCmd || (isSarh && !__instance._seeker.isActive()))
             {
                 SeekerStateManager.RecordEval(
                     __instance, target, in profile, in eval, isBistatic: false, lockBlocked: eval.IsLockBlocked);
             }
+            if (SeekerStateManager.TryGetRecord(__instance.UniqueID, out SeekerTelemetryRecord connRec))
+                connRec.IllumChaffAttenDb = uplinkAttenDb + targetLegAttenDb;
 
             float fcrMaxU = guidingRadar._radar._rp._maxRange;
             if (fcrMaxU <= 0f)
@@ -478,9 +557,33 @@ namespace SPEAR.Seeker.Patches
                 }
             }
 
-            if (eval.IsLockBlocked || deepNotch || distU > fcrMaxU * eval.CombinedRangeMultiplier)
+            bool baseLinkLost = eval.IsLockBlocked || deepNotch || distU > fcrMaxU * eval.CombinedRangeMultiplier;
+            if (baseLinkLost)
             {
                 __instance.ConnectionLost.Value = true;
+                return;
+            }
+
+            // Soft 3.0 s hysteresis on chaff-only connection loss so a single transient frame
+            // crossing a fresh chaff cloud does not instantly sever an in-flight SARH/CMD missile.
+            bool chaffLinkExceeded = distU > fcrMaxU * eval.CombinedRangeMultiplier * chaffConnMult;
+            SeekerTelemetryRecord hysteresisRec = SeekerStateManager.GetOrCreateRecord(__instance, in profile);
+            double now = GameTime.missionElapsedTime;
+            if (chaffLinkExceeded && hysteresisRec != null)
+            {
+                if (hysteresisRec.LastChaffCheckTime > 0.0 && now >= hysteresisRec.LastChaffCheckTime)
+                {
+                    float dt = (float)System.Math.Min(now - hysteresisRec.LastChaffCheckTime, 0.5);
+                    hysteresisRec.ChaffLossAccumSec += dt;
+                }
+                hysteresisRec.LastChaffCheckTime = now;
+                if (hysteresisRec.ChaffLossAccumSec >= 3.0f)
+                    __instance.ConnectionLost.Value = true;
+            }
+            else if (hysteresisRec != null)
+            {
+                hysteresisRec.ChaffLossAccumSec = 0f;
+                hysteresisRec.LastChaffCheckTime = now;
             }
         }
     }

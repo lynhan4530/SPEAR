@@ -5,6 +5,7 @@ using HarmonyLib;
 using SeaPower;
 using SPEAR.CEC.Patches;
 using SPEAR.Core;
+using SPEAR.Game.Chaff;
 using SPEAR.Radar.State;
 using UnityEngine;
 
@@ -497,6 +498,27 @@ namespace SPEAR.Radar.Patches
                     RadarConfig.EnableArrayScanLoss,
                     RadarConfig.EnableElevationEnvelope);
 
+                RadarChaffEval chaffEval = RadarChaffEval.Neutral;
+                if (ChaffCloudRegistry.EnableChaffClutter && ChaffCloudRegistry.PassiveSnapshotCount > 0)
+                {
+                    ChaffCloudRegistry.EnsurePruned();
+                    if (ChaffCloudRegistry.PassiveSnapshotCount > 0)
+                    {
+                        Vector3 sVel = ssr._baseObject != null ? ssr._baseObject.UnityVelocityVector : Vector3.zero;
+                        float rangeGateHalfM = RadarChaffMath.ResolveRangeGateHalfMeters(RadarEvalScope.CurrentProfile.SignalClass);
+                        chaffEval = RadarChaffMath.EvaluateMonostatic(
+                            in RadarEvalScope.CurrentProfile,
+                            ChaffCloudRegistry.PassiveSnapshots,
+                            ChaffCloudRegistry.PassiveSnapshotCount,
+                            new Vec3(sPos.x, sPos.y, sPos.z),
+                            new Vec3(sVel.x, sVel.y, sVel.z),
+                            new Vec3(tPos.x, tPos.y, tPos.z),
+                            new Vec3(tVel.x, tVel.y, tVel.z),
+                            antennaEval.BroadenedBeamWidthDeg > 0.1f ? antennaEval.BroadenedBeamWidthDeg : nomBw,
+                            rangeGateHalfM);
+                    }
+                }
+
                 RadarPropagationResult res = RadarPropagationMath.Evaluate(
                     in RadarEvalScope.CurrentProfile,
                     in RadarEvalScope.CurrentEnv,
@@ -518,7 +540,8 @@ namespace SPEAR.Radar.Patches
                     RadarConfig.EnableMultipathAndWaveShadow,
                     RadarConfig.EnableSurfaceSeaClutter,
                     RadarConfig.EnableWeatherAttenuation,
-                    in antennaEval);
+                    in antennaEval,
+                    in chaffEval);
 
                 RadarEvalScope.HadLastEval = true;
                 RadarEvalScope.LastLookdownMult = res.ClutterMultiplier;

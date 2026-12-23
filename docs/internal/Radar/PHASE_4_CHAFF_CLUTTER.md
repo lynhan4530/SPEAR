@@ -1,6 +1,6 @@
 # SPEAR.Radar Phase 4 — Passive Chaff Clutter, Shadowing & CW Illuminator Attenuation
 
-> **Status:** Planned Spec (Locked for Implementation, 2026-12-22)  
+> **Status:** Implemented & Merged — Offline Verified (`382/382`, `0 B` GC) + Live QA `RD4-01`–`RD4-04` Passed ([Manual Sheet](PHASE_4_MANUAL_TEST.md))  
 > **Scope:** Unified `SPEAR.Core` + `SPEAR.Radar` + `SPEAR.Seeker` (CW/SARH & RadioCommand Illuminator Path Loss) + Shared Zero-GC Chaff Cloud Registry  
 > **Non-Goals:** No `WeaponSystemChaff` auto-launch rewrites, no air-dropped `Chaff Corridor` UI/ammo toggle yet (deferred to EW/Radar follow-up; will reuse this exact solver), no `ExtendedGuidance` compatibility, and zero phase-numbered identifiers (`Phase*`, `Stage*`, `Epic*`, `Bucket*`, `[P#]`) in C# code, config keys, log tags, or UI labels.
 
@@ -114,8 +114,8 @@ Inside [`SarhAndCommandPropagationPatch`](../../../src/SPEAR.Seeker/Patches/Sarh
 | `src/SPEAR.Core/RadarChaffMath.cs` *(new)* | Pure C# zero-GC 3D ray-ellipsoid geometry, elevation bounds, band table, Doppler vs. cloud drift velocity, STC/sidelobe clutter, and 1-way/2-way path attenuation |
 | `src/SPEAR.Core/RadarPropagationMath.cs` | Add optional chaff evaluation input + chaff fields on `RadarPropagationResult` (`ChaffClutterRangeMult`, `ChaffAttenDb`, `IsChaffDegraded`) |
 | Shared `ChaffCloudRegistry` (promoted from `src/SPEAR.Seeker/State/ChaffCloudManager.cs`) | Single zero-GC registry + lifecycle hooks active when `RadarPlugin.IsActive || SeekerPlugin.IsActive` |
-| `src/SPEAR.Radar/RadarConfig.cs` | Add single domain toggle `EnableChaffClutter` (default `true`) under `[Propagation]` |
-| `src/SPEAR.Radar/Patches/RadarPropagationPatch.cs` | Pass live passive cloud buffer into `RadarPropagationMath.Evaluate` inside `ApplyJammingPropagationPatch.Postfix` (covers `SearchRadar`, `FireControlRadar`, `GetRangeInternal`, `CheckTargetIsDetectableByRadar`, `createRadarEcho`) |
+| `src/SPEAR.Radar/RadarConfig.cs` | Add single domain toggle `EnableChaffClutter` (default `true`) under `[Radar.Propagation]` (shared with `ChaffCloudRegistry` via `SpearPlugin`) |
+| `src/SPEAR.Radar/Patches/RadarPropagationPatch.cs` | Pass live passive cloud buffer, own-ship velocity, and class-scaled pulse range gate into `RadarChaffMath.EvaluateMonostatic` inside `ApplyJammingPropagationPatch.Postfix`; call `ChaffCloudRegistry.EnsurePruned()` |
 | `src/SPEAR.Seeker/Patches/SarhAndCommandPropagationPatch.cs` | Apply 1-way passive chaff path attenuation on `illumPos → targetPos` (e.g., `AN/SPG-62`, `STIR`, `MR-90`) and `RadioCommand` uplink (`radarPos → missilePos`) |
 | `src/SPEAR.Radar/UI/RadarDebugOverlay.cs` | Display active passive cloud count, chaff clutter dB, and path attenuation dB in `Ctrl+Shift+F6` |
 | `src/SPEAR.Seeker/UI/SeekerDebugOverlay.cs` | Display illuminator chaff path loss (dB) when non-zero in `Ctrl+Shift+F7` |
@@ -157,3 +157,17 @@ Never use `Phase*`, `Stage*`, `Epic*`, `Bucket*`, `[P#]`, or `(P#)` in C# identi
   2. High-altitude aircraft at ~`30–35°` elevation directly over the ship's close chaff bloom (confirms 3D elevation cone shadowing + X-band CW illuminator degradation vs. S-band PD tracker).
   3. Nearby escort `~1–1.5 nmi` away looking across the bloom at a low target (confirms friendly-radar impact at medium range while high-alt targets stay clear).
   4. `Nulka` launch confirms zero search-radar blinding wall.
+
+---
+
+## 6. Post-Implementation Audit & Live-QA Invariants
+
+Recorded from the 38-bug logic/decompile audit (`9a1e90f`) and live Sea Power QA (`c5c4928`):
+
+1. **Additive power-sum combiner (`S / (N + C + J + C_chaff)`):** Never multiply `rNcj` by `(1 + C_chaff/N)^(-1/4)`; add `chaffCn * p0` into the power sum so clutter/jamming-limited links are never double-penalized.
+2. **Actual-loss `IsChaffDegraded` gate:** Set `IsChaffDegraded` only when `rAfterChaff < rNcjNoChaff * 0.98f` so jam-dominated contacts do not display misleading `[CHAFF x0.XX]` flags when `Final` is unchanged.
+3. **Cubic near-field STC rolloff (`stc³`):** Use `NearFieldCnScale * stcWeight³` (`NearFieldCnScale = 0.055f`, `StcKneeMeters = 250f`) so low-band standoff radars (`UHF SPS-40` at `~1.2 km`) lose `< 4%` range from X-band blooms while own-ship `100–250 m` stays strongly saturated and range-independent same-cell `C/S` (`0.012f`) continues masking distant targets inside their own chaff.
+4. **2D fan-beam elevation overlap & moving-host Doppler:** Non-3D search radars (`!Is3D && Antenna != Pesa && Antenna != Aesa`) suffer backscatter clutter across their vertical fan; moving/airborne radars subtract `sensorVelU` and project target vs. cloud velocities onto their respective LOS vectors.
+5. **Exact ellipsoid geometry & sea clamping:** Use `asin(rH / cHorizM)` for angular half-width, spherical-cap volume (`ComputeSeaClampedEllipsoidVolume`) when `h_c < rV`, 4/3-earth curvature dip, gentle post-bloom expansion (`+1.5%/s`, capped `1.6×`), and reject non-finite positions/radii.
+6. **Shared `ChaffCloudRegistry` lifecycle safety:** Preload `07_Countermeasures.csv` before starting `RadarPlugin`/`SeekerPlugin`; bind `[Radar.Propagation] EnableChaffClutter` once in `SpearPlugin` so `Seeker` honors it even with `Radar` disabled; delay passive radar snapshot publication until burst anchor (avoiding `d_c = 0 m` self-blinding); guard `PoolManager`'s `(0, -10000, 0)` initial position when `_numberOfEffects <= 2` and on un-anchored `RelocationHandler.relocate`; clamp IR decoy `dt <= 0.5 s` and step pre-anchor; never wipe the shared registry when shutting down only one sibling pillar; apply `3.0 s` soft-drop hysteresis on chaff-only connection loss in `SarhAndCommandConnectionPatch`.
+7. **Live diagnostics layout:** `SeekerDebugOverlay` (`Ctrl+Shift+F7`) uses `1160 px` width and `145 px` `MP/Glint` column so `Illum -X.XdB` and `Retain` never clip.

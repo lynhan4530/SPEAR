@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using SeaPower;
 using SPEAR.Core;
+using SPEAR.Game.Chaff;
 using SPEAR.Radar.Data;
 using SPEAR.Radar.Patches;
 using SPEAR.Radar.State;
@@ -53,6 +54,7 @@ namespace SPEAR.Radar.UI
                 $"Wave Shadow: {RadarStateManager.WaveShadowEvents} | " +
                 $"Surface Clutter: {RadarStateManager.SurfaceSeaClutterEvents} | " +
                 $"Weather: {RadarStateManager.WeatherAttenEvents} | " +
+                $"Chaff: {(ChaffCloudRegistry.EnableChaffClutter ? RadarStateManager.ChaffClutterEvents.ToString() : "OFF")} (clouds={ChaffCloudRegistry.PassiveSnapshotCount}) | " +
                 $"Scan Loss: {RadarStateManager.ScanLossEvents} | " +
                 $"Zenith Blind: {RadarStateManager.ZenithBlindEvents} | " +
                 $"FCR Coast: {RadarStateManager.FcrCoastEvents} | Break: {RadarStateManager.FcrBreakEvents} | " +
@@ -142,6 +144,19 @@ namespace SPEAR.Radar.UI
                 if (r.IsZenithBlind) flags += "[ZENITH]";
                 else if (r.IsForeAftBlind) flags += "[BLIND]";
                 else if (r.IsScanLossDegraded) flags += "[SCAN]";
+                if (r.IsChaffDegraded)
+                {
+                    bool hasClut = r.ChaffClutterMult < 0.985f;
+                    bool hasAtt = r.ChaffAttenDb > 0.05f;
+                    if (hasClut && hasAtt)
+                        flags += $"[CHAFF x{r.ChaffClutterMult:F2} -{r.ChaffAttenDb:F1}dB]";
+                    else if (hasClut)
+                        flags += $"[CHAFF x{r.ChaffClutterMult:F2}]";
+                    else if (hasAtt)
+                        flags += $"[CHAFF -{r.ChaffAttenDb:F1}dB]";
+                    else
+                        flags += "[CHAFF]";
+                }
                 string targetLabel = r.Domain == RadarTargetDomain.Airborne
                     ? $"{Trim(r.TargetName, 12)} ({r.TargetAltFt}ft)"
                     : $"{Trim(r.TargetName, 12)} #{r.TargetUid}";

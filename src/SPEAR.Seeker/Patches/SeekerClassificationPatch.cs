@@ -16,20 +16,9 @@ namespace SPEAR.Seeker.Patches
             if (!SeekerPlugin.IsActive || __instance == null)
                 return;
 
-            // Record optional Workshop countermeasure metadata flags (e.g. IsAirDecoy, MatchLauncherRCS).
+            // Countermeasure INI flags (IsAirDecoy, MatchLauncherRCS) are recorded centrally by ChaffCloudRegistry.
             if (__instance._type == Ammunition.Type.Chaff || __instance._type == Ammunition.Type.Noisemaker)
-            {
-                if (ini != null)
-                {
-                    bool isAirDecoy = ini.readValue("AirDecoy", "IsAirDecoy", false)
-                        || ini.readValue("ECM", "IsAirDecoy", false);
-                    bool matchLauncherRcs = ini.readValue("AirDecoy", "MatchLauncherRCS", false)
-                        || ini.readValue("ECM", "MatchLauncherRCS", false);
-                    if (isAirDecoy || matchLauncherRcs)
-                        SeekerStateManager.RecordCountermeasureIniFlags(__instance._ammunitionFileName, isAirDecoy, matchLauncherRcs);
-                }
                 return;
-            }
 
             if (SeekerStateManager.IsIrSeekerAmmo(__instance))
             {

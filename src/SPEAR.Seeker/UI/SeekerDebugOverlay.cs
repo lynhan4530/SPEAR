@@ -1,6 +1,7 @@
 #nullable disable
 using System.Collections.Generic;
 using SPEAR.Core;
+using SPEAR.Game.Chaff;
 using SPEAR.Seeker.Data;
 using SPEAR.Seeker.State;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace SPEAR.Seeker.UI
         private const int WindowId = 8946;
         internal static bool IsOpen;
 
-        private Rect _windowRect = new Rect(40f, 80f, 1110f, 520f);
+        private Rect _windowRect = new Rect(40f, 80f, 1160f, 520f);
         private Vector2 _scrollPos;
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
         private readonly List<SeekerStateManager.IrMissileRecord> _activeIrBuffer = new List<SeekerStateManager.IrMissileRecord>(32);
@@ -61,7 +62,7 @@ namespace SPEAR.Seeker.UI
                 $"BOL/Swarm Gate: {SeekerStateManager.BolGateEvents}");
 
             GUILayout.Label(
-                $"Physical Chaff — Active Clouds: {ChaffCloudManager.ActiveCloudCount} | " +
+                $"Physical Chaff — Active Clouds: {ChaffCloudManager.ActiveCloudCount} (passive={ChaffCloudRegistry.PassiveSnapshotCount}) | " +
                 $"Chaff Cap: {SeekerStateManager.ChaffCaptureEvents} | " +
                 $"RF Decoy Cap: {SeekerStateManager.ActiveRepeaterCaptureEvents} | " +
                 $"EW+Chaff: {SeekerStateManager.EwAssistedChaffEvents} | " +
@@ -101,7 +102,7 @@ namespace SPEAR.Seeker.UI
             GUILayout.Label("Target", GUILayout.Width(100f));
             GUILayout.Label("Rng/Alt", GUILayout.Width(90f));
             GUILayout.Label("LD/Notch", GUILayout.Width(135f));
-            GUILayout.Label("MP/Glint", GUILayout.Width(100f));
+            GUILayout.Label("MP/Glint", GUILayout.Width(145f));
             GUILayout.Label("Retain", GUILayout.Width(65f));
             GUILayout.EndHorizontal();
 
@@ -147,6 +148,10 @@ namespace SPEAR.Seeker.UI
                         : (eval.Multipath.IsMultipathDegraded
                             ? $"x{eval.Multipath.SignalFadeMultiplier:F2} {eval.Multipath.ElevationGlintMeters:F1}m"
                             : "Clear");
+                    if (rec.IllumChaffAttenDb > 0.05f)
+                        mpText = mpText == "Clear"
+                            ? $"Illum -{rec.IllumChaffAttenDb:F1}dB"
+                            : $"{mpText} -{rec.IllumChaffAttenDb:F1}dB";
 
                     string kinText;
                     if (rec.BallisticAbortActive)
@@ -185,7 +190,7 @@ namespace SPEAR.Seeker.UI
                     GUILayout.Label(rec.TargetName, GUILayout.Width(100f));
                     GUILayout.Label($"{rec.SlantRangeNm:F1}nm/{rec.TargetAltMeters:F0}m", GUILayout.Width(90f));
                     GUILayout.Label(ldText, GUILayout.Width(135f));
-                    GUILayout.Label(mpText, GUILayout.Width(100f));
+                    GUILayout.Label(mpText, GUILayout.Width(145f));
                     GUILayout.Label($"{(eval.EffectiveHitRetention > 0f ? eval.EffectiveHitRetention : 1f) * 100f:F0}%", GUILayout.Width(65f));
                     GUILayout.EndHorizontal();
                 }
