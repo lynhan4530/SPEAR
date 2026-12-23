@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="workshop/branding/spear_banner_github.png" alt="SPEAR — Sea Power: Enhanced All-Domain Realism" width="100%" />
+</p>
+
 # SPEAR — Sea Power: Enhanced All-Domain Realism
 
 **SPEAR** is a unified, physics-first realism overhaul for *Sea Power: Naval Combat in the Missile Age*. Built around a single zero-allocation core engine (`SPEAR.Game.dll`) with **zero `.ini` file overrides**, SPEAR integrates **DynamicRCS**, **DynamicIR**, **CEC**, **DynamicEW**, **Radar**, **Seeker**, and **CIC** into one cohesive, Workshop-friendly simulation pipeline.
