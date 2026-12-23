@@ -19,6 +19,15 @@ internal static partial class Program
     {
         Check(typeof(WeaponSystemCIWS).Assembly.Location.Length > 0, "unaltered installed reference");
         CiwsMountState.VerifyBindings();
+        var stock = new Dictionary<string, string> { ["FireRate"] = "5000", ["Effect"] = "tracer" };
+        var resolved = new Dictionary<string, string>(stock);
+        Check(StockMount.SameSection(stock, resolved), "unrelated virtual sections do not affect a stock gun");
+        resolved["Effect"] = "other";
+        Check(!StockMount.SameSection(stock, resolved), "changed effect");
+        resolved["Effect"] = "tracer";
+        resolved.Add("Unknown", "1");
+        Check(!StockMount.SameSection(stock, resolved) && !StockMount.SameSection(stock, null),
+            "extended or missing section");
         foreach (string name in new[] { "FireAtTarget", "OnFixedUpdate", "UpdateAmmoCount" })
         {
             var method = AccessTools.Method(name == "UpdateAmmoCount" ? typeof(ObjectBase) : typeof(WeaponSystemCIWS), name);
