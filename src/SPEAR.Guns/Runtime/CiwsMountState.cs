@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using HarmonyLib;
+using SeaPower;
+
+namespace SPEAR.Guns
+{
+    internal sealed class CiwsMountState
+    {
+        private static ConditionalWeakTable<WeaponSystemCIWS, CiwsMountState> _mounts = new();
+        private readonly float _speed;
+        private readonly WeaponMagazineSystem? _feed;
+        private readonly int _rpm;
+        private readonly CiwsReport _report = new();
+        internal readonly DischargeLedger Ledger = new();
+        internal readonly string Ammo;
+        internal readonly bool Onboard;
+        private bool _authorized, _endCycle, _cool;
+        private double _seconds;
+
+        private static AccessTools.FieldRef<WeaponSystemCIWS, T> Field<T>(string name) =>
+            AccessTools.FieldRefAccess<WeaponSystemCIWS, T>(name);
+        private static T Bind<T>(string method) where T : Delegate =>
+            (T)AccessTools.Method(typeof(WeaponSystemCIWS), method).CreateDelegate(typeof(T));
+
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, float> Cycle = Field<float>("_cycleRoundsFired");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, bool> Volley = Field<bool>("_volleyActive");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, double> Until = Field<double>("_volleyCooldownUntil");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, ObjectBase> Burst = Field<ObjectBase>("_burstTarget");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, ObjectBase> Engaged = Field<ObjectBase>("_engagementTarget");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, ObjectBase> Flying = Field<ObjectBase>("_roundsInFlightTarget");
+        private static readonly AccessTools.FieldRef<CIWS, List<CIWS.Tracer>> Tracers =
+            AccessTools.FieldRefAccess<CIWS, List<CIWS.Tracer>>("_tracerPositions");
+        private static readonly Func<WeaponSystemCIWS, ObjectBase, float> Range =
+            Bind<Func<WeaponSystemCIWS, ObjectBase, float>>("EngagementRangeSqUnity");
+        private static readonly Func<WeaponSystemCIWS, float, bool> InBand =
+            Bind<Func<WeaponSystemCIWS, float, bool>>("InVolleyBand");
+        private static readonly Action<WeaponSystemCIWS> Cool = Bind<Action<WeaponSystemCIWS>>("StartVolleyCooldown");
+        private static readonly Action<WeaponSystemCIWS, bool> Resolve = Bind<Action<WeaponSystemCIWS, bool>>("ResolveFireTick");
+
+        internal static void VerifyBindings()
+        {
+            MountInit.VerifyBinding();
+            _ = Resolve;
+            CiwsReport.VerifyBinding();
+        }
+
+        private CiwsMountState(WeaponSystemCIWS gun)
+        {
+            Ammo = gun._ammoForEngage._ap._ammunitionFileName;
+            _speed = gun._ammoForEngage._ap._muzzleVelocityInUnity;
+            _feed = gun._vwp._associatedMagazine;
+            _rpm = gun._fireRatePerMinute;
+            Onboard = gun._vwp._associatedMagazine == null;
+        }
+
+        internal static void Clear() => _mounts = new();
+
+        internal static CiwsMountState? Find(WeaponSystemCIWS gun)
+        {
+            if (!_mounts.TryGetValue(gun, out var state)) return null;
+            // Explicit orders can assign another mount's Ammunition object for the same stock round.
+            var ap = gun._ammoForEngage?._ap;
+            if (ap == null) return state; // temporary invalid load is unavailable, not a new stock fit
+            if (ap._ammunitionFileName == state.Ammo && ap._muzzleVelocityInUnity == state._speed &&
+                gun._fireRatePerMinute == state._rpm && gun._vwp._associatedMagazine == state._feed &&
+                (state._feed == null || state._feed._ammunitionList.Count == 1)) return state;
+            _mounts.Remove(gun);
+            return null;
+        }
+
+        internal static void Initialize(WeaponSystemCIWS gun, float currentSpeed)
+        {
+            try
+            {
+                if (!StockMount.Supported(gun))
+                {
+                    _mounts.Remove(gun);
+                    return;
+                }
+                var state = Find(gun);
+                if (state == null)
+                {
+                    state = new CiwsMountState(gun);
+                    _mounts.Add(gun, state);
+                }
+                float speed = gun._ammoForEngage._ap._muzzleVelocityInUnity;
+                if (CiwsFit.CorrectSpeed(state.Onboard, currentSpeed, speed)) gun._ciws.setMuzzleVelocity(speed);
+            }
+            catch (Exception ex)
+            {
+                _mounts.Remove(gun);
+                GunsPlugin.Log?.LogWarning($"[Guns] Skipped {gun._sectionName}: {ex.Message}");
+            }
+        }
+
+        private bool Available(WeaponSystemCIWS gun) => gun._ammoForEngage?._ap != null &&
+            CiwsFit.Available(gun._isOffline,
+            gun.Inoperable.Value || gun.CurrentDamageType != DamageValues.DamageType.No,
+            gun._baseObject is Submarine sub && sub._divingInProgress, gun._isEmpty, gun._isReloading,
+            gun.getLoadedAmmoCount(Ammo));
+
+        private static void Stop(WeaponSystemCIWS gun)
+        {
+            if (gun._isFiring) gun.StopFire();
+        }
+
+        private static void FinishInterruptedVolley(WeaponSystemCIWS gun)
+        {
+            if (CiwsFit.CoolingDue(Volley(gun), gun._isFiring, GameTime.missionElapsedTime - gun._firePauseStartTime))
+                Cool(gun);
+        }
+
+        internal static bool CanStart(WeaponSystemCIWS gun)
+        {
+            var state = Find(gun);
+            if (state == null) return true;
+            if (GameTime.IsPaused() || !state.Available(gun) || !state._authorized) return false;
+            FinishInterruptedVolley(gun);
+            var target = gun._currentClosestTarget;
+            return target != null && (!(target is WeaponBase || target.IsAirUnit) ||
+                GameTime.missionElapsedTime >= Until(gun));
+        }
+
+        // Called after the base system update, before any attachment or target side effects.
+        internal static bool Begin(WeaponSystemCIWS gun)
+        {
+            var state = Find(gun);
+            if (state == null) return true;
+            double seconds = GameTime.fixedDeltaTime;
+            if (!state.Ledger.Begin(GameTime.simulationTick, GameTime.IsPaused(), seconds)) return false;
+            state._seconds = seconds;
+            state._authorized = state._endCycle = state._cool = false;
+            if (gun._ammoForEngage?._ap == null)
+            {
+                Stop(gun);
+                return false; // native range, tracer and depletion paths all dereference the round
+            }
+            if (gun._isFiring && (!state.Available(gun) || !ReferenceEquals(gun._currentClosestTarget, Burst(gun)))) Stop(gun);
+            FinishInterruptedVolley(gun);
+            return true;
+        }
+
+        internal static bool CanEngage(WeaponSystemCIWS gun) => Find(gun)?.Available(gun) ?? true;
+
+        // A ranging restart must not zero a live volley before the native 0.5 s stop test.
+        internal static bool CanResetRanging(WeaponSystemCIWS gun) => Find(gun) == null || !Volley(gun);
+
+        // Only this native branch has passed acquisition, arc, reaction, alignment AND range.
+        internal static bool Aligned(WeaponSystemCIWS gun)
+        {
+            var state = Find(gun);
+            if (state != null) state._authorized = true;
+            return gun._isFiring;
+        }
+
+        // Commit before ResolveFireTick can end the engagement. Never resize its arrival interval.
+        internal static bool Admit(WeaponSystemCIWS gun, out bool owned)
+        {
+            var state = Find(gun);
+            owned = state != null;
+            if (state == null) return gun._isFiring;
+            bool authorized = state._authorized;
+            state._authorized = false;
+            if (!gun._isFiring) return false;
+            ObjectBase target = Burst(gun);
+            if (!authorized || target is null || !ReferenceEquals(target, gun._currentClosestTarget) ||
+                !state.Available(gun) || GameTime.IsPaused())
+            {
+                Stop(gun);
+                return false;
+            }
+            bool disciplined = (gun._volleyMaxRounds > 0 || gun._rangingBurstRounds > 0) &&
+                (target is WeaponBase || target.IsAirUnit);
+            bool volley = disciplined && (gun._rangingBurstRounds <= 0 || InBand(gun, Range(gun, target)));
+            int limit = !disciplined ? 0 : volley ? gun._volleyMaxRounds : gun._rangingBurstRounds;
+            var shot = state.Ledger.Charge(state._rpm, state._seconds, gun.getLoadedAmmoCount(state.Ammo),
+                Cycle(gun), limit);
+            if (disciplined)
+            {
+                Cycle(gun) = (float)shot.Cycle;
+                if (volley) Volley(gun) = true;
+                state._endCycle = shot.AtLimit;
+                state._cool = shot.AtLimit && volley;
+            }
+            if (shot.Debit > 0)
+            {
+                gun.decreaseLoadedAmmoCount(state.Ammo, shot.Debit);
+                state._report.Record(gun, state.Ammo, shot.Debit);
+            }
+            if (shot.Grant > 0) return true;
+            Finish(gun);
+            Stop(gun);
+            return false;
+        }
+
+        internal static void Finish(WeaponSystemCIWS gun)
+        {
+            var state = Find(gun);
+            if (state == null || !state._endCycle) return;
+            state._endCycle = false;
+            Stop(gun);
+            if (state._cool && Volley(gun)) Cool(gun);
+        }
+
+        internal static bool AllowArrival(WeaponSystemCIWS gun) => Find(gun) == null ||
+            (CiwsFit.CanArrive(Burst(gun), gun._currentClosestTarget, Engaged(gun)) &&
+             (!gun._executingEngageTask || gun._targetObject is null || ReferenceEquals(gun._targetObject, Burst(gun))));
+
+        // Native damage cleanup returns before attachment.update and arrivals. Advance existing fire once.
+        internal static void AfterDamage(WeaponSystemCIWS gun)
+        {
+            if (Find(gun) == null) return;
+            if (Tracers(gun._ciws).Count != 0) gun._ciws.update();
+            if (Burst(gun) != null && Flying(gun) == Burst(gun) && AllowArrival(gun) &&
+                GameTime.missionElapsedTime - gun._firePauseStartTime < 20)
+                Resolve(gun, true);
+        }
+    }
+}

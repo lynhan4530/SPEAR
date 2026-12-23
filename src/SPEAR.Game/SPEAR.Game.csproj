@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SPEAR.CEC.Tests" />
+    <Compile Include="../SPEAR.Guns/**/*.cs" Link="Guns/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.Core/*.cs" Link="Core/%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.RCS/**/*.cs" Link="RCS/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.IR/**/*.cs" Link="IR/%(RecursiveDir)%(Filename)%(Extension)" />

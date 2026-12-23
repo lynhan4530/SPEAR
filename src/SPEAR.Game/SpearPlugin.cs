@@ -14,6 +14,7 @@ using SeaPower;
 using SPEAR.Core;
 using SPEAR.CEC;
 using SPEAR.Game.Chaff;
+using SPEAR.Guns;
 using SPEAR.Radar;
 using SPEAR.Seeker;
 using UnityEngine;
@@ -100,6 +101,7 @@ namespace SPEAR.Game
                 RadarPlugin.InitializeCore, RadarPlugin.Shutdown);
             StartPillar(_seekerEnabled, "", "",
                 SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
+            _pillarStatuses["Guns"] = GunsPlugin.Initialize(Logger) ? "Built-in active" : "Initialization failed";
             if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
                 ChaffCloudRegistry.Initialize(Logger);
         }
@@ -186,6 +188,7 @@ namespace SPEAR.Game
             if (_harmony != null && _seekerLoadMethod != null)
                 _harmony.Unpatch(_seekerLoadMethod, HarmonyPatchType.Postfix, Id);
 
+            GunsPlugin.Shutdown();
             ChaffCloudRegistry.Shutdown();
             SeekerPlugin.Shutdown();
             RadarPlugin.Shutdown();
