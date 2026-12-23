@@ -302,6 +302,9 @@ namespace DynamicEwMod.Patches
             if (host == null)
                 return true;
 
+            if (Compat.DcmEwBridge.ShouldYieldJamControl(host, count: false))
+                return false;
+
             // Explicit forced EMCON always blocks AI jamming.
             if (ai._excludeFromAIRadarRoutine)
                 return false;

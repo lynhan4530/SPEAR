@@ -62,6 +62,15 @@ namespace DynamicEwMod
                 Log.LogWarning($"[EW] Companion bridge initialization failed: {ex}");
             }
 
+            try
+            {
+                DcmEwBridge.Initialize(Log);
+            }
+            catch (Exception ex)
+            {
+                Log.LogWarning($"[EW] Dynamic Campaign Mod bridge initialization failed: {ex}");
+            }
+
             _host = new GameObject("SpearEwUiHost") { hideFlags = HideFlags.HideAndDontSave };
             UnityEngine.Object.DontDestroyOnLoad(_host);
             _host.AddComponent<EwDebugOverlay>();
@@ -93,6 +102,7 @@ namespace DynamicEwMod
             State.EwElintJournal.ClearAll();
             State.EwWarningManager.ResetMission();
             UI.EwWarningAudio.ResetMission();
+            DcmEwBridge.ResetMission();
         }
 
         internal static void Shutdown()
@@ -102,6 +112,7 @@ namespace DynamicEwMod
             EwCapabilityBridge.Mode = null;
             EwCapabilityBridge.SetMode = null;
             CecEwBridge.Shutdown();
+            DcmEwBridge.Shutdown();
             ResetMission(releaseOrders: true);
             if (_harmony == null)
                 return;

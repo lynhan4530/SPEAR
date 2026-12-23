@@ -111,7 +111,7 @@ namespace DynamicEwMod.UI
                 ? (Compat.CecEwBridge.IsActive ? $"Active (Reach={YesNo(Compat.CecEwBridge.HasReachPatch)})" : "Standby")
                 : "Vanilla Fallback";
             GUILayout.Label(
-                $"Compat: CEC={cecBridgeLabel} | DynRCS={YesNo(ModCompat.HasDynamicRcs)} | DynIR={YesNo(ModCompat.HasDynamicIr)} | Pac2027={YesNo(ModCompat.HasPacific2027)} | EG={egBridgeLabel}",
+                $"Compat: CEC={cecBridgeLabel} | DynRCS={YesNo(ModCompat.HasDynamicRcs)} | DynIR={YesNo(ModCompat.HasDynamicIr)} | DCM={Compat.DcmEwBridge.GetDiagnosticsSummary()} | EG={egBridgeLabel}",
                 EwGuiStyles.LabelMuted);
 
             GUILayout.Space(4f);

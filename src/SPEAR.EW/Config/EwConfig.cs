@@ -38,6 +38,7 @@ namespace DynamicEwMod.Config
         private static ConfigEntry<bool> _enableBandNormalization;
         private static ConfigEntry<bool> _showLegacyBottomBar;
         private static ConfigEntry<bool> _enableEgBridge;
+        private static ConfigEntry<bool> _yieldJammerControlToDcm;
         private static ConfigEntry<bool> _verboseLogging;
         private static ConfigEntry<bool> _enableMapOverlay;
         private static ConfigEntry<bool> _mapShowRadarEnvelope;
@@ -95,6 +96,7 @@ namespace DynamicEwMod.Config
         private static bool _fallbackBandNorm = true;
         private static bool _fallbackLegacyBottomBar = false;
         private static bool _fallbackEgBridge = true;
+        private static bool _fallbackYieldJammerControlToDcm = true;
         private static bool _fallbackVerbose = false;
         private static bool _fallbackEnableMapOverlay = true;
         private static bool _fallbackMapShowRadarEnvelope = true;
@@ -187,6 +189,12 @@ namespace DynamicEwMod.Config
         {
             get => _enableEgBridge != null ? _enableEgBridge.Value : _fallbackEgBridge;
             set { if (_enableEgBridge != null) _enableEgBridge.Value = value; else _fallbackEgBridge = value; }
+        }
+
+        internal static bool YieldJammerControlToDcm
+        {
+            get => _yieldJammerControlToDcm != null ? _yieldJammerControlToDcm.Value : _fallbackYieldJammerControlToDcm;
+            set { if (_yieldJammerControlToDcm != null) _yieldJammerControlToDcm.Value = value; else _fallbackYieldJammerControlToDcm = value; }
         }
 
         internal static bool VerboseLogging
@@ -495,6 +503,7 @@ namespace DynamicEwMod.Config
             _mapOverlayScope = settings.Bind("UI", "MapOverlayScope", EwMapScope.Ship, "Which friendly units render on the EW tactical map overlay: Ship, Group (Task Group), or Fleet.");
             _showMapToggleShortcut = settings.Bind("UI", "ShowMapToggleShortcut", true, "Show the docked EW map toggle button in Sea Power's bottom-right icon bar (Alt+E).");
             _enableEgBridge = settings.Bind("Compatibility", "EnableEgBridge", true, "Synchronize ExtendedGuidance noise emitters with SP_DynamicEW rules.");
+            _yieldJammerControlToDcm = settings.Bind("Compatibility", "YieldJammerControlToDcm", true, "Yield jammer positioning, racetrack orbit, and ON/OFF control on Dynamic Campaign Mod (DCM / Pacific 2027 / Ninesix) managed jammers while keeping SPEAR EW physics and band tuning active.");
             _enableRacetrackOrbit = settings.Bind("Racetrack", "EnableRacetrackOrbit", true, "Enable configurable last-waypoint Racetrack Orbits (EwRacetrackOrbit) for Player & AI aircraft.");
             _defaultRacetrackPreset = settings.Bind("Racetrack", "DefaultRacetrackPreset", RacetrackSizePreset.Standard, "Default racetrack dimensions: Tight (12x4 nm), Standard (20x5 nm), Wide (35x8 nm).");
             _defaultRacetrackPattern = settings.Bind("Racetrack", "DefaultRacetrackPattern", RacetrackPattern.Trail, "Default 2+ aircraft racetrack pattern: Trail (same direction) or CounterRotate (opposite directions).");
