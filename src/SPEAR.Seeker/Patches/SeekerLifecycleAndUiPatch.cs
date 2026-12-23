@@ -71,9 +71,11 @@ namespace SPEAR.Seeker.Patches
             if (wb == null)
                 return;
 
-            if (SeekerStateManager.IsLaserSeekerWeapon(wb))
+            if (SeekerStateManager.IsLaserSeekerWeapon(wb) || SeekerStateManager.IsTvSeekerWeapon(wb))
             {
-                OpticalSeekerProfile optProfile = SeekerStateManager.ResolveLaserProfile(wb._ap, wb);
+                OpticalSeekerProfile optProfile = SeekerStateManager.IsTvSeekerWeapon(wb)
+                    ? SeekerStateManager.ResolveTvProfile(wb._ap, wb)
+                    : SeekerStateManager.ResolveLaserProfile(wb._ap, wb);
                 if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
                 {
                     SetSeekerInfoText(__instance, __instance.SeekerInfoText + "  ·  " + OpticalSeekerProfile.ToShortBadge(in optProfile));

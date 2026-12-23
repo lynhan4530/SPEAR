@@ -81,11 +81,13 @@ namespace SPEAR.Seeker.UI
                 $"Excluded: {SeekerStateManager.IrExcludedNonThermalCount}");
 
             GUILayout.Label(
-                $"Optical / Laser — Tracked: {SeekerStateManager.ActiveOpticalTrackedCount} | " +
-                $"Cloud Block: {SeekerStateManager.LaserCloudBlockedEvents} | " +
-                $"Wx Block: {SeekerStateManager.LaserWeatherBlockedEvents} | " +
-                $"Day-Only Night: {SeekerStateManager.LaserDayOnlyBlockedEvents} | " +
-                $"Audited Day Pods: {SeekerStateManager.LaserDayOnlyPodAuditedCount}");
+                $"Optical / Laser & TV — Tracked: {SeekerStateManager.ActiveOpticalTrackedCount} | " +
+                $"Laser Cloud: {SeekerStateManager.LaserCloudBlockedEvents} | " +
+                $"Laser Wx: {SeekerStateManager.LaserWeatherBlockedEvents} | " +
+                $"Day-Only: {SeekerStateManager.LaserDayOnlyBlockedEvents} (Aud {SeekerStateManager.LaserDayOnlyPodAuditedCount}) | " +
+                $"TV Cloud: {SeekerStateManager.TvCloudBlockedEvents} | " +
+                $"Glare: {SeekerStateManager.TvSunGlareEvents} | " +
+                $"LowCtrl: {SeekerStateManager.TvLowContrastEvents}");
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(SeekerExternalProfileLoader.Status);

@@ -106,6 +106,59 @@ namespace SPEAR.Core
         }
     }
 
+    public enum TvBackgroundKind
+    {
+        Sky = 0,
+        Sea = 1,
+        Land = 2
+    }
+
+    public readonly struct TvEoContrastEvalResult
+    {
+        public readonly float ContrastMultiplier;
+        public readonly float BackgroundFactor;
+        public readonly float DuskWashoutFactor;
+        public readonly float SunGlareFactor;
+        public readonly float SeaSprayFactor;
+        public readonly bool CloudBlocked;
+        public readonly OpticalStatusFlags Flags;
+        public readonly IrCloudRelation CloudRelation;
+
+        public TvEoContrastEvalResult(
+            float contrastMultiplier,
+            float backgroundFactor,
+            float duskWashoutFactor,
+            float sunGlareFactor,
+            float seaSprayFactor,
+            bool cloudBlocked,
+            OpticalStatusFlags flags,
+            IrCloudRelation cloudRelation)
+        {
+            ContrastMultiplier = contrastMultiplier;
+            BackgroundFactor = backgroundFactor;
+            DuskWashoutFactor = duskWashoutFactor;
+            SunGlareFactor = sunGlareFactor;
+            SeaSprayFactor = seaSprayFactor;
+            CloudBlocked = cloudBlocked;
+            Flags = flags;
+            CloudRelation = cloudRelation;
+        }
+    }
+
+    public readonly struct TvDatalinkError
+    {
+        public readonly float BearingErrorDeg;
+        public readonly float RangeErrorMeters;
+        public readonly float AltitudeErrorMeters;
+
+        public TvDatalinkError(float bearingErrorDeg, float rangeErrorMeters, float altitudeErrorMeters)
+        {
+            BearingErrorDeg = bearingErrorDeg;
+            RangeErrorMeters = rangeErrorMeters;
+            AltitudeErrorMeters = altitudeErrorMeters;
+        }
+    }
+
     public readonly struct LaserLinkEvalResult
     {
         public readonly bool Allowed;

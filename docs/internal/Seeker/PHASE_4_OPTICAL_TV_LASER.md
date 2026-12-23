@@ -2,7 +2,7 @@
 
 > **Branch:** `feat/seeker-optical-tv-laser` (3 test-gated commits)  
 > **Scope:** `SPEAR.Core` + `SPEAR.Seeker` (`TVSeeker`, `LaserSeeker`, `SensorSystemLaserDesignator`) + `SeekerStatusViewModel` / `Ctrl+Shift+F7` diagnostics  
-> **Status:** Approved Design — Implementing Commit 1
+> **Status:** Commit 1 Live-Passed (`LS-01`–`LS-04`) · Commit 2 Implemented & Offline-Passed (`TV-01`–`TV-03` ready for live test)
 
 ## 1. Intent & Why
 

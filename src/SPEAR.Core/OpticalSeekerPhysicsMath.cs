@@ -211,6 +211,134 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// Evaluates optical contrast, dusk/overcast washout, sun glare blooming, and sea-spray haze
+        /// for TV/EO seekers WITHOUT double-penalizing Sea Power's vanilla CalculateVisualRange weather
+        /// or sunlight multipliers (clouds/rain/snow/fog/sunlight are already applied by SensorUtils).
+        /// </summary>
+        public static TvEoContrastEvalResult EvaluateTvEoContrast(
+            in OpticalSeekerProfile profile,
+            float seekerAltMeters,
+            float targetAltMeters,
+            TvBackgroundKind background,
+            float cosSunAngle,
+            bool sunObscuredByClouds,
+            in EnvironmentSnapshot env)
+        {
+            bool isModern = profile.SeekerClass == OpticalSeekerClass.ModernEoDsmac
+                || profile.NightVisionLevel >= 1f;
+
+            float sAlt = Math.Max(0f, seekerAltMeters);
+            float tAlt = Math.Max(0f, targetAltMeters);
+            float meanAltM = 0.5f * (sAlt + tAlt);
+
+            IrCloudRelation cloudRel = ComputeCloudDeckRelation(
+                sAlt, tAlt, env.Clouds, env.CloudBaseMeters, env.CloudTopMeters);
+
+            OpticalStatusFlags flags = OpticalStatusFlags.None;
+            bool cloudBlocked = cloudRel == IrCloudRelation.OvercastAcross
+                || cloudRel == IrCloudRelation.OvercastInside;
+            if (cloudBlocked)
+            {
+                flags |= OpticalStatusFlags.CloudBlocked;
+                return new TvEoContrastEvalResult(0f, 0f, 0f, 0f, 0f, true, flags, cloudRel);
+            }
+
+            // 1. Background luminance contrast (sky vs sea glint vs terrain clutter).
+            float seaRoughness = env.SeaState >= 4 ? Math.Clamp((env.SeaState - 3) / 4f, 0f, 1f) : 0f;
+            float bgFactor = background switch
+            {
+                TvBackgroundKind.Sea => isModern
+                    ? 0.98f - 0.08f * seaRoughness
+                    : 0.92f - 0.16f * seaRoughness,
+                TvBackgroundKind.Land => isModern ? 0.94f : 0.78f,
+                _ => 1.00f
+            };
+
+            // 2. Dusk / flat-overcast luminance washout (analog contrast trackers suffer heavily at twilight).
+            float sun = Math.Clamp(env.SunlightIntensity, 0f, 1f);
+            float duskFactor = 1.00f;
+            if (sun < 0.45f)
+            {
+                float tLow = Math.Clamp((0.45f - sun) / 0.30f, 0f, 1f);
+                duskFactor = isModern
+                    ? 1.00f - 0.14f * tLow
+                    : 1.00f - 0.45f * tLow;
+            }
+            // Flat gray overcast beneath deck kills sunlit shadows/highlights even at noon.
+            if (env.Clouds == CloudCoverKind.Overcast)
+            {
+                duskFactor *= isModern ? 0.95f : 0.86f;
+            }
+            else if (env.Clouds == CloudCoverKind.Broken)
+            {
+                duskFactor *= isModern ? 0.98f : 0.93f;
+            }
+
+            // 3. Forward-looking sun glare / vidicon blooming.
+            float glareFactor = 1.00f;
+            bool glareActive = false;
+            if (!sunObscuredByClouds && sun > 0.20f && cosSunAngle > 0.88f)
+            {
+                float angleDeg = MathF.Acos(Math.Clamp(cosSunAngle, -1f, 1f)) * 57.2957795f;
+                float coneDeg = isModern ? 10f : 24f;
+                float worstMult = isModern ? 0.76f : 0.42f;
+                if (angleDeg < coneDeg)
+                {
+                    float gT = Math.Clamp((coneDeg - angleDeg) / Math.Max(1f, coneDeg - 2f), 0f, 1f);
+                    float dayScale = Math.Clamp((sun - 0.20f) / 0.50f, 0f, 1f);
+                    glareFactor = 1.0f - (1.0f - worstMult) * (gT * gT * dayScale);
+                    glareActive = glareFactor < 0.92f;
+                }
+            }
+
+            // 4. Low-altitude sea-spray haze contrast loss.
+            float sprayFactor = 1.00f;
+            if (seaRoughness > 0f && meanAltM < 45f)
+            {
+                float heightFrac = 1f - Math.Clamp(meanAltM / 45f, 0f, 1f);
+                sprayFactor = 1.0f - (isModern ? 0.06f : 0.12f) * seaRoughness * heightFrac;
+            }
+
+            float mult = Math.Clamp(bgFactor * duskFactor * glareFactor * sprayFactor, 0.20f, 1.00f);
+
+            if (glareActive)
+                flags |= OpticalStatusFlags.SunGlare;
+            if (bgFactor * duskFactor < 0.80f)
+                flags |= OpticalStatusFlags.LowContrast;
+            if (env.IsRaining || env.IsSnowing || env.IsFog || sprayFactor < 0.94f || cloudRel != IrCloudRelation.Clear)
+                flags |= OpticalStatusFlags.WeatherAttenuated;
+
+            return new TvEoContrastEvalResult(
+                mult, bgFactor, duskFactor, glareFactor, sprayFactor, false, flags, cloudRel);
+        }
+
+        /// <summary>
+        /// Replaces vanilla TVSeeker's zero-error sharedSensorLink truth leak with honest monocular
+        /// EO/TV sensor errors (sharp bearing, rough monocular range & altitude).
+        /// </summary>
+        public static TvDatalinkError ComputeTvDatalinkError(
+            in OpticalSeekerProfile profile,
+            float slantRangeMeters)
+        {
+            float rangeM = Math.Max(50f, slantRangeMeters);
+            bool isModern = profile.SeekerClass == OpticalSeekerClass.ModernEoDsmac
+                || profile.NightVisionLevel >= 1f;
+
+            if (isModern)
+            {
+                return new TvDatalinkError(
+                    bearingErrorDeg: 0.20f,
+                    rangeErrorMeters: Math.Clamp(rangeM * 0.08f, 75f, 3500f),
+                    altitudeErrorMeters: Math.Clamp(rangeM * 0.05f, 60f, 1800f));
+            }
+
+            return new TvDatalinkError(
+                bearingErrorDeg: 0.50f,
+                rangeErrorMeters: Math.Clamp(rangeM * 0.18f, 150f, 7500f),
+                altitudeErrorMeters: Math.Clamp(rangeM * 0.10f, 150f, 3600f));
+        }
+
+        /// <summary>
         /// Converts optical status flags into a concise player-facing badge string.
         /// </summary>
         public static string FormatStatusBadge(OpticalStatusFlags flags)

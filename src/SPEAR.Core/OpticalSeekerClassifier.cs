@@ -14,6 +14,9 @@ namespace SPEAR.Core
         private readonly Dictionary<string, OpticalSeekerProfile> _laserProfiles =
             new Dictionary<string, OpticalSeekerProfile>(StringComparer.OrdinalIgnoreCase);
 
+        private readonly Dictionary<string, OpticalSeekerProfile> _tvProfiles =
+            new Dictionary<string, OpticalSeekerProfile>(StringComparer.OrdinalIgnoreCase);
+
         private readonly Dictionary<string, bool> _designatorCsvNightCapable =
             new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
@@ -35,11 +38,13 @@ namespace SPEAR.Core
         };
 
         public int LaserCount => _laserProfiles.Count;
+        public int TvCount => _tvProfiles.Count;
         public int DesignatorCount => _designatorCsvNightCapable.Count;
 
         public void Clear()
         {
             _laserProfiles.Clear();
+            _tvProfiles.Clear();
             _designatorCsvNightCapable.Clear();
         }
 
@@ -189,6 +194,152 @@ namespace SPEAR.Core
             }
 
             return loaded;
+        }
+
+        public int LoadTvSeekersCsv(TextReader reader)
+        {
+            if (reader == null)
+                return 0;
+
+            string? header = reader.ReadLine();
+            if (string.IsNullOrEmpty(header))
+                return 0;
+
+            string[] cols = header!.Split(',');
+            int idxFile = IndexOf(cols, "FileName");
+            int idxDisplay = IndexOf(cols, "DisplayName");
+            int idxType = IndexOf(cols, "Type");
+            int idxNvl = IndexOf(cols, "NightVisionLevel");
+            int idxZoom = IndexOf(cols, "Zoom");
+            int idxFovWide = IndexOf(cols, "SeekerFovWideDeg");
+            int idxGimbal = IndexOf(cols, "SeekerGimbalFovDeg");
+            int idxExplicitGimbal = IndexOf(cols, "HasExplicitGimbalFov");
+            int idxPassive = IndexOf(cols, "SeekerPassiveRangeNm");
+            int idxShared = IndexOf(cols, "SharedSensorLink");
+            if (idxFile < 0)
+                return 0;
+
+            int loaded = 0;
+            string? line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+                string[] parts = line.Split(',');
+                if (idxFile >= parts.Length)
+                    continue;
+
+                string id = parts[idxFile].Trim();
+                if (id.Length == 0)
+                    continue;
+
+                string displayName = GetCol(parts, idxDisplay);
+                string typeStr = GetCol(parts, idxType);
+                bool isBomb = typeStr.Equals("Bomb", StringComparison.OrdinalIgnoreCase);
+                bool isProjectile = typeStr.Equals("Projectile", StringComparison.OrdinalIgnoreCase);
+                float nvl = ParseFloat(GetCol(parts, idxNvl), 0f);
+                float zoom = ParseFloat(GetCol(parts, idxZoom), 1f);
+                float passiveNm = ParseFloat(GetCol(parts, idxPassive), 0f);
+                bool hasShared = GetCol(parts, idxShared).Equals("True", StringComparison.OrdinalIgnoreCase);
+                bool isModernEo = IsModernEoDsmac(id, displayName, nvl, zoom);
+
+                bool hasExplicitGimbal = GetCol(parts, idxExplicitGimbal).Equals("True", StringComparison.OrdinalIgnoreCase);
+                float gimbalDeg = ParseFloat(GetCol(parts, idxGimbal), 0f);
+                float fovWideDeg = ParseFloat(GetCol(parts, idxFovWide), 0f);
+                float effGimbalHalf;
+                string gimbalProv;
+                if (hasExplicitGimbal && gimbalDeg > 1f)
+                {
+                    effGimbalHalf = Math.Clamp(gimbalDeg * 0.5f, 5f, 80f);
+                    gimbalProv = "INI";
+                }
+                else
+                {
+                    effGimbalHalf = ResolveDefaultTvGimbalHalfDeg(isModernEo, isBomb, fovWideDeg);
+                    gimbalProv = "Class";
+                }
+
+                var profile = new OpticalSeekerProfile(
+                    id,
+                    isModernEo ? OpticalSeekerClass.ModernEoDsmac : OpticalSeekerClass.EarlyTvContrast,
+                    nightVisionLevel: nvl,
+                    zoom: zoom > 0f ? zoom : 1f,
+                    effectiveGimbalHalfDeg: effGimbalHalf,
+                    gimbalProvenance: gimbalProv,
+                    fallbackPassiveRangeNm: passiveNm > 0.05f ? passiveNm : 15f,
+                    hasSharedSensorLink: hasShared,
+                    isBeamRider: false,
+                    isBomb: isBomb,
+                    isProjectile: isProjectile);
+
+                _tvProfiles[id] = profile;
+                loaded++;
+            }
+
+            return loaded;
+        }
+
+        public OpticalSeekerProfile ResolveTvProfile(
+            string? ammoId,
+            string? displayName,
+            bool isBomb,
+            float nightVisionLevel,
+            float zoom,
+            bool hasSharedSensorLink,
+            float rawPassiveRangeNm)
+        {
+            if (!string.IsNullOrEmpty(ammoId) && _tvProfiles.TryGetValue(ammoId!.Trim(), out OpticalSeekerProfile cached))
+                return cached;
+
+            bool isModernEo = IsModernEoDsmac(ammoId, displayName, nightVisionLevel, zoom);
+            float effGimbalHalf = ResolveDefaultTvGimbalHalfDeg(isModernEo, isBomb, 0f);
+
+            return new OpticalSeekerProfile(
+                ammoId ?? string.Empty,
+                isModernEo ? OpticalSeekerClass.ModernEoDsmac : OpticalSeekerClass.EarlyTvContrast,
+                nightVisionLevel: nightVisionLevel,
+                zoom: zoom > 0f ? zoom : 1f,
+                effectiveGimbalHalfDeg: effGimbalHalf,
+                gimbalProvenance: "Heuristic",
+                fallbackPassiveRangeNm: rawPassiveRangeNm > 0.05f ? rawPassiveRangeNm : 15f,
+                hasSharedSensorLink: hasSharedSensorLink,
+                isBeamRider: false,
+                isBomb: isBomb,
+                isProjectile: false);
+        }
+
+        private static bool IsModernEoDsmac(string? id, string? displayName, float nightVisionLevel, float zoom)
+        {
+            if (nightVisionLevel >= 1f)
+                return true;
+
+            string combined = (id ?? string.Empty) + " " + (displayName ?? string.Empty);
+            if (combined.IndexOf("mdcn", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("109m", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("84k", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("kd-88", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("agm-142", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("popeye", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("agm-130", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("pgm2000", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("pgm500", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("kh-59m", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("as-18", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("agm-62e", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                combined.IndexOf("pars_3", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return true;
+            }
+
+            return zoom >= 3.5f;
+        }
+
+        private static float ResolveDefaultTvGimbalHalfDeg(bool isModernEo, bool isBomb, float fovWideDeg)
+        {
+            if (isBomb) return isModernEo ? 30f : 22f;
+            if (isModernEo) return 35f;
+            if (fovWideDeg > 0f && fovWideDeg <= 40f) return Math.Max(18f, fovWideDeg * 0.75f);
+            return 27f; // Early contrast TV (AGM-65B ~±27°, Kh-29T ~±25-27°)
         }
 
         public OpticalSeekerProfile ResolveLaserProfile(string? ammoId, bool isBomb, bool isProjectile, float rawPassiveRangeNm)

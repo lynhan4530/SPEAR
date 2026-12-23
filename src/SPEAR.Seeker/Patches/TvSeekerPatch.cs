@@ -1,0 +1,390 @@
+#nullable disable
+using System.Collections.Generic;
+using DynamicIrMod.Thermal;
+using HarmonyLib;
+using SeaPower;
+using SPEAR.Core;
+using SPEAR.Seeker.State;
+using Unity.Entities;
+using UnityEngine;
+
+namespace SPEAR.Seeker.Patches
+{
+    /// <summary>
+    /// Adds non-overlapping optical contrast physics (sky/sea/land background contrast,
+    /// dusk & flat-overcast luminance washout, sun glare blooming, sea-spray haze),
+    /// explicit overcast deck blocking, and honest monocular datalink track errors
+    /// (replacing vanilla TVSeeker's zero-error sharedSensorLink truth leak).
+    /// Vanilla SensorUtils.CalculateVisualRange already applies clouds/rain/snow/fog/sunlight/NVL,
+    /// so we never double-penalize those multipliers here.
+    /// </summary>
+    [HarmonyPatch(typeof(TVSeeker), nameof(TVSeeker.isInRange), new[] { typeof(ObjectBase) })]
+    internal static class TvSeekerIsInRangePatch
+    {
+        private static readonly AccessTools.FieldRef<SeekerBase, WeaponBase> AmmoObjectRef =
+            AccessTools.FieldRefAccess<SeekerBase, WeaponBase>("_ammoObject");
+        private static readonly AccessTools.FieldRef<SeekerBase, AmmunitionParameters> ApRef =
+            AccessTools.FieldRefAccess<SeekerBase, AmmunitionParameters>("_ap");
+        private static readonly AccessTools.FieldRef<TVSeeker, List<ObjectBase>> IdentifiedObjectsRef =
+            AccessTools.FieldRefAccess<TVSeeker, List<ObjectBase>>("_identifiedObjects");
+
+        [HarmonyPrefix]
+        private static bool Prefix(TVSeeker __instance, ObjectBase targetObject, ref bool __result)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || targetObject == null ||
+                AmmoObjectRef == null || ApRef == null || IdentifiedObjectsRef == null)
+                return true;
+
+            WeaponBase ammoObj = AmmoObjectRef(__instance);
+            AmmunitionParameters ap = ApRef(__instance);
+            if (ammoObj == null || ap == null)
+                return true;
+
+            Vector3 seekerPos = ammoObj.getUnityPosition();
+            Vector3 targetPos = targetObject.getUnityPosition();
+            Vector3 toTarget = targetPos - seekerPos;
+            float distU = toTarget.magnitude;
+            float slantM = distU * SpearUnits.MetersPerUnity;
+
+            OpticalSeekerProfile profile = SeekerStateManager.ResolveTvProfile(ap, ammoObj);
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            TvBackgroundKind bg = TvSeekerHelpers.ResolveBackground(seekerPos, targetObject, targetPos);
+
+            float cosSunAngle = -1f;
+            bool sunObscured = true;
+            if (distU > 1e-3f && TargetThermalEngine.TryGetSunDirection(seekerPos, out Vector3 dirToSun, out _, out float sunVis))
+            {
+                cosSunAngle = Vector3.Dot(toTarget / distU, dirToSun);
+                sunObscured = sunVis <= 0.15f;
+            }
+
+            float seekerAltM = Mathf.Max(0f, seekerPos.y * SpearUnits.MetersPerUnity);
+            float targetAltM = Mathf.Max(0f, targetPos.y * SpearUnits.MetersPerUnity);
+
+            TvEoContrastEvalResult contrast = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(
+                in profile, seekerAltM, targetAltM, bg, cosSunAngle, sunObscured, in env);
+
+            float baseVisualU = SensorUtils.CalculateVisualRange(ammoObj, targetObject, ap._nightVisionLevel) * ap._zoom;
+            float effVisualU = contrast.CloudBlocked ? 0f : baseVisualU * contrast.ContrastMultiplier;
+
+            float visualHorizonU = RadarCalculator.getRadarHorizon(
+                ammoObj.transform.position.y, targetObject.VisibleAltitude, visual: true,
+                Utils.TerrainAltForHorizon(ammoObj, targetObject));
+
+            bool inRange = !contrast.CloudBlocked && distU <= effVisualU * 1.5f && distU <= visualHorizonU;
+            if (inRange && distU < effVisualU * 0.8f)
+                IdentifiedObjectsRef(__instance)?.Add(targetObject);
+
+            OpticalStatusFlags flags = contrast.Flags;
+            if (!inRange && !contrast.CloudBlocked && (flags & (OpticalStatusFlags.LowContrast | OpticalStatusFlags.SunGlare)) != 0)
+            {
+                // Keep the specific contrast/glare reason visible on telemetry.
+            }
+
+            TvSeekerHelpers.RecordTvTelemetry(
+                ammoObj,
+                targetObject.DisplayNameShort,
+                OpticalSeekerProfile.ToShortBadge(in profile),
+                slantM * (1f / SpearUnits.MetersPerNmi),
+                contrast.ContrastMultiplier,
+                flags,
+                !inRange);
+
+            if (!inRange)
+                TvSeekerHelpers.RecordFailure(ammoObj.UniqueID, targetObject.UniqueID, flags);
+            else
+                TvSeekerHelpers.ClearFailure(ammoObj.UniqueID, targetObject.UniqueID);
+
+            __result = inRange;
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(TVSeeker), "searchForTarget")]
+    internal static class TvSeekerSearchForTargetPatch
+    {
+        private static readonly AccessTools.FieldRef<SeekerBase, WeaponBase> AmmoObjectRef =
+            AccessTools.FieldRefAccess<SeekerBase, WeaponBase>("_ammoObject");
+        private static readonly AccessTools.FieldRef<SeekerBase, AmmunitionParameters> ApRef =
+            AccessTools.FieldRefAccess<SeekerBase, AmmunitionParameters>("_ap");
+        private static readonly AccessTools.FieldRef<SeekerBase, double> TargetLastSeenTimeRef =
+            AccessTools.FieldRefAccess<SeekerBase, double>("_targetLastSeenTime");
+        private static readonly AccessTools.FieldRef<TVSeeker, List<ObjectBase>> IdentifiedObjectsRef =
+            AccessTools.FieldRefAccess<TVSeeker, List<ObjectBase>>("_identifiedObjects");
+        private static readonly AccessTools.FieldRef<TVSeeker, UniRx.Subject<Entity>> SubscribersRef =
+            AccessTools.FieldRefAccess<TVSeeker, UniRx.Subject<Entity>>("_subscribersImpl");
+
+        [HarmonyPrefix]
+        private static bool Prefix(TVSeeker __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null ||
+                AmmoObjectRef == null || ApRef == null || TargetLastSeenTimeRef == null ||
+                IdentifiedObjectsRef == null || SubscribersRef == null)
+                return true;
+
+            WeaponBase ammoObj = AmmoObjectRef(__instance);
+            AmmunitionParameters ap = ApRef(__instance);
+            if (ammoObj == null || ap == null)
+                return true;
+
+            OpticalSeekerProfile profile = SeekerStateManager.ResolveTvProfile(ap, ammoObj);
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            List<ObjectBase> identified = IdentifiedObjectsRef(__instance);
+            UniRx.Subject<Entity> subscribers = SubscribersRef(__instance);
+
+            __instance._contactsInRange.Clear();
+            Vector3 forward = ammoObj.transform.forward;
+            Vector3 unityPosition = ammoObj.getUnityPosition();
+            SensorEcho prevBest = __instance._strongestSensorEcho;
+            __instance._lockedOnTarget = null;
+
+            bool hasSun = TargetThermalEngine.TryGetSunDirection(unityPosition, out Vector3 dirToSun, out _, out float sunVis);
+            bool sunObscured = !hasSun || sunVis <= 0.15f;
+            float seekerAltM = Mathf.Max(0f, unityPosition.y * SpearUnits.MetersPerUnity);
+
+            for (int i = 0; i < __instance._potentialContacts.Count; i++)
+            {
+                ObjectBase candidate = __instance._potentialContacts[i];
+                if (__instance.isInSensorFOV(unityPosition, forward, candidate))
+                    __instance._contactsInRange.Add(candidate);
+            }
+
+            float bestScore = 0f;
+            __instance._strongestSensorEcho = null;
+            OpticalStatusFlags worstFlags = OpticalStatusFlags.None;
+            float bestContrast = 1f;
+            string bestTargetName = string.Empty;
+            float bestRangeNm = 0f;
+
+            for (int i = 0; i < __instance._contactsInRange.Count; i++)
+            {
+                ObjectBase item = __instance._contactsInRange[i];
+                Vector3 tgtPos = item.getUnityPosition();
+                Vector3 toTarget = tgtPos - unityPosition;
+                float distU = toTarget.magnitude;
+                float slantM = distU * SpearUnits.MetersPerUnity;
+                float targetAltM = Mathf.Max(0f, tgtPos.y * SpearUnits.MetersPerUnity);
+                TvBackgroundKind bg = TvSeekerHelpers.ResolveBackground(unityPosition, item, tgtPos);
+
+                float cosSunAngle = (hasSun && distU > 1e-3f) ? Vector3.Dot(toTarget / distU, dirToSun) : -1f;
+                TvEoContrastEvalResult contrast = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(
+                    in profile, seekerAltM, targetAltM, bg, cosSunAngle, sunObscured, in env);
+
+                worstFlags |= contrast.Flags;
+                if (contrast.CloudBlocked)
+                {
+                    TvSeekerHelpers.RecordFailure(ammoObj.UniqueID, item.UniqueID, contrast.Flags);
+                    continue;
+                }
+
+                float minReflection = item._sensorData != null ? item._sensorData._visibilityFromFront : 0.5f;
+                SensorEcho echo = SensorUtils.calculateTargetReflectionValue(unityPosition, forward, item, minReflection, 1f);
+                echo._rcs *= contrast.ContrastMultiplier;
+                echo._signalValue *= contrast.ContrastMultiplier;
+                __instance._sensorEchoesInRange.Add(echo);
+
+                // Replace vanilla zero-error TVSeeker datalink tracks with honest monocular EO/TV errors.
+                if (ammoObj._ap != null && ammoObj._ap._sharedSensorLink && !ammoObj.ConnectionLost.Value && subscribers != null)
+                {
+                    (float heading, float rangeMeters) = ammoObj._geoPosition.HeadingRangeMeters(echo._objectBase._geoPosition);
+                    TvDatalinkError err = OpticalSeekerPhysicsMath.ComputeTvDatalinkError(in profile, rangeMeters);
+
+                    Unity.Entities.World world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+                    if (world != null)
+                    {
+                        Entity entity = TrackComponent.MakeEmptyTrack(
+                            world, ammoObj, echo._objectBase, "TVSeeker", SensorSystem.SensorType.TVSeeker, Entity.Null,
+                            typeof(TrackComponent), typeof(TrackBearing), typeof(TrackRangeInMeters), typeof(TrackAltitude));
+                        var em = world.EntityManager;
+                        em.SetComponentData(entity, new TrackBearing
+                        {
+                            Estimate = new PointEstimate { Error = err.BearingErrorDeg, Estimate = heading }
+                        });
+                        em.SetComponentData(entity, new TrackRangeInMeters
+                        {
+                            Estimate = new PointEstimate { Error = err.RangeErrorMeters, Estimate = rangeMeters }
+                        });
+                        em.SetComponentData(entity, new TrackAltitude
+                        {
+                            Estimate = new PointEstimate { Error = err.AltitudeErrorMeters, Estimate = (float)echo._objectBase._geoPosition._height }
+                        });
+
+                        if (identified != null && identified.Contains(item))
+                        {
+                            if (item.isUnit())
+                            {
+                                int? unitId = Singleton<UnitMetadataProvider>.Instance.IdForUnit(item);
+                                if (unitId.HasValue)
+                                {
+                                    ClassInformation clsInfo = default;
+                                    clsInfo.SetBit(unitId.Value);
+                                    em.AddComponentData(entity, clsInfo);
+                                }
+                            }
+                            if (item._taskforce != null)
+                                em.AddComponentData(entity, new DetectedSide(item._taskforce.Entity));
+                        }
+
+                        DetectedSignature sig = em.GetComponentData<DetectedSignature>(entity);
+                        if (!item.isSubmerged() && item._sensorData != null)
+                        {
+                            int? visSig = Singleton<SensorMetadataProvider>.Instance.VisualSignature(
+                                SensorUtils.VisualSizeFor(item._sensorData._visualIdentificationRange));
+                            if (visSig.HasValue)
+                            {
+                                ClassInfoUtils.SetBit(ref sig, visSig.Value);
+                                em.AddComponentData(entity, sig);
+                            }
+                        }
+
+                        em.AddComponentData(entity, new IncomingSignalData
+                        {
+                            _sensorType = SensorSystem.SensorType.TVSeeker,
+                            _contactType = "TVSContact",
+                            _incomingSignalValue = echo._signalValue
+                        });
+                        subscribers.OnNext(entity);
+                    }
+                }
+
+                if (echo._rcs > bestScore)
+                {
+                    bestScore = echo._rcs;
+                    __instance._lockedOnTarget = item;
+                    TargetLastSeenTimeRef(__instance) = GameTime.missionElapsedTime;
+                    __instance._strongestSensorEcho = echo;
+                    bestContrast = contrast.ContrastMultiplier;
+                    bestTargetName = item.DisplayNameShort;
+                    bestRangeNm = slantM * (1f / SpearUnits.MetersPerNmi);
+                }
+            }
+
+            __instance.CheckMemorizedTarget();
+            if (__instance._strongestSensorEcho == null)
+            {
+                if (GameTime.missionElapsedTime - TargetLastSeenTimeRef(__instance) < 2.0)
+                    __instance._strongestSensorEcho = prevBest;
+            }
+            else if (prevBest == null || __instance._strongestSensorEcho._objectBase != prevBest._objectBase)
+            {
+                __instance.OffsetStrongestEchoPosition();
+                __instance._firstLockedOnTarget = __instance._strongestSensorEcho._objectBase;
+            }
+            else
+            {
+                __instance._strongestSensorEcho._localOffset = prevBest._localOffset;
+            }
+
+            if (__instance._contactsInRange.Count > 0)
+            {
+                TvSeekerHelpers.RecordTvTelemetry(
+                    ammoObj,
+                    bestTargetName,
+                    OpticalSeekerProfile.ToShortBadge(in profile),
+                    bestRangeNm,
+                    bestContrast,
+                    worstFlags,
+                    __instance._strongestSensorEcho == null);
+            }
+
+            return false;
+        }
+    }
+
+    internal static class TvSeekerHelpers
+    {
+        private struct FailureEntry
+        {
+            internal OpticalStatusFlags ReasonCategory;
+            internal double LastSeenTime;
+        }
+
+        private static readonly Dictionary<long, FailureEntry> _activeFailures = new Dictionary<long, FailureEntry>(32);
+
+        internal static void ClearFailureState() => _activeFailures.Clear();
+
+        internal static TvBackgroundKind ResolveBackground(Vector3 seekerPos, ObjectBase target, Vector3 targetPos)
+        {
+            if (target == null)
+                return TvBackgroundKind.Sea;
+
+            if (target.isAirTarget() && seekerPos.y <= targetPos.y + 1.5f)
+                return TvBackgroundKind.Sky;
+
+            if (target is LandUnit || target.TerrainHeightInUnity > 0.01f)
+                return TvBackgroundKind.Land;
+
+            return TvBackgroundKind.Sea;
+        }
+
+        internal static void RecordTvTelemetry(
+            WeaponBase weapon,
+            string targetName,
+            string sourceLabel,
+            float slantRangeNm,
+            float contrastMult,
+            OpticalStatusFlags flags,
+            bool blocked)
+        {
+            if (weapon == null || weapon._ap == null)
+                return;
+
+            OpticalSeekerProfile profile = SeekerStateManager.ResolveTvProfile(weapon._ap, weapon);
+            var rec = SeekerStateManager.GetOrCreateOpticalRecord(weapon, in profile);
+            if (rec == null)
+                return;
+
+            rec.TargetName = targetName ?? string.Empty;
+            rec.SourceName = sourceLabel ?? "TV/EO";
+            rec.SlantRangeNm = slantRangeNm;
+            rec.Transmittance = contrastMult;
+            rec.Flags = flags;
+            rec.LastBlocked = blocked;
+            rec.LastEvalTime = GameTime.missionElapsedTime;
+        }
+
+        internal static void RecordFailure(int ownerUid, int targetUid, OpticalStatusFlags flags)
+        {
+            OpticalStatusFlags category = NormalizeCategory(flags);
+            if (category == OpticalStatusFlags.None)
+                return;
+
+            long key = ((long)ownerUid << 32) | (uint)targetUid;
+            double now = GameTime.missionElapsedTime;
+            bool isNew = true;
+            if (_activeFailures.TryGetValue(key, out FailureEntry existing) &&
+                existing.ReasonCategory == category && (now - existing.LastSeenTime) <= 10.0)
+            {
+                isNew = false;
+            }
+
+            _activeFailures[key] = new FailureEntry { ReasonCategory = category, LastSeenTime = now };
+            if (!isNew)
+                return;
+
+            if (category == OpticalStatusFlags.CloudBlocked)
+                SeekerStateManager.TvCloudBlockedEvents++;
+            else if (category == OpticalStatusFlags.SunGlare)
+                SeekerStateManager.TvSunGlareEvents++;
+            else if (category == OpticalStatusFlags.LowContrast)
+                SeekerStateManager.TvLowContrastEvents++;
+        }
+
+        internal static void ClearFailure(int ownerUid, int targetUid)
+        {
+            long key = ((long)ownerUid << 32) | (uint)targetUid;
+            _activeFailures.Remove(key);
+        }
+
+        private static OpticalStatusFlags NormalizeCategory(OpticalStatusFlags flags)
+        {
+            if ((flags & OpticalStatusFlags.CloudBlocked) != 0)
+                return OpticalStatusFlags.CloudBlocked;
+            if ((flags & OpticalStatusFlags.SunGlare) != 0)
+                return OpticalStatusFlags.SunGlare;
+            if ((flags & OpticalStatusFlags.LowContrast) != 0)
+                return OpticalStatusFlags.LowContrast;
+            return OpticalStatusFlags.None;
+        }
+    }
+}

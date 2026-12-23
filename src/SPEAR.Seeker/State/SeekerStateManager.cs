@@ -503,11 +503,14 @@ namespace SPEAR.Seeker.State
         internal static int IrNormalizedAntiCmCount;
         internal static string LastSunSpoofSummary = string.Empty;
 
-        // Optical / Laser telemetry counters
+        // Optical / Laser & TV/EO telemetry counters
         internal static int LaserCloudBlockedEvents;
         internal static int LaserWeatherBlockedEvents;
         internal static int LaserDayOnlyBlockedEvents;
         internal static int LaserDayOnlyPodAuditedCount;
+        internal static int TvCloudBlockedEvents;
+        internal static int TvSunGlareEvents;
+        internal static int TvLowContrastEvents;
 
         internal static int ActiveTrackedCount => _records.Count;
         internal static int ActiveIrTrackedCount => _irRecords.Count;
@@ -565,7 +568,11 @@ namespace SPEAR.Seeker.State
             LaserCloudBlockedEvents = 0;
             LaserWeatherBlockedEvents = 0;
             LaserDayOnlyBlockedEvents = 0;
+            TvCloudBlockedEvents = 0;
+            TvSunGlareEvents = 0;
+            TvLowContrastEvents = 0;
             SPEAR.Seeker.Patches.LaserSeekerHelpers.ClearFailureState();
+            SPEAR.Seeker.Patches.TvSeekerHelpers.ClearFailureState();
         }
 
         internal static void RemoveWeapon(int weaponUid)
@@ -594,6 +601,29 @@ namespace SPEAR.Seeker.State
             if (wb == null || wb._ap == null)
                 return false;
             return wb._seeker is LaserSeeker || wb._ap._guidanceType == AmmunitionParameters.GuidanceType.LaserHoming;
+        }
+
+        internal static bool IsTvSeekerWeapon(WeaponBase wb)
+        {
+            if (wb == null || wb._ap == null)
+                return false;
+            return wb._seeker is TVSeeker || wb._ap._guidanceType == AmmunitionParameters.GuidanceType.TVHoming;
+        }
+
+        internal static OpticalSeekerProfile ResolveTvProfile(AmmunitionParameters ap, WeaponBase weapon = null)
+        {
+            if (ap == null)
+                return default;
+            bool isBomb = ap._type == Ammunition.Type.Bomb || weapon is Bomb;
+            float rawPassiveNm = ap._seekerPassiveRange * SpearUnits.NmiPerUnity;
+            return OpticalClassifier.ResolveTvProfile(
+                ap._ammunitionFileName,
+                ap._displayedName,
+                isBomb,
+                ap._nightVisionLevel,
+                ap._zoom,
+                ap._sharedSensorLink,
+                rawPassiveNm);
         }
 
         internal static OpticalWeaponRecord GetOrCreateOpticalRecord(WeaponBase weapon, in OpticalSeekerProfile profile)

@@ -33,6 +33,8 @@ CheckIrSeekerSteadyStateZeroGc();
 CheckOpticalLaserCatalogAndAudit();
 CheckOpticalLaserWeatherAndCloudExtinction();
 CheckOpticalLaserZeroGc();
+CheckOpticalTvCatalogAndContrast();
+CheckOpticalTvZeroGc();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1458,6 +1460,108 @@ static void CheckOpticalLaserZeroGc()
             var r = OpticalSeekerPhysicsMath.EvaluateTwoLegLaserLink(
                 8000f, 600f + (i % 500), 5f, 5000f, 400f + (i % 400), true, in env);
             acc += r.CombinedTransmittance;
+        }
+        return acc;
+    }
+}
+
+static void CheckOpticalTvCatalogAndContrast()
+{
+    var cls = new OpticalSeekerClassifier();
+    string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    string tvCsv = Path.Combine(repoRoot, "data", "seeker_tables", "04_TV_EO_Seekers.csv");
+    Expect(File.Exists(tvCsv), "Missing 04_TV_EO_Seekers.csv.");
+
+    using (var r = new StreamReader(tvCsv))
+        Expect(cls.LoadTvSeekersCsv(r) == 36, $"Expected 36 TV/EO seekers, got {cls.TvCount}.");
+
+    // Era classification (4 vanilla Early TV vs modern EO/DSMAC Workshop weapons).
+    var mavB = cls.ResolveTvProfile("usn_agm-65b", "AGM-65B", false, 0f, 2f, false, 20f);
+    var walleye2 = cls.ResolveTvProfile("usn_walleye2", "AGM-62B", true, 0f, 1f, true, 5f);
+    var kh29t = cls.ResolveTvProfile("wp_as-14b", "Kh-29T", false, 0f, 2f, false, 0f);
+    var kh59 = cls.ResolveTvProfile("wp_as-13", "Kh-59", false, 0f, 2f, true, 0f);
+    Expect(mavB.SeekerClass == OpticalSeekerClass.EarlyTvContrast &&
+           walleye2.SeekerClass == OpticalSeekerClass.EarlyTvContrast &&
+           kh29t.SeekerClass == OpticalSeekerClass.EarlyTvContrast &&
+           kh59.SeekerClass == OpticalSeekerClass.EarlyTvContrast,
+        "Vanilla TV munitions must classify as EarlyTvContrast.");
+
+    var kh59m = cls.ResolveTvProfile("su_as-18", "Kh-59M", false, 1f, 2f, true, 0f);
+    var popeyeE = cls.ResolveTvProfile("raaf_agm-142e", "AGM-142E", false, 2f, 4f, true, 0f);
+    var mdcn = cls.ResolveTvProfile("fr__mdcn", "MdCN", false, 0f, 1f, false, 0f);
+    Expect(kh59m.SeekerClass == OpticalSeekerClass.ModernEoDsmac &&
+           popeyeE.SeekerClass == OpticalSeekerClass.ModernEoDsmac &&
+           mdcn.SeekerClass == OpticalSeekerClass.ModernEoDsmac,
+        "Modern EO/DSMAC munitions must classify as ModernEoDsmac.");
+
+    // Background contrast ordering & era separation.
+    var clearDay = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Clear, sunlightIntensity: 1.0f);
+    var skyEarly = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 500f, 2000f, TvBackgroundKind.Sky, -1f, false, in clearDay);
+    var seaEarly = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 2000f, 5f, TvBackgroundKind.Sea, -1f, false, in clearDay);
+    var landEarly = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 2000f, 100f, TvBackgroundKind.Land, -1f, false, in clearDay);
+    var landModern = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in popeyeE, 2000f, 100f, TvBackgroundKind.Land, -1f, false, in clearDay);
+    Expect(skyEarly.ContrastMultiplier > seaEarly.ContrastMultiplier && seaEarly.ContrastMultiplier > landEarly.ContrastMultiplier,
+        $"Expected Sky>Sea>Land contrast for Early TV, got {skyEarly.ContrastMultiplier:F2}/{seaEarly.ContrastMultiplier:F2}/{landEarly.ContrastMultiplier:F2}.");
+    Expect(landModern.ContrastMultiplier > landEarly.ContrastMultiplier,
+        "Modern EO/DSMAC must outperform Early TV over cluttered land.");
+
+    // Dusk washout hits Early TV much harder than Modern EO.
+    var dusk = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Clear, sunlightIntensity: 0.22f);
+    var duskEarly = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 2000f, 5f, TvBackgroundKind.Sea, -1f, true, in dusk);
+    var duskModern = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in popeyeE, 2000f, 5f, TvBackgroundKind.Sea, -1f, true, in dusk);
+    Expect(duskEarly.ContrastMultiplier < duskModern.ContrastMultiplier && (duskEarly.Flags & OpticalStatusFlags.LowContrast) != 0,
+        $"Dusk should degrade Early TV with LowContrast ({duskEarly.ContrastMultiplier:F2}) below Modern EO ({duskModern.ContrastMultiplier:F2}).");
+
+    // Forward sun glare (5° off sun) blooms Early TV strongly, suppressed when clouds block sun.
+    float cos5Deg = MathF.Cos(5f * MathF.PI / 180f);
+    var glareEarly = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 2000f, 5f, TvBackgroundKind.Sea, cos5Deg, false, in clearDay);
+    var glareObscured = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 2000f, 5f, TvBackgroundKind.Sea, cos5Deg, true, in clearDay);
+    var glareModern = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in popeyeE, 2000f, 5f, TvBackgroundKind.Sea, cos5Deg, false, in clearDay);
+    Expect(glareEarly.SunGlareFactor < glareModern.SunGlareFactor && (glareEarly.Flags & OpticalStatusFlags.SunGlare) != 0,
+        "Early TV must suffer stronger sun glare than Modern EO.");
+    Expect(glareObscured.SunGlareFactor > 0.99f && (glareObscured.Flags & OpticalStatusFlags.SunGlare) == 0,
+        "Cloud-obscured sun must not trigger TV sun glare.");
+
+    // Overcast hard-block across deck.
+    var overcast = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 1067f, cloudTopMeters: 2743f, sunlightIntensity: 1.0f);
+    var tvOvercast = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(in mavB, 3600f, 5f, TvBackgroundKind.Sea, -1f, true, in overcast);
+    Expect(tvOvercast.CloudBlocked && tvOvercast.ContrastMultiplier == 0f && (tvOvercast.Flags & OpticalStatusFlags.CloudBlocked) != 0,
+        "Overcast across deck must hard-block TV/EO.");
+
+    // Honest monocular datalink errors (no zero-error truth leak).
+    var errEarly = OpticalSeekerPhysicsMath.ComputeTvDatalinkError(in walleye2, 10000f);
+    var errModern = OpticalSeekerPhysicsMath.ComputeTvDatalinkError(in kh59m, 10000f);
+    Expect(errEarly.BearingErrorDeg > errModern.BearingErrorDeg && errModern.BearingErrorDeg > 0f &&
+           errEarly.RangeErrorMeters > errModern.RangeErrorMeters && errModern.RangeErrorMeters > 0f &&
+           errEarly.AltitudeErrorMeters > errModern.AltitudeErrorMeters && errModern.AltitudeErrorMeters > 0f,
+        "TV datalink errors must be positive and strictly larger for Early TV than Modern EO.");
+
+    Console.WriteLine($"[PASS] Optical.TvCatalogAndContrast: {cls.TvCount} TV/EO seekers, contrast, dusk, glare, overcast & datalink errors verified");
+}
+
+static void CheckOpticalTvZeroGc()
+{
+    var cls = new OpticalSeekerClassifier();
+    var mavB = cls.ResolveTvProfile("usn_agm-65b", "AGM-65B", false, 0f, 2f, false, 20f);
+    var env = EnvironmentSnapshot.FromSeaState(5, clouds: CloudCoverKind.Broken, cloudBaseMeters: 1067f, cloudTopMeters: 3500f, sunlightIntensity: 0.35f);
+    const int iterations = 100_000;
+    RunBench();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    double sink = RunBench();
+    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(sink > 0.0, "Optical TV benchmark sink unexpectedly zero.");
+    Expect(allocated == 0, $"Optical TV physics allocated {allocated} bytes across {iterations:N0} iterations.");
+    Console.WriteLine($"[PASS] Optical.TvZeroGc: {iterations:N0} contrast/datalink evaluations allocated {allocated} bytes");
+
+    double RunBench()
+    {
+        double acc = 0.0;
+        for (int i = 0; i < iterations; i++)
+        {
+            var r = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(
+                in mavB, 800f + (i % 400), 5f, TvBackgroundKind.Sea, 0.96f, false, in env);
+            var e = OpticalSeekerPhysicsMath.ComputeTvDatalinkError(in mavB, 5000f + (i % 2000));
+            acc += r.ContrastMultiplier + e.RangeErrorMeters;
         }
         return acc;
     }

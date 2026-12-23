@@ -544,7 +544,7 @@ namespace SPEAR.Seeker.Patches
 
         private struct FailureEntry
         {
-            internal OpticalStatusFlags ReasonBucket;
+            internal OpticalStatusFlags ReasonCategory;
             internal OpticalStatusFlags RawFlags;
             internal double LastSeenTime;
         }
@@ -561,8 +561,8 @@ namespace SPEAR.Seeker.Patches
 
         internal static void RecordFailure(int ownerUid, int targetUid, OpticalStatusFlags flags, int weaponUid = 0)
         {
-            OpticalStatusFlags bucket = NormalizeReasonBucket(flags);
-            if (bucket == OpticalStatusFlags.None)
+            OpticalStatusFlags category = NormalizeReasonCategory(flags);
+            if (category == OpticalStatusFlags.None)
                 return;
 
             var key = new FailureKey(ownerUid, targetUid, weaponUid);
@@ -570,13 +570,13 @@ namespace SPEAR.Seeker.Patches
             bool isNewTransition = true;
             if (_activeFailures.TryGetValue(key, out FailureEntry existing))
             {
-                if (existing.ReasonBucket == bucket && (now - existing.LastSeenTime) <= 10.0)
+                if (existing.ReasonCategory == category && (now - existing.LastSeenTime) <= 10.0)
                     isNewTransition = false;
             }
 
             _activeFailures[key] = new FailureEntry
             {
-                ReasonBucket = bucket,
+                ReasonCategory = category,
                 RawFlags = flags,
                 LastSeenTime = now
             };
@@ -584,11 +584,11 @@ namespace SPEAR.Seeker.Patches
             if (!isNewTransition)
                 return;
 
-            if (bucket == OpticalStatusFlags.DayOnlyPodNight)
+            if (category == OpticalStatusFlags.DayOnlyPodNight)
                 SeekerStateManager.LaserDayOnlyBlockedEvents++;
-            else if (bucket == OpticalStatusFlags.CloudBlocked)
+            else if (category == OpticalStatusFlags.CloudBlocked)
                 SeekerStateManager.LaserCloudBlockedEvents++;
-            else if (bucket == OpticalStatusFlags.WeatherAttenuated)
+            else if (category == OpticalStatusFlags.WeatherAttenuated)
                 SeekerStateManager.LaserWeatherBlockedEvents++;
         }
 
@@ -654,7 +654,7 @@ namespace SPEAR.Seeker.Patches
             }
         }
 
-        private static OpticalStatusFlags NormalizeReasonBucket(OpticalStatusFlags flags)
+        private static OpticalStatusFlags NormalizeReasonCategory(OpticalStatusFlags flags)
         {
             if ((flags & OpticalStatusFlags.DayOnlyPodNight) != 0)
                 return OpticalStatusFlags.DayOnlyPodNight;

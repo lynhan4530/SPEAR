@@ -171,6 +171,14 @@ namespace SPEAR.Seeker
                     if (desCount > 0)
                         logger?.LogInfo($"[Seeker] Loaded {desCount} laser designator catalog entries.");
                 }
+                using Stream tvStream = assembly.GetManifestResourceStream("SPEAR.Seeker.Data.04_TV_EO_Seekers.csv");
+                if (tvStream != null)
+                {
+                    using var reader = new StreamReader(tvStream);
+                    int tvCount = SeekerStateManager.OpticalClassifier.LoadTvSeekersCsv(reader);
+                    if (tvCount > 0)
+                        logger?.LogInfo($"[Seeker] Loaded {tvCount} TV/EO seeker catalog entries.");
+                }
             }
             catch (Exception ex)
             {
