@@ -1210,7 +1210,8 @@ namespace DynamicEwMod.State
             st.ScreenedFriendlyCount = screenedCount;
             st.NearestHostileSamNm = nearestSamNm;
 
-            if (podStrat != AirbornePodStrategy.FullCorridor &&
+            bool dcmSuppressSplit = Compat.DcmEwBridge.ShouldSuppressOffAxisSecondarySplit(unit, count: true);
+            if (!dcmSuppressSplit && podStrat != AirbornePodStrategy.FullCorridor &&
                 EwConfig.EnableSmartMultiPodFocusing && totalOff >= 2 && bestSecondaryTarget != null)
             {
                 SensorSystemECM prevSec = st.SecondaryJammer;
@@ -1251,7 +1252,7 @@ namespace DynamicEwMod.State
             else
             {
                 bool hadSec = st.SecondaryJammer != null;
-                if (hadSec && EwConfig.EnableSmartMultiPodFocusing && totalOff >= 2 &&
+                if (!dcmSuppressSplit && hadSec && EwConfig.EnableSmartMultiPodFocusing && totalOff >= 2 &&
                     podStrat != AirbornePodStrategy.FullCorridor &&
                     EwCoordinationRules.HoldSecondary(GameTime.missionElapsedTime, st.LastSecondaryAcquireTime))
                 {

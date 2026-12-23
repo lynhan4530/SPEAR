@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using AircraftStates;
+using DynamicEwMod.Compat;
 using DynamicEwMod.Config;
 using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
@@ -96,6 +97,13 @@ namespace DynamicEwMod.Patches
             if (name != null && name.StartsWith(EwRacetrackManager.WaypointTagPrefix, StringComparison.Ordinal))
                 return;
 
+            if (DcmEwBridge.ShouldIgnoreWaypointForRacetrack(__instance, name))
+            {
+                if (__instance is Aircraft dcmAc && !dcmAc.IsDestroyed && EwRacetrackManager.IsUnitInRacetrack(dcmAc))
+                    EwRacetrackManager.CancelRacetrackNow(dcmAc, clearArmedFlag: true);
+                return;
+            }
+
             if (__instance is Aircraft ac && !ac.IsDestroyed)
             {
                 EwRacetrackManager.NotifyPlayerWaypointIssued(ac, geoPos);
@@ -143,6 +151,9 @@ namespace DynamicEwMod.Patches
             ObjectBase owner = RefAiBaseObject(__instance);
             if (owner == null || owner.IsDestroyed || owner._taskforce == Globals._playerTaskforce)
                 return true;
+
+            if (DcmEwBridge.ShouldYieldPositioning(owner, count: true))
+                return false;
 
             if (!(owner is Aircraft ac) || !ac._isInFlight || !owner.HasRole(ObjectBaseParameters.UnitRoles.EW))
                 return true;

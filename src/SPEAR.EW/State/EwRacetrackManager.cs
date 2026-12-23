@@ -204,7 +204,17 @@ namespace DynamicEwMod.State
 
         public static bool IsUnitInRacetrack(Aircraft ac)
         {
-            return ac != null && _runtimes.TryGetValue(ac.UniqueID, out AircraftRacetrackRuntime rt) && rt.IsInRacetrack;
+            if (ac == null || !_runtimes.TryGetValue(ac.UniqueID, out AircraftRacetrackRuntime rt) || !rt.IsInRacetrack)
+                return false;
+
+            if (Compat.DcmEwBridge.ShouldYieldRacetrack(ac, count: true))
+            {
+                OnExitRacetrack(ac, isPermanentExit: true);
+                RefreshGroupActiveFlag(rt.GroupKey);
+                return false;
+            }
+
+            return true;
         }
 
         public static void CollectGroupMembers(Aircraft ac, List<Aircraft> results)
@@ -1102,6 +1112,9 @@ namespace DynamicEwMod.State
 
             if (ac._taskforce != Globals._playerTaskforce)
             {
+                if (Compat.DcmEwBridge.ShouldYieldRacetrack(ac, count: true))
+                    return false;
+
                 if (!EwConfig.EnableEnemyAiEwRacetrack || !IsEwAutoRacetrackEligible(ac))
                     return false;
             }

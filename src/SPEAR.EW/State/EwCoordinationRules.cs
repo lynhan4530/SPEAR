@@ -1,7 +1,46 @@
+using System;
 using DynamicEwMod.Data;
 
 namespace DynamicEwMod.State
 {
+    [Flags]
+    internal enum DcmJammerControlFlags : byte
+    {
+        None = 0,
+        Owned = 1 << 0,
+        ActiveJam = 1 << 1,
+        AlliedConed = 1 << 2
+    }
+
+    internal static class DcmJammerPolicy
+    {
+        internal static bool ShouldYieldPositioningAndRacetrack(
+            bool yieldEnabled,
+            bool dcmBattleActive,
+            DcmJammerControlFlags flags) =>
+            yieldEnabled && dcmBattleActive && (flags & DcmJammerControlFlags.Owned) != 0;
+
+        internal static bool ShouldYieldJamOnOffControl(
+            bool yieldEnabled,
+            bool dcmBattleActive,
+            DcmJammerControlFlags flags) =>
+            yieldEnabled && dcmBattleActive && flags != DcmJammerControlFlags.None;
+
+        internal static bool ShouldSuppressOffAxisSecondaryPodSplit(
+            bool yieldEnabled,
+            bool dcmBattleActive,
+            DcmJammerControlFlags flags) =>
+            yieldEnabled && dcmBattleActive && (flags & DcmJammerControlFlags.AlliedConed) != 0;
+
+        internal static bool IsDcmJammerWaypoint(
+            bool yieldEnabled,
+            bool dcmBattleActive,
+            bool isPlayerTaskforce,
+            string waypointName) =>
+            yieldEnabled && dcmBattleActive && !isPlayerTaskforce &&
+            string.Equals(waypointName, "Jammer", StringComparison.Ordinal);
+    }
+
     internal sealed class ShotCallerUnitState
     {
         public int UnitId;

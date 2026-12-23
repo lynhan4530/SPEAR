@@ -17,6 +17,10 @@ Add EW design notes, reference files, and test reports directly to this folder.
 - [Bucket #8 — Anti-Jamming Comms, Airborne/Ship Relay & Realistic CEC Horizon](ANTI_JAM_COMMS_RELAY.md) ([test table](COMMS_RELAY_MANUAL_TEST.md))
 - [Codex's ideas for the future — optional ELINT journal](CODEX_FUTURE_IDEAS.md)
 
+## Dynamic Campaign Mod compatibility
+
+When running alongside **Dynamic Campaign Mod** (`DynamicCampaignMod`), **Pacific 2027** (`DynamicCampaignModFork`), or **Ninesix's BDC Tweaks** (`NinesixEngine`), `SPEAR.EW` automatically detects the active campaign `BattleSession` via `DcmEwBridge` (`[EW.Compatibility] YieldJammerControlToDcm = true`). For DCM-managed jammers (`OwnsJammer`, `JamOn`, and `AlliedJams` cone holds), SPEAR yields positioning, racetrack orbit entry, ON/OFF/aim automation, and allied off-axis secondary pod splits to DCM so strike holds and friendly-cone safety never fight `SPEAR.EW`, while keeping SPEAR directional jamming physics, finite band power, burn-through, RGPO/VGPO, C2 Attack, Surge, and passive ESM/ELINT active. Live bridge status and yield counters appear in `Ctrl+Shift+F12` under `Compat: ... | DCM=...`. See finding 56 in the [EW audit and regression checklist](EW_AUDIT.md).
+
 ## Peer reporting
 
 In **Electronic Warfare → Incoming Spectrum Picture**, hover over **Datalink / CEC** for the EW assessment. The count covers peers evaluated for disruption. **No peers evaluated** means the assessment ran with an empty list. **Unavailable** means it could not run. Neither confirms connection loss. With built-in CEC, the tooltip shows [simulated air-search availability](../CEC/README.md#simulated-cec-module) when known. Each unit’s fraction scales its peer resistance. The card distinguishes a simulated outage from interference. See the [manual follow-up](../CEC/CEC_MANUAL_TEST.md#reporting-follow-up).
