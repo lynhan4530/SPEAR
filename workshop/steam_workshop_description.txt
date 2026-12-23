@@ -2,12 +2,7 @@
 
 [b]SPEAR[/b] is an all-in-one, physics-first realism overhaul for [i]Sea Power: Naval Combat in the Missile Age[/i]. Built on a single zero-allocation core with [b]zero .ini file overrides[/b], SPEAR brings real-world radar, infrared, datalink, electronic warfare, missile seeker, and CIC crew behavior into one unified mod.
 
-[table noborder=1 equalcells=1]
-[tr]
-[td][url=https://github.com/lynhan4530/SPEAR/wiki][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_wiki_sm.png[/img][/url][/td]
-[td][url=https://github.com/lynhan4530/SPEAR][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_github_sm.png[/img][/url][/td]
-[/tr]
-[/table]
+[url=https://github.com/lynhan4530/SPEAR/wiki][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_wiki_sm.png[/img][/url]  [url=https://github.com/lynhan4530/SPEAR][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/btn_github_sm.png[/img][/url]
 
 [img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_01_features.png[/img]
 [list]
