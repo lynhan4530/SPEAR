@@ -36,6 +36,8 @@ The aircraft scenarios used a stationary defender on Free with unarmed Il-38 con
 
 ## Phalanx Block 0 and the 10-round result
 
+**Follow-up from the [decompiled game code](../../docs/internal/Guns/CIWS_AMMUNITION_ACCOUNTING.md).** The volley counter can advance without an equivalent ammunition deduction. The game uses a constant rate once firing starts. The earlier observations cannot identify the exact number of uncharged rounds in these missions.
+
 **One mount firing continuously at full speed would fire about 24 rounds in 0.48 seconds.** [US GAO report NSIAD-00-149, Appendix II, p. 38](https://tile.loc.gov/storage-services/master/gdc/gdcebookspublic/20/23/71/00/10/2023710010/2023710010.pdf#page=40) gives Block 0 a cyclic rate of 3,000 rounds per minute. Stock `original/systems/weapons.ini` sets `[MK15]` to the same rate. That gives 3,000 ÷ 60 = 50 rounds per second. Ten rounds correspond to 0.20 seconds at that rate.
 
 | Mission | Scheduled time as hostile | Rounds if firing at full speed throughout | Observed inventory decrease |
@@ -44,7 +46,7 @@ The aircraft scenarios used a stationary defender on Free with unarmed Il-38 con
 | 04 continuous | 0.48 s | 24 | 10 |
 | 05 interrupted | 4 × 0.12 s | 4 × 6 = 24 | 0 |
 
-**Why the counts can differ.** The scenario controls how long the contact is hostile. Aiming or reacquiring it can consume part of that time. Real hardware also needs time to accelerate from rest. [NavWeaps, Gun Characteristics, note 3](https://www.navweaps.com/Weapons/WNUS_Phalanx.php) reports up to half a second for Block 0 to reach full speed. The exact number fired from rest requires a firing profile. We have no evidence that vanilla simulates this acceleration.
+**Why the counts can differ.** The scenario controls how long the contact is hostile. Aiming or reacquiring it can consume part of that time. Real hardware also needs time to accelerate from rest. [NavWeaps, Gun Characteristics, note 3](https://www.navweaps.com/Weapons/WNUS_Phalanx.php) reports up to half a second for Block 0 to reach full speed. The exact number fired from rest requires a firing profile. Vanilla applies the full configured rate from the first firing step.
 
 **What the game recorded.** In mission 04 the last unchanged sample was near 38.29 s and the first lower sample near 38.38 s. Loaded rounds went from 1,978 to 1,968 and stayed there. These observations bracket an inventory update. They do not establish when firing began or ended.
 
