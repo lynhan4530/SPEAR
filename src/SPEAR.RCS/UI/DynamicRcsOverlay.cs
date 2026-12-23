@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using DynamicRcsMod.Bridges;
 using DynamicRcsMod.Core;
-using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
 using SPEAR.Game;
@@ -12,9 +11,7 @@ using UnityEngine;
 namespace DynamicRcsMod.UI
 {
     /// <summary>
-    /// Live diagnostic overlay integrated into Sea Power's F10 Developer Menu (<see cref="DM"/>)
-    /// and toggleable via <c>Ctrl+Shift+F9</c>. Uses Window ID 8942 and Row 7 Col 5 in
-    /// <c>DM.MenuWindow</c> so it never collides with <c>CecMod</c>.
+    /// Live diagnostic overlay accessible via F10 -> SPEAR and <c>Ctrl+Shift+F9</c>.
     /// </summary>
     public class DynamicRcsOverlay : MonoBehaviour
     {
@@ -513,39 +510,6 @@ namespace DynamicRcsMod.UI
                 return true;
             }
             return false;
-        }
-    }
-
-    [HarmonyPatch]
-    internal static class DmIntegrationPatches
-    {
-        [HarmonyPatch(typeof(DM), "MenuWindow")]
-        [HarmonyPostfix]
-        private static void MenuWindowPostfix()
-        {
-            try
-            {
-                if (DynamicRcsConfig.EnableF10Overlay?.Value == false)
-                    return;
-
-                // Row 7 Col 5 in Sea Power's DM.MenuWindow grid (Col 0..3 vanilla, Col 4 CecMod, Col 5 empty)
-                float num = 15f;
-                float num2 = 35f;
-                float num3 = 15f;
-                float num4 = 7f;
-                float num5 = 92f;
-                float num6 = 4f;
-
-                Rect btnRect = new Rect(5f * (num5 + num6) + num, num3 + num2 * num4, num5, 20f);
-                if (GUI.Button(btnRect, DynamicRcsOverlay.IsOpen ? "<color=lime>Dynamic RCS</color>" : "Dynamic RCS"))
-                {
-                    DynamicRcsOverlay.ToggleOpen();
-                }
-            }
-            catch (Exception ex)
-            {
-                DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] MenuWindowPostfix error: {ex.Message}");
-            }
         }
     }
 }

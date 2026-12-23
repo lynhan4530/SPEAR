@@ -1272,39 +1272,4 @@ namespace SPEAR.CEC
                 .Replace("</Run>", "]");
         }
     }
-
-    /// <summary>
-    /// Patches Sea Power's Developer Menu (<see cref="SeaPower.DM"/>) to inject CEC options into F10 UI.
-    /// </summary>
-    [HarmonyPatch]
-    public static class DmIntegrationPatches
-    {
-        [HarmonyPatch(typeof(DM), "MenuWindow")]
-        [HarmonyPostfix]
-        public static void MenuWindowPostfix()
-        {
-            try
-            {
-                // Sea Power MenuWindow grid layout:
-                // num = 15f; num2 = 35f; num3 = 15f; num4 = 7f; num5 = 92f; num6 = 4f;
-                // Row 7 (num4 = 7f) has Col 0 (Missile Test), Col 1 (Light AI Log), Col 2 (Map Labels), Col 3 (Airbases); Col 4 is empty.
-                float num = 15f;
-                float num2 = 35f;
-                float num3 = 15f;
-                float num4 = 7f;
-                float num5 = 92f;
-                float num6 = 4f;
-
-                Rect cecBtnRect = new Rect(4f * (num5 + num6) + num, num3 + num2 * num4, num5, 20f);
-                if (GUI.Button(cecBtnRect, CecDebugOverlay.IsOpen ? "<color=lime>CEC Datalink</color>" : "CEC Datalink"))
-                {
-                    CecDebugOverlay.ToggleOpen();
-                }
-            }
-            catch (Exception ex)
-            {
-                CecPlugin.Log?.LogWarning($"[CEC] MenuWindowPostfix error: {ex.Message}");
-            }
-        }
-    }
 }

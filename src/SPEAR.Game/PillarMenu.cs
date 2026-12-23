@@ -41,8 +41,9 @@ namespace SPEAR.Game
             if (_instance == null)
                 return;
 
+            // Row 7 Col 4 in DM.MenuWindow (Col 0..3 vanilla: Missile Test, Light AI Log, Map Labels, Airbases).
             string label = _instance._settingsOpen ? "<color=lime>SPEAR</color>" : "SPEAR";
-            if (GUI.Button(new Rect(207f, 295f, 92f, 20f), label))
+            if (GUI.Button(new Rect(399f, 260f, 92f, 20f), label))
                 _instance.ToggleSettingsOpen();
         }
 

@@ -4,7 +4,6 @@ using DynamicEwMod.Config;
 using DynamicEwMod.Core;
 using DynamicEwMod.Data;
 using DynamicEwMod.State;
-using HarmonyLib;
 using SeaPower;
 using SeapowerUI.ViewModels;
 using SPEAR.Core;
@@ -13,18 +12,6 @@ using UnityEngine;
 
 namespace DynamicEwMod.UI
 {
-    [HarmonyPatch(typeof(DM), "MenuWindow")]
-    internal static class DmMenuButtonPatch
-    {
-        private static void Postfix()
-        {
-            if (GUI.Button(new Rect(111f, 295f, 92f, 20f), EwDebugOverlay.IsOpen ? "<color=lime>Dynamic EW</color>" : "Dynamic EW"))
-            {
-                EwDebugOverlay.ToggleOpen();
-            }
-        }
-    }
-
     internal sealed class EwDebugOverlay : MonoBehaviour
     {
         private const int WindowId = OverlayWindowIds.EwDebug;
