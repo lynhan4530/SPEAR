@@ -16,6 +16,7 @@
     <Compile Include="../SPEAR.EW/**/*.cs" Link="EW/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.Seeker/**/*.cs" Link="Seeker/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../SPEAR.Radar/**/*.cs" Link="Radar/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../SPEAR.CIC/**/*.cs" Link="CIC/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/ew_tables/*.csv" LogicalName="DynamicEwMod.Data.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/seeker_tables/02_RF_Seekers.csv" LogicalName="SPEAR.Seeker.Data.02_RF_Seekers.csv" />
     <EmbeddedResource Include="../../data/seeker_tables/03_IR_IIR_Seekers.csv" LogicalName="SPEAR.Seeker.Data.03_IR_IIR_Seekers.csv" />
