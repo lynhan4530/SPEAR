@@ -18,6 +18,7 @@ namespace DynamicIrMod
         public const string PluginVersion = "1.2.0";
         internal static ManualLogSource Log { get; private set; }
         internal static bool IsLoaded { get; private set; }
+        internal static bool IsActive => _harmony != null;
         internal static readonly List<string> PatchErrors = new List<string>();
         private static Harmony _harmony;
 

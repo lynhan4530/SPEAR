@@ -104,8 +104,8 @@ Design the shared classification, per-tick environment and geometry data, and ho
 - Build **`SPEAR.Guns`** (CIWS, gun directors, closed-loop ballistics & proximity fuzes).
 - Build **`SPEAR.CIC`** (crew reaction & OODA overhaul).
 
-### Stage 4 — All-Pillar Native Unit Reference & Encyclopedia Stat Cards
-- Enrich Sea Power's native **Unit Reference** / Encyclopedia stat cards (`MuseumObjectEntry`, `MuseumRadarEntry`, `MuseumEcmEntry`, `MuseumEsmEntry`, `MuseumVisualEntry`, `MuseumWeaponEntry`) and live **Sensor Info** panels at runtime with zero `.ini` modifications — surfacing SPEAR's real-world specs across **every** pillar (`CEC` datalink tier & relay, `RCS` stealth class, `IR` thermal/DIRCM/IRST, `EW` jammer/ESM/C2 roles, `Radar` antenna/signal/topology/cadence/elevation, `Seeker` generation/antenna/post-pitbull datalink/chaff/decoy class, `Guns` fire-control/CIWS, and `CIC` OODA capabilities) for both Vanilla and Workshop content.
+### Stage 4 — All-Pillar Native Unit Reference & Encyclopedia Stat Cards *(7 Active Pillars Implemented — `v0.26.0.0`, [spec](UNIT_REFERENCE.md))*
+- Enrich Sea Power's native **Unit Reference**, **Sensor Reference**, and **Weapon Reference** stat cards (`MuseumObjectEntry`, `MuseumRadarEntry`, `MuseumEcmEntry`, `MuseumEsmEntry`, `MuseumVisualEntry`, `MuseumLaserDesignatorEntry`, `MuseumWeaponEntry`, plus `MuseumEntry.Description`) and live **Sensor Info** panels (`Radar`, `Visual`, `Esm`) at runtime with zero `.ini` modifications — surfacing distinct per-type real-world specs across all 7 active pillars (`CEC`, `RCS`, `IR`, `EW`, `Radar`, `Seeker`, `CIC`) for both Vanilla and Workshop content. `SPEAR.Guns` and `SPEAR.Sonar` (`MuseumSonarEntry` / `MuseumMadEntry`) plug into the same pipeline when those pillars land.
 
 ### Stage 5 — Underwater & ASW Realism (`SPEAR.Sonar`)
 - Extend Sea Power's native `SonarAcoustics` platform engine without duplicating core ocean propagation:

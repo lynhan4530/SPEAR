@@ -98,6 +98,21 @@ namespace SPEAR.Radar.Patches
                 sb.Append(" · AWACS");
             if (profile.IsSlavedIlluminator)
                 sb.Append(" · Illuminator");
+            if (DynamicEwMod.EwPlugin.IsActive && ssr._radar?._rp != null)
+            {
+                float legacyJamRes = SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(ssr._radar._rp._jamResistanceDb);
+                var ewProfile = DynamicEwMod.Data.EwTableDatabase.GetRadarProfile(
+                    ssr._radar._rp._systemName, legacyJamRes, isFcr);
+                sb.AppendLine();
+                sb.Append("ECCM: ").Append(ewProfile.Tier switch
+                {
+                    DynamicEwMod.Data.RadarEccmTier.LPI => "LPI / Low-Intercept",
+                    DynamicEwMod.Data.RadarEccmTier.AESA => "AESA (Very High)",
+                    DynamicEwMod.Data.RadarEccmTier.PESA => "PESA (High)",
+                    DynamicEwMod.Data.RadarEccmTier.Monopulse => "Monopulse (Moderate)",
+                    _ => "Legacy Mechanical (Low)"
+                });
+            }
 
             SetInfoText(__instance, sb.ToString());
         }

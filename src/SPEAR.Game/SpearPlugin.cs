@@ -29,7 +29,7 @@ namespace SPEAR.Game
     public sealed partial class SpearPlugin : BaseUnityPlugin
     {
         internal const string Id = "com.spear.seapower";
-        internal const string Version = "0.25.3.2";
+        internal const string Version = "0.26.0.0";
 
         private static SpearPlugin? _instance;
         private SensorCatalog? _catalog;
@@ -56,6 +56,7 @@ namespace SPEAR.Game
             _radarEnabled = BindPillar("Radar");
             _seekerEnabled = BindPillar("Seeker");
             _cicEnabled = BindPillar("CIC");
+            UnitReference.UnitReferencePlugin.BindConfig(Config);
             SpearOverlayUi.Install(Id + ".overlayui");
             InstallSettingsMenu();
             StartCoroutine(StartPillarsAfterLoaders());
@@ -122,6 +123,7 @@ namespace SPEAR.Game
                 CicPlugin.InitializeCore, CicPlugin.Shutdown);
             if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
                 ChaffCloudRegistry.Initialize(Logger);
+            UnitReference.UnitReferencePlugin.Initialize(Logger, Config);
         }
 
         private static bool IsCompatibleGameBuild() =>
@@ -211,6 +213,7 @@ namespace SPEAR.Game
                 _harmony.Unpatch(_seekerLoadMethod, HarmonyPatchType.Postfix, Id);
 
             ChaffCloudRegistry.Shutdown();
+            UnitReference.UnitReferencePlugin.Shutdown();
             CicPlugin.Shutdown();
             SeekerPlugin.Shutdown();
             RadarPlugin.Shutdown();

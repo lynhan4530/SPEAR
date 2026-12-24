@@ -13,6 +13,7 @@ Player guides live on the **[SPEAR GitHub Wiki](https://github.com/lynhan4530/SP
 - [Radar](https://github.com/lynhan4530/SPEAR/wiki/Radar) — Look-down clutter, Doppler notch, multipath, weather, planar arrays, scan cadence, track uncertainty, 2D/3D altitude, and passive chaff clutter
 - [Seeker](https://github.com/lynhan4530/SPEAR/wiki/Seeker) — RF, Optical (TV/EO & Laser), and zero-dice IR/IIR missile seekers, blind 3D INS coast, physical chaff/flares, and active laser DIRCM
 - [CIC](https://github.com/lynhan4530/SPEAR/wiki/CIC) — Datalink OODA truth, observable threat perception, dedicated surface/subsurface orient lane, and save/load persistence
+- [Unit Reference](https://github.com/lynhan4530/SPEAR/wiki/Unit-Reference) — Native Encyclopedia, Sensor Reference, Weapon Reference, and live Sensor Info stat cards across all 7 active pillars
 
 ## Internal & Agent Reference
 
@@ -34,7 +35,7 @@ Player guides live on the **[SPEAR GitHub Wiki](https://github.com/lynhan4530/SP
 | BMD *(Planned)* | [docs/internal/BMD/](internal/BMD/) |
 | Damage *(Planned)* | [docs/internal/Damage/](internal/Damage/) |
 | AirOps *(Planned)* | [docs/internal/AirOps/](internal/AirOps/) |
-| Shared Core, DCM Compat, Packaging & QA | [docs/internal/Shared/](internal/Shared/) |
+| Shared Core, Unit Reference, DCM Compat, Packaging & QA | [docs/internal/Shared/](internal/Shared/) ([UNIT_REFERENCE.md](internal/Shared/UNIT_REFERENCE.md)) |
 | Archived Changelog | [CHANGELOG_ARCHIVE.md](internal/Shared/CHANGELOG_ARCHIVE.md) |
 | Agent Plans & Specs | [docs/internal/superpowers/](internal/superpowers/) |
 
