@@ -38,6 +38,58 @@ class QaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsafe step"):
             self.validate()
 
+    def test_expanded_actions_and_assertions(self):
+        self.case["steps"].extend([
+            {"action": "order_move_waypoints", "unit": "Tico"},
+            {"action": "order_designate_laser", "unit": "A-6E", "targetUnit": "Target"},
+            {"action": "order_fire_weapon", "shooterUnit": "Tico", "ammoId": "usn_sm-2"},
+            {"action": "set_sensor_state", "unit": "Tico", "enabled": True},
+            {"action": "snapshot_unit_state", "alias": "u1", "unit": "Tico"},
+            {"action": "snapshot_contacts", "alias": "c1"},
+            {"action": "snapshot_cic", "alias": "cic1", "unit": "Tico"},
+            {"action": "snapshot_warnings", "alias": "w1", "unit": "Tico"},
+            {"action": "snapshot_seeker", "alias": "s1"},
+            {"action": "snapshot_radar", "alias": "r1"},
+            {"action": "snapshot_events", "alias": "e1"},
+            {"action": "save_game", "fileName": "qa_roundtrip.sav"},
+        ])
+        self.case["assertions"].extend([
+            {"id": "U1", "kind": "unit_state", "snapshot": "u1"},
+            {"id": "C1", "kind": "contact_state", "snapshot": "c1"},
+            {"id": "CIC1", "kind": "cic_state", "snapshot": "cic1"},
+            {"id": "W1", "kind": "warning_state", "snapshot": "w1"},
+            {"id": "S1", "kind": "seeker_state", "snapshot": "s1"},
+            {"id": "R1", "kind": "radar_state", "snapshot": "r1"},
+            {"id": "E1", "kind": "combat_events", "snapshot": "e1"},
+            {"id": "O1", "kind": "order_log", "textContains": "overcast"},
+        ])
+        self.validate()
+
+    def test_save_game_forbids_overwrite(self):
+        self.case["steps"].append({"action": "save_game", "fileName": "user.sav", "allowOverwrite": True})
+        with self.assertRaisesRegex(ValueError, "allowOverwrite"):
+            self.validate()
+
+    def test_new_action_rejects_unsafe_flags(self):
+        for bad in ({"timeScale": 15}, {"allowPhysicsApprox": True}, {"continueOnError": True}):
+            with self.subTest(bad=bad):
+                step = {"action": "order_move_waypoints", "unit": "Tico", **bad}
+                self.case["steps"].append(step)
+                with self.assertRaisesRegex(ValueError, "unsafe step"):
+                    self.validate()
+                self.case["steps"].pop()
+
+    def test_check_status_allows_tracked_qa_save(self):
+        qa.check_status(
+            {"processId": 1, "sceneState": "InMission", "isPaused": True, "unitCount": 2,
+             "currentMissionPath": r"C:\saves\qa_cic14.sav"},
+            1, "SPEAR-AIO-Network.ini", allowed_saves={"qa_cic14.sav"})
+        with self.assertRaisesRegex(ValueError, "Expected paused"):
+            qa.check_status(
+                {"processId": 1, "sceneState": "InMission", "isPaused": True, "unitCount": 2,
+                 "currentMissionPath": r"C:\missions\unrelated.ini"},
+                1, "SPEAR-AIO-Network.ini", allowed_saves={"qa_cic14.sav"})
+
     def test_wrong_session(self):
         with self.assertRaisesRegex(ValueError, "main menu"):
             qa.check_status({"processId": 1, "sceneState": "InMission"}, 1, None)

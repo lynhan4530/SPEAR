@@ -4,30 +4,28 @@ using System.Reflection;
 using SeaPower;
 using UnityEngine;
 
-namespace SeaPowerTestBridge
+namespace SPEAR.QA
 {
-    // Compiled only into the temporary development bridge.
     internal sealed class ElintProbe
     {
         public string Action { get; set; }
         public string Unit { get; set; }
-        public ElintProbe() {}
+        public ElintProbe() { }
 
         public object Run()
         {
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic |
-                                       BindingFlags.Static | BindingFlags.Instance;
-            var unit = CoreEngineHandlers.FindUnitOrThrow(null, Unit, "ELINT");
+            const BindingFlags flags = ProbeHelpers.AnyFlags;
+            var unit = ProbeHelpers.FindUnitOrThrow(null, Unit, "ELINT");
             if (!unit.IsPlayerObject) throw new InvalidOperationException("Expected a friendly unit.");
-            var panel = Array.Find(AppDomain.CurrentDomain.GetAssemblies(),
-                a => a.GetName().Name == "SPEAR.Game").GetType("DynamicEwMod.UI.EwElintWindow", true);
-            // HideAndDontSave excludes the persistent UI host from Unity's scene search.
-            var host = (GameObject)panel.Assembly.GetType("DynamicEwMod.EwPlugin", true)
+            Assembly game = ProbeHelpers.FindSpearGameAssembly()
+                ?? throw new InvalidOperationException("SPEAR.Game assembly is not loaded.");
+            var panel = game.GetType("DynamicEwMod.UI.EwElintWindow", true);
+            var host = (GameObject)game.GetType("DynamicEwMod.EwPlugin", true)
                 .GetField("_host", flags).GetValue(null);
             var window = host?.GetComponent(panel);
             if (window == null) throw new InvalidOperationException("ELINT component unavailable.");
             FieldInfo Field(string name) => panel.GetField(name, flags) ?? throw new MissingFieldException(name);
-            var profile = panel.Assembly.GetType("DynamicEwMod.UI.Ew3DProfileWindow", true).GetField("IsOpen", flags);
+            var profile = game.GetType("DynamicEwMod.UI.Ew3DProfileWindow", true).GetField("IsOpen", flags);
             switch (Action)
             {
                 case "toggle":
@@ -48,7 +46,8 @@ namespace SeaPowerTestBridge
             var rect = (Rect)Field("_rect").GetValue(window);
             var profileWindow = Field("ProfileWindow").GetValue(window);
             var other = (Rect)profileWindow.GetType().GetProperty("Bounds", flags).GetValue(profileWindow);
-            return new {
+            return new
+            {
                 screen = new[] { Screen.width, Screen.height },
                 elintBounds = new[] { rect.x, rect.y, rect.width, rect.height },
                 profileBounds = new[] { other.x, other.y, other.width, other.height },
