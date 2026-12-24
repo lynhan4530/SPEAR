@@ -18,7 +18,7 @@
 See the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] for full manuals, math breakdowns, and in-game guides.
 
 [img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_02_installation.png[/img]
-[b]Requires:[/b] [b]Keel[/b] (includes BepInEx and Harmony).
+[b]Requires:[/b] [b]Keel[/b] (includes BepInEx and Harmony). Automatically supports both Sea Power [b]default[/b] ([i]0.9.3-261116[/i]) and [b][stable][/b] public beta ([i]0.9.3-261216b+[/i]) in one package.
 [list=1]
 [*]Install and enable [b]Keel[/b] in [i]Sea Power[/i].
 [*]Subscribe to [b]SPEAR[/b] and enable it in the Mod Manager.
