@@ -10,16 +10,16 @@ using UnityEngine;
 
 namespace DynamicEwMod.Patches
 {
-    [HarmonyPatch(typeof(ECM), "SelfScreenNoisePower")]
+    [HarmonyPatch(typeof(ECM), "SelfScreenNoisePower", new[] { typeof(ObjectBase), typeof(Globals.Frequency), typeof(float) })]
     internal static class SelfScreenEmconPatch
     {
         [HarmonyPriority(Priority.High)]
-        private static bool Prefix(ObjectBase target, Globals.Frequency frequency, float jamResistance, ref float __result)
+        private static bool Prefix(ObjectBase target, Globals.Frequency frequency, float jamResistanceDb, ref float __result)
         {
             if (!EwConfig.EnableMod)
                 return true;
 
-            float effJr = jamResistance;
+            float effJr = SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(jamResistanceDb);
             SensorSystemRadar currentRadar = EwEvalContext.CurrentRadar;
             if (currentRadar?._radar?._rp != null)
             {
@@ -75,7 +75,9 @@ namespace DynamicEwMod.Patches
                 CachedEcmMeta ecmMeta = EwUnitStateManager.GetOrCreateEcmMeta(ep);
                 EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                 EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                float residual = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effectiveJamResistance, arch);
+                float residual = EwPhysicsMath.ComputeEffectiveEccmResidual(
+                    SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb),
+                    effectiveJamResistance, arch);
                 if (residual <= 0f)
                     continue;
 

@@ -18,6 +18,7 @@ CheckCicThreatAllocations();
 CheckCicStateCodec();
 CheckOverlayWindowGuard();
 CheckOverlayWindowGuardAllocations();
+CheckEwDbCompat();
 
 static void CheckExternalProfiles()
 {
@@ -765,6 +766,33 @@ static void CheckOverlayWindowGuardAllocations()
     long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
     Expect(bytes == 0, $"OverlayPointerCaptureState hot path allocated {bytes} bytes.");
     Console.WriteLine($"PASS: overlay pointer capture 50k ticks ({bytes} bytes)");
+}
+
+static void CheckEwDbCompat()
+{
+    float[] legacyResist = { 0f, 0.25f, 0.5f, 0.74f, 0.9f, 0.99f };
+    foreach (float r in legacyResist)
+    {
+        float db = -10f * (float)Math.Log10(1.0 - r);
+        float back = EwDbCompat.JamResistanceDbToLegacy(db);
+        Expect(Math.Abs(back - r) < 1e-4f, $"JamResistanceDb round-trip failed for r={r}, db={db}, back={back}");
+    }
+    Expect(EwDbCompat.JamResistanceDbToLegacy(1000f) == 1.0f, "Immune sentinel 1000 dB must map to 1.0.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(30f) == 0.998f, "High finite resistance dB must clamp below 0.999 immunity sentinel.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(-5f) == 0f, "Negative resistance dB must clamp to 0.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(float.NaN) == 0f, "NaN resistance dB must return 0.");
+
+    float[] legacyEff = { 0.1f, 0.5f, 1.0f, 2.0f, 10.0f };
+    foreach (float e in legacyEff)
+    {
+        float db = 10f * (float)Math.Log10(e);
+        float back = EwDbCompat.JamEffectivenessDbToLegacy(db);
+        Expect(Math.Abs(back - e) < 1e-4f, $"JamEffectivenessDb round-trip failed for e={e}, db={db}, back={back}");
+    }
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(-1000f) == 0f, "Disabled effectiveness sentinel -1000 dB must map to 0.");
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(-200f) == 0f, "Cutoff effectiveness -200 dB must map to 0.");
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(float.NaN) == 0f, "NaN effectiveness dB must return 0.");
+    Console.WriteLine("PASS: EwDbCompat dB-to-legacy round-trip and sentinel checks");
 }
 
 static void Expect(bool condition, string message)

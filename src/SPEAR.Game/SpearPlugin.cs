@@ -85,6 +85,20 @@ namespace SPEAR.Game
                 yield break;
             }
 
+            if (!IsCompatibleGameBuild())
+            {
+                const string reason = "Incompatible game build";
+                Logger.LogError("This SPEAR build targets Sea Power [stable] (0.9.3-261216b+ with JammingDb fields). Built-in pillars disabled.");
+                if (_rcsEnabled.Value) _pillarStatuses["RCS"] = reason;
+                if (_irEnabled.Value) _pillarStatuses["IR"] = reason;
+                if (_cecEnabled.Value) _pillarStatuses["CEC"] = reason;
+                if (_ewEnabled.Value) _pillarStatuses["EW"] = reason;
+                if (_radarEnabled.Value) _pillarStatuses["Radar"] = reason;
+                if (_seekerEnabled.Value) _pillarStatuses["Seeker"] = reason;
+                if (_cicEnabled.Value) _pillarStatuses["CIC"] = reason;
+                yield break;
+            }
+
             StartPillar(_rcsEnabled, DynamicRcsPlugin.StandaloneId, "DynamicRcsMod.dll",
                 DynamicRcsPlugin.InitializeCore, DynamicRcsPlugin.Shutdown);
             StartPillar(_irEnabled, DynamicIrPlugin.StandaloneId, "DynamicIrMod.dll",
@@ -109,6 +123,10 @@ namespace SPEAR.Game
             if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
                 ChaffCloudRegistry.Initialize(Logger);
         }
+
+        private static bool IsCompatibleGameBuild() =>
+            AccessTools.Field(typeof(RadarParameters), "_jamResistanceDb") != null &&
+            AccessTools.Field(typeof(ECMParameters), "_jamEffectivenessDb") != null;
 
         private void StartPillar(ConfigEntry<bool> enabled, string standaloneId, string assemblyFile,
             Action<ManualLogSource, ConfigFile> initialize, Action shutdown)

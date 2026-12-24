@@ -294,7 +294,7 @@ namespace DynamicEwMod.UI
                 radar._type == SensorSystemRadar.RadarType.Targeting);
             RadarEwProfile profile = meta != null
                 ? meta.Profile
-                : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, radar._radar._rp._jamResistance);
+                : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(radar._radar._rp._jamResistanceDb));
 
             string rName = Truncate(radar.DisplayName.Value ?? radar._systemName ?? "RADAR", 13);
             GUI.Label(new Rect(flyX + 8f, curY, 100f, 20f), rName, EwGuiStyles.LabelText);
@@ -365,7 +365,7 @@ namespace DynamicEwMod.UI
                 var r = list[i];
                 if (r == null || r._radar?._rp == null) continue;
                 CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(r._radar._rp, r._type == SensorSystemRadar.RadarType.Targeting);
-                RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, r._radar._rp._jamResistance);
+                RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(r._radar._rp._jamResistanceDb));
                 if (!prof.CanElectronicSteer) continue;
                 anySteerable = true;
                 RadarEnergyMode m = EwUnitStateManager.GetEffectiveRadarMode(unit, r, in prof);

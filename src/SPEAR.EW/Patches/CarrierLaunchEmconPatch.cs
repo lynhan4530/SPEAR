@@ -15,7 +15,7 @@ namespace DynamicEwMod.Patches
     internal static class CarrierLaunchEmconPatch
     {
         private static readonly MethodBase LaunchConstructor = AccessTools.Constructor(typeof(LaunchTask),
-            new[] { typeof(FlightDeck), typeof(VehicleTypeOnBoard), typeof(ObjectBase), typeof(Elevator), typeof(LaunchTaskParameters) });
+            new[] { typeof(FlightDeck), typeof(VehicleTypeOnBoard), typeof(ObjectBase), typeof(Elevator), typeof(LaunchTaskParameters), typeof(TaxiPoint) });
         private static readonly MethodBase SpawnEnter = AccessTools.Method(typeof(Spawn), nameof(Spawn.onEnter));
         private static readonly MethodBase CalculateDeviation =
             AccessTools.Method(AccessTools.Inner(typeof(Missile), "TerminalApproach"), "CalculateDeviation");
