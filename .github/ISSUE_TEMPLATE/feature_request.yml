@@ -1,0 +1,54 @@
+name: Feature Request
+description: Propose a new realistic mechanic, UI improvement, or enhancement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SPEAR enforces strict real-world naval/military physics and historical doctrine. Please describe the real-world basis for any sensor, weapon, or datalink request.
+
+  - type: dropdown
+    id: pillar
+    attributes:
+      label: Pillar / Area
+      options:
+        - Core / Settings UI
+        - RCS
+        - IR
+        - CEC
+        - EW
+        - Radar
+        - Seeker
+        - Guns
+        - CIC
+        - Sonar
+        - AI
+        - BMD
+        - Damage
+        - AirOps
+        - Docs / Wiki / Unit Reference
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Description
+      description: What should SPEAR add or improve, and what problem does it solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: realism-basis
+    attributes:
+      label: Real-World Physics / Historical Doctrine Basis
+      description: Explain how this works in reality (or link public sources/references).
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Gameplay Trade-Offs or Optional Config Notes
+      description: Any UI, performance, or opt-in config considerations.

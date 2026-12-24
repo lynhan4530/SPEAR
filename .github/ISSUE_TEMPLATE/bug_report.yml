@@ -1,0 +1,84 @@
+name: Bug Report
+description: Report a bug, crash, exception, or broken gameplay behavior in SPEAR.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please check the [SPEAR Wiki](https://github.com/lynhan4530/SPEAR/wiki) first to confirm the behavior isn't intentional real-world physics (e.g., radar horizon, EMCON, or non-CEC-capable missiles).
+
+  - type: dropdown
+    id: pillar
+    attributes:
+      label: Affected Module / Pillar
+      options:
+        - Unsure / Multiple
+        - Core / Settings UI / Loading
+        - RCS
+        - IR
+        - CEC
+        - EW
+        - Radar
+        - Seeker
+        - Guns
+        - CIC
+    validations:
+      required: true
+
+  - type: input
+    id: spear-version
+    attributes:
+      label: SPEAR Version
+      description: Shown in BepInEx `LogOutput.log` or mod metadata (e.g. `0.25.3.2`).
+      placeholder: "0.25.3.2"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: enabled-modules
+    attributes:
+      label: Enabled SPEAR Modules
+      description: Check all modules enabled in `F10 -> SPEAR` / `BepInEx/config/com.spear.seapower.cfg`.
+      options:
+        - label: RCS
+        - label: IR
+        - label: CEC
+        - label: EW
+        - label: Radar
+        - label: Seeker
+        - label: CIC
+
+  - type: textarea
+    id: other-mods
+    attributes:
+      label: Other Installed Mods
+      description: Include Keel/BepInEx versions, unit packs, DCM/Pacific 2027, or any legacy standalone mods (`SP_DynamicRCS`, `DynamicIR`, `CEC_mod`, `DynamicEW`).
+      placeholder: "e.g. Keel x.y, Pacific 2027, Euromod..."
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clearly describe what went wrong and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Mission name, units/weapons involved, time compression, and exact steps.
+      placeholder: |
+        1. Load mission ...
+        2. Select unit ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log Output & Screenshots
+      description: Attach or paste relevant lines from `BepInEx\LogOutput.log` and any screenshots.
+      render: text

@@ -1,0 +1,46 @@
+name: Realism / Sensor & Platform Data Fix
+description: Report an inaccurate radar band, datalink standard, RCS/IR value, seeker class, or doctrine mapping.
+title: "[Data]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: pillar
+    attributes:
+      label: Pillar
+      options:
+        - RCS
+        - IR
+        - CEC
+        - EW
+        - Radar
+        - Seeker
+        - Guns
+        - CIC
+        - Sonar
+    validations:
+      required: true
+
+  - type: input
+    id: entity
+    attributes:
+      label: Unit / Sensor / Missile Name
+      description: Include whether it is Vanilla Sea Power or a specific Workshop mod pack.
+      placeholder: "e.g. USN Arleigh Burke Flight IIA / AN/SPG-62 (Vanilla)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: current-vs-expected
+    attributes:
+      label: Current SPEAR Value vs. Real-World Value
+      description: What does SPEAR currently show/do, and what should it be?
+    validations:
+      required: true
+
+  - type: textarea
+    id: sources
+    attributes:
+      label: Public Sources / References
+      description: Links or citations verifying the real-world specification or doctrine.
+    validations:
+      required: true

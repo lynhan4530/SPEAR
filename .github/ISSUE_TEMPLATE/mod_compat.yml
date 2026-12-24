@@ -1,0 +1,47 @@
+name: Mod Compatibility Report
+description: Report a conflict, duplicate hook/overlay, or compatibility note with another Sea Power mod.
+title: "[Compat]: "
+labels: ["question"]
+body:
+  - type: input
+    id: other-mod
+    attributes:
+      label: Other Mod Name & Workshop Link
+      placeholder: "e.g. Pacific 2027 (DCM) — https://steamcommunity.com/..."
+    validations:
+      required: true
+
+  - type: input
+    id: spear-version
+    attributes:
+      label: SPEAR Version
+      placeholder: "0.25.3.2"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: enabled-modules
+    attributes:
+      label: Enabled SPEAR Modules
+      options:
+        - label: RCS
+        - label: IR
+        - label: CEC
+        - label: EW
+        - label: Radar
+        - label: Seeker
+        - label: CIC
+
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: Conflict Symptoms & Expected Behavior
+      description: Describe duplicate overlays, conflicting AI orders, missing data, or errors.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log Output (`BepInEx\LogOutput.log`)
+      render: text
