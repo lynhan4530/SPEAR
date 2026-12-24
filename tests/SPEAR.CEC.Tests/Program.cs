@@ -1168,10 +1168,13 @@ RequiredSarhFamily = TaiwanSkyBow
             AssertEqual(0, dishOut[1], "Inoperable dish stays empty");
             AssertEqual(2, assigned[0], "Job uses remaining operable dish");
 
-            // 9. Zero-eligible mask waits cleanly & real DB profile checks
+            // 9. Zero-eligible mask waits cleanly & zero-job call preserves foreign-busy dish
             jobs[0] = new AegisJobInput { TargetId = 601, MinTtiSeconds = 2.0f, EligibleDishMask = 0u, CurrentDishIndex = -1 };
             AegisTimeShareMath.AssignDishes(1, jobs, 3, dishes, slew, sorted, holder, locked, assigned, dishOut);
             AssertEqual(-1, assigned[0], "Masked/horizon-blind target waits");
+            AegisTimeShareMath.AssignDishes(0, jobs, 3, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(999, dishOut[0], "Zero jobs preserves foreign-busy SM-1 dish target");
+            AssertEqual(0, dishOut[2], "Zero jobs clears idle dish");
 
             AssertEqual(true, CecDataTables.Radars["SPG-62"].IsPureCwIlluminator, "SPG-62 pure CW");
             AssertEqual(SarhIllumFamily.UsNatoXBandCw, CecDataTables.Radars["SPG-62"].SarhIllumFamily, "SPG-62 US X-band CW");

@@ -164,7 +164,7 @@ namespace SPEAR.CEC
                         offFallbackArray = r;
                     }
                 }
-                else if (!hasOperableDish && IsAegisTerminalDish(r, ap, host) && r.CanGuideAmmo(ap))
+                else if (!hasOperableDish && IsAegisTerminalDish(r, ap, host) && (r.IsOn.Value || r._allowTurnOn) && r.CanGuideAmmo(ap))
                 {
                     hasOperableDish = true;
                 }
@@ -505,15 +505,32 @@ namespace SPEAR.CEC
             bool arrayAlive = array != null && !array.IsDestroyed && !array.Inoperable.Value && array.IsOn.Value;
             if (!arrayAlive)
             {
-                // Cannot run phased-array mid-course guidance without an active SPY array.
-                for (int i = 0; i < hs.Missiles.Count; i++)
+                // SPY-1/SPY-6/SPY-7 is off or destroyed: drop missiles still relying on mid-course uplink
+                // so HandoffPatch can try a consort rescue, while keeping missiles ALREADY being illuminated
+                // by an operable SPG-62 dish so they complete intercept and cleanly release their dish.
+                for (int i = hs.Missiles.Count - 1; i >= 0; i--)
                 {
                     Missile m = hs.Missiles[i];
-                    if (m != null)
+                    if (m == null)
+                    {
+                        hs.Missiles.RemoveAt(i);
+                        continue;
+                    }
+
+                    bool onOperableDish = m._guidingRadarSystem != null
+                        && hs.Dishes.Contains(m._guidingRadarSystem)
+                        && !m._guidingRadarSystem.IsDestroyed
+                        && !m._guidingRadarSystem.Inoperable.Value
+                        && m._guidingRadarSystem.IsOn.Value;
+                    if (!onOperableDish)
+                    {
                         _missileStates.Remove(m.GetInstanceID());
+                        hs.Missiles.RemoveAt(i);
+                    }
                 }
-                hs.Missiles.Clear();
-                return;
+
+                if (hs.Missiles.Count == 0)
+                    return;
             }
 
             int dishCount = hs.Dishes.Count;
@@ -524,7 +541,11 @@ namespace SPEAR.CEC
             for (int d = 0; d < dishCount; d++)
             {
                 SensorSystemRadar dish = hs.Dishes[d];
-                bool operable = dish != null && !dish.IsDestroyed && !dish.Inoperable.Value && dish._radar?._rp != null;
+                bool operable = dish != null
+                    && !dish.IsDestroyed
+                    && !dish.Inoperable.Value
+                    && (dish.IsOn.Value || dish._allowTurnOn)
+                    && dish._radar?._rp != null;
                 bool foreignBusy = false;
                 int foreignTargetId = 0;
 
@@ -535,6 +556,13 @@ namespace SPEAR.CEC
                         ObjectBase wep = dish._associatedWeapons[w];
                         if (wep == null || wep.IsDestroyed)
                             continue;
+                        if (wep is WeaponBase wbCheck
+                            && (wbCheck.ConnectionLostForever.Value
+                                || wbCheck.getFlightStage() == WeaponBase.FlightStage.Debris
+                                || wbCheck.getFlightStage() == WeaponBase.FlightStage.Terminated))
+                        {
+                            continue;
+                        }
                         if (!hs.ManagedMissileIds.Contains(wep.GetInstanceID()))
                         {
                             foreignBusy = true;
@@ -593,6 +621,9 @@ namespace SPEAR.CEC
                 {
                     // Mid-course phase: ensure missile stays on SPY-1/SPY-6, NOT an SPG-62 dish,
                     // and keep the X-band SARH seeker silent until terminal illumination begins.
+                    if (!arrayAlive)
+                        continue;
+
                     if (m._guidingRadarSystem != array)
                         AssignMissileToRadar(m, target, array, isTerminalDish: false, now);
                     if (m._seeker != null && m._seeker.IsOn.Value)
@@ -682,7 +713,7 @@ namespace SPEAR.CEC
                 {
                     SensorSystemRadar dish = hs.Dishes[d];
                     if (oldTid != 0 && dish != null)
-                        ReleaseManagedTargetFromDish(dish, oldTid, hs.ManagedMissileIds);
+                        ReleaseManagedTargetFromDish(dish, oldTid, newTid, hs.ManagedMissileIds);
 
                     hs.DishTargetIds[d] = newTid;
                     if (newTid != 0 && dish != null && hs.TargetIdToJob.TryGetValue(newTid, out int jIdx))
@@ -736,6 +767,12 @@ namespace SPEAR.CEC
                     // If no own-ship dish is operable or has LOS/horizon to the target, allow HandoffPatch
                     // to try a forward CEC consort ship (Forward Pass).
                     bool noOwnDishEligible = dishCount == 0 || hs.Jobs[jobIdx].EligibleDishMask == 0u;
+                    if (!arrayAlive)
+                    {
+                        // Mid-course array is down and no own-ship dish is available: hand back to HandoffPatch.
+                        _missileStates.Remove(m.GetInstanceID());
+                        continue;
+                    }
                     if (m._guidingRadarSystem != array)
                         AssignMissileToRadar(m, target, array, isTerminalDish: false, now);
                     if (m._seeker != null && m._seeker.IsOn.Value)
@@ -797,7 +834,7 @@ namespace SPEAR.CEC
             }
         }
 
-        private static void ReleaseManagedTargetFromDish(SensorSystemRadar dish, int targetId, HashSet<int> managedMissileIds)
+        private static void ReleaseManagedTargetFromDish(SensorSystemRadar dish, int oldTargetId, int keepTargetId, HashSet<int> managedMissileIds)
         {
             if (dish._associatedWeapons != null)
             {
@@ -806,8 +843,10 @@ namespace SPEAR.CEC
                     ObjectBase wep = dish._associatedWeapons[i];
                     if (wep != null && managedMissileIds.Contains(wep.GetInstanceID()))
                     {
-                        if (wep is WeaponBase wb && wb.CurrentIntendedTargetObject != null
-                            && wb.CurrentIntendedTargetObject.GetInstanceID() == targetId)
+                        int curTid = (wep is WeaponBase wb && wb.CurrentIntendedTargetObject != null)
+                            ? wb.CurrentIntendedTargetObject.GetInstanceID()
+                            : 0;
+                        if (curTid != keepTargetId || curTid == oldTargetId)
                         {
                             dish._associatedWeapons.RemoveAt(i);
                         }
@@ -820,7 +859,7 @@ namespace SPEAR.CEC
                 for (int i = dish._associatedTargets.Count - 1; i >= 0; i--)
                 {
                     ObjectBase t = dish._associatedTargets[i];
-                    if (t != null && t.GetInstanceID() == targetId)
+                    if (t != null && t.GetInstanceID() == oldTargetId)
                         dish._associatedTargets.RemoveAt(i);
                 }
             }
@@ -839,7 +878,7 @@ namespace SPEAR.CEC
                 SensorSystemRadar dish = hs.Dishes[d];
                 int tid = hs.DishTargetIds[d];
                 if (dish != null && tid != 0)
-                    ReleaseManagedTargetFromDish(dish, tid, hs.ManagedMissileIds);
+                    ReleaseManagedTargetFromDish(dish, tid, keepTargetId: 0, hs.ManagedMissileIds);
             }
         }
 
@@ -948,9 +987,20 @@ namespace SPEAR.CEC
             if (toTarget.sqrMagnitude < 1e-6f)
                 return 0f;
 
-            Vector3 currentDir = dish._targetObject != null && dish._targetObject.transform != null
-                ? (dish._targetObject.transform.position - dish.SensorPosition)
-                : mount.forward;
+            Vector3 currentDir;
+            if (dish._mountObject != null && dish._radar?._rp != null && dish._radar._rp._mountRotatable)
+            {
+                // Always measure from actual 3D dish boresight so mid-slew decisions use true pointing angle.
+                currentDir = mount.forward;
+            }
+            else if (dish._targetObject != null && dish._targetObject.transform != null)
+            {
+                currentDir = dish._targetObject.transform.position - dish.SensorPosition;
+            }
+            else
+            {
+                currentDir = mount.forward;
+            }
             if (currentDir.sqrMagnitude < 1e-6f)
                 currentDir = mount.forward;
 

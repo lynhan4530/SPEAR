@@ -40,6 +40,49 @@ namespace SPEAR.CEC.Patches
             }
         }
 
+        [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.HasFreeWeaponChannels),
+            new[] { typeof(AmmunitionParameters) })]
+        [HarmonyPrefix]
+        private static void EnsureAegisMidCourseChannelsForWeaponCheck(WeaponSystem __instance, AmmunitionParameters ap)
+        {
+            if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance?._baseObject == null || ap == null)
+                return;
+
+            if (AegisTimeShareManager.TryFindOwnShipAegisPair(
+                __instance._baseObject,
+                __instance,
+                ap,
+                requireArrayOn: false,
+                out SensorSystemRadar midCourseArray,
+                out _))
+            {
+                CecCapability.EnsureMidCourseChannels(midCourseArray);
+            }
+        }
+
+        [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.hasFreeWeaponChannel))]
+        [HarmonyPrefix]
+        private static void EnsureAegisMidCourseChannelsForActiveEngage(WeaponSystem __instance)
+        {
+            if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance?._baseObject == null)
+                return;
+
+            AmmunitionParameters ap = __instance._ammoForEngage?._ap;
+            if (ap == null)
+                return;
+
+            if (AegisTimeShareManager.TryFindOwnShipAegisPair(
+                __instance._baseObject,
+                __instance,
+                ap,
+                requireArrayOn: false,
+                out SensorSystemRadar midCourseArray,
+                out _))
+            {
+                CecCapability.EnsureMidCourseChannels(midCourseArray);
+            }
+        }
+
         [HarmonyPatch(typeof(WeaponSystemLauncher), nameof(WeaponSystemLauncher.activatePreLaunchGuidance))]
         [HarmonyPrefix]
         private static bool PreLaunchAlignAegisArray(WeaponSystemLauncher __instance, ObjectBase targetObject)
@@ -64,7 +107,7 @@ namespace SPEAR.CEC.Patches
 
             if (!array.IsOn.Value)
             {
-                if (!__instance._vwp._autoEnableSensor || array.isBusy())
+                if (!__instance._vwp._autoEnableSensor || !array._allowTurnOn || array.isBusy())
                     return true;
                 array.Enable(allowMessage: false, turnOffAfterEngage: true);
             }
@@ -111,7 +154,7 @@ namespace SPEAR.CEC.Patches
 
             if (!array.IsOn.Value)
             {
-                if (!__instance._weaponSystem._vwp._autoEnableSensor)
+                if (!__instance._weaponSystem._vwp._autoEnableSensor || !array._allowTurnOn)
                     return true;
                 CecCapability.ForceEnableRadarSynchronous(array);
                 if (!array.IsOn.Value)
@@ -119,6 +162,8 @@ namespace SPEAR.CEC.Patches
             }
 
             CecCapability.EnsureMidCourseChannels(array);
+            if (!array.HasFreeWeaponChannels())
+                return true;
             if (!array.TryToAddTarget(target))
                 return true;
             if (!array.TryToAddWeapon(__instance))

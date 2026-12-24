@@ -138,7 +138,7 @@ namespace SPEAR.CEC
             if (jobCount <= 0 || dishCount <= 0)
             {
                 for (int d = 0; d < dishCount; d++)
-                    dishTargetByDishOut[d] = 0;
+                    dishTargetByDishOut[d] = dishes[d].IsBusyForeign ? dishes[d].CurrentTargetId : 0;
                 for (int j = 0; j < jobCount; j++)
                     assignedDishByJobOut[j] = -1;
                 return;
