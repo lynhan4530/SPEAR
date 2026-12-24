@@ -37,6 +37,9 @@ namespace SPEAR.CEC.Patches
 
         internal static bool AllowEmconSyntheticDatalink => _allowEmconSyntheticDatalink;
 
+        internal static bool IsEmconProtected(ObjectBase unit) =>
+            unit != null && _emconProtectedUnit == unit;
+
         private static readonly AccessTools.FieldRef<WeaponSystem, float> HorizonRangeRef =
             AccessTools.FieldRefAccess<WeaponSystem, float>("_horizonRange");
 

@@ -107,8 +107,15 @@ namespace SPEAR.CEC.Patches
 
             if (!array.IsOn.Value)
             {
-                if (!__instance._vwp._autoEnableSensor || !array._allowTurnOn || array.isBusy())
+                if (!__instance._vwp._autoEnableSensor
+                    || !array._allowTurnOn
+                    || array.isBusy()
+                    || LaunchTimeCecPatch.IsEmconProtected(__instance._baseObject)
+                    || (CecCapability.IsPlatformInAirRadarEmcon(__instance._baseObject)
+                        && CecCapability.HasForwardPassIlluminatorCoverage(__instance._baseObject, ap, targetObject)))
+                {
                     return true;
+                }
                 array.Enable(allowMessage: false, turnOffAfterEngage: true);
             }
 
@@ -154,8 +161,14 @@ namespace SPEAR.CEC.Patches
 
             if (!array.IsOn.Value)
             {
-                if (!__instance._weaponSystem._vwp._autoEnableSensor || !array._allowTurnOn)
+                if (!__instance._weaponSystem._vwp._autoEnableSensor
+                    || !array._allowTurnOn
+                    || LaunchTimeCecPatch.IsEmconProtected(host)
+                    || (CecCapability.IsPlatformInAirRadarEmcon(host)
+                        && CecCapability.HasForwardPassIlluminatorCoverage(host, __instance._ap, target)))
+                {
                     return true;
+                }
                 CecCapability.ForceEnableRadarSynchronous(array);
                 if (!array.IsOn.Value)
                     return true;
