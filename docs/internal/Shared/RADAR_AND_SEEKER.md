@@ -1,6 +1,6 @@
 # Radar and Seeker foundation
 
-This design and prototype carry forward to Stage 2 after the four-mod AIO. [SPEAR rollout roadmap](../../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap)
+This design and prototype carry forward to Stage 2 after the four-mod AIO. [SPEAR rollout roadmap](SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap)
 
 ## Standalone integration
 

@@ -80,6 +80,7 @@ The [ITU spectrum monitoring handbook](https://www.itu.int/dms_pub/itu-r/opb/hdb
 | 53 | Non-finite resistance could grant full immunity. Ignore invalid numeric input before tier resolution. | `Profiles.NaN` |
 | 54 | Code registrations bypassed the INI band and cover limits. Apply bounds in the profile constructor. | `Profiles.Bounds` |
 | 55 | A code registration could select an invalid or unsupported EA mode. Use Radar EA when capability or mode is invalid. | `Profiles.Mode` |
+| 56 | Dynamic Campaign Mod (`DynamicCampaignMod`), Pacific 2027 (`DynamicCampaignModFork`), and Ninesix (`NinesixEngine`) all install `JammerPatch` prefixes on `AI.UpdateJammerPositioning` / `AI.UpdateAutoJamming` and enforce friendly-cone jammer holds (`AlliedJams`) via `BattleSession`. `SPEAR.EW` raced with DCM on `UpdateJammerPositioning`, hijacked DCM-owned EW aircraft into `EwRacetrackOrbit` at `"Jammer"` waypoints, let `EwShotCallerManager` re-enable held jammers, and allowed off-axis secondary pod splits on allied cone-policed jammers. Added zero-GC `DcmEwBridge` + `DcmJammerPolicy` (`[EW.Compatibility] YieldJammerControlToDcm`, default `true`) yielding positioning, racetrack, ON/OFF/aim control, and allied off-axis splits on DCM-managed units while retaining SPEAR EW physics, band focus, surge, C2 Attack, and ESM/ELINT. | `DcmCompat.Positioning`, `DcmCompat.JamControl`, `DcmCompat.AlliedSplit`, `DcmCompat.Waypoint`, `DcmCompat.GC` |
 
 ## Verification
 

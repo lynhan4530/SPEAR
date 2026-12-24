@@ -3993,7 +3993,7 @@ namespace DynamicEwMod.UI
                         continue;
 
                     CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(r._radar._rp, isTargetingRadar: false);
-                    RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, r._radar._rp._jamResistance);
+                    RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(r._radar._rp._jamResistanceDb));
                     if (prof.CanElectronicSteer)
                         anyActiveSteerable = true;
 
@@ -4366,7 +4366,7 @@ namespace DynamicEwMod.UI
                     if (r == null || r._radar?._rp == null)
                         continue;
                     CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(r._radar._rp, isTargetingRadar: false);
-                    RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, r._radar._rp._jamResistance);
+                    RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(r._radar._rp._jamResistanceDb));
                     if (prof.CanElectronicSteer)
                         anySteerable = true;
 
@@ -4389,7 +4389,7 @@ namespace DynamicEwMod.UI
                     if (r == null || r._radar?._rp == null)
                         continue;
                     CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(r._radar._rp, isTargetingRadar: true);
-                    RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, r._radar._rp._jamResistance);
+                    RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(r._radar._rp._jamResistanceDb));
                     if (prof.CanElectronicSteer)
                         anySteerable = true;
 

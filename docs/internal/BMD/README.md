@@ -2,7 +2,7 @@
 
 [All SPEAR documentation](../../README.md)
 
-[Architecture & pillar map](../../../SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--11-modular-pillars) · [CEC](../CEC/README.md) · [Radar](../Radar/README.md) · [IR](../IR/README.md) · [Seeker](../Seeker/README.md) · [CIC](../CIC/README.md) · [AI](../AI/README.md)
+[Architecture & pillar map](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--13-modular-pillars) · [CEC](../CEC/README.md) · [Radar](../Radar/README.md) · [IR](../IR/README.md) · [Seeker](../Seeker/README.md) · [CIC](../CIC/README.md) · [AI](../AI/README.md) · [Damage](../Damage/README.md) · [AirOps](../AirOps/README.md)
 
 ## Why a Dedicated `SPEAR.BMD` Pillar Is Needed
 
@@ -18,7 +18,7 @@ Pure-realism **exoatmospheric BMD** (`SM-3` / `RIM-161B/C/D`, ballistic missiles
 - Finite-Δv **Divert & Attitude Control System (DACS)** thruster kinematics in vacuum instead of aerodynamic `MaxTurnG` / `VelocityBleed`.
 - **Direct hit-to-kill** kinetic collision resolution (no explosive warhead, no proximity fuze, no `Utils.CalculateInterceptionChance` dice).
 - Exoatmospheric **decoy/countermeasure clouds** (balloons, Mylar replicas, separation debris) and atmospheric **reentry aerodynamics/plasma**.
-- External **space/forward-based sensor segment** (`SBIRS`/`DSP` launch-warning satellites and `AN/TPY-2` cueing) that are not shipboard or airborne units.
+- External **space/forward-based sensor segment** (`SBIRS`/`DSP` launch-warning satellites, `AN/TPY-2` cueing, and theater ocean-surveillance satellites like `RORSAT`/`EORSAT`/`NOSS`) that are not shipboard or airborne units.
 
 Keeping these inside `SPEAR.BMD` prevents polluting `SPEAR.Seeker` (homing seekers), `SPEAR.Radar` (search/FCR RF physics), `SPEAR.IR` (thermal signatures/IRST), or `SPEAR.CEC` (datalinks/illuminator scheduling) with orbital and ballistic vehicle physics.
 

@@ -930,7 +930,7 @@ namespace DynamicEwMod.UI
                     bestRange = r._radar._rp._maxRange;
                     best = r;
                     CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(r._radar._rp, isTargetingRadar: false);
-                    profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, r._radar._rp._jamResistance);
+                    profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(r._radar._rp._jamResistanceDb));
                 }
             }
             return best;

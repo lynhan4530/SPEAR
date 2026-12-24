@@ -5,7 +5,7 @@ SPEAR is the primary repo for the *Sea Power* all-in-one (AIO) mod (`SPEAR.Game.
 ## Start Lean (Token & Context Discipline)
 
 1. Work from `G:\Project\SPEAR`. Check `git status --short`; preserve existing edits, untracked files, and dropped docs.
-2. **Do not** read `SPEAR_VISION_AND_ARCHITECTURE.md`, `CHANGELOG.md`, `CHANGELOG_ARCHIVE.md`, or `Standalone/` snapshots on startup—open them only when the task needs scope, history, or legacy comparison.
+2. **Do not** read `docs/internal/Shared/SPEAR_VISION_AND_ARCHITECTURE.md`, `CHANGELOG.md`, `docs/internal/Shared/CHANGELOG_ARCHIVE.md`, or `Standalone/` snapshots on startup—open them only when the task needs scope, history, or legacy comparison.
 3. Locate the affected pillar in the table below. Check only the specific source, data, doc, or test files relevant to the task—do **not** recursively read entire doc folders.
 4. **Search before reading large files.** Never read `CecDataTables.g.cs` (415 KB) whole; grep first and read targeted line ranges for large files (`EwUnitStatusTabPatch.cs`, `CecCapability.cs`, `CecExternalProfileLoader.cs`, `EwUnitStateManager.cs`, `EwRacetrackManager.cs`, `EwMultiPodAndSurgeManager.cs`, `DynamicRcsManager.cs`, `PHASE_3_TRACKING_AND_UI.md`).
 5. **Strict real-world realism & pushback:** Always enforce verified real-world naval/military physics and historical doctrine across SPEAR and standalone mods (`RCS`, `IR`, `CEC`, `EW`, `Radar`, `Seeker`, `Guns`, `CIC`). Push back upfront with the technical/historical reason if a request contradicts real capabilities (e.g., OTH Forward Pass for Home-All-The-Way SARH like SM-1); verify against public sources if unsure, and discuss gameplay compromises only if the user explicitly asks for an opt-in exception.
@@ -45,13 +45,15 @@ Cross-pillar/AIO notes: [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATIO
 ## Multi-agent / Codex
 
 - Give each agent its own branch + `git worktree`. Never edit the same working tree concurrently.
-- Pillar lanes: `src/SPEAR.<Pillar>/`, `data/<pillar>_tables/`, `tests/SPEAR.<Pillar>.Tests/`, `docs/internal/<Pillar>/`. Shared files (`src/SPEAR.Core/`, `src/SPEAR.Game/`, `CHANGELOG.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, `AGENTS.md`, `scripts/`) belong to the integrator.
+- Pillar lanes: `src/SPEAR.<Pillar>/`, `data/<pillar>_tables/`, `tests/SPEAR.<Pillar>.Tests/`, `docs/internal/<Pillar>/`. Shared files (`src/SPEAR.Core/`, `src/SPEAR.Game/`, `CHANGELOG.md`, `docs/internal/Shared/SPEAR_VISION_AND_ARCHITECTURE.md`, `AGENTS.md`, `scripts/`) belong to the integrator.
 - Write a brief (scope, exact files, non-goals) before delegating; use [codex-dispatch.ps1](scripts/codex-dispatch.ps1) and [codex-handoff](.agents/skills/codex-handoff/SKILL.md). Review `git diff` before merging.
 
 ## Branch & Pull Request Workflow
 
 - **Always branch for new implementations:** Create a dedicated feature/fix branch off `main` before committing any new implementation (never commit or push new implementations directly to `main`).
 - **Always finish via Pull Request — wait for manual QA approval before merging:** Push the branch and open a GitHub pull request (`gh pr create`) with a concise summary and verification notes. Do **not** run `gh pr merge` or delete the branch unless the user confirms manual QA passed — only merge without manual QA if the user specifically says to.
+- **4-digit version check on PR merge:** Follow [.agents/rules/versioning.md](.agents/rules/versioning.md) (`MAJOR.MINOR.PATCH.COSMETIC`; canonical constant in `src/SPEAR.Game/SpearPlugin.cs`).
+- **GitHub Project / Issue / Milestone triage:** Follow [.agents/rules/project-management.md](.agents/rules/project-management.md) for intake, milestones, labels, Kanban transitions, and releases ([Project #4](https://github.com/users/lynhan4530/projects/4)).
 
 ## Build, Verify & Deploy
 

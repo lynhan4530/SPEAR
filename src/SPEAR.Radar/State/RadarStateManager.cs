@@ -335,7 +335,7 @@ namespace SPEAR.Radar.State
                 isDirected,
                 canDetectAir,
                 rp._canDetectPeriscope,
-                rp._jamResistance,
+                EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb),
                 trueIniLookDown,
                 rp._beamWidth,
                 maxRangeKm,

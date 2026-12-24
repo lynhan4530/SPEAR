@@ -770,9 +770,10 @@ namespace DynamicEwMod.Compat
             double eccmSyncMult = 1.0;
             if (__state.Receiver != null && !(__state.Receiver is Missile) && __state.EffectiveResistance > 0.001)
             {
-                double egLinearNum = Math.Max(0.01, (double)ep._jamEffectiveness - __state.EffectiveResistance);
+                float legacyJamEff = SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb);
+                double egLinearNum = Math.Max(0.01, (double)legacyJamEff - __state.EffectiveResistance);
                 double realResidual = EwPhysicsMath.ComputeEffectiveEccmResidual(
-                    ep._jamEffectiveness,
+                    legacyJamEff,
                     (float)__state.EffectiveResistance,
                     ecmMeta.Profile.Architecture);
                 eccmSyncMult = realResidual / egLinearNum;

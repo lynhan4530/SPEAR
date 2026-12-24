@@ -4,7 +4,7 @@
 
 Add AI doctrine design notes, reference files, and test reports directly to this folder.
 
-[Architecture & pillar map](../../../SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--11-modular-pillars) · [CIC boundary](../CIC/README.md) · [BMD boundary](../BMD/README.md) · [Shared crew skill contract](../Shared/CREW_SKILL.md)
+[Architecture & pillar map](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#3-suite-architecture-spear-core--13-modular-pillars) · [CIC boundary](../CIC/README.md) · [BMD boundary](../BMD/README.md) · [AirOps](../AirOps/README.md) · [Shared crew skill contract](../Shared/CREW_SKILL.md)
 
 ## Boundary with `SPEAR.CIC`
 

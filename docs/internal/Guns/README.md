@@ -1,6 +1,6 @@
 # Guns and CIWS
 
-[Documentation index](../../README.md) · [Stage 3 scope](../../../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap) · [Crew and OODA contract](../Shared/CREW_SKILL.md)
+[Documentation index](../../README.md) · [Stage 3 scope](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap) · [Crew and OODA contract](../Shared/CREW_SKILL.md)
 
 **Live candidate.** See [CIWS firing and lifecycle](CIWS_FIRING.md) for the implementation, supported fits, test evidence and remaining risks. [Live verification](../../../tests/manual/SPEAR-Guns-01-Verification.md) covers interrupted bursts, switching, reloads, damage, save restoration and tracer speed. Manual approval is pending.
 

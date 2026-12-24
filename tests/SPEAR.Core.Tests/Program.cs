@@ -16,6 +16,10 @@ CheckCicDatalinkAllocations();
 CheckCicThreatAndPriorityMath();
 CheckCicThreatAllocations();
 CheckCicStateCodec();
+CheckOverlayWindowGuard();
+CheckOverlayWindowGuardAllocations();
+CheckEwDbCompat();
+CheckUnitReferenceFormatting();
 
 static void CheckExternalProfiles()
 {
@@ -652,6 +656,243 @@ static void CheckCicStateCodec()
         "Empty/null inputs must yield empty lists.");
 
     Console.WriteLine("PASS: CIC save/load codec round-trip, deduplication, bounds, and malformed input safety");
+}
+
+static void CheckOverlayWindowGuard()
+{
+    // 1. All SPEAR IMGUI window IDs must be strictly unique and disjoint from Sea Power's native IDs.
+    var seenIds = new System.Collections.Generic.HashSet<int>();
+    int[] vanillaIds = { 0, 1, 2, 3, 100, 101, 7000, 7001, 7002, 7200 };
+    foreach (int vid in vanillaIds)
+        seenIds.Add(vid);
+    foreach (int id in OverlayWindowIds.All)
+        Expect(seenIds.Add(id), $"Duplicate or vanilla-colliding overlay window ID: {id}");
+    Expect(OverlayWindowIds.SeekerDebug != OverlayWindowIds.EwElint,
+        "SeekerDebug and EwElint must have distinct IMGUI window IDs.");
+
+    // 2. Clamping and F10 clearance.
+    var wide = OverlayLayoutMath.ClampToScreen(new OverlayBox(30f, 90f, 1360f, 560f), 1360f, 560f, 1280f, 720f);
+    Expect(wide.Width <= 1260f && wide.X >= 0f && wide.X + wide.Width <= 1280f && wide.Y + wide.Height <= 720f,
+        $"Wide overlay was not clamped to 1280x720: ({wide.X},{wide.Y},{wide.Width},{wide.Height})");
+
+    var clearF10 = OverlayLayoutMath.PlaceClearOfF10(new OverlayBox(40f, 80f, 540f, 560f), 1920f, 1080f, f10Visible: true);
+    Expect(clearF10.X >= OverlayLayoutMath.F10ClearX,
+        $"Expected overlay to shift clear of F10 menu on 1920x1080, got X={clearF10.X}");
+
+    var narrowF10 = OverlayLayoutMath.PlaceClearOfF10(new OverlayBox(40f, 80f, 1160f, 620f), 1280f, 720f, f10Visible: true);
+    Expect(narrowF10.X >= 0f && narrowF10.X + narrowF10.Width <= 1280f,
+        "Narrow screen F10 placement overflowed screen width.");
+
+    // 3. Fullscreen map pointer capture, drag-latch, vanilla DM coexistence, outside-drag safety, stale expiry.
+    var guard = new OverlayPointerCaptureState();
+    guard.Register(OverlayWindowIds.EwDebug, new OverlayBox(630f, 60f, 540f, 560f), frameCount: 10);
+
+    // Hover outside -> no capture.
+    guard.Evaluate(100f, 100f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 10,
+        out bool eff, out bool changed);
+    Expect(!eff && changed, "Initial outside hover should report capture=false with stateChanged=true.");
+    guard.MarkApplied(eff);
+
+    // Move inside SPEAR debug window -> capture turns ON once.
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 11,
+        out eff, out changed);
+    Expect(eff && changed && guard.SpearWantsCapture, "Hovering inside SPEAR window must capture pointer.");
+    guard.MarkApplied(eff);
+
+    // Start dragging title bar inside SPEAR window, then swipe cursor outside window rect while LMB held.
+    guard.Evaluate(700f, 70f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 11,
+        out eff, out changed);
+    Expect(eff && guard.IsDragLatched, "LMB press inside SPEAR window must engage drag latch.");
+    guard.Evaluate(200f, 300f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(eff && guard.IsDragLatched, "Fast drag outside window rect must stay captured until LMB release.");
+
+    // Vanilla DM calls setMouseIsOverUIWindow(false) while SPEAR owns drag -> must stay true!
+    guard.OnVanillaRequest(false, out bool vanillaEff, out bool invokeVanilla);
+    Expect(vanillaEff && !invokeVanilla, "Vanilla DM release must not disable capture while SPEAR owns pointer.");
+
+    // Release LMB outside window -> drag latch releases cleanly.
+    guard.Evaluate(200f, 300f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(!eff && changed && !guard.IsDragLatched, "Releasing LMB outside window must release capture.");
+    guard.MarkApplied(eff);
+
+    // Dragging fullscreen map from outside across a SPEAR window must NOT hijack map pan.
+    guard.Evaluate(200f, 300f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out _);
+    Expect(!eff, "Outside LMB press must not capture pointer.");
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: true, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out _);
+    Expect(!eff, "Dragging fullscreen map across a SPEAR window must not hijack map drag.");
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(eff && changed, "Releasing mouse over SPEAR window must resume SPEAR hover capture.");
+    guard.MarkApplied(eff);
+
+    // Moving from SPEAR window onto vanilla DM F10 window -> vanilla takes over without dropping capture.
+    guard.OnVanillaRequest(true, out vanillaEff, out invokeVanilla);
+    Expect(vanillaEff && !invokeVanilla, "Vanilla DM entering while already captured should keep capture without redundant call.");
+    guard.Evaluate(50f, 80f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 12,
+        out eff, out changed);
+    Expect(eff && !changed && !guard.SpearWantsCapture, "Leaving SPEAR while vanilla DM wants capture must keep effective capture true.");
+
+    // Pause menu opens -> SPEAR drops capture, vanilla drops capture.
+    guard.OnVanillaRequest(false, out vanillaEff, out invokeVanilla);
+    Expect(!vanillaEff && invokeVanilla, "When both vanilla and SPEAR release, capture must become false.");
+
+    // Stale window registration auto-expires after >2 frames.
+    guard.Evaluate(700f, 120f, anyMouseButtonDown: false, hotControlActive: false, blockedByPauseMenu: false, currentFrame: 16,
+        out eff, out _);
+    Expect(!eff && guard.ActiveWindowCount == 0, "Stale overlay rect must auto-expire so Noesis mouse is never stranded.");
+
+    Console.WriteLine("PASS: overlay window IDs, screen clamping, F10 clearance, drag-latch & vanilla DM pointer handoff");
+}
+
+static void CheckOverlayWindowGuardAllocations()
+{
+    var guard = new OverlayPointerCaptureState();
+    var box = new OverlayBox(630f, 60f, 540f, 560f);
+    void RunLoop()
+    {
+        for (int i = 0; i < 50_000; i++)
+        {
+            guard.Register(OverlayWindowIds.EwDebug, box, i);
+            guard.Evaluate(700f, 120f, false, false, false, i, out bool eff, out bool ch);
+            if (ch) guard.MarkApplied(eff);
+        }
+    }
+    RunLoop();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    RunLoop();
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(bytes == 0, $"OverlayPointerCaptureState hot path allocated {bytes} bytes.");
+    Console.WriteLine($"PASS: overlay pointer capture 50k ticks ({bytes} bytes)");
+}
+
+static void CheckEwDbCompat()
+{
+    float[] legacyResist = { 0f, 0.25f, 0.5f, 0.74f, 0.9f, 0.99f };
+    foreach (float r in legacyResist)
+    {
+        float db = -10f * (float)Math.Log10(1.0 - r);
+        float back = EwDbCompat.JamResistanceDbToLegacy(db);
+        Expect(Math.Abs(back - r) < 1e-4f, $"JamResistanceDb round-trip failed for r={r}, db={db}, back={back}");
+    }
+    Expect(EwDbCompat.JamResistanceDbToLegacy(1000f) == 1.0f, "Immune sentinel 1000 dB must map to 1.0.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(30f) == 0.998f, "High finite resistance dB must clamp below 0.999 immunity sentinel.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(-5f) == 0f, "Negative resistance dB must clamp to 0.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(float.NaN) == 0f, "NaN resistance dB must return 0.");
+
+    float[] legacyEff = { 0.1f, 0.5f, 1.0f, 2.0f, 10.0f };
+    foreach (float e in legacyEff)
+    {
+        float db = 10f * (float)Math.Log10(e);
+        float back = EwDbCompat.JamEffectivenessDbToLegacy(db);
+        Expect(Math.Abs(back - e) < 1e-4f, $"JamEffectivenessDb round-trip failed for e={e}, db={db}, back={back}");
+    }
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(-1000f) == 0f, "Disabled effectiveness sentinel -1000 dB must map to 0.");
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(-200f) == 0f, "Cutoff effectiveness -200 dB must map to 0.");
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(float.NaN) == 0f, "NaN effectiveness dB must return 0.");
+    Console.WriteLine("PASS: EwDbCompat dB-to-legacy round-trip and sentinel checks");
+}
+
+static void CheckUnitReferenceFormatting()
+{
+    Expect(UnitReferenceFormat.EscapeXml("A & B <C> \"D\" 'E'") == "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;",
+        "XML escaping must escape all 5 XML metacharacters for Noesis XAML.");
+
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.0005f) == "0.0005 m²", "Sub-0.001 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.005f) == "0.005 m²", "Sub-0.01 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.045f) == "0.05 m²", "Sub-0.1 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(2.5f) == "2.5 m²", "1-10 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(2500f) == "2,500 m²", "Large vessel m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(float.NaN) == "—", "NaN RCS must format as em dash.");
+
+    string cleanAir = UnitReferenceFormat.FormatAircraftRcsValue(
+        cleanNoseSqm: 0.01f, cleanBeamSqm: 0.25f, isStealthAirframe: true,
+        activeLoadoutName: "Default", loadedStoreNoseDeltaSqm: 0f, loadedStoreBeamDeltaSqm: 0f,
+        externalStoreCount: 0, hasExternalStores: false);
+    Expect(cleanAir.Contains("Low-Observable") && cleanAir.Contains("(clean)"),
+        $"Unexpected clean stealth RCS label: {cleanAir}");
+
+    string loadedAir = UnitReferenceFormat.FormatAircraftRcsValue(
+        cleanNoseSqm: 1.5f, cleanBeamSqm: 4.0f, isStealthAirframe: false,
+        activeLoadoutName: "Strike", loadedStoreNoseDeltaSqm: 1.0f, loadedStoreBeamDeltaSqm: 2.0f,
+        externalStoreCount: 6, hasExternalStores: true);
+    Expect(loadedAir.Contains("2.5 m²") && loadedAir.Contains("6.0 m²") && loadedAir.Contains("+6 stores"),
+        $"Unexpected loaded aircraft RCS label: {loadedAir}");
+
+    string vesselRcs = UnitReferenceFormat.FormatVesselRcsValue("Reduced RCS", 120f, 1500f);
+    Expect(vesselRcs == "Reduced RCS · Bow ~120 m² / Beam ~1,500 m²", $"Unexpected vessel RCS: {vesselRcs}");
+
+    var facts = new System.Collections.Generic.List<UnitReferenceFact>
+    {
+        new UnitReferenceFact("Look-Down", "12 nm"),
+        new UnitReferenceFact("Band", "X-Band")
+    };
+    UnitReferenceFormat.RemoveFactByLabel(facts, "Look-Down");
+    Expect(facts.Count == 1 && facts[0].Label == "Band", "RemoveFactByLabel failed to drop misleading row.");
+    UnitReferenceFormat.UpsertFact(facts, "Band", "S-Band");
+    Expect(facts.Count == 1 && facts[0].Value == "S-Band", "UpsertFact must overwrite existing label in place.");
+    UnitReferenceFormat.UpsertFact(facts, "ECCM", "AESA (Very High ECCM)");
+    Expect(facts.Count == 2, "UpsertFact must append new labels.");
+    UnitReferenceFormat.UpsertFact(facts, "Empty", "   ");
+    Expect(facts.Count == 2, "UpsertFact must ignore blank values.");
+
+    var awacs = RadarProfile.Create(
+        RadarAntennaKind.Pesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+        is3D: true, isAwacs: true, maxElevationDeg: 25f);
+    Expect(UnitReferenceFormat.FormatRadarElevation(in awacs).Contains("±25°"),
+        "AWACS elevation must show zenith & nadir cone.");
+    Expect(UnitReferenceFormat.FormatRadarTraits(in awacs, false).Contains("AWACS") &&
+           UnitReferenceFormat.FormatRadarTraits(in awacs, false).Contains("Look-Down"),
+        "AWACS PD radar traits missing expected badges.");
+
+    string baseDesc = "Vanilla description & history.";
+    var lines = new System.Collections.Generic.List<UnitReferenceFact>
+    {
+        new UnitReferenceFact("Seeker", "AESA Digital · X-Band"),
+        new UnitReferenceFact("Gimbal", "±60°"),
+        new UnitReferenceFact("Notes", "A < B & C > D")
+    };
+    string annotated = UnitReferenceFormat.FormatWeaponDescriptionWithSpearBlock(baseDesc, lines);
+    Expect(annotated.StartsWith(baseDesc + "<LineBreak/><LineBreak/>"), "Weapon description must preserve vanilla text.");
+    Expect(annotated.Contains("A &lt; B &amp; C &gt; D"), "Appended weapon lines must be XML-escaped.");
+    string twice = UnitReferenceFormat.FormatWeaponDescriptionWithSpearBlock(annotated, lines);
+    Expect(twice == annotated, "Weapon description block must be idempotent.");
+
+    string sarh = UnitReferenceFormat.FormatSectionBlock(
+        "SM-2MR Block I",
+        UnitReferenceFormat.HeaderSarh,
+        new System.Collections.Generic.List<UnitReferenceFact>
+        {
+            new UnitReferenceFact("Guidance", "Midcourse Datalink + Terminal Illum."),
+            new UnitReferenceFact("Illuminator", "US/NATO X-Band CW")
+        });
+    Expect(sarh.Contains("Semi-Active Radar Homing") && !sarh.Contains("Post-Pitbull"),
+        "SARH template must never contain Post-Pitbull DL.");
+    Expect(UnitReferenceFormat.FormatSectionBlock(sarh, UnitReferenceFormat.HeaderSarh, lines) == sarh,
+        "FormatSectionBlock must be idempotent per domain header.");
+    string radarDesc = UnitReferenceFormat.FormatSectionBlock(
+        "AN/SPY-1",
+        UnitReferenceFormat.HeaderRadarSearch,
+        new System.Collections.Generic.List<UnitReferenceFact>
+        {
+            new UnitReferenceFact("Array", "4-Face Fixed (cant 45°)")
+        });
+    Expect(radarDesc.Contains("Radar Characteristics") && radarDesc.Contains("4-Face Fixed"),
+        "Sensor Reference Description block must render radar header and facts.");
+
+    Expect(UnitReferenceFormat.FormatPostPitbullDatalink(PostPitbullDatalinkKind.TwoWayNetwork).Contains("CEC"),
+        "Two-way post-pitbull DL label must mention CEC.");
+    Expect(UnitReferenceFormat.FormatCicRole(CicDatalinkRole.Cooperative, 5).Contains("Cooperative"),
+        "CIC Cooperative role label mismatch.");
+    Expect(UnitReferenceFormat.FormatCicRole(CicDatalinkRole.Offline, 0) == "Local CIC Only",
+        "CIC Offline role label mismatch.");
+    Expect(UnitReferenceFormat.FormatChaffResistanceLabel(2.8f).StartsWith("High"),
+        "High chaff rejection scale mismatch.");
+
+    Console.WriteLine("PASS: Unit Reference card formatting, XML escaping, idempotency & override helpers");
 }
 
 static void Expect(bool condition, string message)

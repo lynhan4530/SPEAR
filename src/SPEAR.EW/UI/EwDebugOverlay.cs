@@ -4,31 +4,55 @@ using DynamicEwMod.Config;
 using DynamicEwMod.Core;
 using DynamicEwMod.Data;
 using DynamicEwMod.State;
-using HarmonyLib;
 using SeaPower;
 using SeapowerUI.ViewModels;
+using SPEAR.Core;
+using SPEAR.Game;
 using UnityEngine;
 
 namespace DynamicEwMod.UI
 {
-    [HarmonyPatch(typeof(DM), "MenuWindow")]
-    internal static class DmMenuButtonPatch
-    {
-        private static void Postfix()
-        {
-            if (GUI.Button(new Rect(113f, 295f, 92f, 20f), EwDebugOverlay.IsOpen ? "<color=lime>Dynamic EW</color>" : "Dynamic EW"))
-            {
-                EwDebugOverlay.IsOpen = !EwDebugOverlay.IsOpen;
-            }
-        }
-    }
-
     internal sealed class EwDebugOverlay : MonoBehaviour
     {
-        private const int WindowId = 8944;
-        internal static bool IsOpen;
+        private const int WindowId = OverlayWindowIds.EwDebug;
+        private const float PreferredWidth = 540f;
+        private const float PreferredHeight = 560f;
 
-        private Rect _windowRect = new Rect(40f, 80f, 540f, 560f);
+        private static EwDebugOverlay _instance;
+        private static bool _isOpen;
+        private static bool _positioned;
+        private static int _bringToFrontFrames;
+
+        internal static bool IsOpen
+        {
+            get => _isOpen;
+            set
+            {
+                if (_isOpen == value)
+                    return;
+                _isOpen = value;
+                if (_isOpen)
+                {
+                    if (_instance != null && !_positioned)
+                    {
+                        _instance._windowRect = SpearOverlayUi.PlaceClearOfF10(
+                            new Rect(OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight),
+                            minWidth: 380f,
+                            minHeight: 280f);
+                        _positioned = true;
+                    }
+                    _bringToFrontFrames = 2;
+                }
+                else
+                {
+                    SpearOverlayUi.UnregisterWindow(WindowId);
+                }
+            }
+        }
+
+        internal static void ToggleOpen() => IsOpen = !IsOpen;
+
+        private Rect _windowRect = new Rect(OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight);
         private Vector2 _scrollPos;
         private readonly List<TerminalMissileRecord> _terminalScratch = new List<TerminalMissileRecord>(16);
         private readonly List<DefensiveEcmAutoState> _autoEcmScratch = new List<DefensiveEcmAutoState>(16);
@@ -40,6 +64,23 @@ namespace DynamicEwMod.UI
         private readonly List<ShotCallerOverlaySummary> _shotCallerScratch = new List<ShotCallerOverlaySummary>(10);
         private readonly List<C2OverlayVictimEntry> _c2VictimScratch = new List<C2OverlayVictimEntry>(16);
 
+        private void Awake()
+        {
+            _instance = this;
+        }
+
+        private void OnDisable()
+        {
+            SpearOverlayUi.UnregisterWindow(WindowId);
+        }
+
+        private void OnDestroy()
+        {
+            SpearOverlayUi.UnregisterWindow(WindowId);
+            if (_instance == this)
+                _instance = null;
+        }
+
         private void Update()
         {
             if (Globals._mainGameViewModel == null || !Singleton<ObjectsManager>.InstanceExists())
@@ -49,29 +90,47 @@ namespace DynamicEwMod.UI
                 (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) &&
                 Input.GetKeyDown(KeyCode.F12))
             {
-                IsOpen = !IsOpen;
+                ToggleOpen();
             }
         }
 
         private void OnGUI()
         {
             if (!IsOpen)
+            {
+                SpearOverlayUi.UnregisterWindow(WindowId);
                 return;
+            }
 
             if (EwGuiStyles.ShouldHideGui(respectHudHidden: false, out bool leftMission))
             {
                 if (leftMission)
                     IsOpen = false;
+                SpearOverlayUi.UnregisterWindow(WindowId);
                 return;
             }
 
             EwGuiStyles.EnsureInitialized();
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 380f, 280f);
             _windowRect = GUI.Window(WindowId, _windowRect, DrawWindow, $"SP_DynamicEW — Debug & Telemetry (v{EwPlugin.PluginVersion})");
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 380f, 280f);
+            SpearOverlayUi.ApplyBringToFront(WindowId, ref _bringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(WindowId, _windowRect);
         }
 
         private void DrawWindow(int id)
         {
-            GUILayout.BeginVertical();
+            if (SpearOverlayUi.DrawTitleBarCloseButton(_windowRect))
+            {
+                IsOpen = false;
+                return;
+            }
+
+            GUILayout.BeginArea(new Rect(8f, 24f, _windowRect.width - 16f, _windowRect.height - 30f));
+            bool scrollStarted = false;
+            try
+            {
+                GUILayout.BeginVertical();
 
             // Suite status
             GUILayout.Label(
@@ -111,11 +170,12 @@ namespace DynamicEwMod.UI
                 ? (Compat.CecEwBridge.IsActive ? $"Active (Reach={YesNo(Compat.CecEwBridge.HasReachPatch)})" : "Standby")
                 : "Vanilla Fallback";
             GUILayout.Label(
-                $"Compat: CEC={cecBridgeLabel} | DynRCS={YesNo(ModCompat.HasDynamicRcs)} | DynIR={YesNo(ModCompat.HasDynamicIr)} | Pac2027={YesNo(ModCompat.HasPacific2027)} | EG={egBridgeLabel}",
+                $"Compat: CEC={cecBridgeLabel} | DynRCS={YesNo(ModCompat.HasDynamicRcs)} | DynIR={YesNo(ModCompat.HasDynamicIr)} | DCM={Compat.DcmEwBridge.GetDiagnosticsSummary()} | EG={egBridgeLabel}",
                 EwGuiStyles.LabelMuted);
 
             GUILayout.Space(4f);
-            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Height(430f));
+            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.ExpandHeight(true));
+            scrollStarted = true;
 
             // Global feature toggles
             GUILayout.Label("Global Feature Toggles (Debug / Config)", EwGuiStyles.LabelHeader);
@@ -530,14 +590,23 @@ namespace DynamicEwMod.UI
             }
 
             GUILayout.EndScrollView();
+            scrollStarted = false;
 
+            GUILayout.Space(4f);
             if (GUILayout.Button("Close (Ctrl+Shift+F12)", EwGuiStyles.BtnNormal))
             {
                 IsOpen = false;
             }
 
             GUILayout.EndVertical();
-            GUI.DragWindow(new Rect(0, 0, 10000, 24));
+            }
+            finally
+            {
+                if (scrollStarted)
+                    GUILayout.EndScrollView();
+                GUILayout.EndArea();
+            }
+            SpearOverlayUi.DragTitleBar(_windowRect);
         }
 
         private static void DrawRadarDiag(ObjectBase unit, SensorSystemRadar r)
@@ -547,7 +616,7 @@ namespace DynamicEwMod.UI
 
             RadarParameters rp = r._radar._rp;
             CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(rp, r._type == SensorSystemRadar.RadarType.Targeting);
-            RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, rp._jamResistance);
+            RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb));
             RadarEnergyMode mode = EwUnitStateManager.GetEffectiveRadarMode(unit, r, in prof);
             string steer = prof.CanElectronicSteer ? mode.ToString() : "FIXED";
             string beamGeom = prof.Is3DPencilBeam ? $"3D({prof.VerticalBeamWidthDeg:0.#}°)" : $"2D({prof.VerticalBeamWidthDeg:0}°)";

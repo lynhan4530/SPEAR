@@ -3,7 +3,7 @@
 > **Date:** 2026-12-14  
 > **Target Pillar:** `SPEAR.EW` (with read-only awareness of `SPEAR.CEC` datalink tiers & module simulation)  
 > **Status:** Approved (Builder-Checked & User-Confirmed 2026-12-14)  
-> **Related Docs:** [SPEAR Vision & Architecture](../../../SPEAR_VISION_AND_ARCHITECTURE.md), [EW README](../../EW/README.md), [CEC Profile Template](../../../workshop/cec_profiles.template.ini)
+> **Related Docs:** [SPEAR Vision & Architecture](../../Shared/SPEAR_VISION_AND_ARCHITECTURE.md), [EW README](../../EW/README.md), [CEC Profile Template](../../../workshop/cec_profiles.template.ini)
 
 ---
 

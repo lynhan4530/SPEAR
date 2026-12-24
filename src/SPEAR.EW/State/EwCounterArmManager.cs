@@ -1014,7 +1014,7 @@ namespace DynamicEwMod.State
                     continue;
                 var rp = r._radar._rp;
                 var meta = EwUnitStateManager.GetOrCreateRadarMeta(rp, r._type == SensorSystemRadar.RadarType.Targeting);
-                float jr = Math.Max(rp._jamResistance, meta.Profile.BaseJamResistance);
+                float jr = Math.Max(SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb), meta.Profile.BaseJamResistance);
                 if (meta.Profile.Tier > bestTier || (meta.Profile.Tier == bestTier && jr > bestJr))
                 {
                     bestTier = meta.Profile.Tier;

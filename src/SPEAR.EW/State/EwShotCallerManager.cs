@@ -446,7 +446,7 @@ namespace DynamicEwMod.State
 
         private static void StopManagedWing(ObjectBase wing, ShotCallerUnitState wSt)
         {
-            if (!wSt.IsManagedJamming || wSt.IsManualOverride) return;
+            if (!wSt.IsManagedJamming || wSt.IsManualOverride || Compat.DcmEwBridge.ShouldYieldJamControl(wing, count: true)) return;
             var wingEcms = wing._obp?._ecmSystems;
             if (wingEcms != null)
             {
@@ -488,7 +488,8 @@ namespace DynamicEwMod.State
 
             // Also auto-engage when Flight Lead is on Weapons Free with a live threat in jammer range (and not in EMCON)
             if (available && !leadJamming && !CarrierLaunchStandby.IsSilent(leadEcm) &&
-                lead._weaponStatus == ObjectBase.WeaponStatus.Free && threatCount > 0)
+                lead._weaponStatus == ObjectBase.WeaponStatus.Free && threatCount > 0 &&
+                !Compat.DcmEwBridge.ShouldYieldJamControl(lead, count: true))
             {
                 ObjectBase bestThreat = _scratchThreats[0];
                 if (InRange(lead, leadEcm, bestThreat))
@@ -578,6 +579,13 @@ namespace DynamicEwMod.State
                 if (CarrierLaunchStandby.IsSilent(wingEcm) || wing.Emcon.Value)
                 {
                     wSt.ClearAssignment("EMCON");
+                    wingSlot++;
+                    continue;
+                }
+
+                if (Compat.DcmEwBridge.ShouldYieldJamControl(wing, count: true))
+                {
+                    wSt.ClearAssignment("DCM");
                     wingSlot++;
                     continue;
                 }
@@ -969,7 +977,8 @@ namespace DynamicEwMod.State
         private static void EngageConsortJammer(ObjectBase unit, SensorSystemECM primaryEcm, ObjectBase target, bool useGeo, GeoPosition geo)
         {
             if (unit == null || primaryEcm == null || unit._obp == null || unit.Emcon.Value ||
-                HasUnitManualOverride(unit) || ((target == null || target.IsDestroyed) && !useGeo))
+                HasUnitManualOverride(unit) || Compat.DcmEwBridge.ShouldYieldJamControl(unit, count: true) ||
+                ((target == null || target.IsDestroyed) && !useGeo))
                 return;
 
             var ecms = unit._obp._ecmSystems;
@@ -1149,6 +1158,8 @@ namespace DynamicEwMod.State
 
         private static bool CanAutoAssign(ObjectBase ship, ObjectBase target)
         {
+            if (Compat.DcmEwBridge.ShouldYieldJamControl(ship, count: true))
+                return false;
             var pod = FindPrimaryOffensiveEcm(ship);
             return pod != null && EwCoordinationRules.CanAssign(ship._weaponStatus == ObjectBase.WeaponStatus.Free,
                 ship.Emcon.Value || CarrierLaunchStandby.IsSilent(pod), HasUnitManualOverride(ship), InRange(ship, pod, target));

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using DynamicIrMod.Thermal;
 using SeaPower;
+using SPEAR.Game;
 using UnityEngine;
 
 namespace DynamicIrMod.UI
@@ -15,7 +16,9 @@ namespace DynamicIrMod.UI
     /// </summary>
     internal sealed class DynamicIrOverlay : MonoBehaviour
     {
-        private const int WindowId = 8943;
+        private const int WindowId = SPEAR.Core.OverlayWindowIds.IrDebug;
+        private const float PreferredWidth = 600f;
+        private const float PreferredHeight = 560f;
         private const int TelemetryCapacity = 16;
 
         internal struct TelemetryEntry
@@ -47,7 +50,10 @@ namespace DynamicIrMod.UI
             IrSeekerGeneration.AllAspectCooledMwir, 0.80f, 0.20f, 0.55f, 1.85f);
 
         private static DynamicIrOverlay _instance;
-        private Rect _windowRect = new Rect(40f, 80f, 600f, 560f);
+        private static bool _isVisible;
+        private static bool _positioned;
+        private static int _bringToFrontFrames;
+        private Rect _windowRect = new Rect(SPEAR.Core.OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight);
         private Vector2 _scrollPos;
         private readonly StringBuilder _sb = new StringBuilder(1024);
 
@@ -103,7 +109,35 @@ namespace DynamicIrMod.UI
             return GUILayout.Toggle(value, colored, _richToggle);
         }
 
-        public static bool IsVisible { get; set; }
+        public static bool IsVisible
+        {
+            get => _isVisible;
+            set
+            {
+                if (_isVisible == value)
+                    return;
+                _isVisible = value;
+                if (_isVisible)
+                {
+                    EnsureHostExists();
+                    if (_instance != null && !_positioned)
+                    {
+                        _instance._windowRect = SpearOverlayUi.PlaceClearOfF10(
+                            new Rect(SPEAR.Core.OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight),
+                            minWidth: 380f,
+                            minHeight: 280f);
+                        _positioned = true;
+                    }
+                    _bringToFrontFrames = 2;
+                }
+                else
+                {
+                    SpearOverlayUi.UnregisterWindow(WindowId);
+                }
+            }
+        }
+
+        internal static void ToggleOpen() => IsVisible = !IsVisible;
 
         public static void EnsureHostExists()
         {
@@ -117,8 +151,21 @@ namespace DynamicIrMod.UI
 
         internal static void ReleaseHost()
         {
+            SpearOverlayUi.UnregisterWindow(WindowId);
             if (_instance != null)
                 Destroy(_instance.gameObject);
+        }
+
+        private void OnDisable()
+        {
+            SpearOverlayUi.UnregisterWindow(WindowId);
+        }
+
+        private void OnDestroy()
+        {
+            SpearOverlayUi.UnregisterWindow(WindowId);
+            if (_instance == this)
+                _instance = null;
         }
 
         public static void ClearTelemetry()
@@ -174,18 +221,34 @@ namespace DynamicIrMod.UI
 
         private void OnGUI()
         {
-            if (!IsVisible || !DynamicIrConfig.EnableOverlay)
+            if (!IsVisible || !DynamicIrConfig.EnableOverlay || SpearOverlayUi.ShouldHideDebugOverlay())
+            {
+                SpearOverlayUi.UnregisterWindow(WindowId);
                 return;
+            }
 
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 380f, 280f);
             _windowRect = GUI.Window(WindowId, _windowRect, DrawWindow, $"SP_DynamicIR v{DynamicIrPlugin.PluginVersion} [Ctrl+Shift+F11]");
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 380f, 280f);
+            SpearOverlayUi.ApplyBringToFront(WindowId, ref _bringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(WindowId, _windowRect);
         }
 
         private void DrawWindow(int id)
         {
+            if (SpearOverlayUi.DrawTitleBarCloseButton(_windowRect))
+            {
+                IsVisible = false;
+                return;
+            }
+
             EnsureStyles();
-            _scrollPos = GUILayout.BeginScrollView(_scrollPos, GUILayout.Width(580f), GUILayout.Height(520f));
+            GUILayout.BeginArea(new Rect(10f, 24f, _windowRect.width - 20f, _windowRect.height - 32f));
+            bool scrollStarted = false;
             try
             {
+                _scrollPos = GUILayout.BeginScrollView(_scrollPos);
+                scrollStarted = true;
                 GUILayout.BeginHorizontal();
                 string statusBanner = ExtendedGuidanceDetector.IsLoaded
                     ? (Patches.EgIrSeekerBridge.IsActive
@@ -193,8 +256,6 @@ namespace DynamicIrMod.UI
                         : "<color=#FFD166>ExtendedGuidance: DETECTED</color> <color=#B8C2CC>(Synergy ON, Flare hook yielded)</color>")
                     : "<color=#88D8FF>ExtendedGuidance: Not Loaded</color> <color=#B8C2CC>(Vanilla Synergy + Flare hook ON)</color>";
                 GUILayout.Label(statusBanner, _richLabel);
-                if (GUILayout.Button("Close", GUILayout.Width(60f)))
-                    IsVisible = false;
                 GUILayout.EndHorizontal();
 
                 if (DynamicIrPlugin.PatchErrors.Count > 0)
@@ -259,9 +320,11 @@ namespace DynamicIrMod.UI
             }
             finally
             {
-                GUILayout.EndScrollView();
+                if (scrollStarted)
+                    GUILayout.EndScrollView();
+                GUILayout.EndArea();
             }
-            GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
+            SpearOverlayUi.DragTitleBar(_windowRect);
         }
 
         private void DrawSelectedUnitSection(ObjectBase selected)

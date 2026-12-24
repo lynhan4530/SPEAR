@@ -180,7 +180,7 @@ namespace DynamicEwMod.State
             string sysName = rp._systemName ?? string.Empty;
             var meta = new CachedRadarMeta
             {
-                Profile = EwTableDatabase.GetRadarProfile(sysName, rp._jamResistance, isTargetingRadar),
+                Profile = EwTableDatabase.GetRadarProfile(sysName, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb), isTargetingRadar),
                 NameHash = StringComparer.OrdinalIgnoreCase.GetHashCode(sysName)
             };
             _radarMetaCache.Add(rp, meta);
@@ -1310,7 +1310,7 @@ namespace DynamicEwMod.State
             }
 
             RadarParameters rp = radar?._radar?._rp;
-            float effJr = rp != null ? Math.Max(rp._jamResistance, profile.BaseJamResistance) : profile.BaseJamResistance;
+            float effJr = rp != null ? Math.Max(SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb), profile.BaseJamResistance) : profile.BaseJamResistance;
             float bw = (rp != null && rp._beamWidth > 0.1f) ? rp._beamWidth : 4.0f;
             double supportNoise = 0.0;
             double lookUnderNoise = 0.0;
@@ -1327,7 +1327,7 @@ namespace DynamicEwMod.State
                 CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                 EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                 EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                 if (effRes <= 0f)
                     continue;
 
@@ -1531,7 +1531,7 @@ namespace DynamicEwMod.State
                 _liveJammerScratch.Add(j);
             }
 
-            float effJr = rp != null ? Math.Max(rp._jamResistance, profile.BaseJamResistance) : profile.BaseJamResistance;
+            float effJr = rp != null ? Math.Max(SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb), profile.BaseJamResistance) : profile.BaseJamResistance;
             float bw = (rp != null && rp._beamWidth > 0.1f) ? rp._beamWidth : 4.0f;
 
             // Pass 1: collect up to into.Length strongest unique hostile jammer hosts
@@ -1549,7 +1549,7 @@ namespace DynamicEwMod.State
                 CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                 EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                 EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                 if (effRes <= 0f)
                     continue;
 
@@ -1675,7 +1675,7 @@ namespace DynamicEwMod.State
                     CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                     EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                     if (effRes <= 0f)
                         continue;
 
@@ -1845,8 +1845,9 @@ namespace DynamicEwMod.State
 
                 RadarParameters rp = r._radar._rp;
                 CachedRadarMeta meta = GetOrCreateRadarMeta(rp, isTargetingRadar: false);
-                RadarEwProfile profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, rp._jamResistance);
-                float effJr = Math.Max(rp._jamResistance, profile.BaseJamResistance);
+                float legacyJr = SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb);
+                RadarEwProfile profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, legacyJr);
+                float effJr = Math.Max(legacyJr, profile.BaseJamResistance);
 
                 double totalEmiNoise = 0.0;
                 double bestSrcNoise = 0.0;
@@ -1874,7 +1875,7 @@ namespace DynamicEwMod.State
                     CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                     EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                     if (effRes <= 0f)
                         continue;
 

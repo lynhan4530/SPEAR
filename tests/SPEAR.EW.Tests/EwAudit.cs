@@ -118,6 +118,48 @@ namespace EwCalibrationTest
             Assert(profile.DefaultEaMode == AirborneEaMode.RadarEa &&
                 new AirframeEwProfile(AirframeEwBusClass.None, EcmCapabilities.C2Attack, (AirborneEaMode)20)
                     .DefaultEaMode == AirborneEaMode.RadarEa, "Profiles.Mode", "Unsupported defaults rejected");
+
+            // DCM / Pacific 2027 / Ninesix jammer ownership compatibility policy
+            for (int mask = 0; mask < 8; mask++)
+            {
+                var f = (DcmJammerControlFlags)mask;
+                bool owned = (f & DcmJammerControlFlags.Owned) != 0;
+                bool allied = (f & DcmJammerControlFlags.AlliedConed) != 0;
+                Assert(DcmJammerPolicy.ShouldYieldPositioningAndRacetrack(true, true, f) == owned &&
+                    !DcmJammerPolicy.ShouldYieldPositioningAndRacetrack(false, true, f) &&
+                    !DcmJammerPolicy.ShouldYieldPositioningAndRacetrack(true, false, f),
+                    "DcmCompat.Positioning", $"Flags mask {mask}");
+                Assert(DcmJammerPolicy.ShouldYieldJamOnOffControl(true, true, f) == (f != DcmJammerControlFlags.None) &&
+                    !DcmJammerPolicy.ShouldYieldJamOnOffControl(false, true, f) &&
+                    !DcmJammerPolicy.ShouldYieldJamOnOffControl(true, false, f),
+                    "DcmCompat.JamControl", $"Flags mask {mask}");
+                Assert(DcmJammerPolicy.ShouldSuppressOffAxisSecondaryPodSplit(true, true, f) == allied &&
+                    !DcmJammerPolicy.ShouldSuppressOffAxisSecondaryPodSplit(false, true, f) &&
+                    !DcmJammerPolicy.ShouldSuppressOffAxisSecondaryPodSplit(true, false, f),
+                    "DcmCompat.AlliedSplit", $"Flags mask {mask}");
+            }
+            Assert(DcmJammerPolicy.IsDcmJammerWaypoint(true, true, false, "Jammer") &&
+                !DcmJammerPolicy.IsDcmJammerWaypoint(true, true, true, "Jammer") &&
+                !DcmJammerPolicy.IsDcmJammerWaypoint(true, true, false, "EwRt_0") &&
+                !DcmJammerPolicy.IsDcmJammerWaypoint(true, false, false, "Jammer") &&
+                !DcmJammerPolicy.IsDcmJammerWaypoint(false, true, false, "Jammer"),
+                "DcmCompat.Waypoint", "Non-player DCM Jammer station waypoint isolated cleanly");
+
+            static int DcmHot(int i)
+            {
+                var f = (DcmJammerControlFlags)(i & 7);
+                int acc = 0;
+                if (DcmJammerPolicy.ShouldYieldPositioningAndRacetrack(true, true, f)) acc++;
+                if (DcmJammerPolicy.ShouldYieldJamOnOffControl(true, true, f)) acc++;
+                if (DcmJammerPolicy.ShouldSuppressOffAxisSecondaryPodSplit(true, true, f)) acc++;
+                if (DcmJammerPolicy.IsDcmJammerWaypoint(true, true, (i & 8) != 0, "Jammer")) acc++;
+                return acc;
+            }
+            int dcmSink = DcmHot(3);
+            long dcmStart = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100000; i++) dcmSink += DcmHot(i);
+            long dcmBytes = GC.GetAllocatedBytesForCurrentThread() - dcmStart;
+            Assert(dcmBytes == 0 && dcmSink > 0, "DcmCompat.GC", $"{dcmBytes} bytes");
         }
     }
 }

@@ -15,7 +15,7 @@ SPEAR separates documentation into two distinct audiences so GitHub readers and 
 | Layer | Audience | Locations | Purpose |
 | --- | --- | --- | --- |
 | **Human / GitHub** | Players, modders, quick browsers | `README.md`, `docs/README.md`, **[GitHub Wiki](https://github.com/lynhan4530/SPEAR/wiki)** (`SPEAR.wiki.git`) | What SPEAR does, how to install, hotkeys, in-game UI, deep-dive player manuals, quick troubleshooting |
-| **Agent / Internal** | Antigravity, Codex, core maintainers | `AGENTS.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, `CHANGELOG.md`, `docs/internal/**` | Architecture, Harmony hooks, file ownership, QA matrix, design specs, `Standalone/` snapshots |
+| **Agent / Internal** | Antigravity, Codex, core maintainers | `AGENTS.md`, `CHANGELOG.md`, `docs/internal/**` | Architecture, Harmony hooks, file ownership, QA matrix, design specs, `Standalone/` snapshots |
 
 ## Writing Rules
 
@@ -53,7 +53,7 @@ Optimize for **precision and zero ambiguity**:
    - Player-visible feature, hotkey, setting, or install change → update `README.md` and/or the matching dedicated page in `https://github.com/lynhan4530/SPEAR.wiki.git` (plus `_Sidebar.md` / `Home.md` if adding a page).
    - Internal architecture, hook, data schema, or QA change → update `docs/internal/<Pillar>/` (or `docs/internal/Shared/`).
    - Both → update each layer separately using its own style.
-2. **Keep links valid:** When moving or renaming any doc or Wiki page, update links in `README.md`, `docs/README.md`, `AGENTS.md`, `SPEAR_VISION_AND_ARCHITECTURE.md`, and Wiki `_Sidebar.md` / `Home.md`.
+2. **Keep links valid:** When moving or renaming any doc or Wiki page, update links in `README.md`, `docs/README.md`, `AGENTS.md`, `docs/internal/Shared/SPEAR_VISION_AND_ARCHITECTURE.md`, and Wiki `_Sidebar.md` / `Home.md`.
 3. **Check on GitHub mental model:** Read your `README.md` or Wiki edit as a player who has never seen the C# code. If you have to know how the codebase works to understand a sentence, move that sentence to `docs/internal/`.
 
 ## Quick Checklist

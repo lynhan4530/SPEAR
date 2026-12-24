@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Text;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Core;
+using SPEAR.Game;
 using UnityEngine;
 
 namespace SPEAR.CEC
@@ -20,11 +22,14 @@ namespace SPEAR.CEC
         private static bool _showEquipment;
         private static bool _showGameConfiguration;
 
-        private static Rect _windowRect = new Rect(720f, 60f, 540f, 620f);
+        private const int OverlayWindowId = OverlayWindowIds.CecDebug;
+        private const float PreferredWidth = 540f;
+        private const float PreferredHeight = 620f;
+
+        private static Rect _windowRect = new Rect(OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight);
         private static Vector2 _scrollPos = Vector2.zero;
-        private static bool _isMouseOverStatic;
-        private static bool _bringToFrontPending;
-        private static int _lastDmDrawFrame = -1;
+        private static bool _positioned;
+        private static int _bringToFrontFrames;
         private static float _lastOverlayErrorLogTime = -10f;
         private static bool _showExternalWarnings = true;
         private static string _lastReloadStatus = string.Empty;
@@ -83,12 +88,20 @@ namespace SPEAR.CEC
             IsOpen = !IsOpen;
             if (IsOpen)
             {
-                _bringToFrontPending = true;
+                if (!_positioned)
+                {
+                    _windowRect = SpearOverlayUi.PlaceClearOfF10(
+                        new Rect(OverlayLayoutMath.F10ClearX, 60f, PreferredWidth, PreferredHeight),
+                        minWidth: 380f,
+                        minHeight: 280f);
+                    _positioned = true;
+                }
+                _bringToFrontFrames = 2;
                 EnsureHostExists();
             }
             else
             {
-                SetMouseOverStatic(false);
+                SpearOverlayUi.UnregisterWindow(OverlayWindowId);
             }
         }
 
@@ -106,37 +119,14 @@ namespace SPEAR.CEC
             }
         }
 
-        private static void SetMouseOverStatic(bool over)
-        {
-            if (!Singleton<MouseControlState>.InstanceExists())
-            {
-                _isMouseOverStatic = false;
-                return;
-            }
-
-            if (over)
-            {
-                _isMouseOverStatic = true;
-                Singleton<MouseControlState>.Instance.setMouseIsOverUIWindow(isOverUIWindow: true);
-            }
-            else if (_isMouseOverStatic)
-            {
-                _isMouseOverStatic = false;
-                if (!DM._isMouseOver)
-                {
-                    Singleton<MouseControlState>.Instance.setMouseIsOverUIWindow(isOverUIWindow: false);
-                }
-            }
-        }
-
         private void OnDisable()
         {
-            SetMouseOverStatic(false);
+            SpearOverlayUi.UnregisterWindow(OverlayWindowId);
         }
 
         private void OnDestroy()
         {
-            SetMouseOverStatic(false);
+            SpearOverlayUi.UnregisterWindow(OverlayWindowId);
             if (Instance == this)
                 Instance = null;
         }
@@ -149,69 +139,36 @@ namespace SPEAR.CEC
                 DM._allowDMHotkey = true;
             }
 
-            if (!IsOpen && _isMouseOverStatic)
+            bool alt = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+            bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+            if ((alt || ctrl) && Input.GetKeyDown(KeyCode.F10))
             {
-                SetMouseOverStatic(false);
+                ToggleOpen();
             }
         }
 
         private void OnGUI()
         {
-            if (Mathf.Abs(Time.frameCount - _lastDmDrawFrame) > 2)
+            if (!IsOpen || SpearOverlayUi.ShouldHideDebugOverlay())
             {
-                RenderOverlayGui(fromDmDrawAll: false);
-            }
-        }
-
-        internal static void RenderOverlayGui(bool fromDmDrawAll)
-        {
-            if (fromDmDrawAll)
-            {
-                _lastDmDrawFrame = Time.frameCount;
-            }
-
-            Event e = Event.current;
-            if (e != null && e.type == EventType.KeyDown && e.keyCode == KeyCode.F10 && (e.alt || e.control))
-            {
-                ToggleOpen();
-                e.Use();
-            }
-
-            if (Singleton<InputHandler>.InstanceExists() && Singleton<InputHandler>.Instance.menuOpen)
-            {
-                SetMouseOverStatic(false);
+                SpearOverlayUi.UnregisterWindow(OverlayWindowId);
                 return;
             }
 
-            if (!IsOpen)
-            {
-                SetMouseOverStatic(false);
-                return;
-            }
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 380f, 280f);
+            _windowRect = GUI.Window(OverlayWindowId, _windowRect, DrawWindowStatic, "CEC Datalink & Engagement Diagnostics (Alt+F10 / Ctrl+F10)");
+            _windowRect = SpearOverlayUi.ClampToScreen(_windowRect, PreferredWidth, PreferredHeight, 380f, 280f);
 
-            _windowRect.x = Mathf.Clamp(_windowRect.x, 0f, Mathf.Max(0f, Screen.width - _windowRect.width));
-            _windowRect.y = Mathf.Clamp(_windowRect.y, 0f, Mathf.Max(0f, Screen.height - _windowRect.height));
-            _windowRect = GUI.Window(8899, _windowRect, DrawWindowStatic, "CEC Datalink & Engagement Diagnostics (Alt+F10 / Ctrl+F10)");
-            _windowRect.x = Mathf.Clamp(_windowRect.x, 0f, Mathf.Max(0f, Screen.width - _windowRect.width));
-            _windowRect.y = Mathf.Clamp(_windowRect.y, 0f, Mathf.Max(0f, Screen.height - _windowRect.height));
-
-            if (_bringToFrontPending)
-            {
-                GUI.BringWindowToFront(8899);
-                _bringToFrontPending = false;
-            }
-
-            bool over = IsOpen && Event.current != null && _windowRect.Contains(Event.current.mousePosition);
-            SetMouseOverStatic(over);
+            SpearOverlayUi.ApplyBringToFront(OverlayWindowId, ref _bringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(OverlayWindowId, _windowRect);
         }
 
         private static void DrawWindowStatic(int windowId)
         {
-            GUI.DragWindow(new Rect(0f, 0f, _windowRect.width - 30f, 25f));
-            if (GUI.Button(new Rect(_windowRect.width - 25f, 3f, 20f, 20f), "X"))
+            if (SpearOverlayUi.DrawTitleBarCloseButton(_windowRect))
             {
                 IsOpen = false;
-                SetMouseOverStatic(false);
+                SpearOverlayUi.UnregisterWindow(OverlayWindowId);
                 return;
             }
 
@@ -407,6 +364,8 @@ namespace SPEAR.CEC
                 if (areaStarted)
                     GUILayout.EndArea();
             }
+
+            SpearOverlayUi.DragTitleBar(_windowRect);
         }
 
         private static void DrawModuleSimulation(ObjectBase unit)
@@ -1311,78 +1270,6 @@ namespace SPEAR.CEC
                 .Replace("<Run Foreground=\"#FFF176\">", "[")
                 .Replace("<Run Foreground=\"#4FC3F7\">", "[")
                 .Replace("</Run>", "]");
-        }
-    }
-
-    /// <summary>
-    /// Patches Sea Power's Developer Menu (<see cref="SeaPower.DM"/>) to inject CEC options into F10 UI.
-    /// </summary>
-    [HarmonyPatch]
-    public static class DmIntegrationPatches
-    {
-        [HarmonyPatch(typeof(DM), "MenuWindow")]
-        [HarmonyPostfix]
-        public static void MenuWindowPostfix()
-        {
-            try
-            {
-                // Sea Power MenuWindow grid layout:
-                // num = 15f; num2 = 35f; num3 = 15f; num4 = 7f; num5 = 92f; num6 = 4f;
-                // Row 7 (num4 = 7f) has Col 0 (Missile Test), Col 1 (Light AI Log), Col 2 (Map Labels), Col 3 (Airbases); Col 4 is empty.
-                float num = 15f;
-                float num2 = 35f;
-                float num3 = 15f;
-                float num4 = 7f;
-                float num5 = 92f;
-                float num6 = 4f;
-
-                Rect cecBtnRect = new Rect(4f * (num5 + num6) + num, num3 + num2 * num4, num5, 20f);
-                if (GUI.Button(cecBtnRect, CecDebugOverlay.IsOpen ? "<color=lime>CEC Datalink</color>" : "CEC Datalink"))
-                {
-                    CecDebugOverlay.ToggleOpen();
-                }
-            }
-            catch (Exception ex)
-            {
-                CecPlugin.Log?.LogWarning($"[CEC] MenuWindowPostfix error: {ex.Message}");
-            }
-        }
-
-        [HarmonyPatch(typeof(DM), "DoToolbarWindow")]
-        [HarmonyPrefix]
-        public static void DoToolbarWindowPrefix()
-        {
-            try
-            {
-                if (!DM._showToolbar)
-                    return;
-
-                // Top developer toolbar: place compact CEC toggle in the empty slot below the "All"/"UI" state label
-                // (after Obj at x=502..532, left of the control-buttons toggle at x=585), before GUI.DragWindow runs.
-                Rect btnRect = new Rect(535f, 25f, 46f, 20f);
-                if (GUI.Button(btnRect, CecDebugOverlay.IsOpen ? "<color=lime>CEC</color>" : "CEC"))
-                {
-                    CecDebugOverlay.ToggleOpen();
-                }
-            }
-            catch (Exception ex)
-            {
-                CecPlugin.Log?.LogWarning($"[CEC] DoToolbarWindowPrefix error: {ex.Message}");
-            }
-        }
-
-        [HarmonyPatch(typeof(DM), "drawAll")]
-        [HarmonyPostfix]
-        public static void DrawAllPostfix()
-        {
-            try
-            {
-                CecDebugOverlay.RenderOverlayGui(fromDmDrawAll: true);
-            }
-            catch (Exception ex)
-            {
-                CecPlugin.Log?.LogWarning($"[CEC] DrawAllPostfix error: {ex.Message}");
-            }
         }
     }
 }

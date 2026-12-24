@@ -66,7 +66,7 @@ namespace DynamicEwMod.Patches
                 {
                     RadarParameters rp = sRadar._radar._rp;
                     CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(rp, sRadar._type == SensorSystemRadar.RadarType.Targeting);
-                    RadarEwProfile profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, rp._jamResistance);
+                    RadarEwProfile profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb));
                     RadarEnergyMode rMode = EwUnitStateManager.GetEffectiveRadarMode(targetObject, sRadar, in profile);
 
                     EwPhysicsMath.ComputeRadarModeFactors(rMode, in profile, targetInJamCorridor: false, out _, out _, out float esmPowerMult);

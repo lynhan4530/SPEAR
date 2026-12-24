@@ -112,7 +112,7 @@ Across the enabled subset, 211 of 506 references matched their own package first
 
 ## Project rules
 
-The [blueprint](../../SPEAR_VISION_AND_ARCHITECTURE.md#L29) and [contributor guide](../../AGENTS.md#L39) permit diagnostics under the [approved decision](../../SPEAR_VISION_AND_ARCHITECTURE.md#L108). They do not require all game mechanics to have native equivalents. They do require evidence, clear estimates, compatible ownership and preservation of existing gameplay in this milestone.
+The [blueprint](SPEAR_VISION_AND_ARCHITECTURE.md#L29) and [contributor guide](../../../AGENTS.md#L39) permit diagnostics under the [approved decision](SPEAR_VISION_AND_ARCHITECTURE.md#L108). They do not require all game mechanics to have native equivalents. They do require evidence, clear estimates, compatible ownership and preservation of existing gameplay in this milestone.
 
 - **Within scope:** Report authored, derived, fallback and unknown separately where provenance is available. Retain unknown where it is not. A profile, an on/off count or an EW result cannot establish connection health.
 - **Outside this milestone:** Reinterpreting another module as a terminal, adding an object to native damage or save lists, or changing gameplay based on assumed equipment associations. A separate model would need explicit scope approval and public evidence for its assumptions. A label alone does not justify an arbitrary rule.

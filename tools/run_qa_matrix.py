@@ -89,15 +89,29 @@ def session(server, game, missions):
         qa.check_status(status, pid, None)
         require(log.stat().st_mtime_ns != previous and processes() == {pid},
                 "No fresh game log or multiple game processes")
+        initial_ooda = None
+        try:
+            initial_ooda = qa.bridge("set_realism_settings")
+        except Exception:
+            pass
         yield pid
     finally:
         # The MCP close tool targets every Sea Power process. Never close another session.
         running = processes()
         if running:
+            if initial_ooda:
+                try:
+                    qa.bridge("set_realism_settings",
+                              playerOodaLoop=initial_ooda.get("previousPlayerOodaLoop"),
+                              hostileOodaLoop=initial_ooda.get("previousHostileOodaLoop"),
+                              restore=True)
+                except Exception:
+                    pass
             current = qa.bridge("get_game_status")
             mission = current.get("currentMissionPath")
+            is_tracked_save = bool(mission) and Path(mission).name.startswith("qa_") and mission.endswith(".sav")
             require(running == {pid} and current["processId"] == pid
-                    and (not mission or Path(mission).resolve() in missions),
+                    and (not mission or Path(mission).resolve() in missions or is_tracked_save),
                     "Session changed. Leaving the game open and backups pending.")
             mcp(server, game, "close_game", forceAfterSeconds=30)
         idle()
@@ -113,6 +127,9 @@ def layout(game, cases, bridge):
     files[SETTINGS] = None
     for name in ("SeaPowerTestBridge.dll", "SeaPowerMcpContracts.dll"):
         files[plugins / name] = bridge / name
+    probe_src = bridge / "probes/SPEAR.QA.dll"
+    if probe_src.is_file():
+        files[plugins / "probes/SPEAR.QA.dll"] = probe_src
     for name in cases:
         require(re.fullmatch(r"[\w-]+", name), "Invalid fixture name")
         files[assets / "user/missions" / (name + ".ini")] = qa.QA / (name + ".ini")
@@ -128,6 +145,7 @@ def snapshot(directory, files):
     backup.mkdir()
     hashes = {}
     for i, (target, source) in enumerate(files.items()):
+        target.parent.mkdir(parents=True, exist_ok=True)
         require(target.parent.is_dir() and not target.is_symlink(), f"Invalid destination {target}")
         if source:
             require(source.is_file(), f"Missing input {source}")

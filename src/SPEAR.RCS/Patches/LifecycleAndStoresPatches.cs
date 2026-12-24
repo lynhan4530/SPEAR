@@ -19,7 +19,7 @@ namespace DynamicRcsMod.Patches
         [HarmonyPatch(
             typeof(WeaponSystemHardpoint),
             "LoadWeaponContainer",
-            new Type[] { typeof(IniHandler), typeof(Vector3), typeof(Vector3), typeof(GameObject), typeof(ObjectBaseParameters) })]
+            new Type[] { typeof(IniHandler), typeof(Vector3), typeof(Vector3), typeof(GameObject), typeof(ObjectBaseParameters), typeof(StoreCarriage) })]
         internal static class LoadWeaponContainerPatch
         {
             [HarmonyPostfix]
@@ -168,7 +168,7 @@ namespace DynamicRcsMod.Patches
         [HarmonyPatch(
             typeof(WeaponSystem),
             nameof(WeaponSystem.LoadAmmoCountFromFile),
-            new Type[] { typeof(IniHandler), typeof(string) })]
+            new Type[] { typeof(IniHandler), typeof(string), typeof(bool) })]
         internal static class LoadAmmoCountFromFilePatch
         {
             [HarmonyPostfix]

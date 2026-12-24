@@ -6,6 +6,7 @@ using DynamicIrMod.UI;
 using DynamicRcsMod.UI;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Core;
 using SPEAR.Radar.UI;
 using SPEAR.Seeker.UI;
 using UnityEngine;
@@ -14,11 +15,16 @@ namespace SPEAR.Game
 {
     public sealed partial class SpearPlugin
     {
-        private const int SettingsWindowId = 8945;
+        private const int SettingsWindowId = OverlayWindowIds.SpearSettings;
+        private const float SettingsWidth = 440f;
+        private const float SettingsHeight = 365f;
+
         private readonly Dictionary<string, string> _pillarStatuses = new Dictionary<string, string>();
         private Harmony? _settingsHarmony;
         private bool _settingsOpen;
-        private Rect _settingsWindow = new Rect(315f, 100f, 440f, 315f);
+        private bool _settingsPositioned;
+        private int _settingsBringToFrontFrames;
+        private Rect _settingsWindow = new Rect(OverlayLayoutMath.F10ClearX, 55f, SettingsWidth, SettingsHeight);
 
         private void InstallSettingsMenu()
         {
@@ -32,8 +38,58 @@ namespace SPEAR.Game
 
         private static void DrawMenuButton()
         {
-            if (_instance != null && GUI.Button(new Rect(207f, 295f, 92f, 20f), "SPEAR"))
-                _instance._settingsOpen = !_instance._settingsOpen;
+            if (_instance == null)
+                return;
+
+            // Row 7 Col 4 in DM.MenuWindow (Col 0..3 vanilla: Missile Test, Light AI Log, Map Labels, Airbases).
+            string label = _instance._settingsOpen ? "<color=lime>SPEAR</color>" : "SPEAR";
+            if (GUI.Button(new Rect(399f, 260f, 92f, 20f), label))
+                _instance.ToggleSettingsOpen();
+        }
+
+        private void ToggleSettingsOpen()
+        {
+            _settingsOpen = !_settingsOpen;
+            if (_settingsOpen)
+            {
+                if (!_settingsPositioned)
+                {
+                    _settingsWindow = SpearOverlayUi.PlaceClearOfF10(
+                        new Rect(OverlayLayoutMath.F10ClearX, 55f, SettingsWidth, SettingsHeight),
+                        minWidth: 360f,
+                        minHeight: 260f);
+                    _settingsPositioned = true;
+                }
+                _settingsBringToFrontFrames = 2;
+            }
+            else
+            {
+                SpearOverlayUi.UnregisterWindow(SettingsWindowId);
+            }
+        }
+
+        private void Update()
+        {
+            if (_instance != this)
+                return;
+
+            if (Input.GetKeyDown(KeyCode.F8)
+                && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl))
+                && (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                && !Input.GetKey(KeyCode.LeftAlt) && !Input.GetKey(KeyCode.RightAlt))
+            {
+                ToggleSettingsOpen();
+            }
+
+            SpearOverlayUi.TickPointerCapture();
+        }
+
+        private void LateUpdate()
+        {
+            if (_instance != this)
+                return;
+
+            SpearOverlayUi.TickPointerCapture();
         }
 
         private void OnGUI()
@@ -41,34 +97,58 @@ namespace SPEAR.Game
             if (_instance != this)
                 return;
 
-            Event current = Event.current;
-            if (current.type == EventType.KeyDown && current.control && current.shift && !current.alt)
+            if (!_settingsOpen || SpearOverlayUi.ShouldHideDebugOverlay())
             {
-                if (current.keyCode == KeyCode.F8)
-                {
-                    _settingsOpen = !_settingsOpen;
-                    current.Use();
-                }
+                SpearOverlayUi.UnregisterWindow(SettingsWindowId);
+                return;
             }
 
-            if (_settingsOpen)
-                _settingsWindow = GUILayout.Window(SettingsWindowId, _settingsWindow, DrawSettings, "SPEAR");
+            _settingsWindow = SpearOverlayUi.ClampToScreen(_settingsWindow, SettingsWidth, SettingsHeight, 360f, 260f);
+            _settingsWindow = GUI.Window(SettingsWindowId, _settingsWindow, DrawSettings, "SPEAR (Ctrl+Shift+F8)");
+            _settingsWindow = SpearOverlayUi.ClampToScreen(_settingsWindow, SettingsWidth, SettingsHeight, 360f, 260f);
+            SpearOverlayUi.ApplyBringToFront(SettingsWindowId, ref _settingsBringToFrontFrames);
+            SpearOverlayUi.RegisterWindow(SettingsWindowId, _settingsWindow);
         }
 
         private void DrawSettings(int window)
         {
-            GUILayout.Label("Pillar settings for the next game launch");
-            DrawPillar(_rcsEnabled, DynamicRcsOverlay.ToggleOpen);
-            DrawPillar(_irEnabled, () => DynamicIrOverlay.IsVisible = !DynamicIrOverlay.IsVisible);
-            DrawPillar(_cecEnabled, SPEAR.CEC.CecDebugOverlay.ToggleOpen);
-            DrawPillar(_ewEnabled, () => EwDebugOverlay.IsOpen = !EwDebugOverlay.IsOpen);
-            DrawPillar(_radarEnabled, RadarDebugOverlay.ToggleOpen);
-            DrawPillar(_seekerEnabled, SeekerDebugOverlay.ToggleOpen);
-            DrawPillarToggleOnly(_cicEnabled);
-            if (GUILayout.Button("Close"))
+            if (SpearOverlayUi.DrawTitleBarCloseButton(_settingsWindow))
+            {
                 _settingsOpen = false;
+                SpearOverlayUi.UnregisterWindow(SettingsWindowId);
+                return;
+            }
 
-            GUI.DragWindow();
+            GUILayout.BeginArea(new Rect(10f, 26f, _settingsWindow.width - 20f, _settingsWindow.height - 34f));
+            try
+            {
+                GUILayout.Label("Pillar settings for the next game launch");
+                GUILayout.Space(4f);
+                DrawPillar(_rcsEnabled, DynamicRcsOverlay.ToggleOpen);
+                DrawPillar(_irEnabled, DynamicIrOverlay.ToggleOpen);
+                DrawPillar(_cecEnabled, SPEAR.CEC.CecDebugOverlay.ToggleOpen);
+                DrawPillar(_ewEnabled, EwDebugOverlay.ToggleOpen);
+                DrawPillar(_radarEnabled, RadarDebugOverlay.ToggleOpen);
+                DrawPillar(_seekerEnabled, SeekerDebugOverlay.ToggleOpen);
+                DrawPillarToggleOnly(_cicEnabled);
+                GUILayout.Space(4f);
+                bool urEnabled = UnitReference.UnitReferencePlugin.IsEnabled;
+                bool urNext = GUILayout.Toggle(urEnabled, "Unit Reference & Sensor Info cards");
+                if (urNext != urEnabled)
+                    UnitReference.UnitReferencePlugin.SetEnabled(urNext);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Close"))
+                {
+                    _settingsOpen = false;
+                    SpearOverlayUi.UnregisterWindow(SettingsWindowId);
+                }
+            }
+            finally
+            {
+                GUILayout.EndArea();
+            }
+
+            SpearOverlayUi.DragTitleBar(_settingsWindow);
         }
 
         private bool IsPillarActive(ConfigEntry<bool> entry) =>
@@ -88,6 +168,7 @@ namespace SPEAR.Game
             {
                 toggleDiagnostics();
                 _settingsOpen = false;
+                SpearOverlayUi.UnregisterWindow(SettingsWindowId);
             }
             GUILayout.EndHorizontal();
         }
