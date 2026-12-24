@@ -1,5 +1,15 @@
 # SPEAR changelog
 
+## 0.26.0.0 — Unit Reference Stat Cards & Sensor Info Parity (`Refs #26`, PR #42)
+
+- Added **Stage 4 Native Unit Reference Stat Cards & Live Sensor Info Parity** for all 7 active pillars (`RCS`, `IR`, `CEC`, `EW`, `Radar`, `Seeker`, `CIC`) with zero `.ini` modifications across Vanilla and Workshop content ([internal spec](docs/internal/Shared/UNIT_REFERENCE.md), [player guide](https://github.com/lynhan4530/SPEAR/wiki/Unit-Reference)):
+  - Enriched `MuseumObjectEntry` `DetailFacts` with loadout-reactive `RCS Class` (`m²` clean vs. external store deltas on aircraft, bow/beam `m²` on vessels/subs), `IR Signature` + `DIRCM`, `Datalink` (CEC tier, standards, gateway), `EW Suite`, and `CIC Link`.
+  - Added distinct, doctrinally accurate templates rendered in both `DetailFacts` and `MuseumEntry.Description` (so standalone **Sensor Reference** popups show every stat): Search/MFR Radar, AWACS Radar, Fire-Control Radar, CW Illuminator (no scan/2-sweep/3D search traits), ECM Jammer (replaces vanilla `Jam Chance %`), ESM/ELINT, IR/IRST/FLIR/MAWS, and Laser Designator Pod (corrects daylight-only pods such as `AN/AVQ-23`, `ATLIS`, `SU-25_Laser`, `Kaira-23L`).
+  - Added distinct per-guidance weapon templates in `MuseumWeaponEntry`: `ARH` (only type showing `Post-Pitbull DL`), `SARH` (`Midcourse Datalink + Terminal Illum.` vs. `Home-All-The-Way (Continuous Illum.)` + `Illuminator`, never `Post-Pitbull DL`), `Radio Command`, `ARM` (no `Post-Pitbull DL`, `Doppler`, or `Chaff`), `IR/IIR`, `TV/EO`, `Laser` (`SALH` / `Beam-Rider`), and `Chaff`. Replaced misleading vanilla `GuidanceTypeText`, `JamResistanceText`, `ChaffResistanceText`, and `DecoySpoofChanceText`.
+  - Extended live in-mission `SensorInfoTabViewModel.RebuildInfo` with `IR` (`Visual`), `EW` (`Esm`), and `ECCM` (`Radar`, reading `[stable]` `_jamResistanceDb` / `JamResistanceDB` via `SPEAR.Core.EwDbCompat`).
+  - Added `[UI] EnableUnitReferenceCards` (default `true`) in **F10 → SPEAR** (**Ctrl+Shift+F8**), with live cache invalidation and inactive-pillar gating. Synced `SpearPlugin.Version` and `SpearLoaderPlugin.PluginVersion` to `0.26.0.0`.
+  - Verified via `scripts\build-package.ps1` (dual-payload `default` + `stable`, `SPEAR.Core.Tests` incl. `CheckUnitReferenceFormatting` & `CheckEwDbCompat`, `SPEAR.Radar.Tests` 382/382, `SPEAR.Seeker.Tests`, `SPEAR.CEC.Tests`, 29 Python tests) and live QA on Sea Power `[stable]` (`0.9.3-261216b`, `SPG-62` Sensor Info, `SPEAR-AIO-Network`, `SPEAR-CIC-TiersAndSave`). *(Future `SPEAR.Guns` and `SPEAR.Sonar` plug straight into the same pipeline.)*
+
 ## Unreleased
 
 - Added **Dynamic Campaign Mod (`DCM` / `Pacific 2027` / `Ninesix`) `SPEAR.EW` Jammer Compatibility Guard** ([EW audit #56](docs/internal/EW/EW_AUDIT.md), [EW docs](docs/internal/EW/README.md#dynamic-campaign-mod-compatibility)):
