@@ -38,7 +38,8 @@ namespace SPEAR.Guns
             __0.writeValue(__1, Key, state.Ledger.Save(state.Ammo));
             // StartReload stamps the start immediately. The native remaining-time field is
             // populated one update later, so a save in that gap otherwise restores as idle.
-            if (gun._isReloading && gun._remainingReloadTime <= 0 && !state.Onboard)
+            if (gun._isReloading && gun._remainingReloadTime <= 0 && !state.Onboard &&
+                (gun._vwp._associatedMagazine == null || !gun._vwp._associatedMagazine.IsEmpty()))
             {
                 float duration = gun._vwp._magazineReloadTime;
                 float left = duration - (float)(GameTime.missionElapsedTime - ReloadStart(gun));

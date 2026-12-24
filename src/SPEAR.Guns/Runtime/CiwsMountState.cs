@@ -19,8 +19,8 @@ namespace SPEAR.Guns
         private bool _authorized, _endCycle, _cool;
         private double _seconds, _grant;
         internal CiwsFlight Flight { get; private set; } = new();
-        // Two previous engagements plus the current mount stream. Allocate at qualification.
-        private readonly CiwsFlight[] _tails = { new(), new() };
+        // Six previous engagements plus the current mount stream. Allocate at qualification.
+        private readonly CiwsFlight[] _tails = { new(), new(), new(), new(), new(), new() };
         private CiwsFlight? _resolving;
         private int _pending;
         private long? _completed;
@@ -260,10 +260,11 @@ namespace SPEAR.Guns
             var state = Find(gun);
             if (state == null) return;
             var target = Flying(gun);
-            state.PreserveFlight(target);
+            double clock = Clock(gun);
+            state.PreserveFlight(target, clock);
             bool overflow = state.Flight.Overflow;
             state.Flight.Track(target, GameTime.simulationTick, GameTime.missionElapsedTime,
-                travel, state._grant, Clock(gun));
+                travel, state._grant, clock);
             if (ReferenceEquals(Tracked(gun), target)) state.Flight.TrackStart = TrackStart(gun);
             if (!overflow && state.Flight.Overflow)
                 GunsPlugin.Log?.LogWarning("[Guns] Arrival interval capacity exceeded. Leaving stream native.");
@@ -291,9 +292,11 @@ namespace SPEAR.Guns
         }
 
         // Move only the ledger. Never substitute a target, clock or observation on the mount.
-        internal void PreserveFlight(ObjectBase? next)
+        // Preserve across both target switches and same-target native clock resets (>0.5 s gap).
+        internal void PreserveFlight(ObjectBase? next, double? nextClock = null)
         {
-            if (!Flight.Active || ReferenceEquals(next, Flight.Target)) return;
+            if (!Flight.Active) return;
+            if (ReferenceEquals(next, Flight.Target) && (!nextClock.HasValue || nextClock.Value == Flight.Clock)) return;
             if (_pending == _tails.Length)
             {
                 GunsPlugin.Log?.LogWarning("[Guns] Overlap capacity reached. Native replacement for newest stream.");

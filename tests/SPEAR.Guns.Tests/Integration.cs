@@ -267,6 +267,34 @@ internal static partial class Program
         CiwsMountState.Settle(gun);
         Check((int)pendingField.GetValue(state) == 1, "Settle skips when dt is zero");
         state.ClearFlights();
+        // Same-target native clock reset (>0.5 s gap) preserves the prior outbound stream instead of clearing it
+        state.Flight.Track(oldTarget, 20, 1.0, 1.2, 0.8, 2.2);
+        state.Flight.TrackStart = 0.5;
+        state.Flight.Observed = 7.25f;
+        var gapPrior = state.Flight;
+        state.PreserveFlight(oldTarget, 2.2);
+        Check(state.Flight == gapPrior && (int)pendingField.GetValue(state) == 0, "same clock keeps active stream");
+        state.PreserveFlight(oldTarget, 3.4);
+        Check(state.Flight != gapPrior && (int)pendingField.GetValue(state) == 1 && gapPrior.Active,
+            "same-target clock reset detaches prior stream");
+        state.Flight.Track(oldTarget, 60, 2.0, 1.4, 0.6, 3.4);
+        Near(gapPrior.Observed, 7.25, "detached same-target stream retains observed count");
+        Near(gapPrior.Take(oldTarget, 61, 2.2, 1.0), 0.8, "detached same-target burst still arrives");
+        Check(state.Flight.Active && !gapPrior.Active, "new same-target burst remains intact");
+        state.ClearFlights();
+        // Overlap capacity holds six detached streams plus one active stream without loss
+        for (int s = 0; s < 6; s++)
+        {
+            state.Flight.Track(oldTarget, 100 + s, 10.0 + s, 1.0, 0.5, 11.0 + s);
+            state.PreserveFlight(oldTarget, 12.0 + s);
+        }
+        state.Flight.Track(oldTarget, 110, 16.0, 1.0, 0.5, 17.0);
+        Check((int)pendingField.GetValue(state) == 6 && state.Flight.Active, "six detached streams plus active stream fit");
+        for (int s = 0; s < 6; s++)
+            Check(tails[s].Active && tails[s].Clock == 11.0 + s, "each detached stream retained its clock");
+        state.PreserveFlight(oldTarget, 18.0);
+        Check((int)pendingField.GetValue(state) == 6 && !state.Flight.Active, "overflow clears newest slot without losing prior six");
+        state.ClearFlights();
         Set(gun, "_roundsObservedAtTarget", 0f);
         AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 0L);
         AccessTools.Property(typeof(GameTime), "missionElapsedTime").SetValue(null, 0.0);
@@ -354,6 +382,11 @@ internal static partial class Program
         var edge = new IniHandler("guns-reload.ini");
         a.SaveStateToFile(edge, "Port");
         Check(edge.readValue("Port", "RemainingReloadTime", 0f) == 5, "same-tick reload save");
+        int savedReserve = ammo._ap._magazineAmmoCount;
+        ammo._ap._magazineAmmoCount = 0;
+        a.SaveStateToFile(edge, "EmptyMag");
+        Check(edge.readValue("EmptyMag", "RemainingReloadTime", -1f, false) == -1f, "no reload timer saved when magazine empty");
+        ammo._ap._magazineAmmoCount = savedReserve;
         a._remainingReloadTime = 2.75f;
         a.SaveStateToFile(edge, "Mid");
         Check(edge.readValue("Mid", "RemainingReloadTime", 0f) == 2.75f, "native partial reload timer");

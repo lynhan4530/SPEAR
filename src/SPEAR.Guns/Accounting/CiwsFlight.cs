@@ -13,6 +13,7 @@ namespace SPEAR.Guns
         private object? _target;
         private double _clock;
         internal object? Target => _target;
+        internal double Clock => _clock;
         internal double TrackStart, LastTracked;
         internal float Observed;
         internal bool Active => _count != 0 && !Overflow;
@@ -24,6 +25,7 @@ namespace SPEAR.Guns
         internal void Clear()
         {
             _target = null;
+            _clock = 0;
             TrackStart = LastTracked = 0;
             Observed = 0;
             _lastFire = _lastArrival = null;
