@@ -8,9 +8,8 @@ using HarmonyLib;
 using SeaPower;
 using UnityEngine;
 
-namespace SeaPowerTestBridge
+namespace SPEAR.QA
 {
-    // Only built into the disposable development bridge. All calls run on Unity's main thread.
     internal sealed class CecProbe
     {
         public string Action { get; set; }
@@ -19,10 +18,9 @@ namespace SeaPowerTestBridge
         public int Index { get; set; }
         public int Pid { get; set; }
         public int UnitId { get; set; }
-        public CecProbe() {}
+        public CecProbe() { }
 
-        private const BindingFlags Flags = BindingFlags.Static | BindingFlags.Instance |
-            BindingFlags.Public | BindingFlags.NonPublic;
+        private const BindingFlags Flags = ProbeHelpers.AnyFlags;
         private const string Mission = "SPEAR-CEC-03.ini";
         private static readonly Dictionary<string, string> Roster = new Dictionary<string, string>
         {
@@ -35,15 +33,12 @@ namespace SeaPowerTestBridge
         private static bool InFixture => string.Equals(Path.GetFileName(Globals.currentMissionFilePath),
             Mission, StringComparison.OrdinalIgnoreCase);
 
-        // Resolve lazily. The bridge also runs in profiles with SPEAR disabled.
         private static class Api
         {
-            // Mono may otherwise resolve all these fields when it first compiles Tick,
-            // before the game has loaded any StreamingAssets plugins.
             static Api() { }
 
-            internal static readonly Assembly Game = AppDomain.CurrentDomain.GetAssemblies()
-                .Single(a => a.GetName().Name == "SPEAR.Game");
+            internal static readonly Assembly Game = ProbeHelpers.FindSpearGameAssembly()
+                ?? throw new InvalidOperationException("SPEAR.Game assembly is not loaded.");
             internal static readonly Type Sim = Game.GetType("SPEAR.CEC.CecModuleSimulation", true);
             internal static readonly Type Cec = Game.GetType("SPEAR.CEC.CecCapability", true);
             internal static readonly Type Ui = Game.GetType("SPEAR.CEC.CecDebugOverlay", true);
@@ -68,7 +63,7 @@ namespace SeaPowerTestBridge
         private static ObjectBase Resolve(string key)
         {
             string type = Roster[key];
-            var unit = CoreEngineHandlers.FindUnitOrThrow(null, key, "CEC 03");
+            var unit = ProbeHelpers.FindUnitOrThrow(null, key, "CEC 03");
             if (unit.IsDestroyed || !string.Equals(unit._obp?._objectIniName, type, StringComparison.OrdinalIgnoreCase)
                 || unit.IsPlayerObject == key.StartsWith("Tu-", StringComparison.Ordinal))
                 throw new InvalidOperationException("Wrong CEC 03 unit: " + key);
@@ -81,7 +76,6 @@ namespace SeaPowerTestBridge
         private static ObjectBase Best(ObjectBase unit, ObjectBase target) =>
             (ObjectBase)Api.Best.Invoke(null, new object[] { unit, target, true });
 
-        // Observe the actual IMGUI strings only at the CEC simulation call site.
         private static Harmony observer;
         private static readonly List<string> Labels = new List<string>();
         private static int drawnFrame = -1, drawnUnit = -1;
@@ -123,14 +117,16 @@ namespace SeaPowerTestBridge
             for (int i = 0; i < sensors.Count; i++)
             {
                 if (!(sensors[i] is SensorSystemRadar radar)) continue;
-                rows.Add(new {
+                rows.Add(new
+                {
                     index = i, name = radar._systemName, on = radar.IsOn.Value,
                     air = unit._obp._airSearchRadars?.Contains(radar) == true,
                     grade = radar.CurrentDamageType.ToString(), integrity = radar.CurrentIntegrityPercent,
                     destroyed = radar.IsDestroyed, inoperable = radar.Inoperable.Value
                 });
             }
-            return new {
+            return new
+            {
                 id = unit.UniqueID, name = unit.DisplayNameShort, time = GameTime.missionElapsedTime,
                 known = Member(state, "Known"), intact = Member(state, "Intact"), total = Member(state, "Total"),
                 configured = tier.ToString(), role = role.ToString(), factor = Member(state, "Factor"),
@@ -148,7 +144,8 @@ namespace SeaPowerTestBridge
             var reach = (float)Call(Api.Cec, "GetDatalinkMaxReachNm", receiver, sender);
             var target = Resolve("Tu-22M2");
             var best = Best(receiver, target);
-            return new {
+            return new
+            {
                 receiver = receiver.UniqueID, sender = sender.UniqueID, target = target.UniqueID,
                 time = GameTime.missionElapsedTime, local = Sees(receiver, target), source = Sees(sender, target),
                 consort = best == null ? -1 : best.UniqueID,
@@ -191,7 +188,6 @@ namespace SeaPowerTestBridge
                 Changed.Remove(radar);
             }
             else throw new InvalidOperationException("Cannot repair an untouched system");
-            // Read the simulation in the next request, after the frame cache expires.
             return new { index = Index, grade = radar.CurrentDamageType.ToString(), frame = Time.frameCount };
         }
 
@@ -222,7 +218,8 @@ namespace SeaPowerTestBridge
                 if (now == last) return;
                 var best = Best(rx, contact);
                 var state = Call(Api.Sim, "GetState", owner);
-                Samples.Add(new {
+                Samples.Add(new
+                {
                     time = now, source = Sees(tx, contact), local = Sees(rx, contact),
                     delay = Member(state, "Delay"), intact = Member(state, "Intact"), total = Member(state, "Total"),
                     consort = best == null ? -1 : best.UniqueID
@@ -256,7 +253,8 @@ namespace SeaPowerTestBridge
             if (!(bool)hosts.GetType().GetMethod("TryGetValue").Invoke(hosts, args)) return null;
             object panel = Member(args[1], "Panel");
             if (panel == null || !ReferenceEquals(Member(panel, "_unit"), unit)) return null;
-            return new {
+            return new
+            {
                 card = Member(Member(panel, "_spectrumDatalinkText"), "Text"),
                 title = Member(Member(panel, "_dlTipTitleText"), "Text")
             };
@@ -282,7 +280,8 @@ namespace SeaPowerTestBridge
                 return new { raw, scaled = state.GetType().GetMethod("PeerLoad", Flags).Invoke(state, new[] { raw }) };
             }
             Call(Api.Ew, "ResetPeerCache");
-            return new {
+            return new
+            {
                 time = GameTime.missionElapsedTime, active, immune = Member(profile, "IsSatcom"),
                 carrierId = a.UniqueID, peerId = b.UniqueID, jammerId = jammer.UniqueID, mask,
                 tier = tier.ToString(), distance, carrier = Endpoint(a, b), peer = Endpoint(b, a),
@@ -306,8 +305,11 @@ namespace SeaPowerTestBridge
                 owner = carrier;
                 previousOverlay ??= (bool)Api.Ui.GetField("IsOpen", Flags).GetValue(null);
                 Api.Ui.GetField("IsOpen", Flags).SetValue(null, true);
-                return new { mission = Mission, units = Roster.Keys.Select(key =>
-                    new { key, id = Resolve(key).UniqueID }).ToArray() };
+                return new
+                {
+                    mission = Mission,
+                    units = Roster.Keys.Select(key => new { key, id = Resolve(key).UniqueID }).ToArray()
+                };
             }
             if (owner == null || owner != carrier) throw new InvalidOperationException("CEC 03 session changed");
             switch (Action)

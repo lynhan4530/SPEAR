@@ -1,0 +1,50 @@
+using System;
+using Newtonsoft.Json;
+
+namespace SPEAR.QA
+{
+    public static class SpearQaProbeEntry
+    {
+        public static bool TryHandleBridgeCommand(string command, string payloadJson, out string resultJson)
+        {
+            resultJson = null;
+            if (string.IsNullOrWhiteSpace(command))
+                return false;
+
+            string json = string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson;
+            object result;
+
+            switch (command.Trim().ToLowerInvariant())
+            {
+                case "spear_cec":
+                    result = (JsonConvert.DeserializeObject<CecProbe>(json, ProbeHelpers.JsonSettings) ?? new CecProbe()).Run();
+                    break;
+                case "spear_elint":
+                    result = (JsonConvert.DeserializeObject<ElintProbe>(json, ProbeHelpers.JsonSettings) ?? new ElintProbe()).Run();
+                    break;
+                case "get_cic_report":
+                    result = CicProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
+                case "get_warning_report":
+                    result = WarningProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
+                case "get_seeker_report":
+                    result = SeekerProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
+                case "get_radar_report":
+                    result = RadarProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
+                default:
+                    return false;
+            }
+
+            resultJson = JsonConvert.SerializeObject(result, ProbeHelpers.JsonSettings);
+            return true;
+        }
+
+        public static void TickBridgeProbe()
+        {
+            CecProbe.Tick();
+        }
+    }
+}
