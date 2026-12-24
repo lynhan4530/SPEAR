@@ -861,6 +861,28 @@ static void CheckUnitReferenceFormatting()
     string twice = UnitReferenceFormat.FormatWeaponDescriptionWithSpearBlock(annotated, lines);
     Expect(twice == annotated, "Weapon description block must be idempotent.");
 
+    string sarh = UnitReferenceFormat.FormatSectionBlock(
+        "SM-2MR Block I",
+        UnitReferenceFormat.HeaderSarh,
+        new System.Collections.Generic.List<UnitReferenceFact>
+        {
+            new UnitReferenceFact("Guidance", "Midcourse Datalink + Terminal Illum."),
+            new UnitReferenceFact("Illuminator", "US/NATO X-Band CW")
+        });
+    Expect(sarh.Contains("Semi-Active Radar Homing") && !sarh.Contains("Post-Pitbull"),
+        "SARH template must never contain Post-Pitbull DL.");
+    Expect(UnitReferenceFormat.FormatSectionBlock(sarh, UnitReferenceFormat.HeaderSarh, lines) == sarh,
+        "FormatSectionBlock must be idempotent per domain header.");
+    string radarDesc = UnitReferenceFormat.FormatSectionBlock(
+        "AN/SPY-1",
+        UnitReferenceFormat.HeaderRadarSearch,
+        new System.Collections.Generic.List<UnitReferenceFact>
+        {
+            new UnitReferenceFact("Array", "4-Face Fixed (cant 45°)")
+        });
+    Expect(radarDesc.Contains("Radar Characteristics") && radarDesc.Contains("4-Face Fixed"),
+        "Sensor Reference Description block must render radar header and facts.");
+
     Expect(UnitReferenceFormat.FormatPostPitbullDatalink(PostPitbullDatalinkKind.TwoWayNetwork).Contains("CEC"),
         "Two-way post-pitbull DL label must mention CEC.");
     Expect(UnitReferenceFormat.FormatCicRole(CicDatalinkRole.Cooperative, 5).Contains("Cooperative"),

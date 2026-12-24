@@ -25,7 +25,25 @@ namespace SPEAR.Core
     public static class UnitReferenceFormat
     {
         public const string WeaponBlockMarker = "── Seeker & Countermeasures ──";
-        private static readonly string EscapedWeaponBlockMarker = EscapeXml(WeaponBlockMarker);
+
+        public const string HeaderArh = "── Active Radar Homing ──";
+        public const string HeaderSarh = "── Semi-Active Radar Homing ──";
+        public const string HeaderRadioCommand = "── Command-Guided (Radio / CLOS) ──";
+        public const string HeaderArm = "── Anti-Radiation Homing ──";
+        public const string HeaderIr = "── IR / Imaging IR Homing ──";
+        public const string HeaderTv = "── TV / Electro-Optical Homing ──";
+        public const string HeaderLaserSalh = "── Laser Homing (SALH) ──";
+        public const string HeaderLaserBeamRider = "── Laser Beam-Rider ──";
+        public const string HeaderChaff = "── RF Countermeasure (Chaff) ──";
+
+        public const string HeaderRadarSearch = "── Radar Characteristics ──";
+        public const string HeaderRadarAwacs = "── Airborne Early Warning Radar ──";
+        public const string HeaderRadarFcr = "── Fire-Control Radar ──";
+        public const string HeaderRadarIlluminator = "── CW Illuminator ──";
+        public const string HeaderEcm = "── Electronic Attack (ECM) ──";
+        public const string HeaderEsm = "── Electronic Support (ESM) ──";
+        public const string HeaderIrSensor = "── Infrared / Electro-Optical Sensor ──";
+        public const string HeaderLaserPod = "── Laser Designator Pod ──";
 
         public static string EscapeXml(string? value)
         {
@@ -272,14 +290,18 @@ namespace SPEAR.Core
         };
 
         public static string FormatWeaponDescriptionWithSpearBlock(string? baseDescription, IReadOnlyList<UnitReferenceFact> lines)
+            => FormatSectionBlock(baseDescription, WeaponBlockMarker, lines);
+
+        public static string FormatSectionBlock(string? baseDescription, string sectionHeader, IReadOnlyList<UnitReferenceFact> lines)
         {
             string raw = baseDescription ?? string.Empty;
-            if (lines == null || lines.Count == 0)
+            if (string.IsNullOrWhiteSpace(sectionHeader) || lines == null || lines.Count == 0)
                 return raw;
 
+            string escapedHeader = EscapeXml(sectionHeader);
             // Idempotency guard in case a caller ever passes an already-annotated string.
-            if (raw.IndexOf(WeaponBlockMarker, StringComparison.Ordinal) >= 0 ||
-                raw.IndexOf(EscapedWeaponBlockMarker, StringComparison.Ordinal) >= 0)
+            if (raw.IndexOf(sectionHeader, StringComparison.Ordinal) >= 0 ||
+                raw.IndexOf(escapedHeader, StringComparison.Ordinal) >= 0)
                 return raw;
 
             var sb = new StringBuilder(raw.Length + 256);
@@ -289,7 +311,7 @@ namespace SPEAR.Core
                 sb.Append("<LineBreak/><LineBreak/>");
             }
 
-            sb.Append(EscapedWeaponBlockMarker);
+            sb.Append(escapedHeader);
             for (int i = 0; i < lines.Count; i++)
             {
                 string label = lines[i].Label;
