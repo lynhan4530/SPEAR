@@ -381,10 +381,14 @@ def check_status(status, pid, mission, allowed_saves=None):
         require(status["sceneState"] == "MainMenu" and not status.get("currentMissionPath"),
                 "Start from a fresh main menu in a dedicated QA session")
     else:
-        current_name = Path(status["currentMissionPath"]).name if status.get("currentMissionPath") else ""
+        current_name = Path(status["currentMissionPath"].replace("\\", "/")).name if status.get("currentMissionPath") else ""
         allowed = {mission}
         if allowed_saves:
-            allowed |= {Path(s).name for s in allowed_saves if Path(s).name.startswith("qa_") and s.endswith(".sav")}
+            allowed |= {
+                Path(s.replace("\\", "/")).name
+                for s in allowed_saves
+                if Path(s.replace("\\", "/")).name.startswith("qa_") and s.endswith(".sav")
+            }
         require(status["sceneState"] == "InMission" and status["isPaused"] is True
                 and status["unitCount"] > 0 and current_name in allowed,
                 f"Expected paused {mission}, got {status}")
