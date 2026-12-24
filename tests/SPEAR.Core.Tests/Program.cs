@@ -19,6 +19,7 @@ CheckCicStateCodec();
 CheckOverlayWindowGuard();
 CheckOverlayWindowGuardAllocations();
 CheckEwDbCompat();
+CheckUnitReferenceFormatting();
 
 static void CheckExternalProfiles()
 {
@@ -793,6 +794,83 @@ static void CheckEwDbCompat()
     Expect(EwDbCompat.JamEffectivenessDbToLegacy(-200f) == 0f, "Cutoff effectiveness -200 dB must map to 0.");
     Expect(EwDbCompat.JamEffectivenessDbToLegacy(float.NaN) == 0f, "NaN effectiveness dB must return 0.");
     Console.WriteLine("PASS: EwDbCompat dB-to-legacy round-trip and sentinel checks");
+}
+
+static void CheckUnitReferenceFormatting()
+{
+    Expect(UnitReferenceFormat.EscapeXml("A & B <C> \"D\" 'E'") == "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;",
+        "XML escaping must escape all 5 XML metacharacters for Noesis XAML.");
+
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.0005f) == "0.0005 m²", "Sub-0.001 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.005f) == "0.005 m²", "Sub-0.01 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.045f) == "0.05 m²", "Sub-0.1 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(2.5f) == "2.5 m²", "1-10 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(2500f) == "2,500 m²", "Large vessel m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(float.NaN) == "—", "NaN RCS must format as em dash.");
+
+    string cleanAir = UnitReferenceFormat.FormatAircraftRcsValue(
+        cleanNoseSqm: 0.01f, cleanBeamSqm: 0.25f, isStealthAirframe: true,
+        activeLoadoutName: "Default", loadedStoreNoseDeltaSqm: 0f, loadedStoreBeamDeltaSqm: 0f,
+        externalStoreCount: 0, hasExternalStores: false);
+    Expect(cleanAir.Contains("Low-Observable") && cleanAir.Contains("(clean)"),
+        $"Unexpected clean stealth RCS label: {cleanAir}");
+
+    string loadedAir = UnitReferenceFormat.FormatAircraftRcsValue(
+        cleanNoseSqm: 1.5f, cleanBeamSqm: 4.0f, isStealthAirframe: false,
+        activeLoadoutName: "Strike", loadedStoreNoseDeltaSqm: 1.0f, loadedStoreBeamDeltaSqm: 2.0f,
+        externalStoreCount: 6, hasExternalStores: true);
+    Expect(loadedAir.Contains("2.5 m²") && loadedAir.Contains("6.0 m²") && loadedAir.Contains("+6 stores"),
+        $"Unexpected loaded aircraft RCS label: {loadedAir}");
+
+    string vesselRcs = UnitReferenceFormat.FormatVesselRcsValue("Reduced RCS", 120f, 1500f);
+    Expect(vesselRcs == "Reduced RCS · Bow ~120 m² / Beam ~1,500 m²", $"Unexpected vessel RCS: {vesselRcs}");
+
+    var facts = new System.Collections.Generic.List<UnitReferenceFact>
+    {
+        new UnitReferenceFact("Look-Down", "12 nm"),
+        new UnitReferenceFact("Band", "X-Band")
+    };
+    UnitReferenceFormat.RemoveFactByLabel(facts, "Look-Down");
+    Expect(facts.Count == 1 && facts[0].Label == "Band", "RemoveFactByLabel failed to drop misleading row.");
+    UnitReferenceFormat.UpsertFact(facts, "Band", "S-Band");
+    Expect(facts.Count == 1 && facts[0].Value == "S-Band", "UpsertFact must overwrite existing label in place.");
+    UnitReferenceFormat.UpsertFact(facts, "ECCM", "AESA (Very High ECCM)");
+    Expect(facts.Count == 2, "UpsertFact must append new labels.");
+    UnitReferenceFormat.UpsertFact(facts, "Empty", "   ");
+    Expect(facts.Count == 2, "UpsertFact must ignore blank values.");
+
+    var awacs = RadarProfile.Create(
+        RadarAntennaKind.Pesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+        is3D: true, isAwacs: true, maxElevationDeg: 25f);
+    Expect(UnitReferenceFormat.FormatRadarElevation(in awacs).Contains("±25°"),
+        "AWACS elevation must show zenith & nadir cone.");
+    Expect(UnitReferenceFormat.FormatRadarTraits(in awacs, false).Contains("AWACS") &&
+           UnitReferenceFormat.FormatRadarTraits(in awacs, false).Contains("Look-Down"),
+        "AWACS PD radar traits missing expected badges.");
+
+    string baseDesc = "Vanilla description & history.";
+    var lines = new System.Collections.Generic.List<UnitReferenceFact>
+    {
+        new UnitReferenceFact("Seeker", "AESA Digital · X-Band"),
+        new UnitReferenceFact("Gimbal", "±60°"),
+        new UnitReferenceFact("Notes", "A < B & C > D")
+    };
+    string annotated = UnitReferenceFormat.FormatWeaponDescriptionWithSpearBlock(baseDesc, lines);
+    Expect(annotated.StartsWith(baseDesc + "<LineBreak/><LineBreak/>"), "Weapon description must preserve vanilla text.");
+    Expect(annotated.Contains("A &lt; B &amp; C &gt; D"), "Appended weapon lines must be XML-escaped.");
+    string twice = UnitReferenceFormat.FormatWeaponDescriptionWithSpearBlock(annotated, lines);
+    Expect(twice == annotated, "Weapon description block must be idempotent.");
+
+    Expect(UnitReferenceFormat.FormatPostPitbullDatalink(PostPitbullDatalinkKind.TwoWayNetwork).Contains("CEC"),
+        "Two-way post-pitbull DL label must mention CEC.");
+    Expect(UnitReferenceFormat.FormatCicRole(CicDatalinkRole.Cooperative, 5).Contains("Cooperative"),
+        "CIC Cooperative role label mismatch.");
+    Expect(UnitReferenceFormat.FormatCicRole(CicDatalinkRole.Offline, 0) == "Local CIC Only",
+        "CIC Offline role label mismatch.");
+    Expect(UnitReferenceFormat.FormatChaffResistanceLabel(2.8f).StartsWith("High"),
+        "High chaff rejection scale mismatch.");
+
+    Console.WriteLine("PASS: Unit Reference card formatting, XML escaping, idempotency & override helpers");
 }
 
 static void Expect(bool condition, string message)

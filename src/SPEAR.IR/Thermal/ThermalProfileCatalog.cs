@@ -71,10 +71,16 @@ namespace DynamicIrMod.Thermal
             if (sensor == null)
                 return false;
 
-            if (sensor._systemType == BaseSystem.SystemType.SensorInfrared)
+            return IsKnownInfraredSystemName(
+                sensor._systemName,
+                sensor._systemType == BaseSystem.SystemType.SensorInfrared);
+        }
+
+        public static bool IsKnownInfraredSystemName(string sysName, bool isInfraredType)
+        {
+            if (isInfraredType)
                 return true;
 
-            string sysName = sensor._systemName;
             if (string.IsNullOrWhiteSpace(sysName) || ContainsAny(sysName, "Laser"))
                 return false;
 
@@ -90,6 +96,181 @@ namespace DynamicIrMod.Thermal
                 "irsight", "tads", "pnvs", "eois", "eoms", "vampir", "irst",
                 "mx-20", "safire", "a-10_ir", "solt-25_ir",
                 "strix", "sea_owl", "osiris");
+        }
+
+        public static IrStealthTier ClassifyHelicopterTier(string iniName, string className, string objectName)
+        {
+            bool hasHirss = MatchesAny(iniName, className, objectName,
+                "mh-60", "sh-60", "uh-60", "hh-60", "s-70",
+                "mh60", "sh60", "uh60", "hh60", "s70",
+                "ah-64", "ah-1w", "ah-1z", "uh-1y",
+                "nh90", "nh-90", "sh90", "mrh90",
+                "aw101", "merlin", "sh-101", "aw159", "wildcat",
+                "tiger", "ec_665", "ec665", "ec_725", "ec725", "ah_mk_1",
+                "ka-52", "mi-28", "z-10", "z-20", "sh-16", "kuh1",
+                "v-22", "ch-53k", "ch-47f");
+            return hasHirss ? IrStealthTier.HelicopterHirss : IrStealthTier.HelicopterStandard;
+        }
+
+        public static IrStealthTier ClassifyVesselTier(
+            string iniName, string className, string objectName, bool isSub, VesselPlantClass plantClass)
+        {
+            bool isStealthHull = !isSub && MatchesAny(iniName, className, objectName,
+                "zumwalt", "ddg-1000", "ddg_1000", "constellation", "ffg-62",
+                "type_055", "055", "054b", "type_054", "type_052d", "type_056",
+                "fremm", "aquitaine", "fdi", "ronarc", "la_fayette", "lafayette", "horizon", "orizzonte",
+                "_ppa", "_ppx", "_ddx", "visby", "skjold", "type_45", "type45", "type_26", "hunter",
+                "f124", "f125", "f126", "f127", "k130", "iver_huitfeldt", "huitfeldt", "_zeven",
+                "bonifaz", "alvaro_bazan", "cristobal_colon", "hobart",
+                "mogami", "new_ffm", "_asev", "dd_asahi", "_akizuki", "ddg_maya",
+                "formidable", "tamandare", "kangding", "kuanghua6", "_anping",
+                "gorshkov", "22350", "20380", "20385", "21631", "21956",
+                "lcs", "independence", "freedom", "tuo_chiang", "tuojiang",
+                "kdx-iii", "ddg-991", "ddg-995", "kddx", "ffg-818", "ffg-828", "ffx-batch");
+            if (isStealthHull && plantClass != VesselPlantClass.NuclearOrElectric)
+                return IrStealthTier.VesselStealthIr;
+            if (isSub)
+                return IrStealthTier.SubmarineSurfaced;
+            if (plantClass == VesselPlantClass.NuclearOrElectric)
+                return IrStealthTier.VesselNuclear;
+            return IrStealthTier.VesselConventional;
+        }
+
+        public static IrStealthTier ClassifyAircraftTier(
+            string iniName, string className, string objectName, bool isTurboprop)
+        {
+            if (isTurboprop)
+                return IrStealthTier.TurbopropOrPiston;
+            if (MatchesAny(iniName, className, objectName,
+                "b-2", "b2_spirit", "b-21", "rq-170", "rq-180", "gj-11", "s-70", "okhotnik"))
+                return IrStealthTier.FlyingWingDorsal;
+            if (MatchesAny(iniName, className, objectName,
+                "f-35", "f35", "f-22", "f22", "f-117", "f117",
+                "j-20", "j20", "j-35", "j35", "fc-31", "j-50", "j50", "j-36", "j36",
+                "kf-21", "kf21", "x-47", "mq-25"))
+                return IrStealthTier.Stealth5thGen;
+            if (MatchesAny(iniName, className, objectName,
+                "su-57", "su57", "t-50", "rafale", "typhoon", "ef2000", "fa-18e", "fa-18f", "f-18e", "f-18f",
+                "ea-18g", "gripen", "jas-39", "j-10c", "j10c", "j-16", "j16", "f-15ex", "f-15se", "f-15e_se"))
+                return IrStealthTier.ReducedIr45Gen;
+            return IrStealthTier.Standard4thGen;
+        }
+
+        public static void ClassifyIrSensorSpecs(
+            string sysName,
+            float maxRangeMultiplier,
+            float lookDownMultiplier,
+            out IrSensorBandClass band,
+            out float mwirWeight,
+            out float lwirWeight,
+            out float sensitivity,
+            out bool isMaws)
+        {
+            sysName = sysName ?? string.Empty;
+            isMaws = false;
+
+            if (ContainsAny(sysName, "AAR-54", "AAR54", "MAWS"))
+            {
+                band = IrSensorBandClass.EarlyMwir;
+                mwirWeight = 0.90f;
+                lwirWeight = 0.10f;
+                sensitivity = 0.42f;
+                isMaws = true;
+                return;
+            }
+            if (ContainsAny(sysName, "EOIS"))
+            {
+                band = IrSensorBandClass.MidGenBalanced;
+                mwirWeight = 0.65f;
+                lwirWeight = 0.35f;
+                sensitivity = 0.72f;
+                return;
+            }
+            if (ContainsAny(sysName, "EORD-31", "EORD31"))
+            {
+                band = IrSensorBandClass.ModernDualBand;
+                mwirWeight = 0.55f;
+                lwirWeight = 0.45f;
+                sensitivity = 1.05f;
+                return;
+            }
+            if (ContainsAny(sysName,
+                "EOTS", "AAQ-40", "EODAS", "AAQ-37", "101KS", "PIRATE", "OSF", "OFS",
+                "SKYWARD", "LEGION", "3rd_Gen_FLIR", "VAMPIR", "SIRIUS", "GATEKEEPER",
+                "EOMS_NG", "PASEO", "OAX3", "J-15_IRST", "J-16_IRST", "8TK_IRST", "OLS-M",
+                "AAQ-33", "SNIPER", "ASQ-228", "ATFLIR", "TALIOS", "LITENING", "SAFIRE", "MX-20",
+                "4th_Gen_FLIR", "eu_merlin_flir", "M-TADS", "MTADS"))
+            {
+                band = IrSensorBandClass.ModernDualBand;
+                mwirWeight = 0.55f;
+                lwirWeight = 0.45f;
+                sensitivity = 1.00f;
+                return;
+            }
+            if (ContainsAny(sysName, "OLS-35", "OEPS-35", "OLS35", "OEPS35"))
+            {
+                band = IrSensorBandClass.ModernDualBand;
+                mwirWeight = 0.55f;
+                lwirWeight = 0.45f;
+                sensitivity = 0.98f;
+                return;
+            }
+            if (ContainsAny(sysName,
+                "OLS-30", "OEPS-30", "OLS30", "OEPS30", "OEPS29", "OEPS-29",
+                "2nd_Gen_FLIR", "AAS-33", "AAS-38", "AAS-44", "AAQ-6", "AAQ-16",
+                "AAQ-13", "AAQ-14", "LANTIRN", "DAMOCLES", "DAMONCLES", "EOMS",
+                "MIRADOR", "MSP600", "VIGY", "YINGS-III", "A-10_IR", "SOLT-25_IR",
+                "TADS", "PNVS", "STRIX", "OSIRIS", "SEA_OWL", "eu_lynx_flir",
+                "FLIR-2000", "AdvancedOptics_FLIR"))
+            {
+                band = IrSensorBandClass.MidGenBalanced;
+                mwirWeight = 0.68f;
+                lwirWeight = 0.32f;
+                sensitivity = 0.76f;
+                return;
+            }
+            if (ContainsAny(sysName, "OLS-27", "OEPS-27", "OLS27", "OEPS27", "1st_Gen_FLIR", "AAS-21", "AAS-36"))
+            {
+                band = IrSensorBandClass.EarlyMwir;
+                mwirWeight = 0.85f;
+                lwirWeight = 0.15f;
+                sensitivity = 0.60f;
+                return;
+            }
+            if (ContainsAny(sysName, "TP-23", "TP-26", "IRSight"))
+            {
+                band = IrSensorBandClass.EarlyMwir;
+                mwirWeight = 0.88f;
+                lwirWeight = 0.12f;
+                sensitivity = 0.52f;
+                return;
+            }
+
+            float multNorm = Mathf.Clamp01((maxRangeMultiplier - 1.5f) / 2.0f);
+            float ldNorm = Mathf.Clamp01(lookDownMultiplier);
+            float genScore = 0.65f * multNorm + 0.35f * ldNorm;
+
+            if (genScore >= 0.68f)
+            {
+                band = IrSensorBandClass.ModernDualBand;
+                mwirWeight = 0.55f;
+                lwirWeight = 0.45f;
+                sensitivity = Mathf.Lerp(0.90f, 1.05f, (genScore - 0.68f) / 0.32f);
+            }
+            else if (genScore >= 0.35f)
+            {
+                band = IrSensorBandClass.MidGenBalanced;
+                mwirWeight = 0.68f;
+                lwirWeight = 0.32f;
+                sensitivity = Mathf.Lerp(0.68f, 0.88f, (genScore - 0.35f) / 0.33f);
+            }
+            else
+            {
+                band = IrSensorBandClass.EarlyMwir;
+                mwirWeight = 0.85f;
+                lwirWeight = 0.15f;
+                sensitivity = Mathf.Lerp(0.50f, 0.66f, genScore / 0.35f);
+            }
         }
 
         public static TargetThermalProfile GetOrCreateUnitProfile(ObjectBase obj)
@@ -250,18 +431,11 @@ namespace DynamicIrMod.Thermal
                 : 4.5f;
             float sizeFactor = Mathf.Clamp(vidRangeNM / 4.5f, 0.55f, 1.80f);
 
-            bool hasHirss = MatchesAny(iniName, className, objectName,
-                "mh-60", "sh-60", "uh-60", "hh-60", "s-70",
-                "mh60", "sh60", "uh60", "hh60", "s70",
-                "ah-64", "ah-1w", "ah-1z", "uh-1y",
-                "nh90", "nh-90", "sh90", "mrh90",
-                "aw101", "merlin", "sh-101", "aw159", "wildcat",
-                "tiger", "ec_665", "ec665", "ec_725", "ec725", "ah_mk_1",
-                "ka-52", "mi-28", "z-10", "z-20", "sh-16", "kuh1",
-                "v-22", "ch-53k", "ch-47f");
+            IrStealthTier heloTier = ClassifyHelicopterTier(iniName, className, objectName);
+            bool hasHirss = heloTier == IrStealthTier.HelicopterHirss;
 
             return new TargetThermalProfile(
-                hasHirss ? IrStealthTier.HelicopterHirss : IrStealthTier.HelicopterStandard,
+                heloTier,
                 noseShield: 1f,
                 beamShield: 1f,
                 tailDryShield: hasHirss ? 0.38f : 1.00f,
@@ -327,47 +501,14 @@ namespace DynamicIrMod.Thermal
                     break;
             }
 
-            bool isStealthHull = !isSub && MatchesAny(iniName, className, objectName,
-                "zumwalt", "ddg-1000", "ddg_1000", "constellation", "ffg-62",
-                "type_055", "055", "054b", "type_054", "type_052d", "type_056",
-                "fremm", "aquitaine", "fdi", "ronarc", "la_fayette", "lafayette", "horizon", "orizzonte",
-                "_ppa", "_ppx", "_ddx", "visby", "skjold", "type_45", "type45", "type_26", "hunter",
-                "f124", "f125", "f126", "f127", "k130", "iver_huitfeldt", "huitfeldt", "_zeven",
-                "bonifaz", "alvaro_bazan", "cristobal_colon", "hobart",
-                "mogami", "new_ffm", "_asev", "dd_asahi", "_akizuki", "ddg_maya",
-                "formidable", "tamandare", "kangding", "kuanghua6", "_anping",
-                "gorshkov", "22350", "20380", "20385", "21631", "21956",
-                "lcs", "independence", "freedom", "tuo_chiang", "tuojiang",
-                "kdx-iii", "ddg-991", "ddg-995", "kddx", "ffg-818", "ffg-828", "ffx-batch");
-
-            IrStealthTier tier;
-            float exhaustShield;
-            float skinEmissivity;
-
-            if (isStealthHull && plantClass != VesselPlantClass.NuclearOrElectric)
-            {
-                tier = IrStealthTier.VesselStealthIr;
-                exhaustShield = 0.38f;
-                skinEmissivity = 0.65f;
-            }
-            else if (isSub)
-            {
-                tier = IrStealthTier.SubmarineSurfaced;
-                exhaustShield = 0.65f;
-                skinEmissivity = 0.75f;
-            }
-            else if (plantClass == VesselPlantClass.NuclearOrElectric)
-            {
-                tier = IrStealthTier.VesselNuclear;
-                exhaustShield = 1.00f;
-                skinEmissivity = 0.95f;
-            }
-            else
-            {
-                tier = IrStealthTier.VesselConventional;
-                exhaustShield = 1.00f;
-                skinEmissivity = 1.00f;
-            }
+            IrStealthTier tier = ClassifyVesselTier(iniName, className, objectName, isSub, plantClass);
+            float exhaustShield = tier == IrStealthTier.VesselStealthIr ? 0.38f
+                : tier == IrStealthTier.SubmarineSurfaced ? 0.65f
+                : 1.00f;
+            float skinEmissivity = tier == IrStealthTier.VesselStealthIr ? 0.65f
+                : tier == IrStealthTier.SubmarineSurfaced ? 0.75f
+                : tier == IrStealthTier.VesselNuclear ? 0.95f
+                : 1.00f;
 
             return new TargetThermalProfile(
                 tier,
@@ -549,107 +690,24 @@ namespace DynamicIrMod.Thermal
         private static IrSensorProfile BuildSensorProfile(SensorSystemVisual sensor)
         {
             string sysName = sensor._systemName ?? string.Empty;
-            IrSensorBandClass band;
-            float mwirWeight;
-            float lwirWeight;
-            float sensitivity;
+            ClassifyIrSensorSpecs(
+                sysName,
+                sensor._maxRangeMultiplier,
+                sensor._lookDownMultiplier,
+                out IrSensorBandClass band,
+                out float mwirWeight,
+                out float lwirWeight,
+                out float sensitivity,
+                out bool isMaws);
 
-            if (ContainsAny(sysName, "AAR-54", "AAR54", "MAWS"))
+            if (isMaws)
             {
                 return new IrSensorProfile(
-                    IrSensorBandClass.EarlyMwir,
-                    0.90f,
-                    0.10f,
-                    0.42f,
+                    band,
+                    mwirWeight,
+                    lwirWeight,
+                    sensitivity,
                     Mathf.Max(sensor.MaxRangeInMeters * Mathf.Max(1f, sensor._maxRangeMultiplier), 30f * ThermalPhysicsMath.NMToUnity));
-            }
-            if (ContainsAny(sysName, "EOIS"))
-            {
-                band = IrSensorBandClass.MidGenBalanced;
-                mwirWeight = 0.65f;
-                lwirWeight = 0.35f;
-                sensitivity = 0.72f;
-            }
-            else if (ContainsAny(sysName, "EORD-31", "EORD31"))
-            {
-                band = IrSensorBandClass.ModernDualBand;
-                mwirWeight = 0.55f;
-                lwirWeight = 0.45f;
-                sensitivity = 1.05f;
-            }
-            else if (ContainsAny(sysName,
-                "EOTS", "AAQ-40", "EODAS", "AAQ-37", "101KS", "PIRATE", "OSF", "OFS",
-                "SKYWARD", "LEGION", "3rd_Gen_FLIR", "VAMPIR", "SIRIUS", "GATEKEEPER",
-                "EOMS_NG", "PASEO", "OAX3", "J-15_IRST", "J-16_IRST", "8TK_IRST", "OLS-M",
-                "AAQ-33", "SNIPER", "ASQ-228", "ATFLIR", "TALIOS", "LITENING", "SAFIRE", "MX-20",
-                "4th_Gen_FLIR", "eu_merlin_flir", "M-TADS", "MTADS"))
-            {
-                band = IrSensorBandClass.ModernDualBand;
-                mwirWeight = 0.55f;
-                lwirWeight = 0.45f;
-                sensitivity = 1.00f;
-            }
-            else if (ContainsAny(sysName, "OLS-35", "OEPS-35", "OLS35", "OEPS35"))
-            {
-                band = IrSensorBandClass.ModernDualBand;
-                mwirWeight = 0.55f;
-                lwirWeight = 0.45f;
-                sensitivity = 0.98f;
-            }
-            else if (ContainsAny(sysName,
-                "OLS-30", "OEPS-30", "OLS30", "OEPS30", "OEPS29", "OEPS-29",
-                "2nd_Gen_FLIR", "AAS-33", "AAS-38", "AAS-44", "AAQ-6", "AAQ-16",
-                "AAQ-13", "AAQ-14", "LANTIRN", "DAMOCLES", "DAMONCLES", "EOMS",
-                "MIRADOR", "MSP600", "VIGY", "YINGS-III", "A-10_IR", "SOLT-25_IR",
-                "TADS", "PNVS", "STRIX", "OSIRIS", "SEA_OWL", "eu_lynx_flir",
-                "FLIR-2000", "AdvancedOptics_FLIR"))
-            {
-                band = IrSensorBandClass.MidGenBalanced;
-                mwirWeight = 0.68f;
-                lwirWeight = 0.32f;
-                sensitivity = 0.76f;
-            }
-            else if (ContainsAny(sysName, "OLS-27", "OEPS-27", "OLS27", "OEPS27", "1st_Gen_FLIR", "AAS-21", "AAS-36"))
-            {
-                band = IrSensorBandClass.EarlyMwir;
-                mwirWeight = 0.85f;
-                lwirWeight = 0.15f;
-                sensitivity = 0.60f;
-            }
-            else if (ContainsAny(sysName, "TP-23", "TP-26", "IRSight"))
-            {
-                band = IrSensorBandClass.EarlyMwir;
-                mwirWeight = 0.88f;
-                lwirWeight = 0.12f;
-                sensitivity = 0.52f;
-            }
-            else
-            {
-                float multNorm = Mathf.Clamp01((sensor._maxRangeMultiplier - 1.5f) / 2.0f);
-                float ldNorm = Mathf.Clamp01(sensor._lookDownMultiplier);
-                float genScore = 0.65f * multNorm + 0.35f * ldNorm;
-
-                if (genScore >= 0.68f)
-                {
-                    band = IrSensorBandClass.ModernDualBand;
-                    mwirWeight = 0.55f;
-                    lwirWeight = 0.45f;
-                    sensitivity = Mathf.Lerp(0.90f, 1.05f, (genScore - 0.68f) / 0.32f);
-                }
-                else if (genScore >= 0.35f)
-                {
-                    band = IrSensorBandClass.MidGenBalanced;
-                    mwirWeight = 0.68f;
-                    lwirWeight = 0.32f;
-                    sensitivity = Mathf.Lerp(0.68f, 0.88f, (genScore - 0.35f) / 0.33f);
-                }
-                else
-                {
-                    band = IrSensorBandClass.EarlyMwir;
-                    mwirWeight = 0.85f;
-                    lwirWeight = 0.15f;
-                    sensitivity = Mathf.Lerp(0.50f, 0.66f, genScore / 0.35f);
-                }
             }
 
             float liftedRangeNM = Mathf.Lerp(50f, 88f, Mathf.Clamp01((sensitivity - 0.50f) / 0.55f));

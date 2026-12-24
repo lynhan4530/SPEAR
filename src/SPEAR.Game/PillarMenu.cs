@@ -17,7 +17,7 @@ namespace SPEAR.Game
     {
         private const int SettingsWindowId = OverlayWindowIds.SpearSettings;
         private const float SettingsWidth = 440f;
-        private const float SettingsHeight = 335f;
+        private const float SettingsHeight = 365f;
 
         private readonly Dictionary<string, string> _pillarStatuses = new Dictionary<string, string>();
         private Harmony? _settingsHarmony;
@@ -131,6 +131,11 @@ namespace SPEAR.Game
                 DrawPillar(_radarEnabled, RadarDebugOverlay.ToggleOpen);
                 DrawPillar(_seekerEnabled, SeekerDebugOverlay.ToggleOpen);
                 DrawPillarToggleOnly(_cicEnabled);
+                GUILayout.Space(4f);
+                bool urEnabled = UnitReference.UnitReferencePlugin.IsEnabled;
+                bool urNext = GUILayout.Toggle(urEnabled, "Unit Reference & Sensor Info cards");
+                if (urNext != urEnabled)
+                    UnitReference.UnitReferencePlugin.SetEnabled(urNext);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Close"))
                 {
