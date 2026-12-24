@@ -41,10 +41,10 @@ Each endpoint's EW peer resistance scales by its own fraction. Existing immunity
 
 The [automated CEC 03 run](PROGRESSIVE_CEC_QA.md#automated-cec-03) checks all twelve cases in a dedicated integrated session and saves per-case evidence for offline replay.
 
-## Planned — AEGIS Time-Sharing & BMD Uplink
+## AEGIS Time-Sharing & BMD Uplink
 
-- **Native own-ship `SPY-1`/`SPY-6 → SPG-62` time-sharing:** Mid-course datalink guidance on the array with final-seconds handoff to a free CW illuminator dish that time-shares across all targets it lights, independent of legacy `EgBridge` (replaces reliance on *ExtendedGuidance* or external *Aegis Time Share* mods).
-- **SM-3 S-band-only IFTU uplink & BMD cueing:** Enforce S-band mid-course uplink from BMD-capable radars (excluding `SPG-62` CW and surface-only radars such as `eu_SPS-67(V3)`, which currently appear in scanned `06_Missiles.csv` associations for `usn_rim-161b`/`d`) and support off-board Engage-on-Remote handoffs from [`SPEAR.BMD`](../BMD/README.md) space/ground sensors.
+- **Native own-ship `SPY-1`/`SPY-6`/`SPY-7 → SPG-62` time-sharing (implemented, pending manual QA):** Launches qualifying SARH+Datalink missiles (`MidCourseCorrection=3`, e.g., `RIM-66C/G/K/M`, `RIM-67B/C`, `RIM-156A`, `RIM-162A–F`) onto the own-ship S-band phased-array mid-course uplink so all `SPG-62` X-band CW dishes remain free during boost/mid-course. Hands off to a free/preemptable `SPG-62` dish inside the kinematic terminal window (`AegisTimeShareMath` + `AegisTimeShareManager` + `AegisTimeSharePatch`), with shortest-TTI scheduling, same-target salvo sharing, mechanical slew/settle gating, hysteresis + final-seconds commit lock, foreign-busy protection (e.g., Home-All-The-Way `SM-1`), X-band seeker silence during mid-course/slew, and Forward Pass fallback when all own-ship dishes are lost or horizon-blind. Dormant when legacy `EgBridge.IsActive` is true; zero new *ExtendedGuidance* dependency.
+- **SM-3 S-band-only IFTU uplink & BMD cueing *(planned)*:** Enforce S-band mid-course uplink from BMD-capable radars (excluding `SPG-62` CW and surface-only radars such as `eu_SPS-67(V3)`, which currently appear in scanned `06_Missiles.csv` associations for `usn_rim-161b`/`d`) and support off-board Engage-on-Remote handoffs from [`SPEAR.BMD`](../BMD/README.md) space/ground sensors.
 
 ## Generate CEC tables
 

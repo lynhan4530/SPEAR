@@ -224,6 +224,10 @@ namespace SPEAR.CEC.Patches
                 if (!__instance._requiresExternalGuidance)
                     return;
 
+                // Own-ship native SPY-1/SPY-6/SPY-7 -> SPG-62 CW time-sharing owns this missile while healthy.
+                if (!EgBridge.IsActive && AegisTimeShareManager.ShouldSuppressConsortHandoff(__instance))
+                    return;
+
                 // Missiles with LocalTerminalOnly=True (e.g., AIM-174B, AIM-120D3) intentionally sever
                 // mid-course datalink and free guiding radar channels upon entering TerminalApproach (pitbull).
                 // Do not fight terminal severance or re-attach them to a mid-course radar.
