@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: SPEAR GitHub Wiki (Guides & FAQ)
+    url: https://github.com/lynhan4530/SPEAR/wiki
+    about: Setup, module toggles, radar/seeker guides, and troubleshooting before filing an issue.
+  - name: Steam Workshop Discussions
+    url: https://steamcommunity.com/sharedfiles/filedetails/?id=3861854208
+    about: Quick player chat, load-order tips, and general feedback on the Workshop page.
