@@ -8,6 +8,15 @@ using Mono.Cecil;
 using Mono.Cecil.Cil;
 using SPEAR.Guns;
 
+// Mono exposes these single-separator overloads. The .NET Framework fixture has array overloads.
+public static class FixtureStringSplit
+{
+    public static string[] ByChar(string text, char separator, StringSplitOptions options) =>
+        text.Split(new[] { separator }, options);
+    public static string[] ByString(string text, string separator, StringSplitOptions options) =>
+        text.Split(new[] { separator }, options);
+}
+
 internal static partial class Program
 {
     private static int _checks;
@@ -97,6 +106,28 @@ internal static partial class Program
         var initIni = module.GetType("SeaPower.IniHandler").Methods.Single(m => m.Name == ".cctor").Body.Instructions;
         var store = initIni.Single(i => i.Operand is FieldReference f && f.Name == "specialIniFiles");
         while (store.Previous.OpCode != OpCodes.Newarr) initIni.Remove(store.Previous);
+        // The blank vessel has no Unity instance ID. The base loader's null check would call
+        // Unity's native Object initializer. Keep the WeaponSystem loader and all patch targets intact.
+        var baseLoad = module.GetType("SeaPower.BaseSystem").Methods.Single(m => m.Name == "LoadStateFromFile");
+        var nullCheck = baseLoad.Body.Instructions.Single(i => i.Operand is MethodReference m &&
+            m.DeclaringType.FullName == "UnityEngine.Object" && m.Name == "op_Equality");
+        Check(nullCheck.Previous.OpCode == OpCodes.Ldnull, "base loader checks against null");
+        nullCheck.OpCode = OpCodes.Ceq;
+        nullCheck.Operand = null;
+        var ammoLoad = module.GetType("SeaPower.WeaponSystem").Methods.Single(m => m.Name == "LoadAmmoCountFromFile");
+        foreach (var call in ammoLoad.Body.Instructions)
+        {
+            if (call.Operand is not MethodReference split || split.DeclaringType.FullName != "System.String" ||
+                split.Name != "Split") continue;
+            var adapter = split.Parameters[0].ParameterType.FullName switch
+            {
+                "System.Char" => nameof(FixtureStringSplit.ByChar),
+                "System.String" => nameof(FixtureStringSplit.ByString),
+                _ => throw new InvalidOperationException(split.FullName)
+            };
+            call.OpCode = OpCodes.Call;
+            call.Operand = module.ImportReference(typeof(FixtureStringSplit).GetMethod(adapter));
+        }
         var pause = module.GetType("SeaPower.GameTime").Methods.Single(m => m.Name == "IsPaused");
         pause.Body = new Mono.Cecil.Cil.MethodBody(pause);
         pause.Body.Instructions.Add(Instruction.Create(OpCodes.Ldc_I4_0));

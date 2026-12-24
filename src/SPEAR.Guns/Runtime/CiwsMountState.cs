@@ -45,8 +45,11 @@ namespace SPEAR.Guns
             AccessTools.FieldRefAccess<CIWS, List<CIWS.Tracer>>("_tracerPositions");
         private static readonly Func<WeaponSystemCIWS, ObjectBase, float> Range =
             Bind<Func<WeaponSystemCIWS, ObjectBase, float>>("EngagementRangeSqUnity");
-        private static readonly Func<WeaponSystemCIWS, float, bool> InBand =
-            Bind<Func<WeaponSystemCIWS, float, bool>>("InVolleyBand");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, bool> Overkill = Field<bool>("_overkillActive");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, double> PauseTime = Field<double>("_firePauseSimTime");
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, float> Draw = Field<float>("_streamHeldDraw");
+        private static readonly Func<WeaponSystemCIWS, ObjectBase, float, bool> InBand =
+            Bind<Func<WeaponSystemCIWS, ObjectBase, float, bool>>("InVolleyBand");
         private static readonly Action<WeaponSystemCIWS> Cool = Bind<Action<WeaponSystemCIWS>>("StartVolleyCooldown");
         private static readonly Action<WeaponSystemCIWS, bool> Resolve = Bind<Action<WeaponSystemCIWS, bool>>("ResolveFireTick");
 
@@ -119,7 +122,7 @@ namespace SPEAR.Guns
 
         private static void FinishInterruptedVolley(WeaponSystemCIWS gun)
         {
-            if (CiwsFit.CoolingDue(Volley(gun), gun._isFiring, GameTime.missionElapsedTime - gun._firePauseStartTime))
+            if (CiwsFit.CoolingDue(Volley(gun), gun._isFiring, GameTime.simulationTime - PauseTime(gun)))
                 Cool(gun);
         }
 
@@ -149,7 +152,7 @@ namespace SPEAR.Guns
                 Stop(gun);
                 return false; // native range, tracer and depletion paths all dereference the round
             }
-            if (gun._isFiring && (!state.Available(gun) || !ReferenceEquals(gun._currentClosestTarget, Burst(gun)))) Stop(gun);
+            if (gun._isFiring && (!state.Available(gun) || (!Overkill(gun) && !ReferenceEquals(gun._currentClosestTarget, Burst(gun))))) Stop(gun);
             FinishInterruptedVolley(gun);
             return true;
         }
@@ -187,15 +190,18 @@ namespace SPEAR.Guns
             state._authorized = false;
             if (!gun._isFiring) return false;
             ObjectBase target = Burst(gun);
-            if (!authorized || target is null || !ReferenceEquals(target, gun._currentClosestTarget) ||
-                !state.Available(gun) || GameTime.IsPaused())
+            // Native post-kill fire continues the existing cycle after StopEngage clears its target.
+            bool continuing = Overkill(gun);
+            if (!state.Available(gun) || GameTime.IsPaused() ||
+                (!continuing && (!authorized || target is null || !ReferenceEquals(target, gun._currentClosestTarget))))
             {
                 Stop(gun);
                 return false;
             }
             bool disciplined = (gun._volleyMaxRounds > 0 || gun._rangingBurstRounds > 0) &&
-                (target is WeaponBase || target.IsAirUnit);
-            bool volley = disciplined && (gun._rangingBurstRounds <= 0 || InBand(gun, Range(gun, target)));
+                (continuing || target is WeaponBase || target.IsAirUnit);
+            bool volley = disciplined && (gun._rangingBurstRounds <= 0 ||
+                (continuing ? Volley(gun) : InBand(gun, target, Range(gun, target))));
             int limit = !disciplined ? 0 : volley ? gun._volleyMaxRounds : gun._rangingBurstRounds;
             var shot = state.Ledger.Charge(state._rpm, state._seconds, gun.getLoadedAmmoCount(state.Ammo),
                 Cycle(gun), limit);
@@ -241,8 +247,10 @@ namespace SPEAR.Guns
                 ReferenceEquals(Flying(gun), target) && state.Flight.Pending(target));
         }
 
+        // After B dies both target fields can be empty. A late kill on A must not stop B's
+        // ongoing post-kill cycle and start a new one with a fresh deadline.
         internal static bool CanEndEngagement(WeaponSystemCIWS gun, ObjectBase intercepted) =>
-            Find(gun) == null || OwnsEngagement(gun, intercepted);
+            Find(gun) == null || (!Overkill(gun) && OwnsEngagement(gun, intercepted));
 
         internal static float TrackAge(float age, WeaponSystemCIWS gun, ObjectBase target)
         {
@@ -263,8 +271,9 @@ namespace SPEAR.Guns
             double clock = Clock(gun);
             state.PreserveFlight(target, clock);
             bool overflow = state.Flight.Overflow;
-            state.Flight.Track(target, GameTime.simulationTick, GameTime.missionElapsedTime,
+            state.Flight.Track(target, GameTime.simulationTick, GameTime.simulationTime,
                 travel, state._grant, clock);
+            state.Flight.HeldDraw = Draw(gun);
             if (ReferenceEquals(Tracked(gun), target)) state.Flight.TrackStart = TrackStart(gun);
             if (!overflow && state.Flight.Overflow)
                 GunsPlugin.Log?.LogWarning("[Guns] Arrival interval capacity exceeded. Leaving stream native.");
@@ -279,7 +288,7 @@ namespace SPEAR.Guns
             var state = Find(gun);
             if (state == null || state.Flight.Overflow) return native;
             return (float)state.Flight.Take(Flying(gun), GameTime.simulationTick,
-                GameTime.missionElapsedTime, state._rpm * state._seconds / 60);
+                GameTime.simulationTime, state._rpm * state._seconds / 60);
         }
 
         internal void ClearFlights()
@@ -315,7 +324,7 @@ namespace SPEAR.Guns
             var state = Find(gun);
             if (state == null || prior != state._resolving || prior.Target == null) return 0;
             var amount = (float)prior.Take(prior.Target, GameTime.simulationTick,
-                GameTime.missionElapsedTime, state._rpm * state._seconds / 60);
+                GameTime.simulationTime, state._rpm * state._seconds / 60);
             prior.Observed += amount / Math.Max(closingFactor, 0.05f);
             return amount;
         }
@@ -334,7 +343,7 @@ namespace SPEAR.Guns
                 if (ReferenceEquals(Flying(gun), state.Flight.Target)) state.Flight.Observed = Observed(gun);
                 state.PreserveFlight(Burst(gun));
             }
-            double now = GameTime.missionElapsedTime;
+            double now = GameTime.simulationTime;
             for (int i = state._pending - 1; i >= 0; --i)
             {
                 var prior = state._tails[i];

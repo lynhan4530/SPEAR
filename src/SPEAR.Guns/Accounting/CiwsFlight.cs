@@ -15,7 +15,7 @@ namespace SPEAR.Guns
         internal object? Target => _target;
         internal double Clock => _clock;
         internal double TrackStart, LastTracked;
-        internal float Observed;
+        internal float Observed, HeldDraw;
         internal bool Active => _count != 0 && !Overflow;
         internal bool Due(double now) => Active && now >= _bursts[_head].Due;
         internal bool Overflow { get; private set; }
@@ -27,7 +27,7 @@ namespace SPEAR.Guns
             _target = null;
             _clock = 0;
             TrackStart = LastTracked = 0;
-            Observed = 0;
+            Observed = HeldDraw = 0;
             _lastFire = _lastArrival = null;
             _head = _count = 0;
             Overflow = false;

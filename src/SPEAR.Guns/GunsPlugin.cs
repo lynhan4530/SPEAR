@@ -19,7 +19,7 @@ namespace SPEAR.Guns
             Log = log;
             try
             {
-                if (typeof(WeaponSystemCIWS).Module.ModuleVersionId != new Guid("f8b0a944-adb6-4c08-bf6c-352196ebb729"))
+                if (typeof(WeaponSystemCIWS).Module.ModuleVersionId != new Guid("7da4c45c-2757-44ce-89cf-877006fe8545"))
                     throw new NotSupportedException("Unverified Sea Power assembly");
                 CiwsMountState.VerifyBindings();
                 _hooks = PillarHooks.Install("Guns", Owner, typeof(GunsPlugin), log, new List<string>());

@@ -1,5 +1,10 @@
 # SPEAR changelog
 
+## 0.26.1.0 — Guns and CIWS on Steam `[stable]` (draft PR #17)
+
+- **Guns and CIWS** · Selected stock mounts now spend ammunition across interrupted bursts and carry partial rounds through normal saves and forced reloads. Offline, damaged, empty or reloading guns cannot start fresh fire. Restored onboard ammunition counts once. Udaloy and Kanin now use the loaded round’s speed for surface tracers. A burst can still reach its original target while the gun reacts to another threat. Gaps between bursts no longer generate air hits. [Covered ships and live checks](tests/manual/SPEAR-Guns-01-Verification.md).
+- A delayed burst keeps its original aim error when another target takes over. Rounds fired after a kill count against the same burst or volley. The Steam default payload stays frozen.
+
 ## 0.26.0.0 — Unit Reference Stat Cards & Sensor Info Parity (`Refs #26`, PR #42)
 
 - Added **Stage 4 Native Unit Reference Stat Cards & Live Sensor Info Parity** for all 7 active pillars (`RCS`, `IR`, `CEC`, `EW`, `Radar`, `Seeker`, `CIC`) with zero `.ini` modifications across Vanilla and Workshop content ([internal spec](docs/internal/Shared/UNIT_REFERENCE.md), [player guide](https://github.com/lynhan4530/SPEAR/wiki/Unit-Reference)):
@@ -20,8 +25,6 @@
   - Added pure zero-GC `SPEAR.Core.RadarChaffMath` with sea-clamped 3D ray-ellipsoid chord intersections, spherical-cap volume, 4/3-earth curvature dip, exact `asin` angular half-width, post-bloom expansion (`+1.5%/s`, cap `1.6×`), frequency-band dipole weights (`X/Ku/K/Ka 1.00`, `C 0.55`, `S 0.30`, `L 0.10`, `UHF/VHF 0.04`), 2D fan-beam elevation overlap, moving-host Doppler vs. live cloud drift, range-independent same-cell `C/S`, cubic STC standoff rolloff (so low-band `UHF` escorts at `~1.2 km` lose `< 4%`), additive `S/(N+C+J+C_chaff)` power-sum integration, and actual-loss `IsChaffDegraded` gating.
   - Promoted shared zero-GC `ChaffCloudRegistry` into `SPEAR.Game` (single Harmony lifecycle hook set + shared `07_Countermeasures.csv` catalog active whenever `Radar` or `Seeker` runs; `ChaffCloudManager` drops duplicate lifecycle patches and keeps IR flare stepping with `dt <= 0.5 s` clamping). Fixed catalog preload order, `PoolManager` `(0, -10000, 0)` guards, pre-anchor self-blinding delay, un-anchored relocation, rewind/shutdown isolation, throttled dead-cloud pruning, and shared `[Radar.Propagation] EnableChaffClutter` binding.
   - Wired 1-way passive chaff path loss onto `illumPos → targetPos` (`AN/SPG-62`/SARH) and `radarPos → missilePos` in `SarhAndCommandPropagationPatch` with target-cell exclusion (`cloudRadius + 150 m`) on `missilePos → targetPos` / `radarPos → targetPos` and `3.0 s` soft-drop hysteresis on chaff-only connection loss. Excluded `ActiveRfRepeater` (`Nulka`/`Sealem`/`C-GEM`) and `NonRf` (`chaff_dircm`). Updated `Ctrl+Shift+F6` (`Chaff`, `clouds=`, `[CHAFF x0.XX -X.XdB]`) and `Ctrl+Shift+F7` (`passive=`, `Illum -X.XdB`, widened to `1160 px`).
-
-- **Guns and CIWS** · Selected stock mounts now spend ammunition across interrupted bursts and carry partial rounds through normal saves and forced reloads. Offline, damaged, empty or reloading guns cannot start fresh fire. Restored onboard ammunition counts once. Udaloy and Kanin now use the loaded round’s speed for surface tracers. A burst can still reach its original target while the gun reacts to another threat. Gaps between bursts no longer generate air hits. [Covered ships and live checks](tests/manual/SPEAR-Guns-01-Verification.md).
 
 - Canceling a jammer while paused now clears the live EW reading. Recent radar scans no longer make a canceled jammer appear active or restore its range loss.
 - Fixed EW frequency masks so C-band remains selectable and X, Ku, K and Ka stay distinct in jamming, relay checks and the unit panel. Passive fixes require working receivers. RWR reports, shared bearings and the friendly 3D profile respect contact information.

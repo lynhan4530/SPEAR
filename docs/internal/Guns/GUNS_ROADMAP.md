@@ -1,6 +1,6 @@
 # Proposed Guns and CIWS roadmap
 
-**Status — for review.** This plan stays within [Stage 3](../../../SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap). The first comparison scenarios are authored. The [first implementation](CIWS_FIRING.md) is under offline review. Gap IDs refer to the [discovery report](GUNS_DISCOVERY_AND_ANALYSIS.md#gap-register). Each phase can end with a documented decision to retain vanilla.
+**Status — for review.** This plan stays within [Stage 3](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap). The first comparison scenarios are authored. The [first implementation](CIWS_FIRING.md) is under offline review. Gap IDs refer to the [discovery report](GUNS_DISCOVERY_AND_ANALYSIS.md#gap-register). Each phase can end with a documented decision to retain vanilla.
 
 ## Recommended sequence
 

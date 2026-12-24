@@ -70,7 +70,11 @@ namespace SPEAR.Guns
             int shortBurst = Site(b, Ldfld, "_burstTime", 2, 1) - 2;
             int stop = Site(b, Call, "RecordCiwsRoundsFired", 2, 1) + 1;
             int arrival = Site(b, Call, "ResolveFireTick", 2, 1);
-            int cycle = Site(b, Stfld, "_cycleRoundsFired");
+            int continuation = Site(b, Stfld, "_cycleRoundsFired", 2, 0) + 1;
+            int cycle = Site(b, Stfld, "_cycleRoundsFired", 2, 1);
+            Require(b[continuation].Calls(AccessTools.PropertyGetter(typeof(GameTime), "missionElapsedTime")) &&
+                b[continuation + 2].LoadsField(AccessTools.Field(typeof(WeaponSystemCIWS), "_overkillUntil")) &&
+                Site(b, Call, "FireQuotaSpent") == continuation + 5);
             int debit = Site(b, Call, "decreaseLoadedAmmoCount", 2, 0);
             int second = Site(b, Call, "decreaseLoadedAmmoCount", 2, 1);
             int report = Site(b, Call, "RecordCiwsRoundsFired", 2, 0);
@@ -80,7 +84,7 @@ namespace SPEAR.Guns
                 b[test + 1].opcode == Brfalse && b[fire - 1].opcode == Ldc_I4_0 && b[arrival - 1].opcode == Ldc_I4_1 &&
                 Destination(b, (Label)b[test + 1].operand) == stop + 3 &&
                 b[stop + 1].Calls(AccessTools.Method(typeof(WeaponSystemCIWS), "StopFire")) &&
-                fire < timer && timer < debit && debit < report && report < cycle && cycle < duration &&
+                fire < timer && timer < debit && debit < report && report < continuation && continuation < cycle && cycle < duration &&
                 duration < shortBurst && shortBurst < second && second < stop && stop < arrival);
             for (int i = test; i <= arrival; i++) Require(b[i].blocks.Count == 0);
 
@@ -99,9 +103,12 @@ namespace SPEAR.Guns
             Before(b, shortBurst, new(Ldloc, owned), new(Brtrue, stopLabel));
             var timeLabel = Mark(duration);
             Label vanilla = generator.DefineLabel();
+            // The ledger already advanced the cycle. Keep native overkill timeout and quota cleanup.
+            var timerStart = b[timer];
             Before(b, timer, new(Ldloc, owned), new(Brfalse, vanilla), new(Ldarg_0),
-                Hook(nameof(CiwsMountState.Finish)), new(Br, timeLabel));
-            Labels(b[timer + 5]).Add(vanilla);
+                new(Ldfld, AccessTools.Field(typeof(WeaponSystemCIWS), "_overkillActive")),
+                new(Brtrue, Mark(continuation)), new(Ldarg_0), Hook(nameof(CiwsMountState.Finish)), new(Br, timeLabel));
+            Labels(timerStart).Add(vanilla);
             b[test].opcode = Ldloca;
             b[test].operand = owned;
             b.Insert(test + 1, Hook(nameof(CiwsMountState.Admit)));

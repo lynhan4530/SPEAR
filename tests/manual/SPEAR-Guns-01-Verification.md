@@ -1,5 +1,19 @@
 # CIWS firing and ammunition · Live review
 
+**Stable `0.26.1.0` · live QA pending.** Steam build `27444012` matched the stable reference (SHA-256 `ADC9A5677D2B3CDA087E66E38050E65DAED14445D2B37B533F5F9937E90F8A74`). The stable payload hash is `47C12BD95771B2C5A3FDF863EF6AA49E75792446D87A51E35405BEE0423663EF`. The default payload remains frozen.
+
+## Stable retest priorities
+
+| Case | What to verify in seapower-qa |
+| --- | --- |
+| B06 · [Bristol overlap](SPEAR-Guns-01-Overlap.ini) and [Phalanx switch](SPEAR-Guns-01-PhalanxSwitch.ini) | Count A’s remaining intervals after B takes the flight slot. A keeps its own tracking, observations and held draw. Check that A’s late kill cannot clear B or extend post-kill fire. |
+| H03 · [Late Harpoon](SPEAR-Guns-01-LateHarpoon.ini) | Separate a wreck that impacts from a terminal interception. Check damage, credit and ammunition during native post-kill fire. |
+| B05 · [Partial load](SPEAR-Guns-01-Partial.ini) and same-tick reload | Restore the timer, ready load, reserve and fraction. Check the report after the transfer and first resumed burst. |
+
+Use the full test table below for remaining comparisons. All live results below refer to experimental builds from before the loader transition. Record fresh timing and results on stable.
+
+## Earlier live builds
+
 **Draft, manual approval pending.** Testing on 2026-12-23 used seapower-qa with Keel, US Naval Aviation and SPEAR. No manual input or forced hit outcomes. The [vanilla screen](SPEAR-Guns-00-Vanilla-Results.md) is a separate baseline. The remaining comparisons are in the [release matrix](../../docs/internal/Guns/PHASE_0_VERIFICATION_PLAN.md).
 
 - Original accounting build `732eae2` had eight hooks. The retest used code revision `27715e0`, ten active hooks, zero patch errors and packaged DLL SHA-256 `E71599A65480E41B09728F06DBA938C63E22214185E15B7495A96623B71290E0`. Game assembly SHA-256 `5E9D1A19FB48FEFDC1647EEAB028021085DC3F34D6151591EC2C6865503A8B44`.

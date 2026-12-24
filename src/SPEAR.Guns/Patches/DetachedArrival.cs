@@ -38,8 +38,16 @@ namespace SPEAR.Guns
             Before(b, engagement - 2, new(Ldloc, prior), new(Brtrue, b[engagement + 2].operand));
             Before(b, log, new(Ldloc, prior), new(Brtrue, Mark(end)));
 
+            // A's stream has its own native clustering draw. Do not sample again or read B's draw.
+            int held = Site(b, Call, "ExpectedHitsForBurstHeld") - 2;
+            var liveDraw = generator.DefineLabel();
+            var drawStart = b[held];
+            Before(b, held, new(Ldloc, prior), new(Brfalse, liveDraw), new(Ldloc, prior),
+                new(Ldfld, AccessTools.Field(typeof(CiwsFlight), "HeldDraw")), new(Br, Mark(held + 2)));
+            Labels(drawStart).Add(liveDraw);
+
             int sample = Site(b, Stfld, "_roundsObservedAtTarget", 2, 1) + 1;
-            int travel = Site(b, Ldfld, "_firePauseStartTime") - 7;
+            int travel = Site(b, Ldfld, "_firePauseSimTime") - 7;
             int track = Site(b, Ldfld, "_canTrack");
             int valid = Site(b, Ldfld, "_valid");
             int age = Site(b, Stfld, "_initialTrackAge");

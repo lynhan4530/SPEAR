@@ -44,6 +44,12 @@ internal static partial class Program
             Check(Call("Admit") < Call("ResolveFireTick") && Call("Finish") > Call("ResolveFireTick"), "kill order");
             Check(patched.Count(x => x.operand is MethodInfo m && m.Name == "ResolveFireTick") == 2 &&
                 Call("AllowArrival") > Call("Finish"), "fresh and arrival calls retained");
+            int quota = Call("FireQuotaSpent");
+            int continuation = patched.FindIndex(i => i.opcode == OpCodes.Brtrue &&
+                patched[quota - 5].labels.Contains((Label)i.operand));
+            Check(continuation > Call("ResolveFireTick") && continuation < Call("Finish") &&
+                patched[continuation - 1].LoadsField(AccessTools.Field(typeof(WeaponSystemCIWS), "_overkillActive")),
+                "post-kill accounting skips both native debits and reaches the native timeout and quota");
             foreach (var mutate in new Action<List<CodeInstruction>>[] {
                 b => b.RemoveAt(0), b => b.Add(b[0]), b => b[0].opcode = OpCodes.Nop,
                 b => b.First(x => x.operand is Label).operand = b.Last(x => x.operand is Label).operand,
@@ -64,19 +70,23 @@ internal static partial class Program
         var resolver = AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick");
         var guarded = ArrivalGuards.Transpiler(PatchProcessor.GetOriginalInstructions(resolver, out var il), resolver, il).ToList();
         int Index(string site) => guarded.FindIndex(i => i.operand is MethodInfo m && m.Name == site);
-        Check(Index("TrackFire") < Index("ArrivalAmount") && Index("ArrivalAmount") < Index("ExpectedHitsForBurst") &&
+        Check(Index("TrackFire") < Index("ArrivalAmount") && Index("ArrivalAmount") < Index("ExpectedHitsForBurstHeld") &&
             guarded.Count(i => i.operand is MethodInfo m && m.Name == "SamplePoisson") == 1, "one sampler after arrival gate");
         Check(guarded.Count(i => i.operand is MethodInfo m && m.Name == "Detached") == 1 &&
             guarded.Count(i => i.operand is MethodInfo m && m.Name == "PriorAge") == 1 &&
             guarded.Count(i => i.operand is MethodInfo m && m.Name == "PriorAmount") == 1, "single detached arrival hooks");
         Check(Index("Detached") == 1 && Index("PriorAge") < Index("PriorAmount") &&
             Index("PriorAmount") < Index("ArrivalAmount") &&
-            Index("ArrivalAmount") < Index("ExpectedHitsForBurst"), "detached precedes live clock and arrival gate");
+            Index("ArrivalAmount") < Index("ExpectedHitsForBurstHeld"), "detached precedes live clock and arrival gate");
+        int held = Index("ExpectedHitsForBurstHeld");
+        Check(guarded[held - 1].LoadsField(AccessTools.Field(typeof(WeaponSystemCIWS), "_streamHeldDraw")) &&
+            guarded[held - 4].LoadsField(AccessTools.Field(typeof(CiwsFlight), "HeldDraw")) &&
+            guarded[held].labels.Contains((Label)guarded[held - 3].operand), "detached A bypasses B's held draw");
         int priorBgt = Index("PriorAmount") + 4;
         Check(guarded[priorBgt].opcode == OpCodes.Bgt &&
             guarded.FindIndex(i => i.labels.Contains((Label)guarded[priorBgt].operand)) > Index("ArrivalAmount") &&
-            guarded.FindIndex(i => i.labels.Contains((Label)guarded[priorBgt].operand)) < Index("ExpectedHitsForBurst"),
-            "detached jumps past ArrivalAmount straight to ExpectedHitsForBurst");
+            guarded.FindIndex(i => i.labels.Contains((Label)guarded[priorBgt].operand)) < Index("ExpectedHitsForBurstHeld"),
+            "detached jumps past ArrivalAmount straight to ExpectedHitsForBurstHeld");
         Check(guarded.Count(i => i.operand is MethodInfo m && m.Name == "FlushFireLog") == 4, "all fire log calls preserved");
         var speed = AccessTools.Field(typeof(AmmunitionParameters), "_muzzleVelocityInUnity");
         Check(PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(WeaponSystemCIWS), "init"))
@@ -196,7 +206,15 @@ internal static partial class Program
         var oldTarget = gun._currentClosestTarget;
         gun._currentClosestTarget = gun._targetObject;
         Set(gun, "_roundsInFlightTarget", oldTarget);
-        state.Flight.Track(oldTarget, 1, 0, 1, 0.25, 1);
+        // Native flight time and mission time can diverge. Track the game's actual clustering draw.
+        AccessTools.Property(typeof(GameTime), "missionElapsedTime").SetValue(null, 50.0);
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 0.0);
+        Set(gun, "_roundsOnTargetTime", 1.0);
+        Set(gun, "_streamHeldDraw", 0.375f);
+        Set(state, "_grant", 0.25);
+        CiwsMountState.TrackFire(gun, false, 1);
+        Check(state.Flight.Due(1) && !state.Flight.Due(.99), "simulation clock schedules A");
+        Near(CiwsMountState.ArrivalAmount(gun, 1), 0, "mission time cannot deliver A early");
         Check(CiwsMountState.AllowArrival(gun), "old burst may arrive while acquiring B");
         Check(!CiwsMountState.CanEndEngagement(gun, oldTarget), "A cannot clean up B");
         Set(gun, "_engagementTarget", gun._currentClosestTarget);
@@ -209,6 +227,8 @@ internal static partial class Program
         state.PreserveFlight(gun._currentClosestTarget);
         var next = state.Flight;
         next.Track(gun._currentClosestTarget, 2, .1, .8, 1.5, .9);
+        next.HeldDraw = 0.875f;
+        Check(prior.HeldDraw == 0.375f && next.HeldDraw == 0.875f, "B does not replace A's held draw");
         Check(prior != next && !prior.Due(.99) && next.Due(.99), "independent clocks");
         Check(prior.TrackStart == -2 && prior.Observed == 12 && next.Observed == 0, "separate observations");
         Near(prior.Take(oldTarget, 60, 1, 1), .25, "A survives slot replacement");
@@ -218,6 +238,7 @@ internal static partial class Program
         state.Flight.Track(oldTarget, 61, 1, .5, .75, 1.5);
         Check(next.Due(1) && !state.Flight.Due(1), "third engagement is independent");
         state.ClearFlights();
+        Check(prior.HeldDraw == 0 && next.HeldDraw == 0, "restore clears clustering draws");
         Check(!prior.Active && !next.Active && !state.Flight.Active, "restore clears every stream");
         // Detached helpers & Settle guard checks (active tail target != null uses Unity Object.op_Inequality)
         var tailsField = AccessTools.Field(typeof(CiwsMountState), "_tails");
@@ -230,7 +251,7 @@ internal static partial class Program
         completedField.SetValue(state, null);
         // Expired 20 s tail is evicted without invoking Unity Object.op_Inequality or ResolveFireTick
         AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 12L);
-        AccessTools.Property(typeof(GameTime), "missionElapsedTime").SetValue(null, 22.0);
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 22.0);
         tails[0].Track(oldTarget, 1, 1.0, 1.0, 0.5, 2.0);
         pendingField.SetValue(state, 1);
         CiwsMountState.Settle(gun);
@@ -254,7 +275,10 @@ internal static partial class Program
         Near(CiwsMountState.PriorAge(moved), 0.85f, "PriorAge uses detached track start");
         Near(CiwsMountState.PriorAmount(gun, moved, 0.5f), 0, "PriorAmount rejects non-resolving slot");
         resolvingField.SetValue(state, moved);
-        AccessTools.Property(typeof(GameTime), "missionElapsedTime").SetValue(null, 1.6);
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 1.4);
+        AccessTools.Property(typeof(GameTime), "missionElapsedTime").SetValue(null, 80.0);
+        Near(CiwsMountState.PriorAmount(gun, moved, 0.01f), 0, "detached A waits for simulation time");
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 1.6);
         Near(CiwsMountState.PriorAmount(gun, moved, 0.01f), 1.0, "PriorAmount consumes detached interval");
         Near(moved.Observed, 23.5, "PriorAmount clamps closing factor denominator to 0.05");
         Near(CiwsMountState.PriorAmount(gun, moved, 0.5f), 0, "PriorAmount blocks duplicate tick");
@@ -329,6 +353,38 @@ internal static partial class Program
         equivalent._ap = gun._ammoForEngage._ap;
         gun._ammoForEngage = equivalent;
         Check(CiwsMountState.Find(gun) == state, "manual order sharing ammunition ID");
+        // Stable clears the engagement before the existing cycle finishes firing at a destroyed target.
+        gun._loadedAmmunitionCount[ammo] = 10;
+        ship.UpdateAmmoCount();
+        gun._isFiring = true;
+        gun._isEmpty = false;
+        gun._rangingBurstRounds = 40;
+        Set(gun, "_overkillActive", true);
+        Check(!CiwsMountState.CanEndEngagement(gun, oldTarget),
+            "late kill on A cannot restart B's post-kill timer after both target fields clear");
+        Set(gun, "_cycleRoundsFired", 38.75f);
+        state.Ledger.Reset(ammo);
+        AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 1L);
+        Check(CiwsMountState.Begin(gun) && CiwsMountState.Admit(gun, out owned) && owned,
+            "native follow-through continues without a new target");
+        Near((float)AccessTools.Field(typeof(WeaponSystemCIWS), "_cycleRoundsFired").GetValue(gun), 40,
+            "follow-through stays inside the existing ranging quota");
+        Check(gun.getLoadedAmmoCount(ammo) == 9 && row.CiwsRoundsFired == 2 && legacy._number == 2 &&
+            state.Ledger.Carry == .25, "follow-through conserves ammunition and reports once");
+        Check(!CiwsMountState.Begin(gun), "same post-kill tick cannot debit twice");
+        gun._isFiring = false;
+        Set(gun, "_overkillActive", false);
+        Set(gun, "_volleyActive", true);
+        Set(gun, "_firePauseSimTime", 1.5);
+        AccessTools.Property(typeof(GameTime), "missionElapsedTime").SetValue(null, 100.0);
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 2.0);
+        AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 2L);
+        Check(CiwsMountState.Begin(gun) && !CiwsMountState.CanResetRanging(gun), "exact half second holds volley");
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 2.01);
+        AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 3L);
+        Check(CiwsMountState.Begin(gun) && CiwsMountState.CanResetRanging(gun), "simulation gap triggers cooling");
+        Near((double)AccessTools.Field(typeof(WeaponSystemCIWS), "_volleyCooldownUntil").GetValue(gun), 103,
+            "cooling deadline uses mission time");
         Measure(gun, row, legacy, ammo);
         ReloadFixture(ship, mounts);
         Check(CiwsFit.CorrectSpeed(true, 16.369032f, 900 * .0148809375f) &&
@@ -390,6 +446,21 @@ internal static partial class Program
         a._remainingReloadTime = 2.75f;
         a.SaveStateToFile(edge, "Mid");
         Check(edge.readValue("Mid", "RemainingReloadTime", 0f) == 2.75f, "native partial reload timer");
+        foreach (var savedReload in new[] { ("Port", 5f), ("Mid", 2.75f) })
+        {
+            var restored = MakeGun(1);
+            restored._containers = new();
+            restored._vwp._magazineReloadTime = 5;
+            restored.damageSummary = new();
+            // Spell out the omitted false defaults to avoid the Unity missing-key logger.
+            edge.writeValue(savedReload.Item1, "Inoperable", false);
+            edge.writeValue(savedReload.Item1, "IsOffline", false);
+            restored.LoadStateFromFile(edge, savedReload.Item1);
+            Check(restored._isReloading && restored._remainingReloadTime == savedReload.Item2 &&
+                !CiwsMountState.CanEngage(restored), "native reload restore " + savedReload.Item1);
+            Check(restored.getLoadedAmmoCount(id) == 0 && feed.getAmmunitionCount(id) == 13 &&
+                CiwsMountState.Find(restored)!.Ledger.Carry == .75, "restoring does not transfer or reset carry");
+        }
         a._remainingReloadTime = 0;
         a.SaveStateToFile(edge, "Campaign", true);
         Check(edge.readValue("Campaign", "RemainingReloadTime", -1f, false) == -1f, "no campaign reload field");
