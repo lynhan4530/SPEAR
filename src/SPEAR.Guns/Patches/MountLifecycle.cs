@@ -27,12 +27,23 @@ namespace SPEAR.Guns
     [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.SaveStateToFile))]
     internal static class SaveProgress
     {
+        private static readonly AccessTools.FieldRef<WeaponSystem, double> ReloadStart =
+            AccessTools.FieldRefAccess<WeaponSystem, double>("_reloadStartTime");
         internal const string Key = "SpearCiwsCarryV1";
         private static void Postfix(WeaponSystem __instance, IniHandler __0, string __1, bool __2)
         {
             if (__2 || !(__instance is WeaponSystemCIWS gun)) return;
             var state = CiwsMountState.Find(gun);
-            if (state != null) __0.writeValue(__1, Key, state.Ledger.Save(state.Ammo));
+            if (state == null) return;
+            __0.writeValue(__1, Key, state.Ledger.Save(state.Ammo));
+            // StartReload stamps the start immediately. The native remaining-time field is
+            // populated one update later, so a save in that gap otherwise restores as idle.
+            if (gun._isReloading && gun._remainingReloadTime <= 0 && !state.Onboard)
+            {
+                float duration = gun._vwp._magazineReloadTime;
+                float left = duration - (float)(GameTime.missionElapsedTime - ReloadStart(gun));
+                if (left > 0 && left <= duration) __0.writeValue(__1, "RemainingReloadTime", left);
+            }
         }
     }
 
@@ -47,7 +58,7 @@ namespace SPEAR.Guns
             string? saved = __2 || !gun._loadedAmmunitionCount.ContainsKey(state.Ammo)
                 ? null : __0.readValue(__1, SaveProgress.Key, "", performLogging: false);
             state.Ledger.Reset(state.Ammo, saved);
-            state.Flight.Clear();
+            state.ClearFlights();
         }
     }
 

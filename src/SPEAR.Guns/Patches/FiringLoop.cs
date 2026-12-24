@@ -54,6 +54,8 @@ namespace SPEAR.Guns
     [HarmonyPatch(typeof(WeaponSystemCIWS), nameof(WeaponSystemCIWS.OnFixedUpdate))]
     internal static class FiringLoop
     {
+        private static void Postfix(WeaponSystemCIWS __instance) => CiwsMountState.Settle(__instance);
+
         internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions,
             MethodBase original, ILGenerator generator)
         {

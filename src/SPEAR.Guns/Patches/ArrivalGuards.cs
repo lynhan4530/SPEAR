@@ -42,9 +42,9 @@ namespace SPEAR.Guns
             // A closing target shortens the recomputed cutoff. Keep the original outbound interval.
             Before(b, cutoff - 2, new(Ldarg_0), Hook(nameof(CiwsMountState.PendingFire)),
                 new(Brtrue, b[cutoff - 3].operand));
+            DetachedArrival.Apply(b, generator);
             return b;
         }
-
     }
 
     [HarmonyPatch(typeof(WeaponSystemCIWS), nameof(WeaponSystemCIWS.InterceptAirTarget))]

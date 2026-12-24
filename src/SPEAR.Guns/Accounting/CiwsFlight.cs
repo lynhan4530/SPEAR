@@ -12,6 +12,11 @@ namespace SPEAR.Guns
         private long? _lastFire, _lastArrival;
         private object? _target;
         private double _clock;
+        internal object? Target => _target;
+        internal double TrackStart, LastTracked;
+        internal float Observed;
+        internal bool Active => _count != 0 && !Overflow;
+        internal bool Due(double now) => Active && now >= _bursts[_head].Due;
         internal bool Overflow { get; private set; }
 
         internal bool Pending(object target) => _count != 0 && ReferenceEquals(target, _target);
@@ -19,6 +24,8 @@ namespace SPEAR.Guns
         internal void Clear()
         {
             _target = null;
+            TrackStart = LastTracked = 0;
+            Observed = 0;
             _lastFire = _lastArrival = null;
             _head = _count = 0;
             Overflow = false;
@@ -46,6 +53,7 @@ namespace SPEAR.Guns
                 _bursts[(_head + _count++) % _bursts.Length] =
                     new Interval { Due = Math.Max(clock, now + travel), Remaining = grant };
             }
+            LastTracked = now;
             _lastFire = tick;
         }
 

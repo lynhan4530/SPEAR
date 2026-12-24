@@ -17,8 +17,15 @@ namespace SPEAR.Guns
         internal readonly string Ammo;
         internal readonly bool Onboard;
         private bool _authorized, _endCycle, _cool;
-        private double _seconds, _grant, _trackStart;
-        internal readonly CiwsFlight Flight = new();
+        private double _seconds, _grant;
+        internal CiwsFlight Flight { get; private set; } = new();
+        // Two previous engagements plus the current mount stream. Allocate at qualification.
+        private readonly CiwsFlight[] _tails = { new(), new() };
+        private CiwsFlight? _resolving;
+        private int _pending;
+        private long? _completed;
+        private static readonly AccessTools.FieldRef<WeaponSystemCIWS, float> Observed =
+            Field<float>("_roundsObservedAtTarget");
 
         private static AccessTools.FieldRef<WeaponSystemCIWS, T> Field<T>(string name) =>
             AccessTools.FieldRefAccess<WeaponSystemCIWS, T>(name);
@@ -243,7 +250,7 @@ namespace SPEAR.Guns
                 !ReferenceEquals(Flying(gun), target)) return age;
             var state = Find(gun);
             return state != null && state.Flight.Pending(target)
-                ? (float)Math.Max(0, GameTime.missionElapsedTime - state._trackStart) : age;
+                ? (float)Math.Max(0, GameTime.missionElapsedTime - state.Flight.TrackStart) : age;
         }
 
         // Called only after native validity, tracking and flight-clock initialization.
@@ -253,10 +260,11 @@ namespace SPEAR.Guns
             var state = Find(gun);
             if (state == null) return;
             var target = Flying(gun);
-            if (ReferenceEquals(Tracked(gun), target)) state._trackStart = TrackStart(gun);
+            state.PreserveFlight(target);
             bool overflow = state.Flight.Overflow;
             state.Flight.Track(target, GameTime.simulationTick, GameTime.missionElapsedTime,
                 travel, state._grant, Clock(gun));
+            if (ReferenceEquals(Tracked(gun), target)) state.Flight.TrackStart = TrackStart(gun);
             if (!overflow && state.Flight.Overflow)
                 GunsPlugin.Log?.LogWarning("[Guns] Arrival interval capacity exceeded. Leaving stream native.");
         }
@@ -271,6 +279,76 @@ namespace SPEAR.Guns
             if (state == null || state.Flight.Overflow) return native;
             return (float)state.Flight.Take(Flying(gun), GameTime.simulationTick,
                 GameTime.missionElapsedTime, state._rpm * state._seconds / 60);
+        }
+
+        internal void ClearFlights()
+        {
+            Flight.Clear();
+            foreach (var tail in _tails) tail.Clear();
+            _pending = 0;
+            _completed = null;
+            _resolving = null;
+        }
+
+        // Move only the ledger. Never substitute a target, clock or observation on the mount.
+        internal void PreserveFlight(ObjectBase? next)
+        {
+            if (!Flight.Active || ReferenceEquals(next, Flight.Target)) return;
+            if (_pending == _tails.Length)
+            {
+                GunsPlugin.Log?.LogWarning("[Guns] Overlap capacity reached. Native replacement for newest stream.");
+                Flight.Clear();
+                return;
+            }
+            var available = _tails[_pending];
+            _tails[_pending++] = Flight;
+            Flight = available;
+        }
+
+        internal static CiwsFlight? Detached(WeaponSystemCIWS gun) => Find(gun)?._resolving;
+
+        internal static float PriorAmount(WeaponSystemCIWS gun, CiwsFlight prior, float closingFactor)
+        {
+            var state = Find(gun);
+            if (state == null || prior != state._resolving || prior.Target == null) return 0;
+            var amount = (float)prior.Take(prior.Target, GameTime.simulationTick,
+                GameTime.missionElapsedTime, state._rpm * state._seconds / 60);
+            prior.Observed += amount / Math.Max(closingFactor, 0.05f);
+            return amount;
+        }
+
+        internal static float PriorAge(CiwsFlight prior) =>
+            (float)Math.Max(0, GameTime.missionElapsedTime - prior.TrackStart);
+
+        internal static void Settle(WeaponSystemCIWS gun)
+        {
+            var state = Find(gun);
+            if (state == null || GameTime.IsPaused() || state._completed == GameTime.simulationTick ||
+                gun._ammoForEngage?._ap == null || !(state._seconds > 0)) return;
+            state._completed = GameTime.simulationTick;
+            if (state.Flight.Active)
+            {
+                if (ReferenceEquals(Flying(gun), state.Flight.Target)) state.Flight.Observed = Observed(gun);
+                state.PreserveFlight(Burst(gun));
+            }
+            double now = GameTime.missionElapsedTime;
+            for (int i = state._pending - 1; i >= 0; --i)
+            {
+                var prior = state._tails[i];
+                var target = (ObjectBase)prior.Target!;
+                if (prior.Active && now - prior.LastTracked < 20 &&
+                    target != null && !target.IsDestroyed && !target._externalDestructionNotified)
+                {
+                    if (!prior.Due(now)) continue;
+                    state._resolving = prior;
+                    try { Resolve(gun, true); }
+                    finally { state._resolving = null; }
+                    if (prior.Active && target != null && !target.IsDestroyed && !target._externalDestructionNotified) continue;
+                }
+                prior.Clear();
+                state._tails[i] = state._tails[--state._pending];
+                state._tails[state._pending] = prior;
+            }
         }
 
         // Native damage cleanup returns before attachment.update and arrivals. Advance existing fire once.
