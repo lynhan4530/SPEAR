@@ -485,11 +485,16 @@ namespace DynamicEwMod.UI
 
             if (!friendlyActive)
             {
+                _gearOpen = false;
+                SetVisibility(_gearBtn, Visibility.Collapsed);
+                SetVisibility(_gearPopover, Visibility.Collapsed);
+                SyncGearButtonVisual();
                 SetVisibility(_placeholderCard, Visibility.Visible);
                 SetVisibility(_consoleStack, Visibility.Collapsed);
                 return;
             }
 
+            SetVisibility(_gearBtn, Visibility.Visible);
             SetVisibility(_placeholderCard, Visibility.Collapsed);
             SetVisibility(_consoleStack, Visibility.Visible);
 
@@ -1152,7 +1157,6 @@ namespace DynamicEwMod.UI
             {
                 string hdr = string.IsNullOrEmpty(tgName) ? $"TASK GROUP ({_tgRosterScratch.Count})" : $"{tgName.ToUpperInvariant()} ({_tgRosterScratch.Count})";
                 SetText(_tgRosterLabel, hdr);
-                double now = GameTime.missionElapsedTime;
                 for (int i = 0; i < MaxTaskGroupChips; i++)
                 {
                     RosterChipSlot slot = _tgChipPool[i];
@@ -1160,8 +1164,10 @@ namespace DynamicEwMod.UI
                     {
                         ObjectBase s = _tgRosterScratch[i];
                         bool isSelected = ReferenceEquals(s, _unit);
-                        bool emcon = EwUnitStateManager.IsUnitEmconCommanded(s);
-                        bool jammed = EwUnitStateManager.TryGetTelemetry(s.UniqueID, out var st) && st.IsCurrentlyJammed(now);
+                        float shipRangeNm = GetActiveSearchRangeNm(s, out _, out SensorSystemRadar sRad, out RadarEwProfile sProf);
+                        bool emcon = EwUnitStateManager.IsUnitEmconCommanded(s) || shipRangeNm <= 0.5f;
+                        bool jammed = !emcon && EwUnitStateManager.EvaluateLiveIncomingJammers(
+                            s, sRad, in sProf, out _, out _, out _, out _, out _);
                         string tag = jammed ? "JAM" : (emcon ? "EMC" : "OK");
                         int stateKey = (isSelected ? 1 : 0) | (emcon ? 2 : 0) | (jammed ? 4 : 0);
                         UpdateRosterChip(slot, s, tag,
@@ -2653,6 +2659,11 @@ namespace DynamicEwMod.UI
                 int pitbulls = 0;
                 int maws = 0;
                 int liveCount = 0;
+                int extraRadars = 0;
+                int extraLocks = 0;
+                int extraLaunches = 0;
+                int extraPitbulls = 0;
+                int extraMaws = 0;
 
                 for (int i = 0; i < _interceptScratch.Count; i++)
                 {
@@ -2672,15 +2683,16 @@ namespace DynamicEwMod.UI
                     if (HasLiveInterceptForRadar(rw.SourceRadar))
                         continue;
                     liveCount++;
-                    if (rw.State == WarningThreatState.Lock) locks++;
-                    else if (rw.State == WarningThreatState.Launch) launches++;
+                    extraRadars++;
+                    if (rw.State == WarningThreatState.Lock) { locks++; extraLocks++; }
+                    else if (rw.State == WarningThreatState.Launch) { launches++; extraLaunches++; }
                 }
 
                 for (int i = 0; i < _tracklessScratch.Count; i++)
                 {
                     WarningThreatState st = _tracklessScratch[i].State;
-                    if (st == WarningThreatState.Pitbull) { pitbulls++; liveCount++; }
-                    else if (st == WarningThreatState.MawsPlume) { maws++; liveCount++; }
+                    if (st == WarningThreatState.Pitbull) { pitbulls++; extraPitbulls++; liveCount++; }
+                    else if (st == WarningThreatState.MawsPlume) { maws++; extraMaws++; liveCount++; }
                 }
 
                 _tmpSb.Clear();
@@ -2712,7 +2724,7 @@ namespace DynamicEwMod.UI
                 string tip = (!hasRf && hasMaws)
                     ? "Click to open ELINT log (MAWS equipped)."
                     : (receiverActive
-                        ? $"{EwElintWindow.Summary(_unit, tier, reception, _interceptScratch, pitbulls, maws, 0, locks, launches)}\nClick to open ELINT panel."
+                        ? $"{EwElintWindow.Summary(_unit, tier, reception, _interceptScratch, extraPitbulls, extraMaws, extraRadars, extraLocks, extraLaunches)}\nClick to open ELINT panel."
                         : "Receiver inactive. Click to open ELINT history.");
                 if (!string.Equals(_lastEsmTip, tip, StringComparison.Ordinal))
                 {
