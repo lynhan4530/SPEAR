@@ -25,6 +25,7 @@ See the [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url] for full
 [*][b]Unsubscribe / disable the 4 deprecated standalone mods[/b] ([i]SP_DynamicRCS[/i], [i]DynamicIR[/i], [i]CEC_mod[/i], [i]DynamicEW[/i]) — SPEAR replaces all four and migrates your settings automatically.
 [*]Restart [i]Sea Power[/i] cleanly after changing load order.
 [/list]
+[b]Load Order:[/b] Does not matter (SPEAR has zero .ini overrides and waits for Keel to finish loading all other mods), though it is best at the end of order.
 
 [img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/sec_03_compatibility.png[/img]
 [img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/warn_incompatible.png[/img]
