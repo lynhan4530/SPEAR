@@ -309,7 +309,13 @@ namespace DynamicRcsMod.UI
 
         private static void DrawAircraftTelemetry(UnitRcsProfile p)
         {
-            string stealthTag = p.IsStealthAirframe ? "<color=lime>STEALTH</color>" : "<color=yellow>NON-STEALTH</color>";
+            string stealthTag = p.IsStealthAirframe
+                ? (p.StealthShape == StealthShapeClass.TaillessVlo
+                    ? "<color=lime>STEALTH (Tailless)</color>"
+                    : "<color=lime>STEALTH (Tailed)</color>")
+                : (p.StealthShape == StealthShapeClass.ReducedLo
+                    ? "<color=cyan>REDUCED-LO</color>"
+                    : "<color=yellow>NON-STEALTH</color>");
             string baselineSource = p.UsedCuratedBaseline ? "Curated Table" : "Heuristic Fallback";
 
             GUILayout.Label($"<b>Unit:</b> {p.DisplayName} (<color=silver>{p.IniName}</color>)");
@@ -416,14 +422,18 @@ namespace DynamicRcsMod.UI
                 string friendlyTag = p.LastHitWasFriendly ? " <color=yellow>[Friendly]</color>" : string.Empty;
                 string observerPrefix = observerName != null ? $"{observerName}{friendlyTag}  |  " : string.Empty;
 
+                string bandLabel = RcsBandMath.FormatBandLabel(p.LastRadarBand);
+                string bandTag = p.LastBandUsedUpstream
+                    ? $"{bandLabel} ×{p.LastBandFactor:0.##} <color=yellow>(Upstream)</color>"
+                    : $"{bandLabel} ×{p.LastBandFactor:0.##}";
                 GUILayout.Label($"<b>Last Radar Hit ({p.LastEvalSource}):</b> {observerPrefix}{hitAge:0.0}s ago");
                 if (isShip)
                 {
-                    GUILayout.Label($"<b>Horizontal Aspect:</b> {aspectLabel} {p.LastAzimuthDeg:0.#}°  |  Band×={p.LastBandFactor:0.##}");
+                    GUILayout.Label($"<b>Horizontal Aspect:</b> {aspectLabel} {p.LastAzimuthDeg:0.#}°  |  <b>Band:</b> {bandTag}");
                 }
                 else
                 {
-                    GUILayout.Label($"<b>Aspect:</b> {aspectLabel} {p.LastAzimuthDeg:0.#}°  |  Bank/El={p.LastBankOrElevDeg:0.#}°  |  Band×={p.LastBandFactor:0.##}");
+                    GUILayout.Label($"<b>Aspect:</b> {aspectLabel} {p.LastAzimuthDeg:0.#}°  |  Bank/El={p.LastBankOrElevDeg:0.#}°  |  <b>Band:</b> {bandTag}");
                 }
                 GUILayout.Label($"<b>Final Echo RCS:</b> <color=cyan><b>{FormatRcs(p.LastFinalRcs)} m²</b></color>  (vs Vanilla {FormatRcs(vanillaRef)} m²: {rangeMult:0.##}× range)");
             }
@@ -481,6 +491,7 @@ namespace DynamicRcsMod.UI
             changed |= DrawToggle(DynamicRcsConfig.EnableBayDoorBloom, "Internal Bay-Door Bloom (5s min)");
             changed |= DrawToggle(DynamicRcsConfig.Enable3DAspectAndBankGlint, "3D Wing-Bank Glint & Tail Exhaust");
             changed |= DrawToggle(DynamicRcsConfig.EnableFcrAspectRealism, "FCR & AESA Launch Aspect Realism");
+            changed |= DrawToggle(DynamicRcsConfig.EnableFrequencyBandRcs, "Radar Frequency-Band RCS (VHF/UHF/L vs X)");
             changed |= DrawToggle(DynamicRcsConfig.EnableMissilePlumeRcs, "Missile Rocket Motor Plume RCS");
             bool vesselAspectChanged = DrawToggle(DynamicRcsConfig.EnableVesselAspectRealism, "Surface Ship Horizontal Aspect & Bow Fix");
             if (vesselAspectChanged)
