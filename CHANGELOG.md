@@ -1,5 +1,19 @@
 # SPEAR changelog
 
+## 0.27.0.0 — Radar Frequency-Band RCS Scaling & F10 Menu Placement (`Closes #48`, PR #50)
+
+- Added **native radar frequency-band RCS scaling** in `SPEAR.RCS` so clean stealth and reduced-LO airframes respond realistically to **VHF / UHF / L-band / S / C** radars vs. **X / Ku / K / Ka** baselines (`1.0×`), while yielding cleanly to upstream low-band multipliers (such as Pacific 2027's `BandRcsPatch`) without double-multiplying:
+  - Added pure zero-GC `SPEAR.Core.RcsBandMath` and `StealthShapeClass` (`None`, `ReducedLo`, `TailedVlo`, `TaillessVlo`):
+    - **Tailed VLO** (`F-22`, `F-35`, `J-20`, `J-35`, `Su-57`): `C 1.25×`, `S 2.0×`, `L 4.5×`, `UHF 12.0×`, `VHF 25.0×`.
+    - **Tailless / flying-wing VLO** (`B-2`, `B-21`, `J-36`, `J-50`): `C 1.10×`, `S 1.35×`, `L 2.2×`, `UHF 4.0×`, `VHF 6.5×`.
+    - **Reduced-LO 4.5-gen** (`F/A-18E/F`, `Rafale`, `Typhoon`, `F-16V/CM`, `EA-18G`, `J-10C`, `F-2A`): `C 1.05×`, `S 1.15×`, `L 1.35×`, `UHF 1.6×`, `VHF 1.8×`.
+    - **Conventional (`None`), ships, missiles:** `1.0×` across all bands.
+  - Added `StealthShape` as column 9 in `data/rcs_tables/aircraft_clean_baselines.csv` (with built-in defaults and whole-word `RAM` fallback inference for legacy 8-column CSVs).
+  - Captured `Globals.Frequency` in `RadarEchoAndAspectPatches` (`createRadarEcho`) and from `SensorSystemRadar` in `FireControlAspectPatches` (5-param `GetFCRDetectionRange`), applying band scaling **only** to `clean3D` (`clean3D * bandFactor + extBase + bayBloom`) so external stores and open weapon bays are never skewed.
+  - Added live `EnableFrequencyBandRcs` toggle (default `true`), `STEALTH (Tailless/Tailed)` / `REDUCED-LO` badge, and active `Band:` readout (`(Upstream)` when yielding) in `Ctrl+Shift+F9`.
+  - Moved the **F10 → SPEAR** button from Row 7 Col 4 (`399, 260`, which collided with `Map Loading` on Sea Power `stable`) to Row 3 Col 5 (`495, 120`), empty on both `default` and `stable`.
+  - Verified via `scripts\test-offline.ps1` (`Core` incl. `CheckRcsBandMath` 0 B hot loop & CSV schema, `Radar` 382/382, `Seeker`, `IR`, `EW`, `CEC` 28/28, Python QA 29/29, 0 domain-naming leaks) and live QA on Sea Power `stable` (`usn_e-2d` APY-9 UHF sweep of clean `F-35C` at `29.1°` nose → `UHF-Band ×12`, `0.0016 m²`, `1.79× range`).
+
 ## 0.26.0.0 — Unit Reference Stat Cards & Sensor Info Parity (`Refs #26`, PR #42)
 
 - Added **Stage 4 Native Unit Reference Stat Cards & Live Sensor Info Parity** for all 7 active pillars (`RCS`, `IR`, `CEC`, `EW`, `Radar`, `Seeker`, `CIC`) with zero `.ini` modifications across Vanilla and Workshop content ([internal spec](docs/internal/Shared/UNIT_REFERENCE.md), [player guide](https://github.com/lynhan4530/SPEAR/wiki/Unit-Reference)):
