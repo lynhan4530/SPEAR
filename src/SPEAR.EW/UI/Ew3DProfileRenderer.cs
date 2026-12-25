@@ -193,6 +193,7 @@ namespace DynamicEwMod.UI
             // Friendly-only gate: never inspect or render enemy equipment/private state.
             if (unit == null || unit.IsDestroyed || !unit.IsPlayerObject)
             {
+                _axisMaxNm = _autoRangeScale ? 40f : Mathf.Clamp(_manualRangeNm, 25f, 300f);
                 _isPlayerUnit = true;
                 _isAircraftMode = false;
                 _badgeText = "No Unit Selected";

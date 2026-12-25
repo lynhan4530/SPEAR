@@ -1336,7 +1336,7 @@ namespace DynamicEwMod.UI
 
         private static bool IsBoxFocused(TextBox box)
         {
-            return IsAlive(box) && box.IsKeyboardFocused;
+            return IsAlive(box) && box.IsKeyboardFocusWithin;
         }
 
         private static Border BuildTableHeader()

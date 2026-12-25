@@ -132,6 +132,42 @@ namespace DynamicEwMod.UI
                 return;
 
             TabSlot slot = _slots[idx];
+            IEwDrawerPanelView oldView = slot.View;
+            if (oldView != null && !ReferenceEquals(oldView, view))
+            {
+                if (_state.IsPinned(tab) || slot.PinnedWindow != null)
+                    DockTab(tab, openInDrawer: false);
+
+                if (!NoesisTeardown.InProgress)
+                {
+                    if (_mountedDockedTab == tab)
+                    {
+                        UnmountDockedContentOnly(tab);
+                        _mountedDockedTab = null;
+                    }
+                    DetachElement(oldView.Root);
+                    DetachElement(oldView.HeaderExtraTools);
+                }
+
+                try
+                {
+                    oldView.OnHiddenOrDetached();
+                }
+                catch
+                {
+                    // Old view cleanup must not block registering the replacement view.
+                }
+
+                try
+                {
+                    oldView.DisposeView();
+                }
+                catch
+                {
+                    // Dispose best-effort when replacing a view.
+                }
+            }
+
             slot.Registered = view != null;
             if (!string.IsNullOrEmpty(title))
                 slot.Title = title;
@@ -165,10 +201,17 @@ namespace DynamicEwMod.UI
                 {
                     ResetMission();
                 }
-                else if (IsAlive(_drawerRoot) && _drawerRoot.Visibility != Visibility.Collapsed)
+                else
                 {
-                    _drawerRoot.Visibility = Visibility.Collapsed;
-                    SetPinnedWindowsVisibility(Visibility.Collapsed);
+                    bool wasVisible = !_wasHidden || (IsAlive(_drawerRoot) && _drawerRoot.Visibility != Visibility.Collapsed);
+                    if (IsAlive(_drawerRoot) && _drawerRoot.Visibility != Visibility.Collapsed)
+                        _drawerRoot.Visibility = Visibility.Collapsed;
+                    if (wasVisible)
+                    {
+                        SetPinnedWindowsVisibility(Visibility.Collapsed);
+                        if (!NoesisTeardown.InProgress)
+                            NotifyOpenViewsHidden();
+                    }
                 }
                 _wasInMission = !leftMission;
                 _wasHidden = true;
@@ -201,6 +244,7 @@ namespace DynamicEwMod.UI
                 {
                     _drawerRoot.Visibility = Visibility.Collapsed;
                     SetPinnedWindowsVisibility(Visibility.Collapsed);
+                    NotifyOpenViewsHidden();
                     _wasHidden = true;
                 }
                 UpdateDiagnosticStatus(force: false);
@@ -225,13 +269,17 @@ namespace DynamicEwMod.UI
 
             ObjectBase selectedUnit = GetSelectedUnit();
             int selectedUnitId = selectedUnit != null ? selectedUnit.UniqueID : 0;
+            bool isPlayerAircraft = IsPlayerAircraft(selectedUnit);
             bool selectionChanged = !_hasSelectionSnapshot || selectedUnitId != _lastSelectedUnitId || !ReferenceEquals(selectedUnit, _lastSelectedUnit);
-            if (selectionChanged)
+            if (selectionChanged || (!isPlayerAircraft && _state.DockedTab == EwDrawerTab.Orbit))
             {
-                _hasSelectionSnapshot = true;
-                _lastSelectedUnit = selectedUnit;
-                _lastSelectedUnitId = selectedUnitId;
-                _state.OnSelectionChanged(IsPlayerAircraft(selectedUnit));
+                if (selectionChanged)
+                {
+                    _hasSelectionSnapshot = true;
+                    _lastSelectedUnit = selectedUnit;
+                    _lastSelectedUnitId = selectedUnitId;
+                }
+                _state.OnSelectionChanged(isPlayerAircraft);
                 _refreshAccumulator = RefreshIntervalSeconds;
             }
 
@@ -402,11 +450,14 @@ namespace DynamicEwMod.UI
                 SeapowerUI.Window win = slot.PinnedWindow;
                 if (win != null)
                 {
-                    if (IsAlive(win))
+                    if (!NoesisTeardown.InProgress && IsAlive(win) && !win.Maximized)
                     {
-                        float w = win.ActualWidth > 1f ? win.ActualWidth : win.Width;
-                        float h = win.ActualHeight > 1f ? win.ActualHeight : win.Height;
-                        _state.SavePinnedSize(tab, w, h);
+                        float actualW = win.ActualWidth;
+                        float actualH = win.ActualHeight;
+                        float w = IsPositiveFinite(actualW) && actualW > 1f ? actualW : win.Width;
+                        float h = IsPositiveFinite(actualH) && actualH > 1f ? actualH : win.Height;
+                        if (IsPositiveFinite(w) && IsPositiveFinite(h))
+                            _state.SavePinnedSize(tab, w, h);
                     }
 
                     DetachViewFromPinnedWindow(slot);
@@ -1312,6 +1363,32 @@ namespace DynamicEwMod.UI
                 slot.RailText.Foreground = fg;
 
             EwUiPrimitives.AttachTooltip(slot.RailButton, slot.Title, GetRailTooltipBody(slot.Tab, enabled, placement == EwTabPlacement.Pinned));
+        }
+
+        private static void NotifyOpenViewsHidden()
+        {
+            if (NoesisTeardown.InProgress)
+                return;
+
+            for (int i = 0; i < TabCount; i++)
+            {
+                TabSlot slot = _slots[i];
+                if (_state.GetPlacement(slot.Tab) == EwTabPlacement.Closed || slot.View == null)
+                    continue;
+                try
+                {
+                    slot.View.OnHiddenOrDetached();
+                }
+                catch
+                {
+                    // View cleanup must never block hiding the drawer.
+                }
+            }
+        }
+
+        private static bool IsPositiveFinite(float value)
+        {
+            return value > 0f && !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private static void SetPinnedWindowsVisibility(Visibility visibility)

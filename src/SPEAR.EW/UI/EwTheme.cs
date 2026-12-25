@@ -47,7 +47,19 @@ namespace DynamicEwMod.UI
                 _appResourcesResolved = false;
             }
 
-            if (_appResourcesResolved && !IsDisposed(PanelBg) && !IsDisposed(HeaderBg) && !IsDisposed(SandActive))
+            bool panelDisposed = IsDisposed(PanelBg);
+            bool headerDisposed = IsDisposed(HeaderBg);
+            bool sandDisposed = IsDisposed(SandActive);
+            if (panelDisposed)
+                PanelBg = MakeBrush(245, 0x24, 0x22, 0x23);
+            if (headerDisposed)
+                HeaderBg = MakeBrush(255, 0x1A, 0x19, 0x1A);
+            if (sandDisposed)
+                SandActive = MakeBrush(255, 0xEC, 0xC5, 0x89);
+            if (panelDisposed || headerDisposed || sandDisposed)
+                _appResourcesResolved = false;
+
+            if (_appResourcesResolved)
                 return;
 
             ResourceDictionary appResources = null;
@@ -63,10 +75,17 @@ namespace DynamicEwMod.UI
             if (appResources == null)
                 return;
 
-            PanelBg = TryResolveBrush(appResources, "Brush.Window.Background") ?? PanelBg;
-            HeaderBg = TryResolveBrush(appResources, "Brush.Window.BackgroundDark") ?? HeaderBg;
-            SandActive = TryResolveBrush(appResources, "Brush.Glyph.Highlight") ?? SandActive;
-            _appResourcesResolved = true;
+            Brush resolvedPanel = TryResolveBrush(appResources, "Brush.Window.Background");
+            Brush resolvedHeader = TryResolveBrush(appResources, "Brush.Window.BackgroundDark");
+            Brush resolvedSand = TryResolveBrush(appResources, "Brush.Glyph.Highlight");
+            if (resolvedPanel != null)
+                PanelBg = resolvedPanel;
+            if (resolvedHeader != null)
+                HeaderBg = resolvedHeader;
+            if (resolvedSand != null)
+                SandActive = resolvedSand;
+
+            _appResourcesResolved = resolvedPanel != null || resolvedHeader != null || resolvedSand != null;
         }
 
         private static void InitializeFallbacks()

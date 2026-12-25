@@ -99,6 +99,8 @@ namespace DynamicEwMod.UI
         private bool _stateInitialized;
         private int _lastUnitId;
         private int _lastGroupKey;
+        private string _lastBaseFlightName;
+        private int _lastMemberCount = -1;
         private string _lastFlightTitle;
         private bool _lastPlaceholderVisible;
         private string _lastPlaceholderMsg;
@@ -689,6 +691,7 @@ namespace DynamicEwMod.UI
                 EwUiPrimitives.SetButtonState(_startBtn, active ? EwButtonTone.Green : EwButtonTone.SandActive, _startLabel, _startIcon);
 
                 bool canCancel = pickingAny || active || armed;
+                _cancelBtn.IsEnabled = canCancel;
                 EwUiPrimitives.SetButtonState(_cancelBtn, canCancel ? EwButtonTone.Red : EwButtonTone.Inactive);
                 if (pickingAny)
                 {
@@ -934,6 +937,15 @@ namespace DynamicEwMod.UI
         private string BuildFlightTitle(Aircraft ac, int memberCount)
         {
             string name = ac.DisplayNameShort ?? "AIRCRAFT";
+            if (memberCount == _lastMemberCount &&
+                string.Equals(name, _lastBaseFlightName, StringComparison.Ordinal) &&
+                _lastFlightTitle != null)
+            {
+                return _lastFlightTitle;
+            }
+
+            _lastBaseFlightName = name;
+            _lastMemberCount = memberCount;
             if (memberCount > 1)
             {
                 _tmpSb.Clear();

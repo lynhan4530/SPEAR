@@ -424,7 +424,7 @@ namespace DynamicEwMod.UI
             {
                 int texY = Ew3DProfileRenderer.PlotBottom + (int)((Ew3DProfileRenderer.PlotTop - Ew3DProfileRenderer.PlotBottom) * (g / 4f));
                 string altLbl = g == 0 ? "Sea" : $"{(_renderer.AxisMaxFt * (g / 4f)) / 1000f:0}k";
-                PlaceCanvasLabel(_altTicks[g], Ew3DProfileRenderer.PlotLeft - 5f, texY + 6f, altLbl, Ew3DProfileRenderer.ColTextMuted, alignRight: true);
+                PlaceCanvasLabel(_altTicks[g], Ew3DProfileRenderer.PlotLeft - 6f, texY + 6f, altLbl, Ew3DProfileRenderer.ColTextMuted, alignRight: true, boxWidth: Ew3DProfileRenderer.PlotLeft - 6f);
             }
 
             // Range ticks
@@ -488,7 +488,7 @@ namespace DynamicEwMod.UI
             SetCell(_cell3Title, _cell3Value, "GEOMETRY", _renderer.Cell3Label, _renderer.Cell3Value, _renderer.Cell3Color);
         }
 
-        private void PlaceCanvasLabel(TextBlock tb, float texX, float texY, string text, Color32 col, bool alignRight)
+        private void PlaceCanvasLabel(TextBlock tb, float texX, float texY, string text, Color32 col, bool alignRight, float boxWidth = 0f)
         {
             SetText(tb, text);
             tb.Foreground = GetBrush(col);
@@ -496,13 +496,17 @@ namespace DynamicEwMod.UI
             Canvas.SetTop(tb, canvasTop);
             if (alignRight)
             {
-                tb.Width = 180f;
+                float width = boxWidth > 0f ? boxWidth : 180f;
+                float left = texX - width;
+                if (left < 0f)
+                    left = 0f;
+                tb.Width = width;
                 tb.TextAlignment = Noesis.TextAlignment.Right;
-                Canvas.SetLeft(tb, texX - 180f);
+                Canvas.SetLeft(tb, left);
             }
             else
             {
-                tb.Width = 220f;
+                tb.Width = boxWidth > 0f ? boxWidth : 220f;
                 tb.TextAlignment = Noesis.TextAlignment.Left;
                 Canvas.SetLeft(tb, texX);
             }
