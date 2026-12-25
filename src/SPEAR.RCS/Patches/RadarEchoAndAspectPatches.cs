@@ -4,6 +4,7 @@ using System.Reflection;
 using DynamicRcsMod.Core;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Core;
 using UnityEngine;
 
 namespace DynamicRcsMod.Patches
@@ -21,6 +22,26 @@ namespace DynamicRcsMod.Patches
 
         [ThreadStatic]
         public static ObjectBase ObserverUnit;
+
+        [ThreadStatic]
+        public static RfBand EvalBand;
+
+        public static RfBand FrequencyToRfBand(Globals.Frequency freq)
+        {
+            switch (freq)
+            {
+                case Globals.Frequency.VHF_Band: return RfBand.Vhf;
+                case Globals.Frequency.UHF_Band: return RfBand.Uhf;
+                case Globals.Frequency.L_Band: return RfBand.L;
+                case Globals.Frequency.S_Band: return RfBand.S;
+                case Globals.Frequency.C_Band: return RfBand.C;
+                case Globals.Frequency.X_Band: return RfBand.X;
+                case Globals.Frequency.Ku_Band: return RfBand.Ku;
+                case Globals.Frequency.K_Band: return RfBand.K;
+                case Globals.Frequency.Ka_Band: return RfBand.Ka;
+                default: return RfBand.Unknown;
+            }
+        }
     }
 
     /// <summary>
@@ -55,9 +76,10 @@ namespace DynamicRcsMod.Patches
             }
 
             [HarmonyPriority(Priority.First)]
-            private static void Prefix(Vector3 sourcePosition, ref bool ignoreAspect)
+            private static void Prefix(Vector3 sourcePosition, Globals.Frequency frequency, ref bool ignoreAspect)
             {
                 RadarEvalContext.Depth++;
+                RadarEvalContext.EvalBand = RadarEvalContext.FrequencyToRfBand(frequency);
                 if (FcrEvalContext.Depth > 0)
                 {
                     RadarEvalContext.TrueSensorPos = FcrEvalContext.TrueSensorPos;
@@ -83,7 +105,10 @@ namespace DynamicRcsMod.Patches
                     RadarEvalContext.Depth--;
 
                 if (RadarEvalContext.Depth == 0)
+                {
                     RadarEvalContext.ObserverUnit = null;
+                    RadarEvalContext.EvalBand = RfBand.Unknown;
+                }
             }
         }
 
@@ -125,7 +150,8 @@ namespace DynamicRcsMod.Patches
                     __result._rcs,
                     vanillaAspectRcs,
                     RadarEvalContext.EvalSource,
-                    RadarEvalContext.ObserverUnit);
+                    RadarEvalContext.ObserverUnit,
+                    RadarEvalContext.EvalBand);
 
                 __result._rcs = finalRcs;
                 __result._signalValue = finalRcs;

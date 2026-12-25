@@ -4,6 +4,7 @@ using System.Reflection;
 using DynamicRcsMod.Core;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Core;
 using UnityEngine;
 
 namespace DynamicRcsMod.Patches
@@ -123,13 +124,17 @@ namespace DynamicRcsMod.Patches
                     return;
 
                 float vanillaMax = targetObject._sensorData != null ? targetObject._sensorData._maxRCS : rcs;
+                RfBand radarBand = radarSystem._radar?._rp != null
+                    ? RadarEvalContext.FrequencyToRfBand(radarSystem._radar._rp._frequency)
+                    : RfBand.Unknown;
                 rcs = DynamicRcsManager.EvaluateDynamicRcs(
                     targetObject,
                     sourcePosition,
                     rcs,
                     vanillaMax,
                     "FCR Targeting",
-                    radarSystem._baseObject);
+                    radarSystem._baseObject,
+                    radarBand);
             }
         }
     }

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using SeaPower;
+using SPEAR.Core;
 using UnityEngine;
 
 namespace DynamicRcsMod.Core
@@ -417,6 +418,7 @@ namespace DynamicRcsMod.Core
                 profile.CleanNoseRcs = preserveStealthIni ? vanillaMin : rule.CleanNoseRcs;
                 profile.CleanBroadsideRcs = preserveStealthIni ? vanillaMax : rule.CleanBroadsideRcs;
                 profile.IsStealthAirframe = rule.IsStealthAirframe;
+                profile.StealthShape = rule.StealthShape;
                 profile.TailAspectMultiplier = rule.TailMultiplier;
                 profile.EmptyPylonPairRcs = rule.EmptyPylonPairRcs;
                 profile.UsedCuratedBaseline = !preserveStealthIni;
@@ -433,6 +435,7 @@ namespace DynamicRcsMod.Core
 
             profile.UsedCuratedBaseline = false;
             profile.IsStealthAirframe = looksStealth;
+            profile.StealthShape = looksStealth ? StealthShapeClass.TailedVlo : StealthShapeClass.None;
             profile.TailAspectMultiplier = looksStealth
                 ? 1.75f
                 : (isHelo ? 1.25f : (isLargeOrSupport ? 1.20f : DynamicRcsConfig.TailAspectMultiplier?.Value ?? 1.8f));
@@ -642,7 +645,8 @@ namespace DynamicRcsMod.Core
             float incomingRcs,
             float vanillaAspectRcs,
             string evalSource,
-            ObjectBase observerUnit = null)
+            ObjectBase observerUnit = null,
+            RfBand radarBand = RfBand.Unknown)
         {
             if (DynamicRcsConfig.EnableMod?.Value == false || target == null)
                 return incomingRcs;
@@ -652,12 +656,12 @@ namespace DynamicRcsMod.Core
 
             if (target is Missile missileTarget)
             {
-                return EvaluateMissileRcs(missileTarget, trueSensorPos, incomingRcs, vanillaAspectRcs, evalSource, observerUnit);
+                return EvaluateMissileRcs(missileTarget, trueSensorPos, incomingRcs, vanillaAspectRcs, evalSource, observerUnit, radarBand);
             }
 
             if (target is Vessel vesselTarget)
             {
-                return EvaluateVesselRcs(vesselTarget, trueSensorPos, incomingRcs, vanillaAspectRcs, evalSource, observerUnit);
+                return EvaluateVesselRcs(vesselTarget, trueSensorPos, incomingRcs, vanillaAspectRcs, evalSource, observerUnit, radarBand);
             }
 
             if (!(target is Aircraft || target is Helicopter))
@@ -670,12 +674,21 @@ namespace DynamicRcsMod.Core
                     return incomingRcs;
             }
 
-            // Preserve any low-band scaling injected by Pacific 2027 BandRcsPatch (Priority.First/Normal)
-            float bandFactor = 1.0f;
+            // Preserve any low-band scaling injected by upstream mods (e.g., Pacific 2027 BandRcsPatch);
+            // otherwise apply SPEAR's native frequency-band multiplier to the clean airframe only.
+            float upstreamBandFactor = 1.0f;
             if (vanillaAspectRcs > 1e-6f && incomingRcs > 0f)
             {
-                bandFactor = Mathf.Clamp(incomingRcs / vanillaAspectRcs, 0.01f, 10000f);
+                upstreamBandFactor = Mathf.Clamp(incomingRcs / vanillaAspectRcs, 0.01f, 10000f);
             }
+
+            bool enableNativeBand = DynamicRcsConfig.EnableFrequencyBandRcs?.Value != false;
+            float bandFactor = RcsBandMath.ResolveEffectiveBandFactor(
+                upstreamBandFactor,
+                enableNativeBand,
+                profile.StealthShape,
+                radarBand,
+                out bool usedUpstreamBand);
 
             Transform t = target.getTransform();
             Vector3 toTarget = t.position - trueSensorPos;
@@ -743,6 +756,8 @@ namespace DynamicRcsMod.Core
                     : Mathf.Lerp(profile.VanillaMinRcs, profile.VanillaMaxRcs, tAz);
                 profile.LastIncomingRcs = incomingRcs;
                 profile.LastBandFactor = bandFactor;
+                profile.LastRadarBand = radarBand;
+                profile.LastBandUsedUpstream = usedUpstreamBand;
                 profile.LastFinalRcs = finalRcs;
                 profile.LastAzimuthDeg = Mathf.Acos(absFwd) * Mathf.Rad2Deg;
                 profile.LastBankOrElevDeg = elevDeg;
@@ -1088,7 +1103,8 @@ namespace DynamicRcsMod.Core
             float incomingRcs,
             float vanillaAspectRcs,
             string evalSource,
-            ObjectBase observerUnit)
+            ObjectBase observerUnit,
+            RfBand radarBand)
         {
             if (!Profiles.TryGetValue(missile.UniqueID, out UnitRcsProfile profile))
             {
@@ -1102,6 +1118,7 @@ namespace DynamicRcsMod.Core
             {
                 bandFactor = Mathf.Clamp(incomingRcs / vanillaAspectRcs, 0.01f, 10000f);
             }
+            bool usedUpstreamBand = Math.Abs(bandFactor - 1.0f) > RcsBandMath.UpstreamOverrideEpsilon;
 
             Transform t = missile.getTransform();
             Vector3 toTarget = t.position - trueSensorPos;
@@ -1131,6 +1148,8 @@ namespace DynamicRcsMod.Core
                 profile.LastVanillaAspectRcs = baseAspectRcs;
                 profile.LastIncomingRcs = incomingRcs;
                 profile.LastBandFactor = bandFactor;
+                profile.LastRadarBand = radarBand;
+                profile.LastBandUsedUpstream = usedUpstreamBand;
                 profile.LastFinalRcs = finalRcs;
                 profile.LastAzimuthDeg = Mathf.Acos(absFwd) * Mathf.Rad2Deg;
                 profile.LastBankOrElevDeg = 0f;
@@ -1437,7 +1456,8 @@ namespace DynamicRcsMod.Core
             float incomingRcs,
             float vanillaAspectRcs,
             string evalSource,
-            ObjectBase observerUnit)
+            ObjectBase observerUnit,
+            RfBand radarBand)
         {
             if (!Profiles.TryGetValue(vessel.UniqueID, out UnitRcsProfile profile))
             {
@@ -1451,6 +1471,7 @@ namespace DynamicRcsMod.Core
             {
                 bandFactor = Mathf.Clamp(incomingRcs / vanillaAspectRcs, 0.01f, 10000f);
             }
+            bool usedUpstreamBand = Math.Abs(bandFactor - 1.0f) > RcsBandMath.UpstreamOverrideEpsilon;
 
             float intactRcs = EvaluateVesselCoreRcs(
                 vessel,
@@ -1478,6 +1499,8 @@ namespace DynamicRcsMod.Core
                     : Mathf.Lerp(profile.VanillaMinRcs, profile.VanillaMaxRcs, 1f - Mathf.Cos(azDeg * Mathf.Deg2Rad));
                 profile.LastIncomingRcs = incomingRcs;
                 profile.LastBandFactor = bandFactor;
+                profile.LastRadarBand = radarBand;
+                profile.LastBandUsedUpstream = usedUpstreamBand;
                 profile.LastFinalRcs = finalRcs;
                 profile.LastAzimuthDeg = azDeg;
                 profile.LastBankOrElevDeg = 0f;

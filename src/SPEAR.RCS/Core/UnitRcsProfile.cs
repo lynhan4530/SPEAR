@@ -1,6 +1,7 @@
 #nullable disable
 using System.Collections.Generic;
 using SeaPower;
+using SPEAR.Core;
 
 namespace DynamicRcsMod.Core
 {
@@ -30,6 +31,7 @@ namespace DynamicRcsMod.Core
         public float CleanNoseRcs;
         public float CleanBroadsideRcs;
         public bool IsStealthAirframe;
+        public StealthShapeClass StealthShape;
         public float TailAspectMultiplier;
         public float EmptyPylonPairRcs;
         public bool UsedCuratedBaseline;
@@ -64,6 +66,8 @@ namespace DynamicRcsMod.Core
         public float LastVanillaAspectRcs;
         public float LastIncomingRcs;
         public float LastBandFactor = 1.0f;
+        public RfBand LastRadarBand = RfBand.Unknown;
+        public bool LastBandUsedUpstream;
         public float LastFinalRcs;
         public float LastAzimuthDeg;
         public float LastBankOrElevDeg;
