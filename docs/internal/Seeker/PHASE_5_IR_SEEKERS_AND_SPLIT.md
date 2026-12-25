@@ -261,6 +261,7 @@ These entries are tagged `IRHoming` in vanilla or Workshop `.ini`s but are **not
 | `IR-13` | **Shared `ChaffCloud` burst lifecycle** | Never prematurely destroy or alter `ChaffCloud` GameObject/particles in IR code so RF chaff physics remains unaffected. |
 | `IR-14` | **`DM._chaffOverride` QA contract** | `DM._chaffOverride == 1` forces spoof, `== 2` forces reject in the unified RF+IR `CheckCountermeasureLock` gate. |
 | `IR-15` | **Embedded CSV parity** | `03_IR_IIR_Seekers.csv` added to `SPEAR.Game.csproj` as `SPEAR.Seeker.Data.03_IR_IIR_Seekers.csv` and verified loaded count `== 247` in log. |
+| `IR-16` | **Burning floating-wreck tracking & cleanup guard (`#61`, `0.27.4.0`)** | `PhysicalIrFlarePatch` and `IrSunAndDircmPatch` use `SeekerKinematicsHelpers.IsIrTrackableTarget` (`SeekerKinematicsMath.IsIrTrackableTarget`) instead of raw `!IsDestroyed`, keeping IR/IIR anti-ship missiles homing on burning floating surface hulls while `_hasControl && !isSubmerged()`. `IrSeekerFloatingWreckContactPatch` postfixes `IRSeeker.createListOfPotentialContacts()` reusing `SeekerStateManager.FloatingWrecks` and the layer-10 terrain raycast; **pitfall:** always call `seeker.isInRange(wreck)` (`ObjectBase` overload), never `isInRange(Vector3)` (base stub always returns `false`). |
 
 ---
 
