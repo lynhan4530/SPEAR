@@ -88,7 +88,8 @@ namespace DynamicEwMod.Patches
             // Smooth low-frequency deterministic sinusoidal wander (zero-GC, no jitter-twitch spikes).
             float t = (float)now;
             float phase = rec.HojPhaseRad;
-            float lateralWave = Mathf.Sin(t * 0.95f + phase);
+            float latFreq = TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(isAir);
+            float lateralWave = Mathf.Sin(t * latFreq + phase);
             float verticalWave = Mathf.Cos(t * 0.72f + phase * 1.37f);
 
             float offsetMag = distUnity * Mathf.Tan(errorDeg * Mathf.Deg2Rad);

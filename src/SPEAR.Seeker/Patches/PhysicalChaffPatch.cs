@@ -306,7 +306,7 @@ namespace SPEAR.Seeker.Patches
             if (maxSeekerRangeU > 0f && distU > maxSeekerRangeU)
                 return false;
 
-            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            bool isPop = SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile);
             float chaffEdge = SeekerKinematicsMath.ComputeChaffGimbalEdgeDeg(
                 profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
             return !SeekerKinematicsMath.HasPassedCountermeasureCpa(
@@ -350,7 +350,7 @@ namespace SPEAR.Seeker.Patches
 
             ObjectBase origTarget = (rec != null ? rec.OriginalTargetBeforeChaff : null)
                 ?? missile.CurrentIntendedTargetObject;
-            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            bool isPop = SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile);
             float hardEdge = SeekerKinematicsMath.ComputeHardGimbalEdgeDeg(
                 profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
 
@@ -366,8 +366,7 @@ namespace SPEAR.Seeker.Patches
             }
             else
             {
-                Vector3 toOrig = origTarget.transform.position - missile.transform.position;
-                if (Vector3.Dot(toOrig, missile.transform.forward) <= 0f)
+                if (SeekerKinematicsHelpers.IsTargetBehindBeam(missile, origTarget, isPop))
                 {
                     shouldAbort = true;
                     abortReason = "chaff pass, target behind 90° beam";
@@ -529,7 +528,7 @@ namespace SPEAR.Seeker.Patches
         {
             IReadOnlyList<ChaffCloudEntry> active = ChaffCloudManager.ActiveClouds;
             int count = 0;
-            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            bool isPop = SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile);
             float chaffEdge = SeekerKinematicsMath.ComputeChaffGimbalEdgeDeg(
                 profile.EffectiveGimbalHalfDeg, missile._ap._seekerFOV);
             float antennaBeamHalfDeg = Mathf.Clamp(missile._ap._seekerFOV * 0.5f, 5.0f, 12.0f);
@@ -1037,9 +1036,8 @@ namespace SPEAR.Seeker.Patches
                 rec.MarkChaffPassed(lockedCloud.UniqueID);
                 __instance._seeker._lockedOnCountermeasure = null;
                 ObjectBase origCmdTarget = rec.OriginalTargetBeforeChaff;
-                bool cmdTargetPassed = origCmdTarget == null
-                    || origCmdTarget.IsDestroyed
-                    || Vector3.Dot(origCmdTarget.transform.position - __instance.transform.position, __instance.transform.forward) <= 0f;
+                bool cmdTargetPassed = !SeekerKinematicsHelpers.IsRadarTrackableTarget(origCmdTarget)
+                    || SeekerKinematicsHelpers.IsTargetBehindBeam(__instance, origCmdTarget, SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(__instance));
                 if (cmdTargetPassed)
                 {
                     SeekerKinematicsHelpers.TriggerBallisticAbort(__instance, rec, now, "CMD chaff pass, target behind 90° beam");
@@ -1065,7 +1063,7 @@ namespace SPEAR.Seeker.Patches
             }
 
             ObjectBase target = __instance.CurrentIntendedTargetObject;
-            if (target == null || target.IsDestroyed || target is ChaffCloud)
+            if (!SeekerKinematicsHelpers.IsRadarTrackableTarget(target) || target is ChaffCloud)
             {
                 rec.CentroidActive = false;
                 rec.CentroidOffsetWorld = Vector3.zero;

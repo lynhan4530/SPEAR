@@ -1,5 +1,25 @@
 # SPEAR changelog
 
+## 0.27.5.0 — AShM Terminal Tracking, Steep-Dive Horizontal Geometry, HOJ & Salvo Saturation Fixes (`Fixes #63`)
+
+- **Fixed offensive jammer self-screen leakage, DECM beam hijacking, and 16-missile salvo cap** (`SelfScreenEmconPatch.cs`, `TerminalMissileJammingPatch.cs`, `EwTerminalState.cs`, `ecm_system_profiles.csv`):
+  - `SelfScreenEmconPatch.ComputeSelfScreenNoisePower` now falls back to `EwTerminalState.ActiveSeekerMissile` when `EwEvalContext.CurrentRadar` is `null`, checking array face, 3D elevation, and `TryMatchAnyBeamForVictim` against the missile instead of leaking offensive OECM omnidirectionally into active seeker SSJ burn-through.
+  - `EvaluateDefensiveEcmTrigger` now requires `TryMatchAnyBeamForVictim` for `Offensive` and tasked `Universal` jammers so off-axis OECM pods cannot hijack terminal DECM deception.
+  - Replaced `DefendingUnitSalvoState`'s fixed 16-slot arrays with growable parallel arrays (`32 -> 512`, zero steady-state GC) so 64–256 missile saturation raids dilute DECM channels realistically.
+  - Upgraded `RJZ-XXX_DECM` (`plan_type_055_2020`) from `Deceptive` (2 ch) to `MultiBeamAESA` (3 bands, 6 ch) to match Type-055's modern DRFM suite.
+- **Paused RGPO/VGPO during passive HOJ, smoothed surface HOJ drift, dispersed wide-miss Y-splits, and honored `EnableMissileBonusNormalization`** (`TerminalEwMath.cs`, `TerminalMissileJammingPatch.cs`, `HojAndDefensiveEmconPatch.cs`):
+  - Dual-mode AShMs currently homing in passive HOJ no longer accumulate active-radar RGPO/VGPO deception or roll `SoftKilledWideMiss` until active radar burns through.
+  - Reduced surface HOJ lateral wander frequency (`0.95 -> 0.18 rad/s`) so slow-turning subsonic AShMs ride the jammer bearing smoothly instead of S-turning outside their turning radius (airborne HOJ unchanged).
+  - Replaced alternating `missileUid & 1` side selection and fixed wide-miss offset with mixed-hash side selection, deterministic per-missile miss spread (`0.85×–1.35×` clamped within safety bounds), and range-scaled ramp duration (`3.2 s` outside `2.2 nmi`, `1.4 s` close-in).
+  - `TerminalMissileJammingPatch` now respects `EwConfig.EnableMissileBonusNormalization = false` at runtime via `ResolveRuntimeAntiJammerBonus`.
+- **Fixed steep-diving hypersonic / ballistic AShM lock-drops and false behind-beam aborts** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `ActiveSeekerPropagationPatch.cs`, `PhysicalChaffPatch.cs`, `SarhAndCommandPropagationPatch.cs`, `SeekerStateManager.cs`):
+  - Added `ShouldUseHorizontalSeekerGeometry` (strictly `false` for all AAW targets; `true` for ASuW when popping up, `_ignoreHeightDifferenceForTargetDist` is set, or diving from `>= 1,500 m`) and wired it across all 7 seeker sites plus a scoped `_hasPoppedUp = true` swap around vanilla `ActiveRadarSeeker.searchForTarget()` so high-altitude ASBMs/HGVs (`plan_yj-20`, `plan_yj-17`, `DF-21D`) never lose lock at dive initiation.
+  - Added `IsTargetBehindBeam` using horizontal XZ projection for high-altitude/steep-diving ASuW missiles so nose-up glides/wobbles never trigger false `BALLISTIC ABORT` (`ConnectionLostForever`).
+- **Closed remaining ASuW floating-wreck parity gaps** (`PhysicalChaffPatch.cs`, `TvSeekerPatch.cs`):
+  - Switched `RadioCommandPhysicalChaffPatch` from raw `IsDestroyed` to `IsRadarTrackableTarget(...)`.
+  - Added `TvSeekerFloatingWreckContactPatch` on `TVSeeker.createListOfPotentialContacts()` reusing `SeekerStateManager.FloatingWrecks` for both missiles and guided bombs.
+- **Offline regression coverage** (`tests/SPEAR.EW.Tests/Program.cs`, `tests/SPEAR.Seeker.Tests/Program.cs`): added checks for `AntiJammerBonus` normalization toggle, passive HOJ RGPO pause, hash-spread wide-miss dispersion, 256-missile salvo saturation, `RJZ-XXX_DECM` tier, steep-dive horizontal geometry/beam checks, stealth corvettes (`RCS = 5..50`), and zero-GC hot paths.
+
 ## 0.27.4.0 — SARH/IR Burning-Wreck & Boresight Parity, Modern Chaff Cap, & Default-Bin Version Guard (`Fixes #61`)
 
 - **Dual-branch packaging guard, `-RebuildDefault` automation & `release/default-0.9.3` sync** (`scripts/build-package.ps1`, `src/SPEAR.Game/SPEAR.Game.csproj`, `.agents/rules/game-branches.md`, `.agents/rules/versioning.md`):
