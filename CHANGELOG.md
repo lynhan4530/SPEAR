@@ -1,5 +1,20 @@
 # SPEAR changelog
 
+## 0.27.1.0 — Missile-vs-Ship Balance & Bug Fix Suite (`Fixes #52`)
+
+- **RF passive ship chaff & Nulka recalibrated to Sea Power's logarithmic vessel RCS ladder** (`SPEAR.Core`, `SPEAR.Seeker`, `SPEAR.Game`):
+  - Added `ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm` so ship chaff (`2,200–7,500 m²`, keeping `RadarChaffMath` clutter attenuation untouched) and Nulka compete on a consistent physical X-band scale across `Meager (50)`, `Medium (100)`, `SemiLarge (1,000)`, `Large (10,000)`, and `VeryLarge (100,000)` ships, with `sqrt` bow-aspect compression on physical RCS.
+  - Lowered passive chaff decay floor (`8% → 2%`), raised ship `minMaintain` (`200 → 350 m²`), tightened `EarlyMonopulsePd` leading-edge rejection (`0.72 → 0.56`), capped terminal `1/R^4` `rangeWeightRatio` (`[0.65, 1.05]` for surface ships, `[0.50, 1.20]` airborne), added deterministic per-missile glint dispersion (`[0.72, 1.28]` keyed by `missileUid`) to eliminate `0/20` vs `20/20` salvo cliffs without multi-cloud rerolls, added `+0.8 dB` (`1.20×`) break-lock hysteresis for separated passive ship chaff (active RF repeaters & airborne targets keep `1.00×`), tightened EW stacking & pre-terminal DECM floors (`0.22 / 0.16 / 0.10 / 0.05`), and expanded passed-chaff ring buffer (`4 → 8` slots).
+  - Scaled Nulka / active RF repeaters (`2,500–95,000 m²`, ADAP `3,200–110,000 m²`) from mapped physical host RCS instead of a `12,000 m²` frigate-towering floor / `45,000 m²` carrier-shortfall cap.
+  - Wired built-in `AntiCountermeasuresBonus` into RF `ChaffRejectionScale` (external overrides still take precedence) and honored explicit `AntiCountermeasuresBonus >= 0.999` immunity for visually tracked MCLOS weapons (`wp_as-7`, `usn_agm-12b`).
+- **Ship IR decoys & IIR template matching recalibrated** (`SPEAR.Core`):
+  - Scaled `ShipIrDecoy` (`0.85–1.15`, `12 s` sustain) and `ShipMultiSpectralDecoy` (`1.45–2.05`, `18 s` sustain) onto `EvaluateVessel`'s `0.39–0.98` thermal output scale.
+  - Replaced linear multi-decoy summing with sublinear combining (`best + 0.35 × rest`) and added 2D spatial/imaging template rejection (`0.22×` on `ImagingIirAsuwLand`, `0.65×` on `DualBandIir`) for ship decoys.
+- **Fixed `SPEAR.EW` dual-mode ARM exemption bug** (`EwTableDatabase.cs`, `EwTerminalState.cs`, `DirectionalJammingPatch.GetSensorRangePrefix`):
+  - Restricted `SecondaryPassiveRadarGuidanceType=Full` ARM exemptions to known broadband ARM families (`AGM-88E/G`, `SiAW`, `Kh-31PD`, `LD-10`, etc.), restoring terminal RGPO/wide-miss jamming, Sloppy HOJ, and automated EW pod targeting on 60 affected ARH/SARH missiles (including vanilla `usn_rgm-109b`, `usn_ugm-109b`, `wp_ss-n-12`, `wp_ss-n-19`, `wp_ss-n-22`, `wp_ss-n-22b`).
+- **Fixed `SPEAR.RCS` fallback vessel stealth auto-tiering** (`RcsBandMath.cs`, `DynamicRcsManager.cs`):
+  - Added `RcsBandMath.ClassifyFallbackVesselStealthTier` so uncurated `Medium` (`100 m²`) Cold War frigates like Alvand (`1,540 t`) default to `Conventional` (`0.22` bow ratio) instead of Zumwalt-tier `Stealth` (`0.14` bow ratio).
+
 ## 0.27.0.0 — Radar Frequency-Band RCS Scaling & F10 Menu Placement (`Closes #48`, PR #50)
 
 - Added **native radar frequency-band RCS scaling** in `SPEAR.RCS` so clean stealth and reduced-LO airframes respond realistically to **VHF / UHF / L-band / S / C** radars vs. **X / Ku / K / Ka** baselines (`1.0×`), while yielding cleanly to upstream low-band multipliers (such as Pacific 2027's `BandRcsPatch`) without double-multiplying:

@@ -928,6 +928,19 @@ static void CheckRcsBandMath()
             $"Band multiplier must grow monotonically as wavelength increases for {shape}.");
     }
 
+    // Fallback vessel stealth tiering regression (#52): Medium Cold War frigates (e.g., Alvand 100 m^2 / 1,540 t)
+    // must default to Conventional (0), not Stealth (2).
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(100f, 1540f) == 0,
+        "Alvand-class Medium frigate (100 m^2, 1,540 t) must classify as Conventional.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(1000f, 4100f) == 0,
+        "Perry-class SemiLarge frigate (1,000 m^2, 4,100 t) must classify as Conventional.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(50f, 1200f) == 2,
+        "Uncurated VLO corvette (50 m^2, 1,200 t) must classify as Stealth.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(100f, 6000f) == 1,
+        "Uncurated modern LO destroyer (100 m^2, 6,000 t) must classify as ReducedLO.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(float.NaN, 1540f) == 0,
+        "NaN RCS must safely fall back to Conventional.");
+
     foreach (RfBand lowBand in new[] { RfBand.C, RfBand.S, RfBand.L, RfBand.Uhf, RfBand.Vhf })
     {
         float red = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.ReducedLo, lowBand);

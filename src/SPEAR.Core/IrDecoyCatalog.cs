@@ -199,39 +199,39 @@ namespace SPEAR.Core
                     provenance: provenance);
             }
 
-            // Modern shipboard multi-spectral broadband IR decoys
+            // Modern shipboard multi-spectral broadband IR decoys (scaled to EvaluateVessel 0.39-0.98 output)
             if (Contains(id, "ship_chaff_late") || Contains(id, "mk214") || Contains(id, "mk216") ||
                 Contains(id, "mass") || Contains(id, "omnitrap") || Contains(id, "3dds") ||
                 Contains(id, "sealem") || Contains(id, "sylena") || Contains(id, "726") ||
                 Contains(id, "pk10"))
             {
-                float peak = 4.5f;
-                if (Contains(id, "mass") || Contains(id, "omnitrap")) peak = 5.5f;
-                else if (Contains(id, "mk216") || Contains(id, "sylena") || Contains(id, "726")) peak = 5.0f;
-                else if (Contains(id, "ship_chaff_late")) peak = 4.0f;
+                float peak = 1.65f;
+                if (Contains(id, "mass") || Contains(id, "omnitrap")) peak = 2.05f;
+                else if (Contains(id, "mk216") || Contains(id, "sylena") || Contains(id, "726")) peak = 1.85f;
+                else if (Contains(id, "ship_chaff_late")) peak = 1.45f;
 
                 return new IrCountermeasureProfile(
                     IrDecoyKind.ShipMultiSpectralDecoy,
                     peakIntensity: peak,
-                    mwirShare: 0.48f,
+                    mwirShare: 0.56f,
                     riseSec: 0.45f,
-                    sustainSec: 28.0f,
-                    decaySec: 16.0f,
+                    sustainSec: 18.0f,
+                    decaySec: 12.0f,
                     dragCoeffPerSec: 0f,
                     sinkSpeedMps: 0.45f,
                     launchOffsetMeters: 100f,
                     provenance: provenance);
             }
 
-            // Legacy / bundled SRBOC / SeaGnat shipboard IR decoy proxy
-            float shipPeak = Contains(id, "ship_chaff_early") ? 2.8f : 3.4f;
+            // Legacy / bundled SRBOC / SeaGnat shipboard IR decoy proxy (scaled to EvaluateVessel 0.39-0.98 output)
+            float shipPeak = Contains(id, "ship_chaff_early") ? 0.85f : 1.15f;
             return new IrCountermeasureProfile(
                 IrDecoyKind.ShipIrDecoy,
                 peakIntensity: shipPeak,
-                mwirShare: 0.78f,
+                mwirShare: 0.82f,
                 riseSec: 0.60f,
-                sustainSec: 18.0f,
-                decaySec: 12.0f,
+                sustainSec: 12.0f,
+                decaySec: 10.0f,
                 dragCoeffPerSec: 0f,
                 sinkSpeedMps: 0.45f,
                 launchOffsetMeters: 80f,

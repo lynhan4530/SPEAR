@@ -236,11 +236,11 @@ namespace SPEAR.Seeker.Patches
             {
                 float genFloor = rec.Profile.Generation switch
                 {
-                    RfSeekerGeneration.ConicalScan => 0.35f,
-                    RfSeekerGeneration.EarlyMonopulsePd => 0.26f,
-                    RfSeekerGeneration.ModernMonopulsePd => 0.16f,
-                    RfSeekerGeneration.AesaDigital => 0.08f,
-                    _ => 0.16f
+                    RfSeekerGeneration.ConicalScan => 0.22f,
+                    RfSeekerGeneration.EarlyMonopulsePd => 0.16f,
+                    RfSeekerGeneration.ModernMonopulsePd => 0.10f,
+                    RfSeekerGeneration.AesaDigital => 0.05f,
+                    _ => 0.10f
                 };
                 if (deceptionPull < genFloor)
                 {
@@ -263,6 +263,17 @@ namespace SPEAR.Seeker.Patches
             return liveRcs > 0.001f ? liveRcs : baseRcs;
         }
 
+        internal static float ResolveCompetitionTargetRcsSqm(ObjectBase target, float liveTargetRcsSqm)
+        {
+            if (target == null || target.isAirTarget())
+                return liveTargetRcsSqm;
+
+            float baseRcs = target._sensorData != null && target._sensorData._maxRCS > 0.001f
+                ? target._sensorData._maxRCS
+                : 100f;
+            return ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(baseRcs, liveTargetRcsSqm);
+        }
+
         internal static bool IsCloudStillMaintainable(
             ChaffCloud cloud,
             Missile missile,
@@ -280,7 +291,7 @@ namespace SPEAR.Seeker.Patches
             {
                 float age = (float)Math.Max(0.0, now - entry.State.LaunchTime);
                 effectiveRcsSqm = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in entry.State, age);
-                float minMaintain = entry.State.IsAirborne ? 1.5f : 200f;
+                float minMaintain = entry.State.IsAirborne ? 1.5f : 350f;
                 if (effectiveRcsSqm < minMaintain)
                     return false;
                 cloudVelU = entry.State.VelocityU;
@@ -594,6 +605,13 @@ namespace SPEAR.Seeker.Patches
             if (rec == null || rec.BallisticAbortActive)
                 return;
 
+            if (missile._ap._antiChaffBonus >= 0.999f && DM._chaffOverride != 1)
+            {
+                rec.CentroidActive = false;
+                rec.CentroidOffsetWorld = Vector3.zero;
+                return;
+            }
+
             double now = GameTime.missionElapsedTime;
             rec.LastChaffEvalTime = now;
             ChaffCloudManager.PruneDead();
@@ -672,12 +690,13 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.ToVec3(missile.UnityVelocityVector),
                 SeekerStateManager.ToVec3(target.transform.position),
                 SeekerStateManager.ToVec3(target.UnityVelocityVector),
-                liveTargetRcs,
+                PhysicalChaffHelpers.ResolveCompetitionTargetRcsSqm(target, liveTargetRcs),
                 target.isAirTarget(),
                 candidates.Slice(0, candidateCount),
                 pull,
                 noise,
-                inHoj);
+                inHoj,
+                missile.UniqueID);
 
             if (res.Outcome == ChaffCompetitionOutcome.Target || res.BestCandidateIndex < 0)
             {
@@ -746,6 +765,13 @@ namespace SPEAR.Seeker.Patches
             SeekerTelemetryRecord rec = SeekerStateManager.GetOrCreateRecord(missile, in profile);
             if (rec == null || rec.BallisticAbortActive)
                 return;
+
+            if (missile._ap._antiChaffBonus >= 0.999f && DM._chaffOverride != 1)
+            {
+                rec.CentroidActive = false;
+                rec.CentroidOffsetWorld = Vector3.zero;
+                return;
+            }
 
             double now = GameTime.missionElapsedTime;
             rec.LastChaffEvalTime = now;
@@ -828,12 +854,13 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.ToVec3(missile.UnityVelocityVector),
                 SeekerStateManager.ToVec3(target.transform.position),
                 SeekerStateManager.ToVec3(target.UnityVelocityVector),
-                liveTargetRcs,
+                PhysicalChaffHelpers.ResolveCompetitionTargetRcsSqm(target, liveTargetRcs),
                 target.isAirTarget(),
                 candidates.Slice(0, candidateCount),
                 pull,
                 noise,
-                inHoj);
+                inHoj,
+                missile.UniqueID);
 
             if (res.Outcome == ChaffCompetitionOutcome.Target || res.BestCandidateIndex < 0)
             {
@@ -900,6 +927,14 @@ namespace SPEAR.Seeker.Patches
             if (rec == null || rec.BallisticAbortActive)
                 return;
 
+            // Honor explicit AntiCountermeasuresBonus >= 0.999 immunity (e.g., visually tracked MCLOS wp_as-7 / usn_agm-12b).
+            if (__instance._ap._antiChaffBonus >= 0.999f && DM._chaffOverride != 1)
+            {
+                rec.CentroidActive = false;
+                rec.CentroidOffsetWorld = Vector3.zero;
+                return;
+            }
+
             double now = GameTime.missionElapsedTime;
             rec.LastChaffEvalTime = now;
             ChaffCloudManager.PruneDead();
@@ -914,7 +949,7 @@ namespace SPEAR.Seeker.Patches
                     profile.EffectiveGimbalHalfDeg, __instance._ap._seekerFOV);
                 bool stillValid = !lockedCloud.IsDestroyed && lockedCloud.isLaunched()
                     && ChaffCloudManager.TryGetEntry(lockedCloud.UniqueID, out var lockedEntry)
-                    && ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in lockedEntry.State, (float)Math.Max(0.0, now - lockedEntry.State.LaunchTime)) >= (lockedEntry.State.IsAirborne ? 1.5f : 200f)
+                    && ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in lockedEntry.State, (float)Math.Max(0.0, now - lockedEntry.State.LaunchTime)) >= (lockedEntry.State.IsAirborne ? 1.5f : 350f)
                     && (lockedCloud.transform.position - fcrPos).magnitude <= fcrMaxRangeU
                     && !SeekerKinematicsMath.HasPassedCountermeasureCpa(
                         SeekerStateManager.ToVec3(__instance.transform.position),
@@ -1002,12 +1037,13 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.ToVec3(hostVel),
                 SeekerStateManager.ToVec3(target.transform.position),
                 SeekerStateManager.ToVec3(target.UnityVelocityVector),
-                liveTargetRcs,
+                PhysicalChaffHelpers.ResolveCompetitionTargetRcsSqm(target, liveTargetRcs),
                 target.isAirTarget(),
                 candidates.Slice(0, candidateCount),
                 pull,
                 noise,
-                inHoj);
+                inHoj,
+                __instance.UniqueID);
 
             if (res.Outcome == ChaffCompetitionOutcome.Target || res.BestCandidateIndex < 0)
             {
