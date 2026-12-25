@@ -1,4 +1,6 @@
 using System;
+using DynamicEwMod.Data;
+using DynamicEwMod.State;
 using DynamicEwMod.UI;
 
 namespace EwCalibrationTest
@@ -17,6 +19,7 @@ namespace EwCalibrationTest
             CheckAnimationStep();
             CheckPinnedSizesAndMissionReset();
             CheckZeroGc();
+            CheckElintSummary();
         }
 
         private static void CheckInitialState()
@@ -269,6 +272,69 @@ namespace EwCalibrationTest
             }
             long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
             Program.Assert(alloc == 0 && sink > 0f, "Drawer.ZeroGC", $"allocated={alloc} bytes over 10,000 iterations");
+        }
+
+        private static void CheckElintSummary()
+        {
+            string sNative = EwElintSummary.FormatSummary(
+                ReceiverTier.EarlyDigital, 0.75f, 3, 1, 0, 0, 0, hasTrackless: false, hasNativeWarning: true);
+            Program.Assert(
+                sNative == "Early digital · Look-through 75% · 3 live · 1 LOCK · 0 LAUNCH · Native warning",
+                "ElintSummary.EarlyDigitalAndNative", sNative);
+
+            string sNoNativeTrackless = EwElintSummary.FormatSummary(
+                ReceiverTier.Wideband, 1.0f, 4, 1, 0, 0, 0, hasTrackless: true, hasNativeWarning: true);
+            Program.Assert(
+                sNoNativeTrackless == "Wideband · Look-through 100% · 4 live · 1 LOCK · 0 LAUNCH",
+                "ElintSummary.SuppressNativeOnTrackless", sNoNativeTrackless);
+
+            string sNoNativeLaunch = EwElintSummary.FormatSummary(
+                ReceiverTier.Analog, 0.25f, 2, 0, 1, 0, 0, hasTrackless: false, hasNativeWarning: true);
+            Program.Assert(
+                sNoNativeLaunch == "Analog · Look-through 25% · 2 live · 0 LOCK · 1 LAUNCH",
+                "ElintSummary.SuppressNativeOnLaunch", sNoNativeLaunch);
+
+            string sExtra = EwElintSummary.FormatSummary(
+                ReceiverTier.Wideband, 0.9f, 5, 1, 1, 2, 1, hasTrackless: true, hasNativeWarning: true);
+            Program.Assert(
+                sExtra == "Wideband · Look-through 90% · 5 live · 1 LOCK · 1 LAUNCH · 2 PITBULL · 1 MAWS",
+                "ElintSummary.PitbullAndMaws", sExtra);
+
+            string sImplicitTrackless = EwElintSummary.FormatSummary(
+                ReceiverTier.Analog, 0.5f, 1, 0, 0, 1, 0, hasTrackless: false, hasNativeWarning: true);
+            Program.Assert(
+                sImplicitTrackless == "Analog · Look-through 50% · 1 live · 0 LOCK · 0 LAUNCH · 1 PITBULL",
+                "ElintSummary.SuppressNativeOnPitbull", sImplicitTrackless);
+
+            Program.Assert(
+                EwElintSummary.StrengthBars("Strong") == 4 &&
+                EwElintSummary.StrengthBars("Medium") == 3 &&
+                EwElintSummary.StrengthBars("Weak") == 2 &&
+                EwElintSummary.StrengthBars("—") == 1 &&
+                EwElintSummary.StrengthBars(null) == 1 &&
+                EwElintSummary.StrengthBars("Unknown") == 1,
+                "ElintSummary.StrengthBars", "Strong=4, Medium=3, Weak=2, other=1");
+
+            int live = (int)JournalView.Live;
+            int hist = (int)JournalView.History;
+            int all = (int)JournalView.All;
+            Program.Assert(
+                EwElintSummary.ShouldShowRow(true, false, live, false) &&
+                !EwElintSummary.ShouldShowRow(false, true, live, false) &&
+                EwElintSummary.ShouldShowRow(true, true, live, true) &&
+                !EwElintSummary.ShouldShowRow(true, false, live, true) &&
+                EwElintSummary.ShouldShowRow(false, false, hist, false) &&
+                !EwElintSummary.ShouldShowRow(true, true, hist, false) &&
+                EwElintSummary.ShouldShowRow(false, true, hist, true) &&
+                !EwElintSummary.ShouldShowRow(false, false, hist, true) &&
+                EwElintSummary.ShouldShowRow(true, false, all, false) &&
+                EwElintSummary.ShouldShowRow(false, false, all, false) &&
+                EwElintSummary.ShouldShowRow(true, true, all, true) &&
+                EwElintSummary.ShouldShowRow(false, true, all, true) &&
+                !EwElintSummary.ShouldShowRow(true, false, all, true) &&
+                !EwElintSummary.ShouldShowRow(false, false, all, true) &&
+                !EwElintSummary.ShouldShowRow(true, true, 99, false),
+                "ElintSummary.ShouldShowRow", "Live/History/All + alertsOnly filtering accurate");
         }
     }
 }

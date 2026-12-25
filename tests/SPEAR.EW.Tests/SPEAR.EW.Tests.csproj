@@ -18,6 +18,7 @@
     <Compile Include="../../src/SPEAR.EW/Data/EwCapabilityBridge.cs" Link="Data/EwCapabilityBridge.cs" />
     <Compile Include="../../src/SPEAR.EW/UI/EwWindowLayout.cs" Link="UI/EwWindowLayout.cs" />
     <Compile Include="../../src/SPEAR.EW/UI/EwDrawerState.cs" Link="UI/EwDrawerState.cs" />
+    <Compile Include="../../src/SPEAR.EW/UI/EwElintSummary.cs" Link="UI/EwElintSummary.cs" />
     <Compile Include="../../src/SPEAR.EW/State/C2VictimSnapshot.cs" Link="State/C2VictimSnapshot.cs" />
     <Compile Include="../../src/SPEAR.EW/State/InterceptProgress.cs" Link="State/InterceptProgress.cs" />
     <Compile Include="../../src/SPEAR.EW/State/ElintJournalStore.cs" Link="State/ElintJournalStore.cs" />
