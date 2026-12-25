@@ -53,6 +53,53 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// True when an RF seeker attacking a surface/land target should evaluate antenna gimbal,
+        /// FOV, scan-loss, chaff CPA, and behind-beam checks in the horizontal XZ plane (matching
+        /// vanilla's pop-up and IgnoreHeightDifferenceForTargetDist projection). Never enabled for AAW.
+        /// </summary>
+        public static bool ShouldUseHorizontalSeekerGeometry(
+            bool isPoppingUpOrPoppedUp,
+            bool ignoreHeightDifferenceForTargetDist,
+            bool isTargetAirborne,
+            float missileAltMeters)
+        {
+            if (isTargetAirborne)
+                return false;
+
+            return isPoppingUpOrPoppedUp
+                || ignoreHeightDifferenceForTargetDist
+                || (float.IsFinite(missileAltMeters) && missileAltMeters >= 1500f);
+        }
+
+        /// <summary>
+        /// True when <paramref name="targetPosU"/> has passed behind the missile's 90 deg beam plane.
+        /// When <paramref name="horizontalOnly"/> is true, compares horizontal XZ projections only
+        /// (returning false when directly overhead so steep-diving ASBMs/HGVs never false-abort).
+        /// </summary>
+        public static bool IsTargetBehindBeam(
+            in Vec3 missilePosU,
+            in Vec3 missileFwdUnit,
+            in Vec3 targetPosU,
+            bool horizontalOnly)
+        {
+            Vec3 toTarget = targetPosU - missilePosU;
+            Vec3 fwd = missileFwdUnit;
+            if (horizontalOnly)
+            {
+                toTarget = new Vec3(toTarget.X, 0f, toTarget.Z);
+                fwd = new Vec3(fwd.X, 0f, fwd.Z);
+                if (toTarget.LengthSq < 1e-6f || fwd.LengthSq < 1e-6f)
+                    return false;
+            }
+            else if (toTarget.LengthSq < 1e-6f || fwd.LengthSq < 1e-6f)
+            {
+                return false;
+            }
+
+            return Vec3.Dot(toTarget, fwd) <= 0f;
+        }
+
+        /// <summary>
         /// True when an unlocked, non-coasting RF seeker's desired search vector lies outside its
         /// physical gimbal limit or behind the 90 deg beam, so it must reset to boresight (0 deg)
         /// rather than clamping sideways at +/-gimbal and blinding its forward beam.

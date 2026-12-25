@@ -72,8 +72,8 @@ namespace DynamicEwMod.State
             HasLockBreakOccurred = false;
             EgChaffSynergyCounted = false;
 
-            // Deterministic per-missile port/starboard side and HOJ wander phase (zero RNG needed).
-            MissSideSign = ((missileUid & 1) == 0) ? 1f : -1f;
+            // Deterministic per-missile port/starboard side (mixed hash) and HOJ wander phase (zero RNG needed).
+            MissSideSign = TerminalEwMath.ComputeWideMissSideSign(missileUid);
             TargetMissOffsetUnity = 0f;
             CurrentMissOffsetUnity = 0f;
             LateralMissDir = Vector3.zero;
@@ -99,8 +99,8 @@ namespace DynamicEwMod.State
 
     internal sealed class DefendingUnitSalvoState
     {
-        internal readonly int[] MissileUids = new int[16];
-        internal readonly double[] LastSeenTimes = new double[16];
+        internal int[] MissileUids = new int[32];
+        internal double[] LastSeenTimes = new double[32];
         internal int ActiveCount;
         internal int ChannelCap = 2;
     }
@@ -345,6 +345,14 @@ namespace DynamicEwMod.State
 
             if (!updated)
             {
+                if (freeSlot < 0 && st.MissileUids.Length < 512)
+                {
+                    int oldLen = st.MissileUids.Length;
+                    int newLen = Math.Min(512, oldLen * 2);
+                    Array.Resize(ref st.MissileUids, newLen);
+                    Array.Resize(ref st.LastSeenTimes, newLen);
+                    freeSlot = oldLen;
+                }
                 int slot = freeSlot >= 0 ? freeSlot : oldestSlot;
                 st.MissileUids[slot] = missileUid;
                 st.LastSeenTimes[slot] = now;

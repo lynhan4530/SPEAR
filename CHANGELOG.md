@@ -1,5 +1,9 @@
 # SPEAR changelog
 
+## 0.27.5.0 — AShM Terminal Tracking, Steep-Dive Horizontal Geometry, HOJ & Salvo Saturation Fixes (`Fixes #63`)
+
+- Synced Issue #63 fixes from `main` to `release/default-0.9.3`: offensive jammer self-screen/DECM beam-cone scoping, growable DECM salvo saturation (`32 -> 512`), `RJZ-XXX_DECM` `MultiBeamAESA` (6 ch), passive HOJ RGPO pause & slow surface drift (`0.18 rad/s`), hash-spread wide-miss dispersion, `EnableMissileBonusNormalization` runtime respect, steep-dive horizontal seeker geometry + behind-beam check (including scoped `_hasPoppedUp` swap for vanilla `ActiveRadarSeeker`), `RadioCommandPhysicalChaffPatch` floating-wreck parity, `TvSeekerFloatingWreckContactPatch`, and offline regression checks.
+
 ## Unreleased
 
 - Added **Dynamic Campaign Mod (`DCM` / `Pacific 2027` / `Ninesix`) `SPEAR.EW` Jammer Compatibility Guard** ([EW audit #56](docs/internal/EW/EW_AUDIT.md), [EW docs](docs/internal/EW/README.md#dynamic-campaign-mod-compatibility)):

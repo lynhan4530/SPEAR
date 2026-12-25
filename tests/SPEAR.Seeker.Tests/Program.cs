@@ -36,6 +36,7 @@ CheckOpticalLaserZeroGc();
 CheckOpticalTvCatalogAndContrast();
 CheckOpticalTvZeroGc();
 CheckOpticalGimbalAndCoast();
+CheckSteepDiveHorizontalGeometryAndStealthCorvettes();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1627,6 +1628,76 @@ static void CheckOpticalGimbalAndCoast()
         "CLOUD BLOCKED badge should precede POD MASKED.");
 
     Console.WriteLine($"[PASS] Optical.GimbalAndCoast: slew/coast tiers, ±{earlyTv.EffectiveGimbalHalfDeg:F0}° gimbal clamp, pod masking & badge precedence verified");
+}
+
+static void CheckSteepDiveHorizontalGeometryAndStealthCorvettes()
+{
+    Expect(SeekerKinematicsMath.ShouldUseHorizontalSeekerGeometry(
+        isPoppingUpOrPoppedUp: false, ignoreHeightDifferenceForTargetDist: true, isTargetAirborne: false, missileAltMeters: 80000f),
+        "plan_yj-20 RBL high-alt ASuW must use horizontal seeker geometry.");
+    Expect(SeekerKinematicsMath.ShouldUseHorizontalSeekerGeometry(
+        isPoppingUpOrPoppedUp: false, ignoreHeightDifferenceForTargetDist: false, isTargetAirborne: false, missileAltMeters: 2000f),
+        "BOL high-altitude ASuW dive (>= 1,500 m) must use horizontal seeker geometry.");
+    Expect(SeekerKinematicsMath.ShouldUseHorizontalSeekerGeometry(
+        isPoppingUpOrPoppedUp: true, ignoreHeightDifferenceForTargetDist: false, isTargetAirborne: false, missileAltMeters: 20f),
+        "Pop-up sea-skimming ASuW must use horizontal seeker geometry.");
+    Expect(!SeekerKinematicsMath.ShouldUseHorizontalSeekerGeometry(
+        isPoppingUpOrPoppedUp: false, ignoreHeightDifferenceForTargetDist: false, isTargetAirborne: false, missileAltMeters: 10f),
+        "Low-altitude non-popup ASuW without ignoreHeight stays 3D.");
+    Expect(!SeekerKinematicsMath.ShouldUseHorizontalSeekerGeometry(
+        isPoppingUpOrPoppedUp: true, ignoreHeightDifferenceForTargetDist: true, isTargetAirborne: true, missileAltMeters: 80000f),
+        "AAW targets must NEVER use horizontal seeker geometry.");
+
+    var yjPos = new Vec3(0f, 80000f * SpearUnits.UnityPerMeter, 0f);
+    var shipPos = new Vec3(0f, 0f, 25f * SpearUnits.UnityPerNmi);
+    var noseUp60 = new Vec3(0f, MathF.Sin(60f * MathF.PI / 180f), MathF.Cos(60f * MathF.PI / 180f));
+    Expect(!SeekerKinematicsMath.IsTargetBehindBeam(in yjPos, in noseUp60, in shipPos, horizontalOnly: true),
+        "YJ-20 nose-up glide ahead of ship must NOT false-abort in horizontal mode.");
+    Expect(SeekerKinematicsMath.IsTargetBehindBeam(in yjPos, in noseUp60, in shipPos, horizontalOnly: false),
+        "Control check: same 3D geometry triggers false behind-beam in 3D mode.");
+    var overheadShip = new Vec3(0f, 0f, 0f);
+    Expect(!SeekerKinematicsMath.IsTargetBehindBeam(in yjPos, in noseUp60, in overheadShip, horizontalOnly: true),
+        "Missile directly overhead target must not false-abort.");
+    var pastPos = new Vec3(0f, 5000f * SpearUnits.UnityPerMeter, 27f * SpearUnits.UnityPerNmi);
+    var fwdZ = new Vec3(0f, 0f, 1f);
+    Expect(SeekerKinematicsMath.IsTargetBehindBeam(in pastPos, in fwdZ, in shipPos, horizontalOnly: true),
+        "Missile flown past target horizontally must trigger behind-beam.");
+
+    float prevPhys = 0f;
+    var seekerClf = new RfSeekerClassifier();
+    var aesaProf = seekerClf.Classify("usn_rgm-109e5a", RfBand.Ku, 0.02f, 0.75f, true, false, 90f, 60f, false, 0f, false, 0.80f);
+    var modProf = seekerClf.Classify("usn_rgm-84d", RfBand.Ku, 0.02f, 0.45f, false, false, 90f, 10f, false, 0f, false, 0.40f);
+    var cmCat = new RfCountermeasureCatalog();
+    var chaffProf = cmCat.Resolve("plan_726_chaff", false, false, false, 90f, 100000f);
+    var shipP = new Vec3(0f, 0f, 0f);
+    var shipV = new Vec3(0f, 0f, 0f);
+    var ashmP = new Vec3(0f, 0.1f, -3f * SpearUnits.UnityPerNmi);
+    var ashmV = new Vec3(0f, 0f, 280f * SpearUnits.UnityPerMeter);
+    var chaffP = new Vec3(220f * SpearUnits.UnityPerMeter, 0.2f, 0f);
+    Span<ChaffCandidate> chaffCand = stackalloc ChaffCandidate[]
+    {
+        new ChaffCandidate(701, in chaffP, in shipV, chaffProf.PeakRcsSqm, 0f, false)
+    };
+    foreach (float baseRcs in new[] { 5f, 10f, 20f, 30f, 50f })
+    {
+        float physBroad = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(baseRcs, baseRcs);
+        float physBow = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(baseRcs, baseRcs * 0.25f);
+        Expect(float.IsFinite(physBroad) && float.IsFinite(physBow) && physBroad > prevPhys && physBow < physBroad,
+            $"Stealth corvette physRCS invalid or non-monotonic at RCS={baseRcs}: broad={physBroad}, bow={physBow}");
+        prevPhys = physBroad;
+
+        var resAesa = ChaffPhysicsMath.EvaluateCellCompetition(in aesaProf, in ashmP, null, in ashmV, in shipP, in shipV, physBroad, false, chaffCand, 0f, 0f, false, 42);
+        var resMod = ChaffPhysicsMath.EvaluateCellCompetition(in modProf, in ashmP, null, in ashmV, in shipP, in shipV, physBroad, false, chaffCand, 0f, 0f, false, 42);
+        Expect(float.IsFinite(resAesa.TargetEffectiveReturn) && float.IsFinite(resMod.TargetEffectiveReturn),
+            $"Chaff competition produced non-finite return for stealth corvette RCS={baseRcs}");
+    }
+
+    Expect(SeekerKinematicsMath.IsRadarTrackableTarget(true, true, true, false) &&
+           !SeekerKinematicsMath.IsRadarTrackableTarget(true, true, true, true) &&
+           !SeekerKinematicsMath.IsRadarTrackableTarget(false, true, true, false),
+        "Radio-command radar trackability must keep floating surface wrecks and drop submerged/destroyed air targets.");
+
+    Console.WriteLine("[PASS] SteepDive.HorizontalGeometryAndStealthCorvettes: YJ-20 dive/beam checks, stealth corvette RCS<50 matrix & CMD wreck parity verified");
 }
 
 static void Expect(bool condition, string message)

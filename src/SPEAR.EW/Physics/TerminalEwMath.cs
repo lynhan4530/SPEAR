@@ -45,6 +45,44 @@ namespace DynamicEwMod.Physics
             return profile.ClampAntiJammerBonus(rawAntiJammerBonus);
         }
 
+        public static float ResolveRuntimeAntiJammerBonus(
+            float rawAntiJammerBonus,
+            in MissileEwProfile profile,
+            bool normalizeEnabled)
+        {
+            if (normalizeEnabled)
+                return ComputeEffectiveAntiJammerBonus(rawAntiJammerBonus, in profile);
+
+            return float.IsNaN(rawAntiJammerBonus) ? profile.DefaultAntiJammerBonus : rawAntiJammerBonus;
+        }
+
+        public static bool ShouldEvaluateActiveDeception(bool isAntiRadiationOrDualModeArm, bool inPassiveHoj)
+        {
+            return !isAntiRadiationOrDualModeArm && !inPassiveHoj;
+        }
+
+        public static float ComputeWideMissSideSign(int missileUid)
+        {
+            unchecked
+            {
+                uint h = (uint)missileUid * 2654435761u;
+                h ^= h >> 16;
+                h *= 0x85EBCA6Bu;
+                h ^= h >> 13;
+                return (h & 1u) == 0u ? 1f : -1f;
+            }
+        }
+
+        public static float ComputeHojWanderFrequencyRadPerSec(bool isAirborneTarget)
+        {
+            return isAirborneTarget ? 0.95f : 0.18f;
+        }
+
+        public static float ComputeWideMissRampDurationSeconds(float rangeNmi)
+        {
+            return rangeNmi > 2.2f ? 3.2f : 1.4f;
+        }
+
         public static float ComputeSeekerBurnThroughMeters(
             double baseMaxRangeMeters,
             double jammedBaselineMeters,
@@ -218,6 +256,33 @@ namespace DynamicEwMod.Physics
             // Surface vessel: 215m - 440m horizontal lateral miss past hull (zero ocean plunge).
             float surfaceMiss = 290f * tierScale * archScale;
             return Clamp(surfaceMiss, 215f, 440f);
+        }
+
+        public static float ComputeWideMissOffsetMeters(
+            in MissileEwProfile seekerProfile,
+            EcmArchitecture jammerArch,
+            bool isTargetAirborne,
+            float fuzeProximityMeters,
+            int missileUid)
+        {
+            float baseMiss = ComputeWideMissOffsetMeters(in seekerProfile, jammerArch, isTargetAirborne, fuzeProximityMeters);
+            float spread01;
+            unchecked
+            {
+                uint h = (uint)missileUid * 2246822519u ^ 0x9E3779B9u;
+                h ^= h >> 15;
+                h *= 0x2C1B3C6Du;
+                h ^= h >> 12;
+                spread01 = (h & 0xFFFFu) / 65535f;
+            }
+
+            float scaled = baseMiss * (0.85f + 0.50f * spread01);
+            if (isTargetAirborne)
+            {
+                float minSafe = Math.Max(fuzeProximityMeters * 2.5f + 65f, 115f);
+                return Clamp(scaled, minSafe, 320f);
+            }
+            return Clamp(scaled, 215f, 440f);
         }
 
         public static float ComputeLockBreakDurationSeconds(in MissileEwProfile seekerProfile, EcmArchitecture jammerArch)

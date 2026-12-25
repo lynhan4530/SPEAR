@@ -1162,7 +1162,7 @@ namespace SPEAR.Seeker.State
 
             if (target != null)
             {
-                UpdateTargetTelemetry(rec, missile, target, missile._poppingUp || missile._hasPoppedUp);
+                UpdateTargetTelemetry(rec, missile, target, Patches.SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile));
             }
 
             bool inLd = eval.Lookdown.InLookdown && eval.Lookdown.RangeMultiplier < 0.95f;

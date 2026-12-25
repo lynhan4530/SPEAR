@@ -42,7 +42,7 @@ namespace DynamicEwMod.Patches
             float total = 0f;
             List<SensorSystemECM> ecmSystems = target._obp._ecmSystems;
             JammerEnergyMode jammerMode = EwUnitStateManager.GetEffectiveJammerMode(target);
-            ObjectBase radarHost = EwEvalContext.CurrentRadar?._baseObject;
+            ObjectBase victimObj = EwEvalContext.CurrentRadar?._baseObject ?? EwTerminalState.ActiveSeekerMissile;
 
             for (int i = 0; i < ecmSystems.Count; i++)
             {
@@ -50,7 +50,7 @@ namespace DynamicEwMod.Patches
                 if (!EwUnitStateManager.IsJammerRadiatingNoise(sEcm) || EwReceiverModel.InPause(sEcm))
                     continue;
 
-                Vector3 victimPos = radarHost != null ? radarHost.transform.position : sEcm.SensorPosition;
+                Vector3 victimPos = victimObj != null ? victimObj.transform.position : sEcm.SensorPosition;
                 var face = sEcm;
                 var ep = sEcm._ecm._ep;
                 // Dedicated defensive gear has its own envelope and may lack offensive range data.
@@ -63,12 +63,12 @@ namespace DynamicEwMod.Patches
                 if (!ep._frequencies.Contains(frequency))
                     continue;
 
-                if (radarHost != null &&
+                if (victimObj != null &&
                     (ep._type == ECMParameters.ECMType.Offensive || ep._type == ECMParameters.ECMType.Universal) &&
                     (sEcm.Jams.Value || sEcm._associatedTarget != null || sEcm._geoPositionTargeted))
                 {
                     float halfFov = (ep._jamConeFov > 1f ? ep._jamConeFov : 30f) * 0.5f;
-                    if (!EwMultiPodAndSurgeManager.TryMatchAnyBeamForVictim(sEcm, target, radarHost.transform.position, halfFov, out _, out _))
+                    if (!EwMultiPodAndSurgeManager.TryMatchAnyBeamForVictim(sEcm, target, victimObj.transform.position, halfFov, out _, out _))
                         continue;
                 }
 
@@ -86,7 +86,7 @@ namespace DynamicEwMod.Patches
                 }
 
                 float combinedMult = EwMultiPodAndSurgeManager.GetUnitCombinedPowerMult(
-                    face, target, in ecmProfile, victimPos, includeBankAnd3D: radarHost != null, out float clampedPeakKw);
+                    face, target, in ecmProfile, victimPos, includeBankAnd3D: victimObj != null, out float clampedPeakKw);
                 float baseSelfPower = ep._noiseJamPower > 0f ? ep._noiseJamPower : clampedPeakKw;
                 total += share * baseSelfPower * combinedMult * 1000f * ep._gainFactor * residual * bandFactor;
             }

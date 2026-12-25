@@ -475,4 +475,85 @@ namespace SPEAR.Seeker.Patches
             return OpticalStatusFlags.None;
         }
     }
+
+    [HarmonyPatch(typeof(TVSeeker), "createListOfPotentialContacts")]
+    internal static class TvSeekerFloatingWreckContactPatch
+    {
+        private const float DirectLosHeightOffsetUnity = 0.0453571f;
+        private const int TerrainLayerMask = 1024;
+
+        private static readonly AccessTools.FieldRef<SeekerBase, WeaponBase> RefSeekerAmmo =
+            AccessTools.FieldRefAccess<SeekerBase, WeaponBase>("_ammoObject");
+
+        [HarmonyPostfix]
+        private static void Postfix(TVSeeker __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || RefSeekerAmmo == null)
+                return;
+
+            WeaponBase wb = RefSeekerAmmo(__instance);
+            if (wb == null || wb._ap == null)
+                return;
+
+            AmmunitionParameters ap = wb._ap;
+            if (ap._targetType != Ammunition.Target.ASuW && ap._secondaryTargetType != Ammunition.Target.ASuW)
+                return;
+
+            if (__instance._mode == Ammunition.SeekerMode.LandUnit)
+                return;
+
+            TryRestoreFloatingWreck(__instance, wb, ap, wb.CurrentIntendedTargetObject);
+
+            List<ObjectBase> wrecks = SeekerStateManager.FloatingWrecks;
+            for (int i = wrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase wreck = wrecks[i];
+                if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                {
+                    wrecks.RemoveAt(i);
+                    continue;
+                }
+                TryRestoreFloatingWreck(__instance, wb, ap, wreck);
+            }
+        }
+
+        private static void TryRestoreFloatingWreck(
+            TVSeeker seeker,
+            WeaponBase weapon,
+            AmmunitionParameters ap,
+            ObjectBase wreck)
+        {
+            if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                return;
+
+            if (ReferenceEquals(wreck, weapon) || wreck._sensorData == null)
+                return;
+
+            if (ap._canNotAttackTypes.Contains(wreck._type))
+                return;
+
+            if (seeker._mode == 0 && ap._defaultIgnoredTypes.Contains(wreck._type))
+                return;
+
+            if (wreck._obp != null && (wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Deco)
+                || wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine)))
+                return;
+
+            if (seeker._ignoredObjects.Contains(wreck) || seeker._potentialContacts.Contains(wreck))
+                return;
+
+            if (!seeker.isInRange(wreck))
+                return;
+
+            Vector3 p1 = weapon.transform.position;
+            Vector3 p2 = wreck.transform.position;
+            float distU = (p2 - p1).magnitude;
+            p1.y += DirectLosHeightOffsetUnity;
+            p2.y += DirectLosHeightOffsetUnity;
+            if (distU > 1e-4f && Physics.Raycast(p1, p2 - p1, distU * 0.999f, TerrainLayerMask))
+                return;
+
+            seeker._potentialContacts.Add(wreck);
+        }
+    }
 }

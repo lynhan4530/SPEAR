@@ -156,6 +156,7 @@ namespace EwCalibrationTest
             Check59_AutoEwZeroGc();
             CheckEwAudit();
             CheckWarningOverhaul();
+            CheckAshmTerminalAuditRegression();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
@@ -2409,6 +2410,100 @@ CopyFrom=no_such_id");
                 !EwCapabilityBridge.TryGetEcmProfile("tail", out _) &&
                 EwTableDatabase.GetEcmProfile("AN/ALQ-249", false).Architecture == EcmArchitecture.MultiBeamAESA,
                 "C2.Reload", "Restore built-ins, discard INI and replay API");
+        }
+
+        private static void CheckAshmTerminalAuditRegression()
+        {
+            var pAesa = MissileEwProfile.FromTier(SeekerEccmTier.AESA_Imaging);
+            var pModern = MissileEwProfile.FromTier(SeekerEccmTier.ModernMonopulse);
+
+            // 1. ResolveRuntimeAntiJammerBonus: norm ON clamps 222->0.88 & 1.30->0.65; norm OFF preserves raw 222 (jam immune).
+            float norm222 = TerminalEwMath.ResolveRuntimeAntiJammerBonus(222f, in pAesa, normalizeEnabled: true);
+            float norm130 = TerminalEwMath.ResolveRuntimeAntiJammerBonus(1.30f, in pModern, normalizeEnabled: true);
+            float raw222 = TerminalEwMath.ResolveRuntimeAntiJammerBonus(222f, in pAesa, normalizeEnabled: false);
+            float rawNaN = TerminalEwMath.ResolveRuntimeAntiJammerBonus(float.NaN, in pAesa, normalizeEnabled: false);
+            Assert(Math.Abs(norm222 - 0.88f) < 0.001f && Math.Abs(norm130 - 0.65f) < 0.001f,
+                "AshmAudit.NormOnClamps", $"222->{norm222:F2}, 1.30->{norm130:F2}");
+            Assert(Math.Abs(raw222 - 222f) < 0.001f && Math.Abs(rawNaN - pAesa.DefaultAntiJammerBonus) < 0.001f,
+                "AshmAudit.NormOffRaw", $"raw222={raw222:F1}, rawNaN={rawNaN:F2}");
+            Assert(TerminalEwMath.ComputeDeceptionPullRatePerSecond(0.65f, EcmArchitecture.MultiBeamAESA, in pAesa, raw222, 2.5f, 4.8f) == 0f &&
+                   Math.Abs(TerminalEwMath.ComputeSeekerBurnThroughMeters(25000.0, 4000.0, in pAesa, raw222) - 25000f) < 0.1f,
+                "AshmAudit.Raw222JamImmune", "Normalization OFF allows explicit >1.0 test immunity");
+
+            // 2. Active deception paused while in passive HOJ or ARM/dual-mode ARM; resumes on active burn-through.
+            Assert(!TerminalEwMath.ShouldEvaluateActiveDeception(true, false) &&
+                   !TerminalEwMath.ShouldEvaluateActiveDeception(false, true) &&
+                   !TerminalEwMath.ShouldEvaluateActiveDeception(true, true) &&
+                   TerminalEwMath.ShouldEvaluateActiveDeception(false, false),
+                "AshmAudit.PassiveHojPausesRgpo", "Active deception disabled while ARM or in passive HOJ");
+
+            // 3. Mixed-hash side selection & dispersed wide-miss offsets (no alternating twin-rail Y-split).
+            int posCount = 0;
+            int negCount = 0;
+            int alternations = 0;
+            float prevSign = 0f;
+            float minMiss = float.MaxValue;
+            float maxMiss = float.MinValue;
+            for (int uid = 100; uid < 164; uid++)
+            {
+                float s = TerminalEwMath.ComputeWideMissSideSign(uid);
+                if (s > 0f) posCount++; else negCount++;
+                if (prevSign != 0f && s != prevSign) alternations++;
+                prevSign = s;
+
+                float m = TerminalEwMath.ComputeWideMissOffsetMeters(in pAesa, EcmArchitecture.MultiBeamAESA, false, 15f, uid);
+                if (m < minMiss) minMiss = m;
+                if (m > maxMiss) maxMiss = m;
+                Assert(m >= 215f && m <= 440f, "AshmAudit.SurfaceMissBounds", $"uid={uid} m={m:F1}");
+
+                float mAir = TerminalEwMath.ComputeWideMissOffsetMeters(in pModern, EcmArchitecture.Deceptive, true, 25f, uid);
+                Assert(mAir >= 25f * 2.5f + 65f && mAir <= 320f, "AshmAudit.AirMissBounds", $"uid={uid} mAir={mAir:F1}");
+            }
+            Assert(posCount >= 20 && negCount >= 20 && alternations < 55 && (maxMiss - minMiss) > 40f,
+                "AshmAudit.WideMissDispersion", $"pos={posCount}, neg={negCount}, alt={alternations}, range={minMiss:F0}..{maxMiss:F0}m");
+
+            // 4. Slow surface HOJ bearing drift & gradual wide-miss ramp outside 2.2 nmi.
+            Assert(TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(false) == 0.18f &&
+                   TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(true) == 0.95f &&
+                   TerminalEwMath.ComputeWideMissRampDurationSeconds(3.5f) == 3.2f &&
+                   TerminalEwMath.ComputeWideMissRampDurationSeconds(1.8f) == 1.4f,
+                "AshmAudit.HojAndRampTuning", "Slow surface HOJ drift and range-scaled ramp");
+
+            // 5. Salvo saturation scaling for 16, 64, and 256 simultaneous missiles & RJZ-XXX_DECM MultiBeamAESA (6 ch).
+            var rjzDecm = EwTableDatabase.GetEcmProfile("RJZ-XXX_DECM", true);
+            int rjzCap = AirborneAnd3DEwMath.ComputeDecmChannelCapacity(rjzDecm.Architecture, rjzDecm.SimultaneousBands);
+            Assert(rjzDecm.Architecture == EcmArchitecture.MultiBeamAESA && rjzDecm.SimultaneousBands == 3 && rjzCap == 6,
+                "AshmAudit.RjzDecmTier", $"arch={rjzDecm.Architecture}, bands={rjzDecm.SimultaneousBands}, cap={rjzCap}");
+
+            float sat16 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(16, rjzCap);
+            float sat64 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(64, rjzCap);
+            float sat256 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(256, rjzCap);
+            Assert(Math.Abs(sat16 - 0.375f) < 0.001f && sat64 < sat16 && sat256 < 0.025f && sat256 < sat64,
+                "AshmAudit.SalvoSaturation256", $"16->{sat16:F3}, 64->{sat64:F3}, 256->{sat256:F4}");
+
+            // 6. Zero-GC hot-path verification (10,000 iterations).
+            for (int i = 0; i < 64; i++)
+            {
+                _ = TerminalEwMath.ResolveRuntimeAntiJammerBonus(0.75f, in pAesa, true);
+                _ = TerminalEwMath.ShouldEvaluateActiveDeception(false, false);
+                _ = TerminalEwMath.ComputeWideMissSideSign(i);
+                _ = TerminalEwMath.ComputeWideMissOffsetMeters(in pAesa, EcmArchitecture.MultiBeamAESA, false, 15f, i);
+                _ = TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(false);
+                _ = TerminalEwMath.ComputeWideMissRampDurationSeconds(3.0f);
+            }
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                sink += TerminalEwMath.ResolveRuntimeAntiJammerBonus(0.75f, in pAesa, true);
+                if (TerminalEwMath.ShouldEvaluateActiveDeception(false, false))
+                    sink += TerminalEwMath.ComputeWideMissSideSign(i);
+                sink += TerminalEwMath.ComputeWideMissOffsetMeters(in pAesa, EcmArchitecture.MultiBeamAESA, false, 15f, i);
+                sink += TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(false);
+                sink += TerminalEwMath.ComputeWideMissRampDurationSeconds(3.0f);
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(alloc == 0 && sink != 0.0, "AshmAudit.ZeroGc10k", $"allocated={alloc} bytes");
         }
     }
 }
