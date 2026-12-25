@@ -253,7 +253,7 @@ namespace DynamicEwMod.UI
             }
 
             GUILayout.Space(6f);
-            GUILayout.Label($"Unit Status Tab: {EwUnitStatusTabPatch.DiagnosticStatus}", EwGuiStyles.LabelMuted);
+            GUILayout.Label($"EW Drawer: {EwDrawerShell.DiagnosticStatus}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"Active Registry Jammers: {EwJammerRegistry.ActiveJammers.Count} | Macro Radar: {EwUnitStateManager.MacroRadarMode} | Macro Jam: {EwUnitStateManager.MacroJammerMode}", EwGuiStyles.LabelText);
             GUILayout.Label($"Racetrack AimClick={EwRacetrackManager.IsAwaitingAimPointClick} | TightEmiAlert={EwShotCallerManager.HasActivePlayerTightFormationEmi}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"Counter-ARM: Shutoffs={EwCounterArmManager.TotalCounterArmShutoffs} | Blinks={EwCounterArmManager.TotalBlinkHandoffs} | TriageHolds={EwCounterArmManager.TotalTriageHolds} | Umbrella={EwCounterArmManager.TotalUmbrellaHolds} | Gen1Miss={EwCounterArmManager.TotalGen1LockLossMisses} | BlinkSeduce={EwCounterArmManager.TotalBlinkSeductions} | Gen3MMW={EwCounterArmManager.TotalGen3MmwAcquisitions}", EwGuiStyles.LabelMuted);

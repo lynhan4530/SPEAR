@@ -2659,11 +2659,6 @@ namespace DynamicEwMod.UI
                 int pitbulls = 0;
                 int maws = 0;
                 int liveCount = 0;
-                int extraRadars = 0;
-                int extraLocks = 0;
-                int extraLaunches = 0;
-                int extraPitbulls = 0;
-                int extraMaws = 0;
 
                 for (int i = 0; i < _interceptScratch.Count; i++)
                 {
@@ -2683,16 +2678,15 @@ namespace DynamicEwMod.UI
                     if (HasLiveInterceptForRadar(rw.SourceRadar))
                         continue;
                     liveCount++;
-                    extraRadars++;
-                    if (rw.State == WarningThreatState.Lock) { locks++; extraLocks++; }
-                    else if (rw.State == WarningThreatState.Launch) { launches++; extraLaunches++; }
+                    if (rw.State == WarningThreatState.Lock) locks++;
+                    else if (rw.State == WarningThreatState.Launch) launches++;
                 }
 
                 for (int i = 0; i < _tracklessScratch.Count; i++)
                 {
                     WarningThreatState st = _tracklessScratch[i].State;
-                    if (st == WarningThreatState.Pitbull) { pitbulls++; extraPitbulls++; liveCount++; }
-                    else if (st == WarningThreatState.MawsPlume) { maws++; extraMaws++; liveCount++; }
+                    if (st == WarningThreatState.Pitbull) { pitbulls++; liveCount++; }
+                    else if (st == WarningThreatState.MawsPlume) { maws++; liveCount++; }
                 }
 
                 _tmpSb.Clear();
@@ -2724,7 +2718,7 @@ namespace DynamicEwMod.UI
                 string tip = (!hasRf && hasMaws)
                     ? "Click to open ELINT log (MAWS equipped)."
                     : (receiverActive
-                        ? $"{EwElintWindow.Summary(_unit, tier, reception, _interceptScratch, extraPitbulls, extraMaws, extraRadars, extraLocks, extraLaunches)}\nClick to open ELINT panel."
+                        ? $"{EwElintSummary.FormatSummary(tier, reception, liveCount, locks, launches, pitbulls, maws, EwWarningManager.HasLiveTracklessWarnings(_unit), _unit.ThreateningMissile != null)}\nClick to open ELINT panel."
                         : "Receiver inactive. Click to open ELINT history.");
                 if (!string.Equals(_lastEsmTip, tip, StringComparison.Ordinal))
                 {
