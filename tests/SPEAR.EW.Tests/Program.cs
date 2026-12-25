@@ -1936,6 +1936,21 @@ namespace EwCalibrationTest
                 "Check43.NonArm", "Non-ARM missile must classify as None");
             Assert(EwTableDatabase.ClassifyArmGeneration("workshop_unknown_arm", true, hasTargetMemory: false) == ArmGeneration.Gen2InsMemory,
                 "Check43.FallbackIns", "Unknown ARM defaults to Gen 2");
+
+            // Regression (#52): ESM-cued AShMs and SAMs with SecondaryPassive=Full are NOT broadband ARMs
+            // and must remain eligible for terminal RGPO/wide-miss jamming, Sloppy HOJ, and automated EW pods.
+            foreach (string nonArm in new[]
+            {
+                "wp_ss-n-12", "wp_ss-n-19", "wp_ss-n-22", "wp_ss-n-22b",
+                "usn_rgm-109b", "usn_ugm-109b", "rfn_3m55", "plan_yj-62",
+                "usn_aim-120d-3", "plan_pl15"
+            })
+            {
+                Assert(!EwTableDatabase.IsKnownArmOrDualModeName(nonArm),
+                    "Check43.NonArmFullName." + nonArm, $"{nonArm} must not match known ARM/dual-mode families");
+                Assert(EwTableDatabase.ClassifyArmGeneration(nonArm, isAntiRadiation: false, hasFullSecondaryPassive: true) == ArmGeneration.None,
+                    "Check43.NonArmFullGen." + nonArm, $"{nonArm} with SecondaryPassive=Full must classify as None");
+            }
         }
 
         private static void Check44_CounterArmCrewDelaysAndTriage()

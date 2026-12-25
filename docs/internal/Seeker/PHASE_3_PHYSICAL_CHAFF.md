@@ -38,6 +38,8 @@ Verified directly against `.game-ref/Seapower-Scripts/Seapower/`:
 | `AesaDigital` | 35 | 1.2 | 22 | 0.04 | 0.18 | 0.62 | 0.65 |
 
 ### 2.2 Physical World-Space Cloud Motion & 3-Class Taxonomy (`SPEAR.Core.RfCountermeasureCatalog`)
+> **Recalibration Invariant (`#52`, `0.27.1.0`):** Sea Power's `sensors.ini` compresses ship RCS logarithmically (`Meager=50`, `Medium=100` [Alvand], `SemiLarge=1,000` [Perry], `Large=10,000` [Spruance], `VeryLarge=100,000` [CVN]). Because `RadarChaffMath` calibrates clutter attenuation directly against `RfCountermeasureCatalog`'s physical `2,200–7,500 m²` passive ship chaff RCS, **do NOT shrink passive ship chaff `PeakRcsSqm`** — instead, map vessel RCS to physical X-band m² via `ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm` inside RF chaff competition and `ChaffCloudRegistry` Nulka host-RCS initialization.
+
 Every active `ChaffCloud` is tracked in zero-GC state (`ChaffCloudManager`) and moved safely in world space (`RelocationHandler`-compatible, synced `GeoPosition`, clamped above sea surface):
 
 1. **Aircraft Passive Chaff (`PassiveAirChaff`):**

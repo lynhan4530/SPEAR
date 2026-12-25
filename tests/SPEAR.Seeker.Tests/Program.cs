@@ -36,6 +36,7 @@ CheckOpticalLaserZeroGc();
 CheckOpticalTvCatalogAndContrast();
 CheckOpticalTvZeroGc();
 CheckOpticalGimbalAndCoast();
+CheckFullMissileVsShipMatrix();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1627,6 +1628,139 @@ static void CheckOpticalGimbalAndCoast()
         "CLOUD BLOCKED badge should precede POD MASKED.");
 
     Console.WriteLine($"[PASS] Optical.GimbalAndCoast: slew/coast tiers, ±{earlyTv.EffectiveGimbalHalfDeg:F0}° gimbal clamp, pod masking & badge precedence verified");
+}
+
+static void CheckFullMissileVsShipMatrix()
+{
+    // 1. Sea Power logarithmic vessel RCS mapping anchors & monotonicity (Meager -> VeryLarge).
+    float physMeager = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(50f, 50f);
+    float physMedium = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(100f, 100f);
+    float physSemiLarge = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(1000f, 1000f);
+    float physLarge = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(10000f, 10000f);
+    float physVeryLarge = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(100000f, 100000f);
+    Expect(physMeager > 1500f && physMeager < 2200f, $"Unexpected Meager(50) phys RCS: {physMeager:F1}");
+    Expect(MathF.Abs(physMedium - 2500f) < 5f, $"Unexpected Medium(100) phys RCS: {physMedium:F1}");
+    Expect(physSemiLarge > 6000f && physSemiLarge < 7500f, $"Unexpected SemiLarge(1k) phys RCS: {physSemiLarge:F1}");
+    Expect(physLarge > 16000f && physLarge < 20000f, $"Unexpected Large(10k) phys RCS: {physLarge:F1}");
+    Expect(physVeryLarge > 45000f && physVeryLarge < 52000f, $"Unexpected VeryLarge(100k) phys RCS: {physVeryLarge:F1}");
+    Expect(physMeager < physMedium && physMedium < physSemiLarge && physSemiLarge < physLarge && physLarge < physVeryLarge,
+        "Mapped physical vessel RCS must increase monotonically across Sea Power RCS tiers.");
+
+    // Bow-on aspect uses sqrt compression on physical scale (Alvand 22/100 -> ~0.469x, not 0.22x).
+    float physAlvandBow = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(100f, 22f);
+    Expect(physAlvandBow > 1050f && physAlvandBow < 1300f, $"Unexpected Alvand bow-on phys RCS: {physAlvandBow:F1}");
+
+    // 2. Built-in AntiCountermeasuresBonus wiring into RfSeekerClassifier.ChaffRejectionScale.
+    var rfClf = new RfSeekerClassifier();
+    var styxProf = rfClf.Classify("wp_ss-n-2", RfBand.X, 0.03f, -0.20f, false, false, 45f, 45f, false, 0f, false, iniAntiChaffBonus: -0.15f);
+    var harpoonA = rfClf.Classify("usn_agm-84a", RfBand.Ku, 0.02f, 0.15f, false, false, 45f, 45f, false, 0f, false, iniAntiChaffBonus: 0.20f);
+    var harpoonC = rfClf.Classify("usn_agm-84c", RfBand.Ku, 0.02f, 0.25f, false, false, 45f, 45f, false, 0f, false, iniAntiChaffBonus: 0.30f);
+    var harpoonD = rfClf.Classify("usn_agm-84d", RfBand.Ku, 0.02f, 0.35f, false, false, 45f, 45f, false, 0f, false, iniAntiChaffBonus: 0.40f);
+    var aesaProf = rfClf.Classify("usn_aesa_test", RfBand.X, 0.03f, 0.65f, true, false, 60f, 60f, false, 0f, false, iniAntiChaffBonus: 0.65f);
+    Expect(harpoonC.ChaffRejectionScale > harpoonA.ChaffRejectionScale && harpoonA.ChaffRejectionScale > styxProf.ChaffRejectionScale,
+        $"Expected ChaffRejectionScale AGM-84C({harpoonC.ChaffRejectionScale:F2}) > AGM-84A({harpoonA.ChaffRejectionScale:F2}) > Styx({styxProf.ChaffRejectionScale:F2}).");
+
+    // 3. 20-missile AGM-84C salvo vs Alvand (Medium 100 m^2 broadside, 3,800 m^2 all_ship_chaff, no ECM):
+    //    must yield partial penetration (NEVER 20/20 seduced cliff and NEVER 0/20 at peak bloom ahead/abeam).
+    var ashmPos = new Vec3(0f, 0.3f, 0f);
+    var ashmVel = new Vec3(540f * SpearUnits.UnityPerSecPerKnot, 0f, 0f);
+    var shipPos = new Vec3(50f, 0.2f, 0f);
+    var shipVel = new Vec3(0f, 0f, 18f * SpearUnits.UnityPerSecPerKnot);
+    var windVel = new Vec3(0f, 0f, 10f * SpearUnits.UnityPerSecPerKnot);
+    var sepAheadPos = new Vec3(50f - 25f * SpearUnits.UnityPerMeter, 0.2f, 340f * SpearUnits.UnityPerMeter);
+    var sepTrailPos = new Vec3(50f + 25f * SpearUnits.UnityPerMeter, 0.2f, 340f * SpearUnits.UnityPerMeter);
+
+    Span<ChaffCandidate> shipAhead = stackalloc ChaffCandidate[] { new ChaffCandidate(501, in sepAheadPos, in windVel, 3800f, 0f, false) };
+    Span<ChaffCandidate> shipTrail = stackalloc ChaffCandidate[] { new ChaffCandidate(502, in sepTrailPos, in windVel, 3800f, 0f, false) };
+
+    int aheadHits = 0;
+    int trailHits = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        int uid = 9000 + i * 17;
+        var rAhead = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, shipAhead, 0f, 0f, false, uid);
+        var rTrail = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, shipTrail, 0f, 0f, false, uid);
+        if (rAhead.Outcome == ChaffCompetitionOutcome.Target) aheadHits++;
+        if (rTrail.Outcome == ChaffCompetitionOutcome.Target) trailHits++;
+    }
+    Expect(aheadHits >= 4 && aheadHits <= 16, $"20x AGM-84C vs Alvand broadside ahead/abeam must partially penetrate (got {aheadHits}/20 hits).");
+    Expect(trailHits >= 10, $"20x AGM-84C vs Alvand broadside trailing should penetrate heavily (got {trailHits}/20 hits).");
+
+    // Modern PD (AGM-84D) and AESA must reject bare passive trailing chaff against broadside Alvand,
+    // and AESA must reject bare passive chaff even on bow-on Alvand.
+    var dTrail = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, shipTrail, 0f, 0f, false, 0);
+    var aesaTrail = ChaffPhysicsMath.EvaluateCellCompetition(in aesaProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, shipTrail, 0f, 0f, false, 0);
+    var aesaBow = ChaffPhysicsMath.EvaluateCellCompetition(in aesaProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, shipAhead, 0f, 0f, false, 0);
+    Expect(dTrail.Outcome == ChaffCompetitionOutcome.Target && aesaTrail.Outcome == ChaffCompetitionOutcome.Target,
+        "AGM-84D and AESA must reject bare passive trailing all_ship_chaff on broadside Alvand.");
+    Expect(aesaBow.Outcome == ChaffCompetitionOutcome.Target,
+        "AESA must reject bare passive all_ship_chaff even on bow-on Alvand.");
+
+    // 4. Decay tail regression: at t = 48 s (near end of 50 s all_ship_chaff), cloud RCS < 350 m^2 and loses to Alvand even for ConicalScan.
+    var shipChaffProf = new RfCountermeasureProfile(RfCountermeasureKind.PassiveShipChaff, 3800f, 2.5f, 22.5f, 25f, 0f, 0.45f, 0f, 0f, 0f, 0f);
+    var shipChaffState = new ChaffCloudPhysicsState();
+    shipChaffState.Initialize(0.0, in sepAheadPos, in shipVel, new Vec3(0f, 0f, 1f), physMedium, 50f, 1, false, in shipChaffProf);
+    float tailRcs = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in shipChaffState, 48f);
+    Expect(tailRcs < 350f, $"Decaying all_ship_chaff at t=48s must drop below 350 m^2 minMaintain (got {tailRcs:F1}).");
+    Span<ChaffCandidate> tailCand = stackalloc ChaffCandidate[] { new ChaffCandidate(503, in sepAheadPos, in windVel, tailRcs, 0f, false) };
+    var styxVsTail = ChaffPhysicsMath.EvaluateCellCompetition(in styxProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, tailCand, 0f, 0f, false, 0);
+    Expect(styxVsTail.Outcome == ChaffCompetitionOutcome.Target,
+        "Stale decaying all_ship_chaff tail must not beat Alvand even against ConicalScan.");
+
+    // 5. Nulka active RF repeater scales across ALL ship classes (Alvand 100 m^2 AND Nimitz 100,000 m^2).
+    var cmCatalog = new RfCountermeasureCatalog();
+    var nulkaProf = cmCatalog.Resolve("usn_mk234_nulka", isAirborneLauncher: false, false, false, 60f, 100000f);
+    Expect(nulkaProf.PeakRcsSqm <= 3000f && nulkaProf.RepeaterMaxRcsSqm >= 90000f,
+        $"Nulka floor/cap out of calibrated range: peak={nulkaProf.PeakRcsSqm}, cap={nulkaProf.RepeaterMaxRcsSqm}.");
+    foreach (float hostBase in new[] { 100f, 1000f, 10000f, 100000f })
+    {
+        float hostPhys = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(hostBase, hostBase);
+        var nulkaState = new ChaffCloudPhysicsState();
+        nulkaState.Initialize(0.0, in sepAheadPos, in shipVel, new Vec3(0f, 0f, 1f), hostPhys, 60f, 1, false, in nulkaProf);
+        float nulkaRcs = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in nulkaState, 5f);
+        Span<ChaffCandidate> nulkaCand = stackalloc ChaffCandidate[] { new ChaffCandidate(504, in sepAheadPos, in shipVel, nulkaRcs, 0.88f, true) };
+        var vsEarly = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, hostPhys, false, nulkaCand, 0f, 0f, false, 0);
+        var vsModern = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, hostPhys, false, nulkaCand, 0f, 0f, false, 0);
+        Expect(vsEarly.Outcome == ChaffCompetitionOutcome.Countermeasure && vsModern.Outcome == ChaffCompetitionOutcome.Countermeasure,
+            $"Nulka must defeat Early & Modern PD across all ship tiers (failed at baseRcs={hostBase}, hostPhys={hostPhys:F0}, nulkaRcs={nulkaRcs:F0}).");
+    }
+
+    // 6. IR/IIR ASuW full matrix: sublinear combining & 2D spatial rejection on ImagingIirAsuwLand.
+    var irClf = new IrSeekerClassifier();
+    var penguin = irClf.Classify("knm_penguin_mk2", isAaw: false, isAsuwOrLand: true, rawAntiCmBonus: 0.25f);
+    var nsm = irClf.Classify("knm_nsm_1a", isAaw: false, isAsuwOrLand: true, rawAntiCmBonus: 0.65f);
+    var agm65f = irClf.Classify("usn_agm-65f", isAaw: false, isAsuwOrLand: true, rawAntiCmBonus: 0.40f);
+    var irDecoys = new IrDecoyCatalog();
+    var stdShipDecoy = irDecoys.Resolve("all_ship_chaff", isAirborneLauncher: false);
+    var massDecoy = irDecoys.Resolve("ger_MASS_omnitrap", isAirborneLauncher: false);
+    Expect(stdShipDecoy.PeakIntensity <= 1.25f && massDecoy.PeakIntensity <= 2.20f,
+        $"Ship IR decoy peaks too high: std={stdShipDecoy.PeakIntensity}, mass={massDecoy.PeakIntensity}.");
+
+    // Alvand broadside approx thermal output (VID=9, GT, 20 kt): mwir=0.256, lwir=0.424
+    Span<IrDecoyCandidate> stdOne = stackalloc IrDecoyCandidate[]
+    {
+        new IrDecoyCandidate(601, 1.5f, 1500f, 5f, 4f, stdShipDecoy.PeakIntensity * stdShipDecoy.MwirShare, stdShipDecoy.PeakIntensity * stdShipDecoy.LwirShare, stdShipDecoy.RiseSec, true)
+    };
+    Span<IrDecoyCandidate> massTwo = stackalloc IrDecoyCandidate[]
+    {
+        new IrDecoyCandidate(602, 1.5f, 1500f, 5f, 4f, massDecoy.PeakIntensity * massDecoy.MwirShare, massDecoy.PeakIntensity * massDecoy.LwirShare, massDecoy.RiseSec, true),
+        new IrDecoyCandidate(603, 2.0f, 1520f, 5f, 4f, massDecoy.PeakIntensity * massDecoy.MwirShare, massDecoy.PeakIntensity * massDecoy.LwirShare, massDecoy.RiseSec, true)
+    };
+
+    var penguinStd = IrSeekerPhysicsMath.EvaluateFlareCompetition(in penguin, 0.256f, 0.424f, 1500f, 0.25f, stdOne);
+    var nsmStd = IrSeekerPhysicsMath.EvaluateFlareCompetition(in nsm, 0.256f, 0.424f, 1500f, 0.65f, stdOne);
+    var agm65fStd = IrSeekerPhysicsMath.EvaluateFlareCompetition(in agm65f, 0.256f, 0.424f, 1500f, 0.40f, stdOne);
+    var nsmMass2 = IrSeekerPhysicsMath.EvaluateFlareCompetition(in nsm, 0.256f, 0.424f, 1500f, 0.65f, massTwo);
+    var agm65fMass2 = IrSeekerPhysicsMath.EvaluateFlareCompetition(in agm65f, 0.256f, 0.424f, 1500f, 0.40f, massTwo);
+
+    Expect(penguinStd.Outcome == IrFlareCompetitionOutcome.CentroidPull,
+        $"Penguin vs 1x all_ship_chaff on broadside Alvand should be CentroidPull, got {penguinStd.Outcome} w={penguinStd.CentroidWeight01:F2}.");
+    Expect(nsmStd.Outcome == IrFlareCompetitionOutcome.Target && agm65fStd.Outcome == IrFlareCompetitionOutcome.Target,
+        $"NSM/AGM-65F must reject legacy all_ship_chaff on broadside Alvand (got NSM={nsmStd.Outcome}, 65F={agm65fStd.Outcome}).");
+    Expect(nsmMass2.Outcome != IrFlareCompetitionOutcome.DecoyCaptured && agm65fMass2.Outcome != IrFlareCompetitionOutcome.DecoyCaptured,
+        $"Imaging IIR seekers must not suffer hard DecoyCaptured from 2x MASS on broadside Alvand (got NSM w={nsmMass2.CentroidWeight01:F2}, 65F w={agm65fMass2.CentroidWeight01:F2}).");
+
+    Console.WriteLine($"[PASS] MissileVsShip.Matrix: physRCS tiers, 20x AGM-84C vs Alvand ({aheadHits}/20 ahead, {trailHits}/20 trail), decay tail, Nulka all-tiers & IR/IIR matrix verified");
 }
 
 static void Expect(bool condition, string message)

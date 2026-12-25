@@ -226,6 +226,26 @@ namespace SPEAR.Core
         private const float HoverWalkOffKnots = 5.0f;
         private const float ShipHoverAltitudeMeters = 20.0f;
 
+        /// <summary>
+        /// Maps Sea Power's compressed logarithmic vessel RCSValues (Meager=50, Medium=100,
+        /// SemiLarge=1000, Large=10000, VeryLarge=100000) to realistic physical X-band m^2
+        /// so passive ship chaff and Nulka compete on the same physical scale across all ship classes.
+        /// Keeps RadarChaffMath clutter calibration untouched.
+        /// </summary>
+        public static float MapSeaPowerVesselRcsToPhysicalSqm(float baseMaxRcsSqm, float liveRcsSqm)
+        {
+            float safeBase = float.IsFinite(baseMaxRcsSqm) && baseMaxRcsSqm > 0.001f ? baseMaxRcsSqm : 100f;
+            float safeLive = float.IsFinite(liveRcsSqm) && liveRcsSqm > 0.001f ? liveRcsSqm : safeBase;
+            float aspectRatio = Math.Clamp(safeLive / safeBase, 0.08f, 4.0f);
+            float physBroadside = safeBase < 50f
+                ? 1856f * (safeBase / 50f)
+                : 2500f * MathF.Pow(safeBase / 100f, 0.43f);
+            // Compress bow-on ratio with sqrt on physical scale so conventional hulls drop ~0.47x (-3.3 dB) bow-on
+            // rather than an unrealistic 0.14-0.22x, while damage/fire growth (>1.0) applies directly.
+            float physAspect = aspectRatio < 1f ? MathF.Sqrt(aspectRatio) : aspectRatio;
+            return Math.Max(1f, physBroadside * physAspect);
+        }
+
         public static RfSeekerChaffGate GetGateForProfile(in RfSeekerProfile profile)
         {
             switch (profile.Generation)
@@ -246,7 +266,7 @@ namespace SPEAR.Core
                         angleCellHalfDeg: 3.0f,
                         dopplerSepThresholdKt: 45f,
                         passiveChaffDopplerAtten: 0.04f,
-                        leadingEdgeRejection: 0.72f,
+                        leadingEdgeRejection: 0.62f,
                         repeaterRejection: 0.95f,
                         defaultAntiChaffBaseline: 0.25f);
 
@@ -301,10 +321,10 @@ namespace SPEAR.Core
             float decay = profile.DecaySec > 1f ? profile.DecaySec : Math.Max(1f, maxLifetimeSec - sustainEnd);
             float t = (ageSec - sustainEnd) / decay;
             if (t >= 1f)
-                return profile.IsActiveRepeater ? 0.0f : 0.08f;
+                return profile.IsActiveRepeater ? 0.0f : 0.02f;
 
             // Smooth cosine dispersion toward residual wispy floor (or rocket burnout for active repeaters).
-            float floor = profile.IsActiveRepeater ? 0.0f : 0.08f;
+            float floor = profile.IsActiveRepeater ? 0.0f : 0.02f;
             float fade = 0.5f * (1f + MathF.Cos(MathF.PI * t));
             return floor + (1f - floor) * fade;
         }
@@ -485,7 +505,8 @@ namespace SPEAR.Core
             ReadOnlySpan<ChaffCandidate> candidates,
             float ewDeceptionPull,
             float ewNoiseDegradation,
-            bool inPassiveHoj)
+            bool inPassiveHoj,
+            int missileUid = 0)
         {
             float safeTargetRcs = Math.Max(0.001f, targetRcsSqm);
             float pull = Math.Clamp(ewDeceptionPull, 0f, 1f);
@@ -573,7 +594,16 @@ namespace SPEAR.Core
                 float effectiveDiscrim = Math.Clamp(discriminationFactor / rejScale, 0.02f, 1.35f);
                 float ewCaptureBoost = 1f + 0.30f * pull;
 
-                float cloudReturn = c.EffectiveRcsSqm * dopplerFactor * effectiveDiscrim * ewCaptureBoost * invCloudR4;
+                // Damp terminal 1/R^4 forward-chaff spikes at close range while preserving comparable-range physics.
+                float rangeWeightRatio = Math.Clamp(invCloudR4 / Math.Max(1e-24f, invTargetR4), 0.40f, 1.65f);
+                float dampedCloudInvR4 = invTargetR4 * rangeWeightRatio;
+
+                // Deterministic per-(missile, cloud) glint/aspect dispersion avoids 0/20 vs 20/20 salvo cliffs.
+                float glintMult = missileUid != 0
+                    ? 0.68f + 0.70f * RfPropagationMath.Hash01(missileUid, c.CloudUid)
+                    : 1.0f;
+
+                float cloudReturn = c.EffectiveRcsSqm * dopplerFactor * effectiveDiscrim * ewCaptureBoost * dampedCloudInvR4 * glintMult;
                 if (cloudReturn > bestReturn)
                 {
                     bestReturn = cloudReturn;

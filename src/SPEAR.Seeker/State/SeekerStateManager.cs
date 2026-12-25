@@ -69,25 +69,35 @@ namespace SPEAR.Seeker.State
         private int _passedChaffUid1;
         private int _passedChaffUid2;
         private int _passedChaffUid3;
+        private int _passedChaffUid4;
+        private int _passedChaffUid5;
+        private int _passedChaffUid6;
+        private int _passedChaffUid7;
         private int _passedChaffCursor;
 
         internal void MarkChaffPassed(int uid)
         {
             if (uid == 0 || IsChaffPassed(uid))
                 return;
-            switch (_passedChaffCursor & 3)
+            switch (_passedChaffCursor & 7)
             {
                 case 0: _passedChaffUid0 = uid; break;
                 case 1: _passedChaffUid1 = uid; break;
                 case 2: _passedChaffUid2 = uid; break;
-                default: _passedChaffUid3 = uid; break;
+                case 3: _passedChaffUid3 = uid; break;
+                case 4: _passedChaffUid4 = uid; break;
+                case 5: _passedChaffUid5 = uid; break;
+                case 6: _passedChaffUid6 = uid; break;
+                default: _passedChaffUid7 = uid; break;
             }
             _passedChaffCursor++;
         }
 
         internal bool IsChaffPassed(int uid)
         {
-            return uid != 0 && (uid == _passedChaffUid0 || uid == _passedChaffUid1 || uid == _passedChaffUid2 || uid == _passedChaffUid3);
+            return uid != 0 && (
+                uid == _passedChaffUid0 || uid == _passedChaffUid1 || uid == _passedChaffUid2 || uid == _passedChaffUid3 ||
+                uid == _passedChaffUid4 || uid == _passedChaffUid5 || uid == _passedChaffUid6 || uid == _passedChaffUid7);
         }
 
         internal void Reset(int missileUid, string ammoName, string guidanceLabel, in RfSeekerProfile profile)
@@ -148,6 +158,10 @@ namespace SPEAR.Seeker.State
             _passedChaffUid1 = 0;
             _passedChaffUid2 = 0;
             _passedChaffUid3 = 0;
+            _passedChaffUid4 = 0;
+            _passedChaffUid5 = 0;
+            _passedChaffUid6 = 0;
+            _passedChaffUid7 = 0;
             _passedChaffCursor = 0;
         }
 
@@ -1077,7 +1091,8 @@ namespace SPEAR.Seeker.State
                 ap._wideSeekerFOV > 0f ? ap._wideSeekerFOV : ap._seekerFOV,
                 hasExplicitInsDrift,
                 ap._insDrift,
-                isPureRadioCommand);
+                isPureRadioCommand,
+                ap._antiChaffBonus < 0.999f ? ap._antiChaffBonus : float.NaN);
 
             Catalog.SetRfSeekerProfile(ap, profile);
             TotalClassifiedCount++;

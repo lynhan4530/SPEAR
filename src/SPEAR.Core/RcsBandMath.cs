@@ -29,6 +29,27 @@ namespace SPEAR.Core
         public const float UpstreamOverrideEpsilon = 0.02f;
 
         /// <summary>
+        /// Fallback stealth tier for surface vessels not matched in vessel_rcs_profiles.csv:
+        /// 0 = Conventional (default, incl. Medium 100 m^2 Cold War frigates like Alvand),
+        /// 1 = ReducedLO (uncurated modern >=4,000 t ships authored at Medium/<=150 m^2),
+        /// 2 = Stealth (uncurated VLO warships <=55 m^2 and >=1,000 t).
+        /// </summary>
+        public static int ClassifyFallbackVesselStealthTier(float vanillaMaxRcs, float vesselDisplacementTons)
+        {
+            if (float.IsNaN(vanillaMaxRcs) || float.IsInfinity(vanillaMaxRcs) ||
+                float.IsNaN(vesselDisplacementTons) || float.IsInfinity(vesselDisplacementTons))
+                return 0;
+
+            if (vanillaMaxRcs <= 55f && vesselDisplacementTons >= 1000f)
+                return 2;
+
+            if (vanillaMaxRcs <= 150f && vesselDisplacementTons >= 4000f)
+                return 1;
+
+            return 0;
+        }
+
+        /// <summary>
         /// Returns the physics-informed clean-airframe RCS multiplier relative to X-band (1.0x).
         /// Values reflect moderate L-band RAM/edge degradation versus stronger VHF/UHF
         /// structural resonance on tailed VLO fighters; tailless/flying-wing VLO platforms

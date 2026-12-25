@@ -81,7 +81,7 @@ namespace SPEAR.Core
             float antiCmScale = Math.Clamp(1.25f - 0.90f * Math.Clamp(effectiveAntiCmNorm, 0f, 0.95f), 0.08f, 1.25f);
             float flareResistScale = Math.Clamp(1.0f / Math.Max(0.25f, seeker.FlareResist), 0.25f, 2.5f);
 
-            float totalEffDecoy = 0f;
+            float sumAllEffDecoy = 0f;
             float bestEffDecoy = 0f;
             int bestIndex = -1;
             float bestColor = 1f;
@@ -116,7 +116,17 @@ namespace SPEAR.Core
                     kKin = 1.0f - Clamp01(seeker.KinematicReject * ((c.RelativeSpeedMps - 40f) / 180f));
                 }
 
-                float pEff = pRaw * kColor * kRise * kKin * antiCmScale * flareResistScale;
+                // 2D spatial/imaging template matching rejects point-source/diffuse ship decoy clouds on IIR FPA seekers.
+                float kSpatial = 1.0f;
+                if (c.IsShipDecoy)
+                {
+                    if (seeker.Generation == IrSeekerGeneration.ImagingIirAsuwLand)
+                        kSpatial = 0.22f;
+                    else if (seeker.Generation == IrSeekerGeneration.DualBandIir)
+                        kSpatial = 0.65f;
+                }
+
+                float pEff = pRaw * kColor * kRise * kKin * kSpatial * antiCmScale * flareResistScale;
 
                 // Inside same IFOV contributes cleanly to centroid; separated strong decoys compete directly.
                 float spatialFactor = c.AngleToTargetDeg <= seeker.TrackIfovHalfDeg
@@ -124,7 +134,7 @@ namespace SPEAR.Core
                     : Math.Clamp(1.0f - (c.AngleToTargetDeg - seeker.TrackIfovHalfDeg) / Math.Max(1f, seeker.TrackIfovHalfDeg * 2f), 0.35f, 1.0f);
 
                 float pWeighted = pEff * spatialFactor;
-                totalEffDecoy += pWeighted;
+                sumAllEffDecoy += pWeighted;
 
                 if (pWeighted > bestEffDecoy)
                 {
@@ -135,6 +145,9 @@ namespace SPEAR.Core
                     bestKin = kKin;
                 }
             }
+
+            // Sublinear multi-decoy combining prevents 6-round SRBOC salvos from scaling 6x linearly.
+            float totalEffDecoy = bestEffDecoy + 0.35f * Math.Max(0f, sumAllEffDecoy - bestEffDecoy);
 
             if (bestIndex < 0 || totalEffDecoy <= 1e-9f)
             {
