@@ -123,6 +123,45 @@ namespace DynamicRcsMod.Core
             return entry;
         }
 
+        public static StoreRcsEntry ResolveSubmodelTank(string partName)
+        {
+            string name = string.IsNullOrWhiteSpace(partName) ? "submodel_tank" : partName;
+            string cacheKey = "submodel_tank:" + name;
+            if (Cache.TryGetValue(cacheKey, out StoreRcsEntry cached))
+                return cached;
+
+            StoreRcsEntry entry;
+            if (RcsTables.TryResolveStoreProfile(name, out StoreProfileRule rule))
+            {
+                entry = new StoreRcsEntry
+                {
+                    IniName = name,
+                    Category = rule.Category,
+                    NoseRcs = rule.NoseRcs,
+                    BroadsideRcs = rule.BroadsideRcs,
+                    PylonCavityFloor = rule.PylonCavityFloor,
+                    IsStealthPod = rule.IsStealthPod,
+                    IsPermanentContainer = false
+                };
+            }
+            else
+            {
+                entry = new StoreRcsEntry
+                {
+                    IniName = name,
+                    Category = "Drop Tank (Submodel)",
+                    NoseRcs = SPEAR.Core.SubmodelTankRcsHelper.DefaultNoseRcs,
+                    BroadsideRcs = SPEAR.Core.SubmodelTankRcsHelper.DefaultBroadsideRcs,
+                    PylonCavityFloor = SPEAR.Core.SubmodelTankRcsHelper.DefaultPylonCavityFloor,
+                    IsStealthPod = false,
+                    IsPermanentContainer = false
+                };
+            }
+
+            Cache[cacheKey] = entry;
+            return entry;
+        }
+
         private static StoreRcsEntry BuildFromIniAndParams(string name, IniHandler ini, AmmunitionParameters ap, bool isContainer)
         {
             bool isFuelTank = ap != null && ap._subType == Ammunition.Type.Fueltank;

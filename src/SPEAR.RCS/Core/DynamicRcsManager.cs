@@ -169,6 +169,7 @@ namespace DynamicRcsMod.Core
             int externalContainerCount = 0;
             int nonStealthExternalCount = 0;
             bool hasNonExemptStore = false;
+            bool hasHardpointFuelTank = obp._fueltankAmmunitionGroups != null && obp._fueltankAmmunitionGroups.Count > 0;
 
             List<WeaponSystem> weaponSystems = obp._weaponSystems;
             if (weaponSystems != null)
@@ -236,6 +237,8 @@ namespace DynamicRcsMod.Core
                                 StoreRcsEntry entry = StoreCatalogResolver.ResolveWeapon(wb._ap);
                                 mountedExternalStores.Add(entry);
                                 externalWeaponCount++;
+                                if (wb._ap != null && wb._ap._subType == Ammunition.Type.Fueltank)
+                                    hasHardpointFuelTank = true;
                                 if (!entry.IsStealthPod)
                                     nonStealthExternalCount++;
                                 if (!IsSidewinderWeapon(entry))
@@ -256,6 +259,8 @@ namespace DynamicRcsMod.Core
 
                                 mountedExternalStores.Add(rec.Store);
                                 externalContainerCount++;
+                                if (rec.Store.Category != null && rec.Store.Category.IndexOf("Tank", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    hasHardpointFuelTank = true;
                                 if (!rec.Store.IsStealthPod)
                                 {
                                     nonStealthExternalCount++;
@@ -290,6 +295,43 @@ namespace DynamicRcsMod.Core
                                 $"[Ext Launcher] {kv.Key} x{kv.Value} ({entry.Category}): nose={entry.NoseRcs:0.###}, broad={entry.BroadsideRcs:0.###}");
                         }
                     }
+                }
+            }
+
+            if (obp is AircraftParameters aircraftParams &&
+                !unit._fuelTanksDropped &&
+                aircraftParams._shownTankParts != null &&
+                aircraftParams._shownTankParts.Count > 0)
+            {
+                foreach (string partName in aircraftParams._shownTankParts)
+                {
+                    GameObject tankGo = null;
+                    bool hasEntry = aircraftParams._objectsDictionary != null &&
+                                    !string.IsNullOrEmpty(partName) &&
+                                    aircraftParams._objectsDictionary.TryGetValue(partName, out tankGo);
+                    bool isAlive = hasEntry && tankGo != null;
+                    bool isActive = isAlive && tankGo.activeSelf;
+                    bool isHidden = isAlive &&
+                                    aircraftParams._subModelsToHide != null &&
+                                    aircraftParams._subModelsToHide.Contains(tankGo);
+
+                    if (!SPEAR.Core.SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+                            unit._fuelTanksDropped, partName, hasEntry, isAlive, isActive, isHidden, hasHardpointFuelTank))
+                    {
+                        continue;
+                    }
+
+                    StoreRcsEntry entry = StoreCatalogResolver.ResolveSubmodelTank(partName);
+                    mountedExternalStores.Add(entry);
+                    externalContainerCount++;
+                    if (!entry.IsStealthPod)
+                    {
+                        nonStealthExternalCount++;
+                        hasNonExemptStore = true;
+                    }
+
+                    profile.DiagnosticStoreLines.Add(
+                        $"[Ext Tank Submodel] {entry.IniName} ({entry.Category}): nose={entry.NoseRcs:0.###}, broad={entry.BroadsideRcs:0.###}");
                 }
             }
 
