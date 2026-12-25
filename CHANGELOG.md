@@ -1,5 +1,21 @@
 # SPEAR changelog
 
+## 0.27.4.0 — SARH/IR Burning-Wreck & Boresight Parity, Modern Chaff Cap, & Default-Bin Version Guard (`Fixes #61`)
+
+- **Dual-branch packaging guard, `-RebuildDefault` automation & `release/default-0.9.3` sync** (`scripts/build-package.ps1`, `src/SPEAR.Game/SPEAR.Game.csproj`, `.agents/rules/game-branches.md`, `.agents/rules/versioning.md`):
+  - Added fail-fast embedded `[BepInPlugin]` version validation in `scripts/build-package.ps1` across `SpearPlugin.Version`, `SpearLoaderPlugin.PluginVersion`, `SPEAR.stable.bin`, `SPEAR.default.bin`, and `SPEAR.Loader.dll`.
+  - Added `<SeapowerScriptsDll>` override to `SPEAR.Game.csproj` and `-RebuildDefault` to `scripts/build-package.ps1` to rebuild `SPEAR.Game.default-0.9.3.dll` from `release/default-0.9.3` in a detached temp worktree against `.game-ref/bins/default/Seapower-Scripts.dll` (zero Steam branch switching).
+  - Codified the dual-branch bugfix policy (both `default` and `[stable]` payloads must be updated before Workshop publish) and synced the missed `RcsBandMath.ClassifyFallbackVesselStealthTier` fallback call onto `release/default-0.9.3`.
+- **SARH unlocked boresight reset & burning floating-wreck parity** (`SarhAndCommandPropagationPatch.cs`, `PhysicalChaffPatch.cs`):
+  - Updated `SarhSearchKinematicsPatch.Prefix` to pass `resetToBoresightIfOutside: !hasTrackedOrCoastLook` into `ResolveClampedLookDirection(...)`, matching `ActiveRadarSeekerKinematicsPatch`.
+  - Replaced raw `!IsDestroyed` checks with `IsRadarTrackableTarget(...)` across `SarhSearchKinematicsPatch` and `SarhPhysicalChaffCompetitionPatch`, and added `SarhFloatingWreckContactPatch` on `SemiActiveRadarSeeker.createListOfPotentialContacts()` so ASuW-mode SARH missiles continue tracking burning floating surface hulls until submerged even with third-party cleanup mods active.
+- **IR/IIR burning floating-wreck tracking & cleanup guard** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `PhysicalIrFlarePatch.cs`, `IrSunAndDircmPatch.cs`):
+  - Added `IsIrTrackableTarget` and replaced raw `!IsDestroyed` checks in `PhysicalIrFlarePatch` and `IrSunAndDircmPatch` so IR/IIR anti-ship missiles continue tracking burning floating surface hulls until submerged.
+  - Added `IrSeekerFloatingWreckContactPatch` on `IRSeeker.createListOfPotentialContacts()` reusing `SeekerStateManager.FloatingWrecks` (calling `isInRange(ObjectBase)`).
+- **Modern high-peak passive ship chaff calibration vs. `Medium=100` frigates** (`ChaffPhysicsMath.cs`):
+  - Added `ComputeEffectivePassiveShipChaffCellRcsSqm`: vanilla `all_ship_chaff` (`3,800 m²`) and `all_ship_chaff_early` (`2,200 m²`) pass through unchanged, while wide high-peak passive clouds (`PK-10`/`Mk 214` `5,500`, `726-4`/`SYLENA` `6,500`, `MASS` `7,500`) scale sublinearly inside the missile tracking gate by seeker generation (`0.85 / 0.55 / 0.30 / 0.25`).
+  - Preserves `RfCountermeasureCatalog` peak RCS values (`RadarChaffMath` clutter untouched), `ConicalScan` vulnerability, and `Nulka` / active RF repeater effectiveness across all ship tiers.
+
 ## 0.27.3.0 — Ship Chaff Recalibration, Post-Chaff Forward Scan & Default-Branch Parity
 
 - **Fixed post-chaff sideways `±45°` seeker clamp & target jumping** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `PhysicalChaffPatch.cs`):

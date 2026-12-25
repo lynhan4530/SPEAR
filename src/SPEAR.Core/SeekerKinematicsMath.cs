@@ -43,6 +43,16 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// True when a contact remains physically trackable by an IR/IIR seeker:
+        /// either intact, or a burning floating surface wreck not yet submerged or despawned
+        /// (a burning hull remains a strong thermal beacon until it sinks below the waterline).
+        /// </summary>
+        public static bool IsIrTrackableTarget(bool isSurfaceHull, bool isDestroyed, bool hasControl, bool isSubmerged)
+        {
+            return IsRadarTrackableTarget(isSurfaceHull, isDestroyed, hasControl, isSubmerged);
+        }
+
+        /// <summary>
         /// True when an unlocked, non-coasting RF seeker's desired search vector lies outside its
         /// physical gimbal limit or behind the 90 deg beam, so it must reset to boresight (0 deg)
         /// rather than clamping sideways at +/-gimbal and blinding its forward beam.

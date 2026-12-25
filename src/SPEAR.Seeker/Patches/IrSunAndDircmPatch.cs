@@ -91,7 +91,7 @@ namespace SPEAR.Seeker.Patches
             }
 
             ObjectBase target = missile.CurrentTarget ?? missile.CurrentIntendedTargetObject;
-            bool hasActiveLock = target != null && !target.IsDestroyed;
+            bool hasActiveLock = SeekerKinematicsHelpers.IsIrTrackableTarget(target);
 
             Vector3 lookDir = boresight;
             float targetDistNM = 5.0f;
@@ -191,7 +191,7 @@ namespace SPEAR.Seeker.Patches
                 }
                 // If target is already past the seeker's 90° beam after break-lock expires, keep drifting out
                 // so the missile cannot trigger a phantom post-DIRCM intercept roll behind itself.
-                if (target != null && !target.IsDestroyed
+                if (SeekerKinematicsHelpers.IsIrTrackableTarget(target)
                     && Vector3.Dot(target.transform.position - missile.transform.position, missile.transform.forward) <= 0f)
                 {
                     rec.DircmBreakEndTime = now + 2.0;
@@ -338,7 +338,7 @@ namespace SPEAR.Seeker.Patches
                 }
 
                 // 2. Active centroid pull steer bias (when flare/decoy is inside same IFOV, 0.20 <= w < 0.70)
-                if (rec.CentroidActive && !rec.DecoyCaptured && __instance.CurrentTarget != null && !__instance.CurrentTarget.IsDestroyed)
+                if (rec.CentroidActive && !rec.DecoyCaptured && SeekerKinematicsHelpers.IsIrTrackableTarget(__instance.CurrentTarget))
                 {
                     Vector3 centroidAim = __instance.CurrentTarget.transform.position + rec.CentroidOffsetWorld;
                     GeoPosition centGeo = new GeoPosition(centroidAim);

@@ -1739,6 +1739,86 @@ static void CheckFullMissileVsShipMatrix()
     Expect(styxVsTail.Outcome == ChaffCompetitionOutcome.Target,
         "Stale decaying all_ship_chaff tail must not beat Alvand even against ConicalScan.");
 
+    // 4b. Extended Medium=100 frigate + high-peak Workshop passive ship chaff (PK-10/Mk 214, 726-4/SYLENA, MASS) + ECM matrix:
+    //     RfCountermeasureCatalog peak RCS values remain untouched while ComputeEffectivePassiveShipChaffCellRcsSqm
+    //     scales sublinearly above 3,800 m^2 inside the missile tracking cell.
+    var cmCatalogCheck = new RfCountermeasureCatalog();
+    var pk10Prof = cmCatalogCheck.Resolve("rfn_pk10_chaff", isAirborneLauncher: false, false, false, 60f, 100000f);
+    var mk214Prof = cmCatalogCheck.Resolve("usn_mk214_chaff", isAirborneLauncher: false, false, false, 60f, 100000f);
+    var p726Prof = cmCatalogCheck.Resolve("plan_726_chaff", isAirborneLauncher: false, false, false, 90f, 100000f);
+    var sylenaProf = cmCatalogCheck.Resolve("fr_sylena_chaff", isAirborneLauncher: false, false, false, 60f, 100000f);
+    var massProf = cmCatalogCheck.Resolve("ger_MASS_omnitrap", isAirborneLauncher: false, false, false, 90f, 100000f);
+    Expect(MathF.Abs(pk10Prof.PeakRcsSqm - 5500f) < 0.1f && MathF.Abs(mk214Prof.PeakRcsSqm - 5500f) < 0.1f,
+        $"PK-10/Mk214 catalog peak RCS must remain 5,500 m^2 (got {pk10Prof.PeakRcsSqm}/{mk214Prof.PeakRcsSqm}).");
+    Expect(MathF.Abs(p726Prof.PeakRcsSqm - 6500f) < 0.1f && MathF.Abs(sylenaProf.PeakRcsSqm - 6500f) < 0.1f,
+        $"726-4/SYLENA catalog peak RCS must remain 6,500 m^2 (got {p726Prof.PeakRcsSqm}/{sylenaProf.PeakRcsSqm}).");
+    Expect(MathF.Abs(massProf.PeakRcsSqm - 7500f) < 0.1f,
+        $"MASS catalog peak RCS must remain 7,500 m^2 (got {massProf.PeakRcsSqm}).");
+
+    Expect(ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(2200f, RfSeekerGeneration.ModernMonopulsePd) == 2200f &&
+           ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(3800f, RfSeekerGeneration.ModernMonopulsePd) == 3800f,
+        "Passive ship chaff <= 3,800 m^2 must pass through unchanged.");
+    foreach (RfSeekerGeneration gen in new[]
+             {
+                 RfSeekerGeneration.ConicalScan,
+                 RfSeekerGeneration.EarlyMonopulsePd,
+                 RfSeekerGeneration.ModernMonopulsePd,
+                 RfSeekerGeneration.AesaDigital
+             })
+    {
+        float e38 = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(3800f, gen);
+        float e55 = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(5500f, gen);
+        float e65 = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(6500f, gen);
+        float e75 = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(7500f, gen);
+        Expect(e38 < e55 && e55 < e65 && e65 < e75,
+            $"Effective passive ship chaff cell RCS must increase strictly monotonically for {gen}: {e38:F0}/{e55:F0}/{e65:F0}/{e75:F0}.");
+    }
+    foreach (float peak in new[] { 5500f, 6500f, 7500f })
+    {
+        float cCon = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(peak, RfSeekerGeneration.ConicalScan);
+        float cEar = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(peak, RfSeekerGeneration.EarlyMonopulsePd);
+        float cMod = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(peak, RfSeekerGeneration.ModernMonopulsePd);
+        float cAes = ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm(peak, RfSeekerGeneration.AesaDigital);
+        Expect(cCon > cEar && cEar > cMod && cMod > cAes,
+            $"Effective passive ship chaff cell RCS must decrease monotonically by era at {peak:F0}: {cCon:F0}/{cEar:F0}/{cMod:F0}/{cAes:F0}.");
+    }
+
+    var ssn22Prof = rfClf.Classify("wp_ss-n-22", RfBand.X, 0.03f, 0.35f, true, false, 45f, 45f, false, 0f, false, iniAntiChaffBonus: 0.35f);
+    var modernBase = RfSeekerProfile.FromGeneration(RfSeekerGeneration.ModernMonopulsePd, RfBand.X);
+    Span<ChaffCandidate> pk10Ahead = stackalloc ChaffCandidate[] { new ChaffCandidate(511, in sepAheadPos, in windVel, pk10Prof.PeakRcsSqm, 0f, false) };
+    Span<ChaffCandidate> p726Ahead = stackalloc ChaffCandidate[] { new ChaffCandidate(512, in sepAheadPos, in windVel, p726Prof.PeakRcsSqm, 0f, false) };
+    Span<ChaffCandidate> massAhead = stackalloc ChaffCandidate[] { new ChaffCandidate(513, in sepAheadPos, in windVel, massProf.PeakRcsSqm, 0f, false) };
+
+    int ssn22MassHits = 0, ssn22Pk10Hits = 0, dPk10Hits = 0, d726Hits = 0, dMassHits = 0, modBaseMassHits = 0, dBroadMassHits = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        int uid = 9000 + i * 17;
+        if (ChaffPhysicsMath.EvaluateCellCompetition(in ssn22Prof, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, massAhead, 0.30f, 0f, false, uid).Outcome == ChaffCompetitionOutcome.Target)
+            ssn22MassHits++;
+        if (ChaffPhysicsMath.EvaluateCellCompetition(in ssn22Prof, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, pk10Ahead, 0.30f, 0f, false, uid).Outcome == ChaffCompetitionOutcome.Target)
+            ssn22Pk10Hits++;
+        if (ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, pk10Ahead, 0.30f, 0f, false, uid).Outcome == ChaffCompetitionOutcome.Target)
+            dPk10Hits++;
+        if (ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, p726Ahead, 0.30f, 0f, false, uid).Outcome == ChaffCompetitionOutcome.Target)
+            d726Hits++;
+        if (ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, massAhead, 0.30f, 0f, false, uid).Outcome == ChaffCompetitionOutcome.Target)
+            dMassHits++;
+        if (ChaffPhysicsMath.EvaluateCellCompetition(in modernBase, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, massAhead, 0.30f, 0f, false, uid).Outcome == ChaffCompetitionOutcome.Target)
+            modBaseMassHits++;
+        if (ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, massAhead, 0f, 0f, false, uid).Outcome == ChaffCompetitionOutcome.Target)
+            dBroadMassHits++;
+    }
+    Expect(ssn22MassHits >= 2 && ssn22Pk10Hits >= 4,
+        $"ModernMonopulsePd (wp_ss-n-22) must not hit a 100% single-cloud cliff vs high-peak chaff + ECM (PK-10={ssn22Pk10Hits}/20, MASS={ssn22MassHits}/20).");
+    Expect(dPk10Hits >= 7 && d726Hits >= 6 && dMassHits >= 5 && modBaseMassHits >= 7,
+        $"AGM-84D / Modern PD must hold partial/strong penetration vs high-peak chaff + ECM (84D PK-10={dPk10Hits}, 726={d726Hits}, MASS={dMassHits}, base MASS={modBaseMassHits}/20).");
+    Expect(dBroadMassHits >= 18,
+        $"Broadside Medium=100 frigate without ECM must still see heavy AGM-84D penetration vs MASS (got {dBroadMassHits}/20).");
+    Expect(ChaffPhysicsMath.EvaluateCellCompetition(in styxProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, pk10Ahead, 0.30f, 0f, false, 0).Outcome == ChaffCompetitionOutcome.Countermeasure &&
+           ChaffPhysicsMath.EvaluateCellCompetition(in styxProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, p726Ahead, 0.30f, 0f, false, 0).Outcome == ChaffCompetitionOutcome.Countermeasure &&
+           ChaffPhysicsMath.EvaluateCellCompetition(in styxProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, massAhead, 0.30f, 0f, false, 0).Outcome == ChaffCompetitionOutcome.Countermeasure,
+        "ConicalScan (Styx) must remain seduced by PK-10 / 726-4 / MASS on bow-on frigate + ECM.");
+
     // 5. Nulka active RF repeater scales across ALL ship classes (Alvand 100 m^2 AND Nimitz 100,000 m^2).
     var cmCatalog = new RfCountermeasureCatalog();
     var nulkaProf = cmCatalog.Resolve("usn_mk234_nulka", isAirborneLauncher: false, false, false, 60f, 100000f);
@@ -1754,8 +1834,9 @@ static void CheckFullMissileVsShipMatrix()
         nulkaCand[0] = new ChaffCandidate(504, in sepAheadPos, in shipVel, nulkaRcs, 0.88f, true);
         var vsEarly = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, hostPhys, false, nulkaCand, 0f, 0f, false, 0);
         var vsModern = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, hostPhys, false, nulkaCand, 0f, 0f, false, 0);
-        Expect(vsEarly.Outcome == ChaffCompetitionOutcome.Countermeasure && vsModern.Outcome == ChaffCompetitionOutcome.Countermeasure,
-            $"Nulka must defeat Early & Modern PD across all ship tiers (failed at baseRcs={hostBase}, hostPhys={hostPhys:F0}, nulkaRcs={nulkaRcs:F0}).");
+        var vsAesa = ChaffPhysicsMath.EvaluateCellCompetition(in aesaProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, hostPhys, false, nulkaCand, 0f, 0f, false, 0);
+        Expect(vsEarly.Outcome == ChaffCompetitionOutcome.Countermeasure && vsModern.Outcome == ChaffCompetitionOutcome.Countermeasure && vsAesa.Outcome == ChaffCompetitionOutcome.Countermeasure,
+            $"Nulka must defeat Early, Modern PD & AESA across all ship tiers (failed at baseRcs={hostBase}, hostPhys={hostPhys:F0}, nulkaRcs={nulkaRcs:F0}).");
     }
 
     // 6. IR/IIR ASuW full matrix: sublinear combining & 2D spatial rejection on ImagingIirAsuwLand.
@@ -1823,6 +1904,27 @@ static void CheckFloatingSurfaceWreckTrackingAndAtr()
         "Destroyed aircraft must not be treated as a floating surface wreck.");
     Expect(!SeekerKinematicsMath.IsRadarTrackableTarget(isSurfaceHull: false, isDestroyed: true, hasControl: true, isSubmerged: false),
         "Destroyed aircraft must NOT be radar-trackable.");
+
+    // 1b. IR/IIR trackability parity for burning floating surface wrecks + unlocked boresight reset boundaries.
+    Expect(SeekerKinematicsMath.IsIrTrackableTarget(isSurfaceHull: true, isDestroyed: false, hasControl: true, isSubmerged: false),
+        "Intact ship must be IR-trackable.");
+    Expect(SeekerKinematicsMath.IsIrTrackableTarget(isSurfaceHull: true, isDestroyed: true, hasControl: true, isSubmerged: false),
+        "Burning floating surface wreck must remain IR-trackable until submerged.");
+    Expect(!SeekerKinematicsMath.IsIrTrackableTarget(isSurfaceHull: true, isDestroyed: true, hasControl: true, isSubmerged: true),
+        "Submerged wreck must NOT be IR-trackable.");
+    Expect(!SeekerKinematicsMath.IsIrTrackableTarget(isSurfaceHull: true, isDestroyed: true, hasControl: false, isSubmerged: false),
+        "Despawned wreck without control must NOT be IR-trackable.");
+    Expect(!SeekerKinematicsMath.IsIrTrackableTarget(isSurfaceHull: false, isDestroyed: true, hasControl: true, isSubmerged: false),
+        "Destroyed aircraft must NOT be IR-trackable.");
+
+    Expect(!SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(45.0f, 45f),
+        "Unlocked look exactly at gimbal edge (45 deg) must remain valid.");
+    Expect(SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(45.1f, 45f),
+        "Unlocked look just outside gimbal (45.1 deg) must reset to boresight.");
+    Expect(SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(90.0f, 45f),
+        "Unlocked look at 90 deg beam must reset to boresight.");
+    Expect(SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(float.PositiveInfinity, 45f),
+        "Infinite look angle must reset to boresight.");
 
     // 2. LRASM collaborative swarm switches off a burning sinking wreck (even with higher fire-boosted RCS/signal)
     //    onto an intact ship in cone, while conventional BOL AShM continues homing onto the strongest wreck echo.

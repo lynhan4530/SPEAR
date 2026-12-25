@@ -225,6 +225,33 @@ namespace SPEAR.Core
         private const float MinRangeUnity = 0.05f;
         private const float HoverWalkOffKnots = 5.0f;
         private const float ShipHoverAltitudeMeters = 20.0f;
+        public const float PassiveShipChaffCoreRcsSqm = 3800f;
+
+        /// <summary>
+        /// Effective passive ship chaff RCS seen inside a missile seeker's tracking resolution cell.
+        /// Keeps RfCountermeasureCatalog peak RCS values and RadarChaffMath clutter untouched:
+        /// vanilla all_ship_chaff (3,800 m^2) and early chaff (2,200 m^2) pass through unchanged,
+        /// while larger multi-spectral/high-peak passive clouds (5,500-7,500 m^2) scale sublinearly
+        /// with seeker generation because dipoles disperse over a wider volume than a narrow tracking gate.
+        /// Active RF repeaters (Nulka/Sealem) bypass this helper as coherent point sources.
+        /// </summary>
+        public static float ComputeEffectivePassiveShipChaffCellRcsSqm(float cloudRcsSqm, RfSeekerGeneration generation)
+        {
+            if (!float.IsFinite(cloudRcsSqm) || cloudRcsSqm <= 0f)
+                return 0f;
+            if (cloudRcsSqm <= PassiveShipChaffCoreRcsSqm)
+                return cloudRcsSqm;
+
+            float exponent = generation switch
+            {
+                RfSeekerGeneration.ConicalScan => 0.85f,
+                RfSeekerGeneration.EarlyMonopulsePd => 0.55f,
+                RfSeekerGeneration.AesaDigital => 0.25f,
+                _ => 0.30f // ModernMonopulsePd and default
+            };
+
+            return PassiveShipChaffCoreRcsSqm * MathF.Pow(cloudRcsSqm / PassiveShipChaffCoreRcsSqm, exponent);
+        }
 
         /// <summary>
         /// Maps Sea Power's compressed logarithmic vessel RCSValues (Meager=50, Medium=100,
@@ -607,7 +634,11 @@ namespace SPEAR.Core
                     ? 0.72f + 0.56f * RfPropagationMath.Hash01(missileUid, 0x7A3D)
                     : 1.0f;
 
-                float cloudReturn = c.EffectiveRcsSqm * dopplerFactor * effectiveDiscrim * ewCaptureBoost * dampedCloudInvR4 * glintMult;
+                float effectiveCloudRcs = (!isTargetAirborne && !c.IsActiveRepeater)
+                    ? ComputeEffectivePassiveShipChaffCellRcsSqm(c.EffectiveRcsSqm, seeker.Generation)
+                    : c.EffectiveRcsSqm;
+
+                float cloudReturn = effectiveCloudRcs * dopplerFactor * effectiveDiscrim * ewCaptureBoost * dampedCloudInvR4 * glintMult;
                 if (cloudReturn > bestReturn)
                 {
                     bestReturn = cloudReturn;
