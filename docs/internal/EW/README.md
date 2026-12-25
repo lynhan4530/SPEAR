@@ -21,13 +21,15 @@ Add EW design notes, reference files, and test reports directly to this folder.
 
 When running alongside **Dynamic Campaign Mod** (`DynamicCampaignMod`), **Pacific 2027** (`DynamicCampaignModFork`), or **Ninesix's BDC Tweaks** (`NinesixEngine`), `SPEAR.EW` automatically detects the active campaign `BattleSession` via `DcmEwBridge` (`[EW.Compatibility] YieldJammerControlToDcm = true`). For DCM-managed jammers (`OwnsJammer`, `JamOn`, and `AlliedJams` cone holds), SPEAR yields positioning, racetrack orbit entry, ON/OFF/aim automation, and allied off-axis secondary pod splits to DCM so strike holds and friendly-cone safety never fight `SPEAR.EW`, while keeping SPEAR directional jamming physics, finite band power, burn-through, RGPO/VGPO, C2 Attack, Surge, and passive ESM/ELINT active. Live bridge status and yield counters appear in `Ctrl+Shift+F12` under `Compat: ... | DCM=...`. See finding 56 in the [EW audit and regression checklist](EW_AUDIT.md) and the cross-pillar [DCM compatibility & integration plan](../Shared/DCM_COMPATIBILITY.md).
 
-## Peer reporting
+## Live EW Drawer (`EwDrawerShell`)
 
-In **Electronic Warfare → Incoming Spectrum Picture**, hover over **Datalink / CEC** for the EW assessment. The count covers peers evaluated for disruption. **No peers evaluated** means the assessment ran with an empty list. **Unavailable** means it could not run. Neither confirms connection loss. With built-in CEC, the tooltip shows [simulated air-search availability](../CEC/README.md#simulated-cec-module) when known. Each unit’s fraction scales its peer resistance. The card distinguishes a simulated outage from interference. See the [manual follow-up](../CEC/CEC_MANUAL_TEST.md#reporting-follow-up).
+The legacy Unit Status EW tab (`EwUnitStatusTabPatch`), IMGUI `Ew3DProfileWindow`, `EwElintWindow`, and `EwWindowLayout` were replaced by a native Noesis **4-tab right-edge scroll rail** (`EW`, `3D`, `ELINT`, `ORBIT`) mounted on `MainGameView.OverlayCanvasNew` with native `SeapowerUI.Window` pinning via `WindowHost`:
 
-## Live ELINT and RWR
-
-Open **Radio Routine → Electronic Warfare → ELINT** beside **3D Profile** on a friendly unit with a receiver. Use **Live**, **History**, and **All** to inspect active reports or the unit's mission-session ELINT journal, and select any row to view its timeline and add pins, labels, or notes. See the [controls and verification checklist](EPIC_3_ELINT.md) for the filter, window layout and accepted verification results.
+- **`EW` (`EwControlsView`, 412 px):** 1:1 hardware console over existing EW APIs (`Wide | Spot`, `Auto | Air | FC | Seeker`, `AutoSplit | FullCorridor | EcoLoiter`, `RDR | C2 | MIX`, `Surge`, `ToggleSingleSensor`, `CounterArm`, `Look-Through`, `Map Overlay`). Fleet defaults, Group Quick Actions, Auto-EW (`Apply Grp` / `Unlock`), Shot Caller, and Task Group quick-jump roster live inside the **`⚙` Gear Hub**. Hover **`DL`** in **`RADAR & EMCON`** for direct/1-hop peer assessments.
+- **`3D` (`Ew3DProfileView` + `Ew3DProfileRenderer`, 648 px):** Native `Noesis.Image` + `TextureSource` wrapping the `620×188` elevation rasterizer (preserving Audit #21/#22/#23).
+- **`ELINT` (`EwElintView` + `EwElintSummary`, 740 px / min 520 px, 460 px docked height):** Live/History/All/Alerts filter bar, 7-column pooled table with horizontal scroll fallback, 4-bar signal meters, and Timeline & Notes `TextBox` editors wired to `InputHandler.typingActive`/`typingElement` (`IsKeyboardFocusWithin`).
+- **`ORBIT` (`EwOrbitView`, 412 px):** Enabled for every player `Aircraft` accepting orders when `EwConfig.EnableRacetrackOrbit` is true (never requires opening `EW`), paired with the streamlined `RacetrackContextMenuPatch` submenu.
+- **Entry points:** Right-edge rail tabs, `Radio Routine → Electronic Warfare / ELINT Intercepts / 3D Elevation Profile` (`NativeSensorMenuPatch`), and bottom-right `EW !` EMI alert button (`EwBottomBarButton.cs`).
 
 ## First ESM pass
 
