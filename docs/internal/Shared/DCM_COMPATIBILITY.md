@@ -11,7 +11,7 @@
 SPEAR maintains **zero hard compile-time dependencies** on any Dynamic Campaign Mod engine:
 
 - **Inside `SPEAR.Game.dll` (Core SPEAR):** Keep only lightweight, zero-GC runtime coexistence guards and optional read-only battle-context hooks (shared `DcmBridge`, yielding macro orders to DCM-owned units, and ingesting battle-start intel/veterancy if present). Standalone SPEAR users pay zero runtime or maintenance overhead.
-- **Outside `SPEAR.Game.dll` (Optional Companion Mod, e.g., `SPEAR.DCM`):** Put deep campaign-map hooks that patch DCM internals (`AutoResolve`, `BaseStrikes`, `SatelliteWatch`, `OTH-B`/`OTH-SW` propagation, `DCM Buildings` installations, and save-file subsystem persistence) into an independent optional companion mod so DCM updates never break standalone SPEAR.
+- **Outside `SPEAR.Game.dll` (Optional Companion Mod, e.g., `SPEAR.DCM`):** Put deep campaign-map hooks that patch DCM internals (`AutoResolve`, `BaseStrikes`, `SatelliteWatch`, `OTH-SW` propagation, `DCM Buildings` installations, and save-file subsystem persistence) into an independent optional companion mod so DCM updates never break standalone SPEAR. *(**OTH-B skywave** is deferred to **Woodpecker**; see Phase B below.)*
 
 ---
 
@@ -72,5 +72,6 @@ Audited against `DynamicCampaignMod.Game.Patches.*` as of SPEAR Stage 2 (`Radar`
    - Persist emitters classified in SPEAR’s tactical **ELINT Journal** back into DCM’s `IntelBoard` as a theater Electronic Order of Battle.
 2. **SPEAR Physics in Off-Screen `AutoResolve` & `BaseStrikes`:** Inject lightweight `SPEAR.Core` modifiers for stealth/external-stores RCS, standoff EW / Compass Call C2 suppression, CEC AAW envelopes, and heavy sea-state clutter so off-screen AI engagements match live tactical SPEAR outcomes.
 3. **Theater Sensor & EW Upgrades:**
-   - Upgrade `DCM Buildings`’ flat `3×` OTH radar circle to real **OTH-B skywave** (`500–700 nmi` blind skip zone, `60°–120°` sector arcs, coarse `10–30 nmi` ambiguity, day/night & auroral degradation) plus coastal **OTH-SW** (`0–250 nmi`, saltwater-only, zero skip zone).
+   - ~~**OTH-B skywave** (`500–700 nmi` blind skip zone, `60°–120°` sector arcs, coarse `10–30 nmi` ambiguity, day/night & auroral degradation)~~ — **Deferred to Woodpecker** (by Wicaeed; planned MIT-licensed DCM / Pacific 2027 mod providing paired TX/RX sites, skip zone, position errors, solar/geomagnetic/storm ionosphere effects, and rough marked-area battle reports). Do not duplicate inside `SPEAR.Game.dll` or `SPEAR.DCM`; verify coexistence once released.
+   - Upgrade coastal **OTH-SW** (`0–250 nmi`, saltwater-only, zero skip zone).
    - Add hull-RCS / sea-state gating to `SatelliteWatch` radar passes (`RORSAT`), deceptive EMCON / fake fleet emission modes, and theater HF/DF + comms jamming isolation.
