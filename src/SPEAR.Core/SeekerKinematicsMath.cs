@@ -43,6 +43,19 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// True when an unlocked, non-coasting RF seeker's desired search vector lies outside its
+        /// physical gimbal limit or behind the 90 deg beam, so it must reset to boresight (0 deg)
+        /// rather than clamping sideways at +/-gimbal and blinding its forward beam.
+        /// </summary>
+        public static bool ShouldResetUnlockedLookToBoresight(float desiredAngleDeg, float effectiveGimbalHalfDeg)
+        {
+            if (float.IsNaN(desiredAngleDeg) || float.IsInfinity(desiredAngleDeg))
+                return true;
+            float gimbal = effectiveGimbalHalfDeg > 0f ? effectiveGimbalHalfDeg : 45f;
+            return desiredAngleDeg > gimbal || desiredAngleDeg >= 90f;
+        }
+
+        /// <summary>
         /// Physical hard off-boresight tracking limit: antenna gimbal stop plus narrow RF track
         /// half-beamwidth margin (capped at 6 deg). Vanilla Sea Power stores wide 60-120 deg search
         /// cones in SeekerFOV, which must never be added raw onto the mechanical gimbal stop.

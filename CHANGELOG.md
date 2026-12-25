@@ -1,5 +1,15 @@
 # SPEAR changelog
 
+## 0.27.3.0 — Ship Chaff Recalibration, Post-Chaff Forward Scan & Default-Branch Parity
+
+- **Fixed post-chaff sideways `±45°` seeker clamp & target jumping** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `PhysicalChaffPatch.cs`):
+  - Added `SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight` so unlocked, non-coasting RF seekers reset `ActiveLookDirWorld` to boresight (`0°`, matching vanilla `ActiveRadarSeeker.cs:96`) whenever `AimPointGeoPosition` is behind the beam or outside gimbal instead of Slerp-clamping sideways at `±45°` away from targets ahead.
+  - Updated `DropCountermeasureAndCheckAbort` so ARH missiles surviving a chaff pass reset `AimPointGeoPosition` / `_currentKnownTargetPosition` straight ahead along boresight (`+500 m`, zero-cheat) rather than leaving it behind on the passed chaff cloud.
+- **Recalibrated passive ship chaff vs. `EarlyMonopulsePd` (Harpoon A/C) & vessel RCS scale** (`ChaffPhysicsMath.cs`):
+  - Raised `MapSeaPowerVesselRcsToPhysicalSqm` baseline from `2,500 × (base/100)^0.43` (`sqrt` bow) to `3,600 × (base/100)^0.37` (`^0.42` bow; keeping `RfCountermeasureCatalog` `2,200–7,500 m²` untouched so `SPEAR.Radar` clutter stays unchanged), tightened `EarlyMonopulsePd` `LeadingEdgeRejection` (`0.56 → 0.46`) and `ModernMonopulsePd` (`0.38 → 0.36`), tightened ahead/abeam passive ship chaff multiplier (`1.25 → 1.12`), and trimmed EW pull triple-dip (`targetSnrFactor` `0.25 → 0.20`, discrimination lift `0.45 → 0.30`, `ewCaptureBoost` `0.15 → 0.10`).
+  - Eliminates the single-cloud `18/20` Harpoon A/C spoof rate on bow-on/quartering frigates (e.g. `Krivak` / `Alvand` with `all_ship_chaff` + `Start_ECM`) while keeping `ConicalScan` vulnerable to passive chaff and `Nulka` / active RF repeaters effective across all ship classes.
+- **Refreshed `SPEAR.default.bin` payload (`0.26.0.0` → `0.27.3.0`)** so Steam `default`-branch (`0.9.3-261116`) players receive the `0.27.x` ship-chaff, floating-wreck, and post-chaff scan fixes.
+
 ## 0.27.2.0 — Floating Surface Wreck RF Tracking & EW Dead-Target Decay (`Fixes #55`)
 
 - **Fixed `SPEAR.EW` `LockBreakCoast` permanent freeze when a target becomes `IsDestroyed` before the coast timer expires** (`TerminalEwMath.cs`, `EwTerminalState.cs`, `TerminalMissileJammingPatch.cs`):

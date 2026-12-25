@@ -392,6 +392,16 @@ namespace SPEAR.Seeker.Patches
             {
                 sarhSeeker.setCurrentTarget(origTarget);
             }
+            else if (!isSarh)
+            {
+                // Push unlocked ARH aimpoint straight ahead along boresight (zero-cheat forward search,
+                // no peeking at origTarget) so TerminalApproach does not trip a spurious 180 deg yaw
+                // target-lost on the passed chaff cloud or pull the search beam backward.
+                Vector3 forwardAim = missile.transform.position + missile.transform.forward * 500f;
+                missile._currentKnownTargetPosition = forwardAim;
+                missile._lastKnownTargetVelocity = Vector3.zero;
+                missile.AimPointGeoPosition = new GeoPosition(forwardAim);
+            }
         }
 
         internal static void LogCentroidPullIfVerbose(
