@@ -293,6 +293,43 @@ namespace DynamicRcsMod.Core
                 }
             }
 
+            if (obp is AircraftParameters aircraftParams &&
+                !unit._fuelTanksDropped &&
+                aircraftParams._shownTankParts != null &&
+                aircraftParams._shownTankParts.Count > 0)
+            {
+                foreach (string partName in aircraftParams._shownTankParts)
+                {
+                    GameObject tankGo = null;
+                    bool hasEntry = aircraftParams._objectsDictionary != null &&
+                                    !string.IsNullOrEmpty(partName) &&
+                                    aircraftParams._objectsDictionary.TryGetValue(partName, out tankGo);
+                    bool isAlive = hasEntry && tankGo != null;
+                    bool isActive = isAlive && tankGo.activeSelf;
+                    bool isHidden = isAlive &&
+                                    aircraftParams._subModelsToHide != null &&
+                                    aircraftParams._subModelsToHide.Contains(tankGo);
+
+                    if (!SPEAR.Core.SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+                            unit._fuelTanksDropped, partName, hasEntry, isAlive, isActive, isHidden))
+                    {
+                        continue;
+                    }
+
+                    StoreRcsEntry entry = StoreCatalogResolver.ResolveSubmodelTank(partName);
+                    mountedExternalStores.Add(entry);
+                    externalContainerCount++;
+                    if (!entry.IsStealthPod)
+                    {
+                        nonStealthExternalCount++;
+                        hasNonExemptStore = true;
+                    }
+
+                    profile.DiagnosticStoreLines.Add(
+                        $"[Ext Tank Submodel] {entry.IniName} ({entry.Category}): nose={entry.NoseRcs:0.###}, broad={entry.BroadsideRcs:0.###}");
+                }
+            }
+
             profile.InternalBaySystems = bayList.Count > 0 ? bayList.ToArray() : Array.Empty<WeaponSystem>();
             profile.InternalWeaponCount = internalWeaponCount;
             profile.MountedExternalWeaponCount = externalWeaponCount;

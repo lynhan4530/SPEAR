@@ -21,6 +21,7 @@ CheckOverlayWindowGuardAllocations();
 CheckEwDbCompat();
 CheckUnitReferenceFormatting();
 CheckRcsBandMath();
+CheckSubmodelTankRcsHelper();
 
 static void CheckExternalProfiles()
 {
@@ -1086,6 +1087,58 @@ static void CheckRcsBandMath()
     }
 
     Console.WriteLine("PASS: RCS frequency-band scaling, tailed/tailless differentiation, BandRcsPatch yield, CSV schema & zero-GC");
+}
+
+static void CheckSubmodelTankRcsHelper()
+{
+    Expect(SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false),
+        "Active unhidden submodel tank must be counted when tanks are not dropped.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: true, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false),
+        "Submodel tank must NOT be counted after _fuelTanksDropped is true.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: false, isHiddenByLoadout: false),
+        "Inactive submodel tank (e.g. after JettisonTankParts) must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: true),
+        "Loadout-hidden submodel tank must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: false, isObjectAlive: false, isActiveSelf: true, isHiddenByLoadout: false),
+        "Missing dictionary entry must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: false, isActiveSelf: true, isHiddenByLoadout: false),
+        "Destroyed/null submodel GameObject must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "   ",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false),
+        "Whitespace part name must NOT be counted.");
+
+    Expect(SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAirUnit: true, fuelTanksDropped: true),
+        "Air unit with dropped tanks must trigger RCS recompute.");
+    Expect(!SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAirUnit: true, fuelTanksDropped: false),
+        "Early-returned DropFueltanks / un-dropped LoadDropTankState must NOT recompute.");
+    Expect(!SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAirUnit: false, fuelTanksDropped: true),
+        "Non-air unit must NOT trigger submodel drop-tank RCS recompute.");
+
+    Expect(SubmodelTankRcsHelper.DefaultNoseRcs == 0.35f &&
+           SubmodelTankRcsHelper.DefaultBroadsideRcs == 1.25f &&
+           SubmodelTankRcsHelper.DefaultPylonCavityFloor == 0.20f,
+        "Default submodel tank RCS constants must match RcsTables built-in Drop Tank rule.");
+
+    Console.WriteLine("PASS: submodel drop-tank RCS gating, lifecycle hooks & built-in constant parity");
 }
 
 static void Expect(bool condition, string message)
