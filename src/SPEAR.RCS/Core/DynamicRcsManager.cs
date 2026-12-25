@@ -169,6 +169,7 @@ namespace DynamicRcsMod.Core
             int externalContainerCount = 0;
             int nonStealthExternalCount = 0;
             bool hasNonExemptStore = false;
+            bool hasHardpointFuelTank = obp._fueltankAmmunitionGroups != null && obp._fueltankAmmunitionGroups.Count > 0;
 
             List<WeaponSystem> weaponSystems = obp._weaponSystems;
             if (weaponSystems != null)
@@ -236,6 +237,8 @@ namespace DynamicRcsMod.Core
                                 StoreRcsEntry entry = StoreCatalogResolver.ResolveWeapon(wb._ap);
                                 mountedExternalStores.Add(entry);
                                 externalWeaponCount++;
+                                if (wb._ap != null && wb._ap._subType == Ammunition.Type.Fueltank)
+                                    hasHardpointFuelTank = true;
                                 if (!entry.IsStealthPod)
                                     nonStealthExternalCount++;
                                 if (!IsSidewinderWeapon(entry))
@@ -256,6 +259,8 @@ namespace DynamicRcsMod.Core
 
                                 mountedExternalStores.Add(rec.Store);
                                 externalContainerCount++;
+                                if (rec.Store.Category != null && rec.Store.Category.IndexOf("Tank", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    hasHardpointFuelTank = true;
                                 if (!rec.Store.IsStealthPod)
                                 {
                                     nonStealthExternalCount++;
@@ -311,7 +316,7 @@ namespace DynamicRcsMod.Core
                                     aircraftParams._subModelsToHide.Contains(tankGo);
 
                     if (!SPEAR.Core.SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
-                            unit._fuelTanksDropped, partName, hasEntry, isAlive, isActive, isHidden))
+                            unit._fuelTanksDropped, partName, hasEntry, isAlive, isActive, isHidden, hasHardpointFuelTank))
                     {
                         continue;
                     }

@@ -1,5 +1,15 @@
 # SPEAR changelog
 
+## 0.28.1.0 — Submodel-Only Drop-Tank RCS Tracking & Jettison Clearing (`[stable]` Beta, `Fixes #51`)
+
+- **Submodel-only drop-tank RCS accounting** (`SubmodelTankRcsHelper.cs`, `StoreCatalogResolver.cs`, `DynamicRcsManager.cs`, `LifecycleAndStoresPatches.cs`):
+  - Added pure offline-testable gating helper `SPEAR.Core.SubmodelTankRcsHelper` (matching `RcsTables` Drop Tank defaults: `0.35` nose / `1.25` broadside / `0.20` pylon floor) and `StoreCatalogResolver.ResolveSubmodelTank(string)` under an isolated `submodel_tank:` cache key.
+  - Counted active, unhidden submodel-only tank parts from `AircraftParameters._shownTankParts` (e.g., `iaf_f-4e_kurnass` `FuelTank_600` / `FuelTanks_370`, `usaf_c-130` `Fuel_Tanks`) when `!unit._fuelTanksDropped`.
+  - Added anti-double-count guard (`hasHardpointFuelTank`) because vanilla `StoreDrag.LoadoutParts` inserts tank nodes into `_shownTankParts` even when matched by hardpoint tank stores (e.g., `usn_f-14a`, `usn_f-4j`, `usn_ea-6b`), and excluded bare pylon submodels (e.g., `Fueltanks_Pylons`).
+  - Hooked `ObjectBase.DropFueltanks(bool)` and `ObjectBase.LoadDropTankState(IniHandler, string)` so jettisoned or save-loaded dropped submodel tanks immediately recompute and clear external-store RCS.
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` is not rebuilt for this change.
+- **Offline regression coverage** (`tests/SPEAR.Core.Tests/Program.cs`): added checks for active submodel counting, hardpoint anti-double-count, pylon exclusion, dropped/inactive/hidden/missing gating, lifecycle hook guards, and built-in constant parity.
+
 ## 0.28.0.0 — Dockable 4-Tab EW Drawer, Hybrid Console Layout & ELINT Track Integration
 
 - **Right-edge 4-tab dockable EW drawer (`EW · 3D · ELINT · ORBIT`)** (`EwDrawerShell.cs`, `EwDrawerState.cs`, `EwControlsView.cs`, `Ew3DProfileView.cs`, `EwElintView.cs`, `EwOrbitView.cs`):

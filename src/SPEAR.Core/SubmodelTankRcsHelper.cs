@@ -15,8 +15,10 @@ namespace SPEAR.Core
         public const float DefaultPylonCavityFloor = 0.20f;
 
         /// <summary>
-        /// Returns true only when the aircraft has not dropped tanks and the submodel part
-        /// exists as an active, unhidden GameObject on the unit.
+        /// Returns true only when the aircraft has not dropped tanks, has no hardpoint
+        /// fuel-tank store already covering the aircraft (prevents double-counting nodes
+        /// like F-14A <c>Drop_Tanks</c> or F-4J <c>Tank_600</c>), is not a bare pylon
+        /// submodel (e.g. <c>Fueltanks_Pylons</c>), and exists as an active, unhidden GameObject.
         /// </summary>
         public static bool ShouldCountSubmodelTankPart(
             bool fuelTanksDropped,
@@ -24,9 +26,13 @@ namespace SPEAR.Core
             bool hasDictionaryEntry,
             bool isObjectAlive,
             bool isActiveSelf,
-            bool isHiddenByLoadout)
+            bool isHiddenByLoadout,
+            bool hasHardpointFuelTank)
         {
-            if (fuelTanksDropped || string.IsNullOrWhiteSpace(partName))
+            if (fuelTanksDropped || hasHardpointFuelTank || string.IsNullOrWhiteSpace(partName))
+                return false;
+
+            if (partName.IndexOf("pylon", StringComparison.OrdinalIgnoreCase) >= 0)
                 return false;
 
             if (!hasDictionaryEntry || !isObjectAlive)
