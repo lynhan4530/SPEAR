@@ -158,6 +158,7 @@ namespace EwCalibrationTest
             CheckWarningOverhaul();
             CheckInactiveJammerTerminalDecay();
             CheckAshmTerminalAuditRegression();
+            EwDrawerStateTests.RunAll();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
@@ -457,7 +458,7 @@ namespace EwCalibrationTest
             Assert(second.Fraction == 0, "ESM.Frozen", "Paused mission time gives no progress");
         }
 
-        private static void Assert(bool cond, string label, string detail)
+        internal static void Assert(bool cond, string label, string detail)
         {
             if (cond)
             {
