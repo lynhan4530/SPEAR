@@ -1,5 +1,23 @@
 # CIWS firing and ammunition · Live review
 
+## Stable 0.29.0.0 · automated live QA (2026-12-26)
+
+Tested `c6af832` (merged with `origin/main` `604d41f` / `0.28.1.0`, bumped to `0.29.0.0`, including forensic fixes to `CiwsMountState.Available` and `CiwsMountState.Settle` / `CiwsFlight.Arrived`) on Steam `[stable]` build `27444012` via `seapower-qa` (Keel `0.9.1` + SPEAR `0.29.0.0`, `SPEAR.stable.bin` selected, 10/10 Guns hooks installed, 0 patch errors, 0 SPEAR errors). Full 174-mod Workshop smoke test confirmed clean `StockMount.Supported` skip when third-party mods (`Euromod - Anchorchain Expansion Pack`, `helicopter_loading`) override stock hulls/ammo. Original `usersettings.ini` and `Keel-modlist.ini` restored with matching SHA-256 hashes. Frozen `release/default-0.9.3` payload untouched.
+
+| Case | Evidence from seapower-qa (0.29.0.0) | Status |
+| --- | --- | --- |
+| A03 · [Interrupted windows](SPEAR-Guns-00-05-Interrupted.ini) | Both `usn_cg_ticonderoga/WeaponSystem9` & `WeaponSystem10` qualified. Ran through `38.00..39.32 s` at `1×` with 0 overlap-capacity warnings and 0 Guns/SPEAR errors (`Il-38` held fire on `[stable]` inside that window, matching prior note). | **PASS** (0 errors; stream retention verified offline across 8 interruptions) |
+| B06 · [Phalanx switch](SPEAR-Guns-01-PhalanxSwitch.ini) | Both Ticonderoga mounts qualified. Engaged `[7001] Il-38`, switched to `[7002] Il-38`, fired `265` rounds (`1978 -> 1713` loaded, ship UI `19735 20mm APDS`, magazine `36044` untouched). Screenshot `224356_901.png`. | **PASS** |
+| B06 · [Bristol overlap](SPEAR-Guns-01-Overlap.ini) | Both `rn_ddg_bristol/WeaponSystem4` & `WeaponSystem5` qualified. Engaged `[7002] Il-38`, fired `35` rounds (`120 -> 85` loaded, magazine `15760` untouched), 0 Guns errors. | **PASS** |
+| B04 · [Bristol offline](SPEAR-Guns-01-Offline.ini) | Fired `29` rounds before `14 s` disable (`120 -> 91`), paused completely (`02:34 -> 02:40` hit gap), resumed after `18 s` enable (`91 -> 79`, `41` total fired), 0 Guns errors. | **PASS** |
+| B03 / B05 · [Bristol partial reload + save/load](SPEAR-Guns-01-Partial.ini) | Started `120` loaded + `7` shared reserve (`127` total). Emptied port to `60` loaded + `7` reserve, saved `qa_guns_partial.sav` (`RemainingReloadTime=4.130465`, `SpearCiwsCarryV1=usn_cal_20mm|0`, `WeaponReport` `60` fired / `27` hits), loaded save, reloaded once to **`67` aboard / `0` reserve** (UI `67 20mm`). Pre-existing vanilla duplicate targetless orders on reload observed as documented below. Screenshot `224657_639.png`. | **PASS** for accounting & reload |
+| C01 · [Udaloy onboard total](SPEAR-Guns-01-UdaloyFree.ini) | All 4 `wp_bpk_udaloy/WeaponSystem10..13 AK630 wp_cal_30mm` mounts qualified. Ship total **`8000`** (not doubled to `16000`), 0 Guns errors. | **PASS** |
+| H03 · [Late Harpoon](SPEAR-Guns-01-LateHarpoon.ini) | Port Phalanx enabled at `88.75 s`, fired `60` rounds (`1978 -> 1918` loaded, UI `19940 20mm APDS`). Single clean impact event (`HIT`), 0 false interception credits, `127.5 FPS` (`7.86 ms` avg / `11.58 ms` max), 0 SPEAR/Guns errors. Screenshot `224817_589.png`. | **PASS** |
+
+---
+
+## Earlier stable 0.27.1.0 live QA (2026-12-25)
+
 **Stable 0.27.1.0 · live QA on 2026-12-25 · manual approval pending.** Tested `11672a4` with main through PR #50. The loader selected `SPEAR.stable.bin` on Steam build `27444012`. Keel reported SPEAR 0.27.1.0 and all ten Guns hooks with zero patch errors. The frozen default binary was unchanged.
 
 ## Stable results
