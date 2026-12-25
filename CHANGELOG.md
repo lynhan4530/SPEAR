@@ -1,5 +1,25 @@
 # SPEAR changelog
 
+## 0.28.0.0 — Dockable 4-Tab EW Drawer, Hybrid Console Layout & ELINT Track Integration
+
+- **Right-edge 4-tab dockable EW drawer (`EW · 3D · ELINT · ORBIT`)** (`EwDrawerShell.cs`, `EwDrawerState.cs`, `EwControlsView.cs`, `Ew3DProfileView.cs`, `EwElintView.cs`, `EwOrbitView.cs`):
+  - Replaced the legacy Unit Status EW tab and floating IMGUI windows with a native Noesis right-edge slide-out drawer styled to match vanilla *Sea Power* (keeping Unit Status 100% vanilla).
+  - Supports **POP OUT** into native draggable, resizable *Sea Power* windows (interleaving cleanly with *Tactical Display*, *Unit Status*, and *Event Log*) and **DOCK** back to the rail, with per-tab width clamping and top clock-bar clearance.
+- **Hybrid Console button layout & shared Map Overlays popover** (`EwTheme.cs`, `EwIcons.cs`, `EwUiPrimitives.cs`, `EwControlsView.cs`, `EwDrawerShell.cs`):
+  - Reworked button controls into square icon-over-label push-keys with top LED strips (`EMCON`, `AIR`, `SURF`, `RELAY`, `SURGE`), labeled recessed mode trays (`MODE`, `PODS`, `FOCUS`, `EA MODE`, `POSTURE`, `DOCTRINE`), unified vanilla Sand active highlights, borderless `● STATUS` readouts, and flat LCD telemetry strips that hide dormant placeholders (e.g., no `POD 0/0` on defensive-only ships).
+  - Split individual emitter mini-switches with `#1 / #2 / #3` deduplication and clean suffix stripping into their own cards (jammers under `JAMMERS / EA`, radars under `RADAR & EMCON`).
+  - Moved `MAP OVERLAY` out of the `EW` tab into a shared **Layers (`ON`/`OFF`)** popover on the drawer header accessible across all 4 tabs (`SHIP | GROUP | FLEET` + `RDR | ESM | JAM | ESC | FIX` push-keys).
+  - Collapsed `DEFENSE & ESM` into a single slim `ESM · N LIVE  OPEN ELINT ▸` shortcut strip (+ `LT: AUTO`/`CONT`); `COUNTER-ARM` remains a dedicated card on eligible sites.
+  - Added `FIXED` sub-label under `POSTURE` on mechanically scanned radars (e.g., `AN/APQ-148`) to clarify why `LPI` / `BURN` require PESA/AESA arrays.
+- **Interactive fixes & aircraft-first `ORBIT` tab** (`EwUnitStateManager.cs`, `HojAndDefensiveEmconPatch.cs`, `JammerRegistryAndCleanupPatch.cs`, `EwUiPrimitives.cs`):
+  - Fixed segmented button click hit-testing in NoesisGUI by replacing `Background = null` with cached `EwTheme.Transparent`.
+  - Fixed individual radar/pod toggles snapping back to `EMCON`: preserves `Emcon = false` during pending search-radar spin-up and player-commanded single-pod wakes (waking only the clicked pod; cleared on `EMCON`, turning off the last pod, or mission reset).
+  - Added aircraft-first `ORBIT` drawer controls usable on all friendly player aircraft (EW and non-EW such as `E-2C`), keeping `ECO` strictly on EW-eligible flights.
+- **ELINT Track ID correlation, minimap-only double-click & pinned sorting** (`EwElintView.cs`, `EwTriangulationManager.cs`):
+  - Displays the real Tactical Display track number (e.g., `7001`, `7002`) in the `ID` column when an emitter is classified **and** correlated to a plotting-table contact with a position estimate (`Known` remains when classified without a localized track — zero fog-of-war leaks).
+  - `Fix` column distinguishes `Tracked`, `Shared fix`, and `Bearing only`. Double-clicking a tracked or triangulated row pans the Tactical Display minimap to that estimated position without changing the selected unit.
+  - Pinned rows now float to the top across `LIVE`, `HIST`, and `ALL` (stable zero-GC insertion sort).
+
 ## 0.27.5.0 — AShM Terminal Tracking, Steep-Dive Horizontal Geometry, HOJ & Salvo Saturation Fixes (`Fixes #63`)
 
 - Synced Issue #63 fixes from `main` to `release/default-0.9.3`: offensive jammer self-screen/DECM beam-cone scoping, growable DECM salvo saturation (`32 -> 512`), `RJZ-XXX_DECM` `MultiBeamAESA` (6 ch), passive HOJ RGPO pause & slow surface drift (`0.18 rad/s`), hash-spread wide-miss dispersion, `EnableMissileBonusNormalization` runtime respect, steep-dive horizontal seeker geometry + behind-beam check (including scoped `_hasPoppedUp` swap for vanilla `ActiveRadarSeeker`), `RadioCommandPhysicalChaffPatch` floating-wreck parity, `TvSeekerFloatingWreckContactPatch`, and offline regression checks.

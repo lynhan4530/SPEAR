@@ -40,181 +40,56 @@ namespace DynamicEwMod.UI
             bool isThisGroupPicking = EwRacetrackManager.AimPointGroupKey == cfg.GroupKey;
             RacetrackMapPickMode pickMode = isThisGroupPicking ? EwRacetrackManager.ActiveMapPickMode : RacetrackMapPickMode.None;
 
-            // 0. Direct Commit / Start / Apply
-            items.Add(new ContextMenuItem(
-                label: cfg.IsGroupActiveInRacetrack ? "✓ Apply Racetrack Changes Now" : "✓ Start / Apply Racetrack Now",
-                command: new DelegateCommand(_ => EwRacetrackManager.ApplyAndStartRacetrackNow(ac)),
-                tooltip: "Immediately start or refresh the racetrack orbit using the current size, pattern, and anchor mode."));
-
-            // 1. Direct Map Placement (2-Click Place & Aim, plus Standoff Orbit from Target/Point)
+            // 1. Place & Aim (2-Click)
             items.Add(new ContextMenuItem(
                 label: "Place & Aim on Map (2-Click)...",
                 command: new DelegateCommand(_ => EwRacetrackManager.BeginPlaceAndAimSelection(ac)),
                 isChecked: MakeBoolProp(pickMode == RacetrackMapPickMode.PlaceAndAim_Center || pickMode == RacetrackMapPickMode.PlaceAndAim_Aim),
                 tooltip: "Click 1: place racetrack center on map (shows reach ring). Click 2: click direction to face (R-Click/Esc on Click 2 keeps Auto heading)."));
 
+            // 2. Standoff Orbit from Point
             items.Add(new ContextMenuItem(
                 label: "Standoff Orbit from Point (" + standoffDistInt + " nm)...",
                 command: new DelegateCommand(_ => EwRacetrackManager.BeginStandoffFromPointSelection(ac)),
                 isChecked: MakeBoolProp(pickMode == RacetrackMapPickMode.StandoffFromPoint),
                 tooltip: "Click an enemy or map point to automatically place the racetrack " + standoffDistInt + " nm back facing it."));
 
-            var standoffDistItems = new TrulyObservableCollection<ContextMenuItem>();
-            float[] standoffPresets = { 40f, 60f, 80f, 100f, 120f };
-            for (int i = 0; i < standoffPresets.Length; i++)
+            // 3. Follow top friendly carrier/leader (Ahead / Port / Stbd)
+            CollectFriendlyCarrierAnchors(_friendlyAnchorScratch, maxCount: 1);
+            if (_friendlyAnchorScratch.Count > 0)
             {
-                float dNm = standoffPresets[i];
-                int dInt = (int)dNm;
-                standoffDistItems.Add(new ContextMenuItem(
-                    label: dInt + " nm",
-                    command: new DelegateCommand(_ => EwRacetrackManager.SetStandoffRangeNm(ac, dNm)),
-                    isChecked: MakeBoolProp(Math.Abs(cfg.StandoffRangeNm - dNm) < 2.5f)));
-            }
-            items.Add(new ContextMenuItem(
-                label: "Standoff Range (" + standoffDistInt + " nm)",
-                items: standoffDistItems,
-                tooltip: "Distance back from clicked target/point for Standoff Orbit (live-shifts active standoff orbits)."));
-
-            // 1. Enable at Last Waypoint
-            items.Add(new ContextMenuItem(
-                label: "Enable at Last Waypoint",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetEnabledAtLastWaypoint(ac, !cfg.EnabledAtLastWaypoint)),
-                isChecked: MakeBoolProp(cfg.EnabledAtLastWaypoint),
-                tooltip: "Automatically enter a staggered racetrack orbit when this flight reaches its last waypoint."));
-
-            // 2. Anchor Mode
-            var anchorItems = new TrulyObservableCollection<ContextMenuItem>();
-            anchorItems.Add(new ContextMenuItem(
-                label: "Fixed Map Point (Last Waypoint)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetAnchorMode(ac, RacetrackAnchorMode.FixedMapPoint)),
-                isChecked: MakeBoolProp(cfg.AnchorMode == RacetrackAnchorMode.FixedMapPoint)));
-            anchorItems.Add(new ContextMenuItem(
-                label: "Standoff From Point (" + standoffDistInt + " nm)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetAnchorMode(ac, RacetrackAnchorMode.Standoff, commitImmediately: true)),
-                isChecked: MakeBoolProp(cfg.AnchorMode == RacetrackAnchorMode.Standoff)));
-
-            var followDistItems = new TrulyObservableCollection<ContextMenuItem>();
-            float[] followPresets = { 15f, 25f, 40f, 60f, 80f };
-            for (int i = 0; i < followPresets.Length; i++)
-            {
-                float dNm = followPresets[i];
-                int dInt = (int)dNm;
-                followDistItems.Add(new ContextMenuItem(
-                    label: dInt + " nm",
-                    command: new DelegateCommand(_ => EwRacetrackManager.SetFollowDistanceNm(ac, dNm)),
-                    isChecked: MakeBoolProp(Math.Abs(cfg.FollowDistanceNm - dNm) < 2.5f)));
-            }
-            anchorItems.Add(new ContextMenuItem(
-                label: "Follow Distance (" + followDistInt + " nm)",
-                items: followDistItems,
-                tooltip: "Adjustable standoff distance ahead or on the flank of your Carrier / Flagship."));
-
-            CollectFriendlyCarrierAnchors(_friendlyAnchorScratch);
-            for (int i = 0; i < _friendlyAnchorScratch.Count; i++)
-            {
-                ObjectBase ship = _friendlyAnchorScratch[i];
-                int shipId = ship.UniqueID;
-                string shipName = ship.DisplayNameShort;
+                ObjectBase topShip = _friendlyAnchorScratch[0];
+                int shipId = topShip.UniqueID;
+                string shipName = topShip.DisplayNameShort;
                 bool isThisShip = cfg.AnchorMode == RacetrackAnchorMode.FollowCarrier && cfg.FollowCarrierId == shipId;
 
-                anchorItems.Add(new ContextMenuItem(
-                    label: "Follow " + shipName + " (Ahead " + followDistInt + " nm)",
+                var followItems = new TrulyObservableCollection<ContextMenuItem>();
+                followItems.Add(new ContextMenuItem(
+                    label: "Ahead (" + followDistInt + " nm)",
                     command: new DelegateCommand(_ => EwRacetrackManager.SetAnchorMode(ac, RacetrackAnchorMode.FollowCarrier, shipId, RacetrackFleetStation.Ahead, commitImmediately: true)),
                     isChecked: MakeBoolProp(isThisShip && cfg.FollowStation == RacetrackFleetStation.Ahead)));
-
-                anchorItems.Add(new ContextMenuItem(
-                    label: "Follow " + shipName + " (Port " + followDistInt + " nm)",
+                followItems.Add(new ContextMenuItem(
+                    label: "Port (" + followDistInt + " nm)",
                     command: new DelegateCommand(_ => EwRacetrackManager.SetAnchorMode(ac, RacetrackAnchorMode.FollowCarrier, shipId, RacetrackFleetStation.Port, commitImmediately: true)),
                     isChecked: MakeBoolProp(isThisShip && cfg.FollowStation == RacetrackFleetStation.Port)));
-
-                anchorItems.Add(new ContextMenuItem(
-                    label: "Follow " + shipName + " (Stbd " + followDistInt + " nm)",
+                followItems.Add(new ContextMenuItem(
+                    label: "Stbd (" + followDistInt + " nm)",
                     command: new DelegateCommand(_ => EwRacetrackManager.SetAnchorMode(ac, RacetrackAnchorMode.FollowCarrier, shipId, RacetrackFleetStation.Starboard, commitImmediately: true)),
                     isChecked: MakeBoolProp(isThisShip && cfg.FollowStation == RacetrackFleetStation.Starboard)));
 
-                anchorItems.Add(new ContextMenuItem(
-                    label: "Follow " + shipName + " (Keep Current Offset)",
-                    command: new DelegateCommand(_ => EwRacetrackManager.SetAnchorMode(ac, RacetrackAnchorMode.FollowCarrier, shipId, RacetrackFleetStation.CustomLastWaypoint, commitImmediately: true)),
-                    isChecked: MakeBoolProp(isThisShip && cfg.FollowStation == RacetrackFleetStation.CustomLastWaypoint)));
-            }
-
-            items.Add(new ContextMenuItem(
-                label: "Anchor Mode",
-                items: anchorItems,
-                tooltip: "Lock orbit to the last waypoint on the map or tether it to a friendly ship/carrier."));
-
-            // 3. Orbit Size
-            var sizeItems = new TrulyObservableCollection<ContextMenuItem>();
-            sizeItems.Add(new ContextMenuItem(
-                label: "Tight (12 x 4 nm)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetSizePreset(ac, RacetrackSizePreset.Tight)),
-                isChecked: MakeBoolProp(cfg.Preset == RacetrackSizePreset.Tight)));
-            sizeItems.Add(new ContextMenuItem(
-                label: "Standard (20 x 5 nm)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetSizePreset(ac, RacetrackSizePreset.Standard)),
-                isChecked: MakeBoolProp(cfg.Preset == RacetrackSizePreset.Standard)));
-            sizeItems.Add(new ContextMenuItem(
-                label: "Wide (35 x 8 nm)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetSizePreset(ac, RacetrackSizePreset.Wide)),
-                isChecked: MakeBoolProp(cfg.Preset == RacetrackSizePreset.Wide)));
-
-            items.Add(new ContextMenuItem(
-                label: "Orbit Size",
-                items: sizeItems));
-
-            // 4. Track Pattern
-            var patternItems = new TrulyObservableCollection<ContextMenuItem>();
-            patternItems.Add(new ContextMenuItem(
-                label: "Trail (Same Direction)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetPattern(ac, RacetrackPattern.Trail)),
-                isChecked: MakeBoolProp(cfg.Pattern == RacetrackPattern.Trail)));
-            patternItems.Add(new ContextMenuItem(
-                label: "Counter-Rotate (Revert)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetPattern(ac, RacetrackPattern.CounterRotate)),
-                isChecked: MakeBoolProp(cfg.Pattern == RacetrackPattern.CounterRotate)));
-
-            items.Add(new ContextMenuItem(
-                label: "Track Pattern",
-                items: patternItems));
-
-            // 5. Stagger Altitude
-            items.Add(new ContextMenuItem(
-                label: "Stagger Altitude (+/- 2,000 ft)",
-                command: new DelegateCommand(_ => EwRacetrackManager.ToggleStaggerAltitude(ac)),
-                isChecked: MakeBoolProp(cfg.StaggerAltitude),
-                tooltip: "Vertically separate flight elements by 2,000 ft steps (auto-enabled on Counter-Rotate)."));
-
-            if (EwRacetrackManager.IsEwAutoRacetrackEligible(ac))
-            {
                 items.Add(new ContextMenuItem(
-                    label: "Eco Loiter (Save Fuel / Lower RAT)",
-                    command: new DelegateCommand(_ => EwRacetrackManager.ToggleEcoLoiter(ac)),
-                    isChecked: MakeBoolProp(cfg.EcoLoiter),
-                    tooltip: "Drop to loiter speed to save fuel (reduces RAT-powered EW pod output below 355 kts)."));
+                    label: "Follow " + shipName,
+                    items: followItems,
+                    tooltip: "Tether this racetrack orbit to " + shipName + " (Ahead, Port, or Starboard)."));
             }
 
-            // 6. Orientation
-            var orientItems = new TrulyObservableCollection<ContextMenuItem>();
-            orientItems.Add(new ContextMenuItem(
-                label: "Auto (Threat / Course)",
-                command: new DelegateCommand(_ => EwRacetrackManager.SetOrientationAuto(ac)),
-                isChecked: MakeBoolProp(cfg.OrientationMode == RacetrackOrientationMode.Auto)));
-            orientItems.Add(new ContextMenuItem(
-                label: "Face Map Point...",
-                command: new DelegateCommand(_ => EwRacetrackManager.BeginFaceMapPointSelection(ac)),
-                isChecked: MakeBoolProp(cfg.OrientationMode == RacetrackOrientationMode.AimPoint)));
-            orientItems.Add(new ContextMenuItem(
-                label: "Rotate +15 deg",
-                command: new DelegateCommand(_ => EwRacetrackManager.RotateAxisDegrees(ac, 15f))));
-            orientItems.Add(new ContextMenuItem(
-                label: "Rotate -15 deg",
-                command: new DelegateCommand(_ => EwRacetrackManager.RotateAxisDegrees(ac, -15f))));
-
+            // 4. Open Orbit drawer tab for full geometry & anchor settings
             items.Add(new ContextMenuItem(
-                label: "Orientation",
-                items: orientItems));
+                label: "Orbit Settings...",
+                command: new DelegateCommand(_ => EwDrawerShell.OpenTab(EwDrawerTab.Orbit, ac)),
+                tooltip: "Open the ORBIT drawer panel for anchor, range, size, pattern, heading, and options."));
 
-            // 7. Cancel Racetrack Now
+            // 5. Cancel Racetrack Now (when armed or active)
             if (cfg.EnabledAtLastWaypoint || cfg.IsGroupActiveInRacetrack)
             {
                 items.Add(new ContextMenuItem(
@@ -225,7 +100,7 @@ namespace DynamicEwMod.UI
             __result.Add(new ContextMenuItem(
                 label: "Racetrack Orbit",
                 items: items,
-                tooltip: "Configure automated last-waypoint EW / patrol racetrack orbit."));
+                tooltip: "Quick orders for automated EW / patrol racetrack orbits."));
         }
 
         [HarmonyPatch]
@@ -303,13 +178,14 @@ namespace DynamicEwMod.UI
             return new ReactiveProperty<bool>(val).ToReadOnlyReactiveProperty();
         }
 
-        private static void CollectFriendlyCarrierAnchors(List<ObjectBase> into)
+        internal static void CollectFriendlyCarrierAnchors(List<ObjectBase> into, int maxCount = 6)
         {
             into.Clear();
             List<ObjectBase> all = Singleton<ObjectsManager>.Instance?._listOfAllObjects;
-            if (all == null)
+            if (all == null || maxCount <= 0)
                 return;
 
+            // Pass 1: prefer carriers (CV/CVN/CVS/CVL)
             for (int i = 0; i < all.Count; i++)
             {
                 ObjectBase obj = all[i];
@@ -318,13 +194,28 @@ namespace DynamicEwMod.UI
                 if (!(obj is Vessel))
                     continue;
 
-                // Include formation leaders or carriers/major escorts (max 6 entries to keep menu crisp)
-                if (obj.IsFormationLeader || obj.HasRole(ObjectBaseParameters.UnitRoles.Carrier) || obj.HasRole(ObjectBaseParameters.UnitRoles.CVS) || obj.HasRole(ObjectBaseParameters.UnitRoles.CVL))
+                if (obj.HasRole(ObjectBaseParameters.UnitRoles.Carrier) || obj.HasRole(ObjectBaseParameters.UnitRoles.CVS) || obj.HasRole(ObjectBaseParameters.UnitRoles.CVL))
                 {
                     into.Add(obj);
-                    if (into.Count >= 6)
-                        break;
+                    if (into.Count >= maxCount)
+                        return;
                 }
+            }
+
+            // Pass 2: remaining friendly formation leaders
+            for (int i = 0; i < all.Count; i++)
+            {
+                ObjectBase obj = all[i];
+                if (obj == null || obj.IsDestroyed || obj._taskforce != Globals._playerTaskforce)
+                    continue;
+                if (!(obj is Vessel) || !obj.IsFormationLeader)
+                    continue;
+                if (obj.HasRole(ObjectBaseParameters.UnitRoles.Carrier) || obj.HasRole(ObjectBaseParameters.UnitRoles.CVS) || obj.HasRole(ObjectBaseParameters.UnitRoles.CVL))
+                    continue;
+
+                into.Add(obj);
+                if (into.Count >= maxCount)
+                    return;
             }
         }
     }

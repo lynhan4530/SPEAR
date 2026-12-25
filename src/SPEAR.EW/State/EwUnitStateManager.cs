@@ -292,6 +292,7 @@ namespace DynamicEwMod.State
             _airframeBusCache.Clear();
             _telemetryByUnitId.Clear();
             _liveJammerScratch.Clear();
+            _manualSinglePodWakeUnits.Clear();
         }
 
         internal static void ClearEaModes()
@@ -782,6 +783,34 @@ namespace DynamicEwMod.State
             return IsSensorEffectivelyOn(sensor);
         }
 
+        private static readonly HashSet<int> _manualSinglePodWakeUnits = new HashSet<int>();
+        internal static bool SuppressAutoWakeAllPods { get; private set; }
+
+        internal static bool HasManualSinglePodWake(ObjectBase unit) =>
+            unit != null && _manualSinglePodWakeUnits.Contains(unit.UniqueID);
+
+        internal static bool HasPendingSearchRadarEnable(ObjectBase unit)
+        {
+            var search = unit?._obp?._searchRadarSystems;
+            if (search == null || RequestEnableRef == null)
+                return false;
+            for (int i = 0; i < search.Count; i++)
+            {
+                var r = search[i];
+                if (r != null && !r.IsDestroyed && !IsPointDefenseRadar(unit, r) && RequestEnableRef(r))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static void ClearManualSinglePodWake(ObjectBase unit)
+        {
+            if (unit != null)
+                _manualSinglePodWakeUnits.Remove(unit.UniqueID);
+        }
+
+        internal static void ClearAllManualSinglePodWakes() => _manualSinglePodWakeUnits.Clear();
+
         internal static bool IsUnitEmconCommanded(ObjectBase unit)
         {
             if (unit == null || unit.IsDestroyed)
@@ -813,6 +842,31 @@ namespace DynamicEwMod.State
 
             if (anyCommandedOn)
                 return false;
+
+            if (_manualSinglePodWakeUnits.Contains(unit.UniqueID))
+            {
+                var mEcms = obp._ecmSystems;
+                bool anyManualPodOn = false;
+                if (mEcms != null)
+                {
+                    for (int i = 0; i < mEcms.Count; i++)
+                    {
+                        var ecm = mEcms[i];
+                        if (ecm != null && !ecm.IsDestroyed &&
+                            CarrierLaunchStandby.IsOffensiveCapable(ecm) &&
+                            !CarrierLaunchStandby.Contains(ecm) &&
+                            IsSensorCommandedOn(ecm))
+                        {
+                            anyManualPodOn = true;
+                            break;
+                        }
+                    }
+                }
+                if (anyManualPodOn)
+                    return false;
+                _manualSinglePodWakeUnits.Remove(unit.UniqueID);
+            }
+
             if (anySearch && anyPendingDisable)
                 return true;
 
@@ -1072,6 +1126,9 @@ namespace DynamicEwMod.State
                 EwDatalinkRelayManager.PreserveRelayAcrossRadarShutoff(unit);
             if (turnOn)
             {
+                bool isOffensivePod = sensor is SensorSystemECM wakeOff && CarrierLaunchStandby.IsOffensiveCapable(wakeOff);
+                if (isOffensivePod)
+                    _manualSinglePodWakeUnits.Add(unit.UniqueID);
                 if (unit.Emcon.Value)
                 {
                     unit.Emcon.Value = false;
@@ -1079,12 +1136,44 @@ namespace DynamicEwMod.State
                 }
                 if (sensor is SensorSystemECM wakeEcm)
                     CarrierLaunchStandby.Release(wakeEcm);
-                sensor.Enable();
+                SuppressAutoWakeAllPods = isOffensivePod;
+                try
+                {
+                    sensor.Enable();
+                }
+                finally
+                {
+                    SuppressAutoWakeAllPods = false;
+                }
                 if (wasEmcon)
                     EwDatalinkRelayManager.OnEmconChanged(unit, false);
             }
             else
             {
+                if (sensor is SensorSystemECM offEcm && CarrierLaunchStandby.IsOffensiveCapable(offEcm))
+                {
+                    CarrierLaunchStandby.Release(offEcm);
+                    // Re-check if any other offensive pod remains manually woken.
+                    bool anyOtherOn = false;
+                    var allEcms = unit._obp?._ecmSystems;
+                    if (allEcms != null)
+                    {
+                        for (int i = 0; i < allEcms.Count; i++)
+                        {
+                            var other = allEcms[i];
+                            if (other != null && other != offEcm && !other.IsDestroyed &&
+                                CarrierLaunchStandby.IsOffensiveCapable(other) &&
+                                !CarrierLaunchStandby.Contains(other) &&
+                                IsSensorCommandedOn(other))
+                            {
+                                anyOtherOn = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!anyOtherOn)
+                        _manualSinglePodWakeUnits.Remove(unit.UniqueID);
+                }
                 sensor.Disable();
             }
 

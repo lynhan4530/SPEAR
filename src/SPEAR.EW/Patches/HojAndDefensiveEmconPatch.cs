@@ -167,8 +167,12 @@ namespace DynamicEwMod.Patches
             // Native orders and the EW panel both pass through setEMCON.
             EwDatalinkRelayManager.OnEmconChanged(__instance, emcon);
             EwCounterArmManager.OnEmconChanged(__instance, emcon);
-            if (emcon) EwAutoCrewManager.OnEmconEnabled(__instance);
-            if (!emcon)
+            if (emcon)
+            {
+                EwAutoCrewManager.OnEmconEnabled(__instance);
+                EwUnitStateManager.ClearManualSinglePodWake(__instance);
+            }
+            if (!emcon && !EwUnitStateManager.SuppressAutoWakeAllPods)
                 CarrierLaunchStandby.ClearForUnit(__instance);
 
             if (!EwConfig.EnableMod || !EwConfig.EnableStrictDefensiveEmcon || __instance == null)
@@ -181,7 +185,7 @@ namespace DynamicEwMod.Patches
 
             if (!emcon)
             {
-                if (!_restoringOffensivePods)
+                if (!_restoringOffensivePods && !EwUnitStateManager.SuppressAutoWakeAllPods)
                 {
                     List<SensorSystemECM> restoreEcms = __instance._obp?._ecmSystems;
                     if (restoreEcms != null)

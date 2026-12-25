@@ -205,7 +205,7 @@ namespace DynamicEwMod.UI
             if (EwShotCallerManager.HasActivePlayerTightFormationEmi &&
                 EwShotCallerManager.TryGetPrimaryTightEmiAlertUnit(out ObjectBase emiShip, out _))
             {
-                EwUnitStatusTabPatch.JumpToUnitEwTab(emiShip);
+                EwDrawerShell.JumpToUnitEwTab(emiShip);
                 return;
             }
 

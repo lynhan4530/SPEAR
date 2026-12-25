@@ -56,7 +56,7 @@ See **[Getting Started](https://github.com/lynhan4530/SPEAR/wiki/Getting-Started
 | Thermal / IRST Diagnostics | **Ctrl+Shift+F11** |
 | EW Diagnostics | **Ctrl+Shift+F12** |
 | Tactical Map EW Overlay | Bottom-right **EW** button or **Alt+E** |
-| Live ELINT & Unit EW Controls | Select friendly unit → **Radio Routine → Electronic Warfare** |
+| Live EW, 3D, ELINT & Racetrack Orbit | Right-edge **`EW` / `3D` / `ELINT` / `ORBIT`** scroll rail (click **`POP OUT`** to float, **`DOCK`** to return) or **Radio Routine → Electronic Warfare** |
 
 All configuration options are stored in `BepInEx/config/com.spear.seapower.cfg`.
 
