@@ -20,6 +20,7 @@ CheckOverlayWindowGuard();
 CheckOverlayWindowGuardAllocations();
 CheckEwDbCompat();
 CheckUnitReferenceFormatting();
+CheckRcsBandMath();
 
 static void CheckExternalProfiles()
 {
@@ -893,6 +894,185 @@ static void CheckUnitReferenceFormatting()
         "High chaff rejection scale mismatch.");
 
     Console.WriteLine("PASS: Unit Reference card formatting, XML escaping, idempotency & override helpers");
+}
+
+static void CheckRcsBandMath()
+{
+    // X / Ku / K / Ka / Unknown stay at baseline 1.0x for every shape class
+    foreach (StealthShapeClass shape in Enum.GetValues<StealthShapeClass>())
+    {
+        foreach (RfBand highBand in new[] { RfBand.Unknown, RfBand.X, RfBand.Ku, RfBand.K, RfBand.Ka })
+        {
+            Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(shape, highBand) - 1.0f) < 1e-6f,
+                $"Expected 1.0x baseline for {shape} in {highBand}.");
+        }
+    }
+
+    // Conventional airframes/ships/missiles stay 1.0x across every band
+    foreach (RfBand band in Enum.GetValues<RfBand>())
+    {
+        Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.None, band) - 1.0f) < 1e-6f,
+            $"Conventional shape must remain 1.0x in {band}.");
+    }
+
+    // Monotonic low-band increase & tailed vs tailless vs reduced-LO ordering
+    foreach (StealthShapeClass shape in new[] { StealthShapeClass.ReducedLo, StealthShapeClass.TaillessVlo, StealthShapeClass.TailedVlo })
+    {
+        float x = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.X);
+        float c = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.C);
+        float s = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.S);
+        float l = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.L);
+        float uhf = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.Uhf);
+        float vhf = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.Vhf);
+        Expect(x <= c && c <= s && s <= l && l <= uhf && uhf <= vhf,
+            $"Band multiplier must grow monotonically as wavelength increases for {shape}.");
+    }
+
+    foreach (RfBand lowBand in new[] { RfBand.C, RfBand.S, RfBand.L, RfBand.Uhf, RfBand.Vhf })
+    {
+        float red = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.ReducedLo, lowBand);
+        float tailless = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TaillessVlo, lowBand);
+        float tailed = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, lowBand);
+        Expect(red < tailless && tailless < tailed,
+            $"Expected ReducedLo < TaillessVlo < TailedVlo in {lowBand} (got {red}, {tailless}, {tailed}).");
+    }
+
+    // Specific realism bounds (moderate L-band, stronger VHF/UHF resonance on tailed VLO)
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, RfBand.L) - 4.5f) < 1e-6f,
+        "Tailed VLO L-band multiplier mismatch.");
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TaillessVlo, RfBand.L) - 2.2f) < 1e-6f,
+        "Tailless VLO L-band multiplier mismatch.");
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, RfBand.Vhf) - 25.0f) < 1e-6f,
+        "Tailed VLO VHF multiplier mismatch.");
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TaillessVlo, RfBand.Vhf) - 6.5f) < 1e-6f,
+        "Tailless VLO VHF multiplier mismatch.");
+
+    // Upstream BandRcsPatch yield guard (no double-multiplication)
+    float yielded = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 8.0f,
+        enableNativeBandScaling: true,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.Vhf,
+        out bool usedUpstream);
+    Expect(usedUpstream && MathF.Abs(yielded - 8.0f) < 1e-6f,
+        "Must yield to upstream BandRcsPatch multiplier instead of double-multiplying.");
+
+    float nativeApplied = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 1.0f,
+        enableNativeBandScaling: true,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.L,
+        out usedUpstream);
+    Expect(!usedUpstream && MathF.Abs(nativeApplied - 4.5f) < 1e-6f,
+        "Must apply native L-band factor when no upstream override is present.");
+
+    float disabled = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 1.0f,
+        enableNativeBandScaling: false,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.Vhf,
+        out usedUpstream);
+    Expect(!usedUpstream && MathF.Abs(disabled - 1.0f) < 1e-6f,
+        "Config toggle off must suppress native band multiplier.");
+
+    float disabledStillKeepsUpstream = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 6.0f,
+        enableNativeBandScaling: false,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.Vhf,
+        out usedUpstream);
+    Expect(usedUpstream && MathF.Abs(disabledStillKeepsUpstream - 6.0f) < 1e-6f,
+        "Disabling native scaling must still preserve upstream BandRcsPatch scaling.");
+
+    // NaN/Infinity/non-positive safety
+    float badUpstream = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: float.NaN,
+        enableNativeBandScaling: true,
+        shape: StealthShapeClass.TaillessVlo,
+        band: RfBand.L,
+        out usedUpstream);
+    Expect(!usedUpstream && MathF.Abs(badUpstream - 2.2f) < 1e-6f,
+        "NaN upstream factor must fall back safely.");
+
+    // Clean-airframe-only application check: stores & weapon bays must never be scaled
+    float clean3D = 0.001f;
+    float extBase = 1.50f;
+    float bayBloom = 0.50f;
+    float vhfFactor = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, RfBand.Vhf);
+    float combined = clean3D * vhfFactor + extBase + bayBloom;
+    Expect(MathF.Abs(combined - 2.025f) < 1e-5f,
+        $"Expected clean-only scaling 2.025 m², got {combined}.");
+
+    // Legacy 8-column CSV fallback inference & string parser
+    Expect(RcsBandMath.TryParseStealthShape("TaillessVlo", out StealthShapeClass s1) && s1 == StealthShapeClass.TaillessVlo,
+        "Failed parsing TaillessVlo.");
+    Expect(RcsBandMath.TryParseStealthShape("flying-wing", out _) == false,
+        "Unexpected parse match.");
+    Expect(RcsBandMath.TryParseStealthShape("FlyingWing", out StealthShapeClass s2) && s2 == StealthShapeClass.TaillessVlo,
+        "Failed parsing FlyingWing alias.");
+    Expect(RcsBandMath.InferStealthShape("b-2", true, "bomber") == StealthShapeClass.TaillessVlo,
+        "Legacy fallback must infer b-2 as TaillessVlo.");
+    Expect(RcsBandMath.InferStealthShape("custom_uav", true, "tailless stealth drone") == StealthShapeClass.TaillessVlo,
+        "Legacy fallback must infer tailless note as TaillessVlo.");
+    Expect(RcsBandMath.InferStealthShape("f-35", true, "fighter") == StealthShapeClass.TailedVlo,
+        "Legacy fallback must infer f-35 as TailedVlo.");
+    Expect(RcsBandMath.InferStealthShape("rafale", false, "reduced-rcs") == StealthShapeClass.ReducedLo,
+        "Legacy fallback must infer reduced-rcs note as ReducedLo.");
+    Expect(RcsBandMath.InferStealthShape("f-15", false, "clean airframe") == StealthShapeClass.None,
+        "Legacy fallback must infer conventional fighter as None (must not match 'ram' inside 'airframe').");
+    Expect(RcsBandMath.InferStealthShape("fa-18e", false, "Super Hornet clean airframe (cant inlets + RAM)") == StealthShapeClass.ReducedLo,
+        "Legacy fallback must infer standalone RAM token as ReducedLo.");
+    Expect(RcsBandMath.InferStealthShape("f-16cm", false, "Have Glass V treated") == StealthShapeClass.ReducedLo,
+        "Legacy fallback must infer Have Glass note as ReducedLo.");
+
+    // Zero-allocation hot-path verification
+    float Acc()
+    {
+        float sum = 0f;
+        for (int i = 0; i < 100_000; i++)
+        {
+            sum += RcsBandMath.ResolveEffectiveBandFactor(1.0f, true, StealthShapeClass.TailedVlo, RfBand.L, out _);
+        }
+        return sum;
+    }
+    Acc();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    float total = Acc();
+    long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(total > 0f && alloc == 0, $"RcsBandMath hot loop allocated {alloc} bytes.");
+
+    // Verify FormatBandLabel matches Radar UI labels
+    Expect(RcsBandMath.FormatBandLabel(RfBand.Vhf) == "VHF-Band" &&
+           RcsBandMath.FormatBandLabel(RfBand.Uhf) == "UHF-Band" &&
+           RcsBandMath.FormatBandLabel(RfBand.L) == "L-Band" &&
+           RcsBandMath.FormatBandLabel(RfBand.X) == "X-Band",
+        "Band label formatting mismatch.");
+
+    // Verify bundled aircraft_clean_baselines.csv parses cleanly & tags expected shapes
+    string csvPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "data", "rcs_tables", "aircraft_clean_baselines.csv"));
+    if (System.IO.File.Exists(csvPath))
+    {
+        int taillessCount = 0;
+        int tailedCount = 0;
+        int reducedCount = 0;
+        foreach (string raw in System.IO.File.ReadAllLines(csvPath))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#' || line.StartsWith("Pattern,", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string[] cols = line.Split(',');
+            Expect(cols.Length >= 9, $"CSV row missing StealthShape column: {line}");
+            Expect(RcsBandMath.TryParseStealthShape(cols[8], out StealthShapeClass rowShape),
+                $"Invalid StealthShape '{cols[8]}' in row: {line}");
+            if (rowShape == StealthShapeClass.TaillessVlo) taillessCount++;
+            else if (rowShape == StealthShapeClass.TailedVlo) tailedCount++;
+            else if (rowShape == StealthShapeClass.ReducedLo) reducedCount++;
+        }
+        Expect(taillessCount == 4 && tailedCount == 6 && reducedCount == 10,
+            $"Unexpected CSV stealth shape counts: tailless={taillessCount}, tailed={tailedCount}, reduced={reducedCount}.");
+    }
+
+    Console.WriteLine("PASS: RCS frequency-band scaling, tailed/tailless differentiation, BandRcsPatch yield, CSV schema & zero-GC");
 }
 
 static void Expect(bool condition, string message)

@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
+using SPEAR.Core;
+
 namespace DynamicRcsMod.Core
 {
     internal enum MatchMode
@@ -20,6 +22,7 @@ namespace DynamicRcsMod.Core
         public float CleanNoseRcs;
         public float CleanBroadsideRcs;
         public bool IsStealthAirframe;
+        public StealthShapeClass StealthShape;
         public float TailMultiplier;
         public float EmptyPylonPairRcs;
         public string Notes;
@@ -297,16 +300,23 @@ namespace DynamicRcsMod.Core
                         !TryParseFloat(cols[6], out float pylonPair))
                         continue;
 
+                    string pat = cols[0].Trim().ToLowerInvariant();
+                    string notes = cols.Length > 7 ? cols[7].Trim() : string.Empty;
+                    StealthShapeClass stealthShape = (cols.Length > 8 && RcsBandMath.TryParseStealthShape(cols[8], out StealthShapeClass parsedShape))
+                        ? parsedShape
+                        : RcsBandMath.InferStealthShape(pat, isStealth, notes);
+
                     parsed.Add(new AircraftBaselineRule
                     {
-                        Pattern = cols[0].Trim().ToLowerInvariant(),
+                        Pattern = pat,
                         Mode = ParseMatchMode(cols[1]),
                         CleanNoseRcs = nose,
                         CleanBroadsideRcs = broad,
                         IsStealthAirframe = isStealth,
+                        StealthShape = stealthShape,
                         TailMultiplier = tailMult,
                         EmptyPylonPairRcs = pylonPair,
-                        Notes = cols.Length > 7 ? cols[7].Trim() : string.Empty
+                        Notes = notes
                     });
                 }
 
@@ -390,7 +400,7 @@ namespace DynamicRcsMod.Core
 
         private static void SeedDefaultAircraftRules()
         {
-            void Add(string pat, MatchMode mode, float nose, float broad, bool stealth, float tail, float pylon)
+            void Add(string pat, MatchMode mode, float nose, float broad, bool stealth, float tail, float pylon, StealthShapeClass shape = StealthShapeClass.None)
             {
                 AircraftRules.Add(new AircraftBaselineRule
                 {
@@ -399,6 +409,7 @@ namespace DynamicRcsMod.Core
                     CleanNoseRcs = nose,
                     CleanBroadsideRcs = broad,
                     IsStealthAirframe = stealth,
+                    StealthShape = shape,
                     TailMultiplier = tail,
                     EmptyPylonPairRcs = pylon,
                     Notes = "Built-in"
@@ -406,28 +417,28 @@ namespace DynamicRcsMod.Core
             }
 
             // 5th-Gen & Stealth
-            Add("b-2", MatchMode.Contains, 0.0005f, 0.003f, true, 1.15f, 0.0f);
-            Add("b-21", MatchMode.Contains, 0.0003f, 0.002f, true, 1.10f, 0.0f);
-            Add("f-22", MatchMode.Contains, 0.0003f, 0.005f, true, 1.45f, 0.35f);
-            Add("f-35", MatchMode.Contains, 0.001f, 0.015f, true, 1.75f, 0.35f);
-            Add("f35", MatchMode.Contains, 0.001f, 0.015f, true, 1.75f, 0.35f);
-            Add("j-20", MatchMode.Contains, 0.0014f, 0.020f, true, 1.75f, 0.35f);
-            Add("j-35", MatchMode.Contains, 0.0012f, 0.016f, true, 1.75f, 0.35f);
-            Add("j-50", MatchMode.Contains, 0.0005f, 0.006f, true, 1.30f, 0.0f);
-            Add("j36", MatchMode.Contains, 0.0006f, 0.008f, true, 1.30f, 0.0f);
-            Add("su-57", MatchMode.Contains, 0.004f, 0.050f, true, 2.20f, 0.40f);
+            Add("b-2", MatchMode.Contains, 0.0005f, 0.003f, true, 1.15f, 0.0f, StealthShapeClass.TaillessVlo);
+            Add("b-21", MatchMode.Contains, 0.0003f, 0.002f, true, 1.10f, 0.0f, StealthShapeClass.TaillessVlo);
+            Add("f-22", MatchMode.Contains, 0.0003f, 0.005f, true, 1.45f, 0.35f, StealthShapeClass.TailedVlo);
+            Add("f-35", MatchMode.Contains, 0.001f, 0.015f, true, 1.75f, 0.35f, StealthShapeClass.TailedVlo);
+            Add("f35", MatchMode.Contains, 0.001f, 0.015f, true, 1.75f, 0.35f, StealthShapeClass.TailedVlo);
+            Add("j-20", MatchMode.Contains, 0.0014f, 0.020f, true, 1.75f, 0.35f, StealthShapeClass.TailedVlo);
+            Add("j-35", MatchMode.Contains, 0.0012f, 0.016f, true, 1.75f, 0.35f, StealthShapeClass.TailedVlo);
+            Add("j-50", MatchMode.Contains, 0.0005f, 0.006f, true, 1.30f, 0.0f, StealthShapeClass.TaillessVlo);
+            Add("j36", MatchMode.Contains, 0.0006f, 0.008f, true, 1.30f, 0.0f, StealthShapeClass.TaillessVlo);
+            Add("su-57", MatchMode.Contains, 0.004f, 0.050f, true, 2.20f, 0.40f, StealthShapeClass.TailedVlo);
 
             // 4.5-Gen
-            Add("ea-18g", MatchMode.Contains, 0.75f, 3.5f, false, 1.8f, 0.35f);
-            Add("ef2000", MatchMode.Contains, 0.50f, 3.0f, false, 1.8f, 0.35f);
-            Add("f-16cm", MatchMode.Contains, 0.80f, 3.2f, false, 1.8f, 0.30f);
-            Add("f-16v", MatchMode.Contains, 0.80f, 3.2f, false, 1.8f, 0.30f);
-            Add("f-2a", MatchMode.Contains, 1.00f, 4.0f, false, 1.8f, 0.30f);
-            Add("fa-18e", MatchMode.Contains, 0.70f, 3.2f, false, 1.8f, 0.35f);
-            Add("fa-18f", MatchMode.Contains, 0.75f, 3.5f, false, 1.8f, 0.35f);
-            Add("j-10c", MatchMode.Contains, 0.65f, 3.0f, false, 1.8f, 0.30f);
-            Add("j10c", MatchMode.Contains, 0.65f, 3.0f, false, 1.8f, 0.30f);
-            Add("rafale", MatchMode.Contains, 0.55f, 2.8f, false, 1.8f, 0.35f);
+            Add("ea-18g", MatchMode.Contains, 0.75f, 3.5f, false, 1.8f, 0.35f, StealthShapeClass.ReducedLo);
+            Add("ef2000", MatchMode.Contains, 0.50f, 3.0f, false, 1.8f, 0.35f, StealthShapeClass.ReducedLo);
+            Add("f-16cm", MatchMode.Contains, 0.80f, 3.2f, false, 1.8f, 0.30f, StealthShapeClass.ReducedLo);
+            Add("f-16v", MatchMode.Contains, 0.80f, 3.2f, false, 1.8f, 0.30f, StealthShapeClass.ReducedLo);
+            Add("f-2a", MatchMode.Contains, 1.00f, 4.0f, false, 1.8f, 0.30f, StealthShapeClass.ReducedLo);
+            Add("fa-18e", MatchMode.Contains, 0.70f, 3.2f, false, 1.8f, 0.35f, StealthShapeClass.ReducedLo);
+            Add("fa-18f", MatchMode.Contains, 0.75f, 3.5f, false, 1.8f, 0.35f, StealthShapeClass.ReducedLo);
+            Add("j-10c", MatchMode.Contains, 0.65f, 3.0f, false, 1.8f, 0.30f, StealthShapeClass.ReducedLo);
+            Add("j10c", MatchMode.Contains, 0.65f, 3.0f, false, 1.8f, 0.30f, StealthShapeClass.ReducedLo);
+            Add("rafale", MatchMode.Contains, 0.55f, 2.8f, false, 1.8f, 0.35f, StealthShapeClass.ReducedLo);
 
             // 4th-Gen
             Add("f-14", MatchMode.Contains, 4.0f, 15.0f, false, 1.8f, 0.45f);
