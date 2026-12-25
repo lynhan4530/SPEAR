@@ -638,15 +638,16 @@ namespace DynamicEwMod.Patches
                     if (EwConfig.VerboseLogging && DynamicEwMod.EwPlugin.Log != null && prevStage != rec.Stage)
                     {
                         string tgtName = currentTarget != null ? currentTarget.DisplayNameShort : "none";
+                        string rngText = currentTarget != null ? $"{deadRangeNmi:F2}nm" : "n/a";
                         if (prevStage == TerminalSoftKillStage.LockBreakCoast)
                         {
                             DynamicEwMod.EwPlugin.Log.LogInfo(
-                                $"[DynamicEW] LOCK-BREAK COAST {rec.AmmoName}#{missile.UniqueID} -> {tgtName} target-dead-decay -> {rec.Stage} rng={deadRangeNmi:F2}nm");
+                                $"[DynamicEW] LOCK-BREAK COAST {rec.AmmoName}#{missile.UniqueID} -> {tgtName} target-dead-decay -> {rec.Stage} rng={rngText}");
                         }
                         else if (prevStage == TerminalSoftKillStage.GateWalking && rec.Stage == TerminalSoftKillStage.None)
                         {
                             DynamicEwMod.EwPlugin.Log.LogInfo(
-                                $"[DynamicEW] GATE WALK {rec.AmmoName}#{missile.UniqueID} -> {tgtName} target-dead-decay exit rng={deadRangeNmi:F2}nm");
+                                $"[DynamicEW] GATE WALK {rec.AmmoName}#{missile.UniqueID} -> {tgtName} target-dead-decay exit rng={rngText}");
                         }
                         rec.LastLoggedStage = rec.Stage;
                         rec.LastAimOffsetLogTime = now;
