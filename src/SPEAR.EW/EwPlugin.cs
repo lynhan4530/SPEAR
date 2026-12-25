@@ -77,8 +77,11 @@ namespace DynamicEwMod
             _host.AddComponent<EwDebugOverlay>();
             _host.AddComponent<EwEnergyStripHud>();
             _host.AddComponent<EwMapOverlayManager>();
-            var profileWindow = _host.AddComponent<Ew3DProfileWindow>();
-            _host.AddComponent<EwElintWindow>().ProfileWindow = profileWindow;
+            EwDrawerShell.RegisterView(EwDrawerTab.Ew, "ELECTRONIC WARFARE", "EW", EwIconKind.Sliders, new EwControlsView());
+            EwDrawerShell.RegisterView(EwDrawerTab.Profile3D, "3D ELEVATION PROFILE", "3D", EwIconKind.Scope, new Ew3DProfileView());
+            EwDrawerShell.RegisterView(EwDrawerTab.Elint, "ELINT INTERCEPTS", "ELINT", EwIconKind.Elint, new EwElintView());
+            EwDrawerShell.RegisterView(EwDrawerTab.Orbit, "RACETRACK ORBIT", "ORBIT", EwIconKind.Orbit, new EwOrbitView());
+            _host.AddComponent<EwDrawerHost>();
             _host.AddComponent<EwWarningAudio>();
             IsLoaded = true;
             PillarHooks.ReportActive("EW", _harmony, logger);
@@ -103,6 +106,7 @@ namespace DynamicEwMod
             State.EwElintJournal.ClearAll();
             State.EwWarningManager.ResetMission();
             UI.EwWarningAudio.ResetMission();
+            UI.EwDrawerShell.ResetMission();
             DcmEwBridge.ResetMission();
         }
 
@@ -120,6 +124,7 @@ namespace DynamicEwMod
 
             _harmony.UnpatchSelf();
             _harmony = null;
+            UI.EwDrawerShell.Shutdown();
             if (_host != null)
             {
                 UnityEngine.Object.Destroy(_host);

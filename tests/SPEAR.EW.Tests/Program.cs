@@ -134,7 +134,6 @@ namespace EwCalibrationTest
             Check37_RacetrackDriftCornerSyncAndApplyStart();
             Check38_PassiveIntercepts();
             Check39_ReceiverProfiles();
-            Check40_WindowPlacement();
             Check41_ElintJournal();
             Check42_OffensiveEcmEmconStandby();
             Check43_ArmGenerationClassification();
@@ -158,6 +157,7 @@ namespace EwCalibrationTest
             CheckWarningOverhaul();
             CheckInactiveJammerTerminalDecay();
             CheckAshmTerminalAuditRegression();
+            EwDrawerStateTests.RunAll();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
@@ -301,28 +301,6 @@ namespace EwCalibrationTest
             Assert(bytes == 0 && sink > 0, "Check59.AutoEwZeroGC", $"{bytes} bytes in 100,000 reviews");
         }
 
-        private static void Check40_WindowPlacement()
-        {
-            static bool Fits(float extent, float a, float b, ref float x, ref float y) =>
-                DynamicEwMod.UI.EwWindowLayout.Separate(extent, a, b, ref x, ref y);
-            float x = 80, y = 64;
-            Assert(Fits(1920, 762, 648, ref x, ref y) && x == 80 && y == 854,
-                "ELINT.Wide", "Keep ELINT in place and open Profile beside it");
-            x = 64; y = 80;
-            Assert(Fits(1920, 648, 762, ref x, ref y) && x == 64 && y == 724,
-                "ELINT.Reverse", "Preserve Profile when opened first");
-            Assert(!Fits(1280, 648, 762, ref x, ref y), "ELINT.Narrow", "Request vertical fallback");
-            x = y = 110;
-            Assert(Fits(720, 336, 332, ref x, ref y) && x >= 0 && y >= x + 348 && y + 332 <= 720,
-                "ELINT.Stack", "Stack both windows inside 720p");
-            x = 1000; y = 850;
-            Assert(Fits(1920, 762, 648, ref x, ref y) && x == 1000 && y == 340,
-                "ELINT.Left", "Open Profile to the left near the right edge");
-            x = 0; y = 900;
-            Assert(Fits(1920, 762, 648, ref x, ref y) && x == 0 && y == 900,
-                "ELINT.Manual", "Preserve separated positions");
-        }
-
         private static void Check41_ElintJournal()
         {
             var store = new DynamicEwMod.State.ElintJournalStore();
@@ -457,7 +435,7 @@ namespace EwCalibrationTest
             Assert(second.Fraction == 0, "ESM.Frozen", "Paused mission time gives no progress");
         }
 
-        private static void Assert(bool cond, string label, string detail)
+        internal static void Assert(bool cond, string label, string detail)
         {
             if (cond)
             {

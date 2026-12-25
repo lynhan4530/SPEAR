@@ -247,16 +247,17 @@ namespace SPEAR.QA
 
         private static object EwText(ObjectBase unit)
         {
-            var type = Api.Game.GetType("DynamicEwMod.UI.EwUnitStatusTabPatch", true);
-            object hosts = type.GetField("_hosts", Flags).GetValue(null);
-            object[] args = { Globals._mainGameViewModel.UnitStatus, null };
-            if (!(bool)hosts.GetType().GetMethod("TryGetValue").Invoke(hosts, args)) return null;
-            object panel = Member(args[1], "Panel");
+            var type = Api.Game.GetType("DynamicEwMod.UI.EwDrawerShell", false);
+            var slots = type?.GetField("_slots", Flags)?.GetValue(null) as Array;
+            if (slots == null || slots.Length == 0) return null;
+            object panel = Member(slots.GetValue(0), "View"); // EwDrawerTab.Ew = 0
             if (panel == null || !ReferenceEquals(Member(panel, "_unit"), unit)) return null;
+            object dlPillText = Member(panel, "_dlPillText");
+            object dlTipTitle = Member(panel, "_dlTipTitle");
             return new
             {
-                card = Member(Member(panel, "_spectrumDatalinkText"), "Text"),
-                title = Member(Member(panel, "_dlTipTitleText"), "Text")
+                card = dlPillText != null ? Member(dlPillText, "Text") : null,
+                title = dlTipTitle != null ? Member(dlTipTitle, "Text") : null
             };
         }
 
