@@ -136,6 +136,24 @@ namespace SPEAR.Seeker.Patches
             return false;
         }
 
+        internal static bool IsFloatingSurfaceWreck(ObjectBase obj)
+        {
+            if (obj == null)
+                return false;
+            bool isSurfaceHull = obj is Vessel || obj is Submarine;
+            return SeekerKinematicsMath.IsFloatingSurfaceWreck(
+                isSurfaceHull, obj.IsDestroyed, obj._hasControl, obj.isSubmerged());
+        }
+
+        internal static bool IsRadarTrackableTarget(ObjectBase obj)
+        {
+            if (obj == null)
+                return false;
+            bool isSurfaceHull = obj is Vessel || obj is Submarine;
+            return SeekerKinematicsMath.IsRadarTrackableTarget(
+                isSurfaceHull, obj.IsDestroyed, obj._hasControl, obj.isSubmerged());
+        }
+
         private static bool CanPlatformSupportDatalink(
             ObjectBase host,
             SensorSystemRadar preferredRadar,
@@ -143,7 +161,7 @@ namespace SPEAR.Seeker.Patches
             out float supportRangeU)
         {
             supportRangeU = 0f;
-            if (host == null || host.IsDestroyed || target == null || target.IsDestroyed)
+            if (host == null || host.IsDestroyed || !IsRadarTrackableTarget(target))
                 return false;
 
             Vector3 toTarget = target.transform.position - host.transform.position;
@@ -192,7 +210,7 @@ namespace SPEAR.Seeker.Patches
         {
             supportRangeU = 0f;
             supportingUnit = null;
-            if (missile == null || target == null || target.IsDestroyed)
+            if (missile == null || !IsRadarTrackableTarget(target))
                 return false;
 
             if (profile.PostPitbullDatalink == PostPitbullDatalinkKind.None)
@@ -235,7 +253,7 @@ namespace SPEAR.Seeker.Patches
 
         internal static void ObserveTargetForwardAspect(Missile missile, SeekerTelemetryRecord rec, ObjectBase target)
         {
-            if (missile == null || rec == null || rec.HasEverBeenAheadOfTarget || target == null || target.IsDestroyed || target is ChaffCloud)
+            if (missile == null || rec == null || rec.HasEverBeenAheadOfTarget || !IsRadarTrackableTarget(target) || target is ChaffCloud)
                 return;
 
             Vector3 toTarget = target.transform.position - missile.transform.position;
@@ -322,6 +340,90 @@ namespace SPEAR.Seeker.Patches
         }
     }
 
+    [HarmonyPatch(typeof(ActiveRadarSeeker), "createListOfPotentialContacts")]
+    internal static class ActiveRadarSeekerFloatingWreckContactPatch
+    {
+        private const float DirectLosHeightOffsetUnity = 0.0453571f;
+        private const int TerrainLayerMask = 1024;
+
+        [HarmonyPostfix]
+        private static void Postfix(ActiveRadarSeeker __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || SeekerKinematicsHelpers.RefSeekerAmmo == null)
+                return;
+
+            WeaponBase wb = SeekerKinematicsHelpers.RefSeekerAmmo(__instance);
+            if (wb is not Missile missile || missile._ap == null || !SeekerStateManager.IsRfSeekerMissile(missile))
+                return;
+
+            AmmunitionParameters ap = missile._ap;
+            if (ap._targetType != Ammunition.Target.ASuW && ap._secondaryTargetType != Ammunition.Target.ASuW)
+                return;
+
+            if (__instance._mode == Ammunition.SeekerMode.LandUnit)
+                return;
+
+            TryRestoreFloatingWreck(__instance, missile, ap, missile.CurrentIntendedTargetObject);
+
+            if (SeekerKinematicsHelpers.RefLastTrackedObject != null)
+                TryRestoreFloatingWreck(__instance, missile, ap, SeekerKinematicsHelpers.RefLastTrackedObject(__instance));
+
+            List<ObjectBase> wrecks = SeekerStateManager.FloatingWrecks;
+            for (int i = wrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase wreck = wrecks[i];
+                if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                {
+                    wrecks.RemoveAt(i);
+                    continue;
+                }
+                TryRestoreFloatingWreck(__instance, missile, ap, wreck);
+            }
+        }
+
+        private static void TryRestoreFloatingWreck(
+            ActiveRadarSeeker seeker,
+            Missile missile,
+            AmmunitionParameters ap,
+            ObjectBase wreck)
+        {
+            if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                return;
+
+            if (ReferenceEquals(wreck, missile) || wreck._sensorData == null)
+                return;
+
+            if (ap._canNotAttackTypes.Contains(wreck._type))
+                return;
+
+            if (seeker._mode == 0 && ap._defaultIgnoredTypes.Contains(wreck._type))
+                return;
+
+            if (wreck._obp != null && (wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Deco)
+                || wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine)))
+                return;
+
+            if (seeker._ignoredObjects.Contains(wreck) || seeker._potentialContacts.Contains(wreck))
+                return;
+
+            Vector3 wreckPos = wreck.getUnityPosition();
+            if (!seeker.isInRange(wreckPos))
+                return;
+
+            Vector3 p1 = missile.transform.position;
+            Vector3 p2 = wreck.transform.position;
+            float distU = (p2 - p1).magnitude;
+            p1.y += DirectLosHeightOffsetUnity;
+            p2.y += DirectLosHeightOffsetUnity;
+            // Match vanilla UnitSensorCache.UnitsHaveDirectlLOS terrain raycast directly so third-party
+            // mods that short-circuit IsDestroyed LoS checks cannot hide still-floating hulls.
+            if (distU > 1e-4f && Physics.Raycast(p1, p2 - p1, distU * 0.999f, TerrainLayerMask))
+                return;
+
+            seeker._potentialContacts.Add(wreck);
+        }
+    }
+
     [HarmonyPatch(typeof(ActiveRadarSeeker), "searchForTarget")]
     internal static class ActiveRadarSeekerKinematicsPatch
     {
@@ -389,9 +491,10 @@ namespace SPEAR.Seeker.Patches
                 Vector3 missilePos = missile.getUnityPosition();
                 Vector3 desiredLook;
 
-                if (__instance._strongestSensorEcho?._objectBase != null && !__instance._strongestSensorEcho._objectBase.IsDestroyed)
+                ObjectBase lockedObj = __instance._strongestSensorEcho?._objectBase;
+                if (SeekerKinematicsHelpers.IsRadarTrackableTarget(lockedObj))
                 {
-                    desiredLook = __instance._strongestSensorEcho._objectBase.transform.position - missilePos;
+                    desiredLook = lockedObj.transform.position - missilePos;
                 }
                 else if (rec.Coast.IsCoasting)
                 {
@@ -457,7 +560,7 @@ namespace SPEAR.Seeker.Patches
             ObjectBase initialInspect = __instance._strongestSensorEcho?._objectBase
                 ?? missile.CurrentIntendedTargetObject
                 ?? missile.CurrentTarget;
-            if (initialInspect != null && !initialInspect.IsDestroyed)
+            if (SeekerKinematicsHelpers.IsRadarTrackableTarget(initialInspect))
             {
                 SeekerStateManager.UpdateTargetTelemetry(rec, missile, initialInspect, isPop);
                 SeekerKinematicsHelpers.ObserveTargetForwardAspect(missile, rec, initialInspect);
@@ -492,7 +595,7 @@ namespace SPEAR.Seeker.Patches
             ObjectBase inspectTarget = __instance._strongestSensorEcho?._objectBase
                 ?? missile.CurrentIntendedTargetObject
                 ?? missile.CurrentTarget;
-            if (inspectTarget != null && !inspectTarget.IsDestroyed)
+            if (SeekerKinematicsHelpers.IsRadarTrackableTarget(inspectTarget))
             {
                 if (!ReferenceEquals(inspectTarget, initialInspect))
                     SeekerStateManager.UpdateTargetTelemetry(rec, missile, inspectTarget, isPop);
@@ -518,7 +621,7 @@ namespace SPEAR.Seeker.Patches
 
             // 4. Active lock vs Blind 3D INS Coast / unjammed post-pitbull [DL CUE].
             SensorEcho strongest = __instance._strongestSensorEcho;
-            if (strongest != null && strongest._objectBase != null && !strongest._objectBase.IsDestroyed)
+            if (strongest != null && SeekerKinematicsHelpers.IsRadarTrackableTarget(strongest._objectBase))
             {
                 ObjectBase locked = strongest._objectBase;
                 if (locked is ChaffCloud)
@@ -545,7 +648,7 @@ namespace SPEAR.Seeker.Patches
                 // 90° beam (in ANY flight stage — including early-pitbull loft/cruise before TerminalApproach),
                 // latch ballistic abort immediately so vanilla steering and the 5 s grace window cannot pull a 180° U-turn.
                 if (intended != null
-                    && !intended.IsDestroyed
+                    && SeekerKinematicsHelpers.IsRadarTrackableTarget(intended)
                     && !rec.LockedCountermeasureActive
                     && (rec.HasEverBeenAheadOfTarget || rec.WasChaffCaptured || missile._flightStage == WeaponBase.FlightStage.TerminalApproach)
                     && Vector3.Dot(intended.transform.position - missile.transform.position, missile.transform.forward) <= 0f)
@@ -557,7 +660,7 @@ namespace SPEAR.Seeker.Patches
                 if (!rec.Coast.HasPriorLock)
                     return;
 
-                if (intended != null && intended.IsDestroyed)
+                if (intended != null && !SeekerKinematicsHelpers.IsRadarTrackableTarget(intended))
                 {
                     rec.Coast.CancelCoast(clearPriorLock: true);
                     rec.ClearTerminalGeoAnchors(clearPriorLock: true);
@@ -683,7 +786,7 @@ namespace SPEAR.Seeker.Patches
             for (int i = 0; i < total && count < 32; i++)
             {
                 SensorEcho echo = echoes[i];
-                if (echo == null || echo._objectBase == null || echo._objectBase.IsDestroyed)
+                if (echo == null || !SeekerKinematicsHelpers.IsRadarTrackableTarget(echo._objectBase))
                     continue;
 
                 ObjectBase obj = echo._objectBase;
@@ -699,7 +802,7 @@ namespace SPEAR.Seeker.Patches
                 float fwdDot = Vector3.Dot(rel, mFwd);
                 float rightDot = Vector3.Dot(rel, mRight);
                 float signedBearingDeg = Mathf.Atan2(rightDot, Mathf.Max(fwdDot, 1e-4f)) * Mathf.Rad2Deg;
-                bool isSinking = obj.Compartments != null && obj.Compartments._isSinking;
+                bool isSinking = obj.IsDestroyed || (obj.Compartments != null && obj.Compartments._isSinking);
 
                 // Vanilla ActiveRadarSeeker.searchForTarget divides echo._rcs by rangeNm^2 before storing into _sensorEchoesInRange.
                 // Recover true observed radar RCS (m^2) from the radar return without peeking hidden ship displacement.
@@ -1039,7 +1142,7 @@ namespace SPEAR.Seeker.Patches
             {
                 rec.IsEwJammed = false;
                 ObjectBase midTarget = __instance.CurrentTarget ?? __instance.CurrentIntendedTargetObject;
-                if (midTarget != null && !midTarget.IsDestroyed)
+                if (SeekerKinematicsHelpers.IsRadarTrackableTarget(midTarget))
                 {
                     SeekerStateManager.UpdateTargetTelemetry(rec, __instance, midTarget, __instance._poppingUp || __instance._hasPoppedUp);
                     SeekerKinematicsHelpers.ObserveTargetForwardAspect(__instance, rec, midTarget);
@@ -1102,7 +1205,7 @@ namespace SPEAR.Seeker.Patches
                     && ap._midCourseCorrection.AllowsLauncherGuidance
                     && !__instance.ConnectionLost.Value
                     && !__instance.ConnectionLostForever.Value
-                    && !tgt.IsDestroyed;
+                    && SeekerKinematicsHelpers.IsRadarTrackableTarget(tgt);
 
                 if (hasLiveLauncherGuidance)
                 {

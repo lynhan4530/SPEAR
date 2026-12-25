@@ -37,6 +37,7 @@ CheckOpticalTvCatalogAndContrast();
 CheckOpticalTvZeroGc();
 CheckOpticalGimbalAndCoast();
 CheckFullMissileVsShipMatrix();
+CheckFloatingSurfaceWreckTrackingAndAtr();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1766,6 +1767,52 @@ static void CheckFullMissileVsShipMatrix()
         $"Imaging IIR seekers must not suffer hard DecoyCaptured from 2x MASS on broadside Alvand (got NSM w={nsmMass2.CentroidWeight01:F2}, 65F w={agm65fMass2.CentroidWeight01:F2}).");
 
     Console.WriteLine($"[PASS] MissileVsShip.Matrix: physRCS tiers, 20x AGM-84C vs Alvand ({aheadHits}/20 ahead, {trailHits}/20 trail), decay tail, Nulka all-tiers & IR/IIR matrix verified");
+}
+
+static void CheckFloatingSurfaceWreckTrackingAndAtr()
+{
+    // 1. Trackability truth table for intact ships, floating wrecks, submerged wrecks, despawned units, and destroyed air targets.
+    Expect(!SeekerKinematicsMath.IsFloatingSurfaceWreck(isSurfaceHull: true, isDestroyed: false, hasControl: true, isSubmerged: false),
+        "Intact ship must not be flagged as a wreck.");
+    Expect(SeekerKinematicsMath.IsRadarTrackableTarget(isSurfaceHull: true, isDestroyed: false, hasControl: true, isSubmerged: false),
+        "Intact ship must be radar-trackable.");
+
+    Expect(SeekerKinematicsMath.IsFloatingSurfaceWreck(isSurfaceHull: true, isDestroyed: true, hasControl: true, isSubmerged: false),
+        "Destroyed surface hull with control above waterline must be flagged as floating wreck.");
+    Expect(SeekerKinematicsMath.IsRadarTrackableTarget(isSurfaceHull: true, isDestroyed: true, hasControl: true, isSubmerged: false),
+        "Floating surface wreck must remain radar-trackable until submerged.");
+
+    Expect(!SeekerKinematicsMath.IsFloatingSurfaceWreck(isSurfaceHull: true, isDestroyed: true, hasControl: true, isSubmerged: true),
+        "Submerged wreck must not be flagged as floating.");
+    Expect(!SeekerKinematicsMath.IsRadarTrackableTarget(isSurfaceHull: true, isDestroyed: true, hasControl: true, isSubmerged: true),
+        "Submerged wreck must NOT be radar-trackable.");
+
+    Expect(!SeekerKinematicsMath.IsFloatingSurfaceWreck(isSurfaceHull: true, isDestroyed: true, hasControl: false, isSubmerged: false),
+        "Despawned wreck without control must not be flagged as floating.");
+    Expect(!SeekerKinematicsMath.IsRadarTrackableTarget(isSurfaceHull: true, isDestroyed: true, hasControl: false, isSubmerged: false),
+        "Despawned wreck without control must NOT be radar-trackable.");
+
+    Expect(!SeekerKinematicsMath.IsFloatingSurfaceWreck(isSurfaceHull: false, isDestroyed: true, hasControl: true, isSubmerged: false),
+        "Destroyed aircraft must not be treated as a floating surface wreck.");
+    Expect(!SeekerKinematicsMath.IsRadarTrackableTarget(isSurfaceHull: false, isDestroyed: true, hasControl: true, isSubmerged: false),
+        "Destroyed aircraft must NOT be radar-trackable.");
+
+    // 2. LRASM collaborative swarm switches off a burning sinking wreck (even with higher fire-boosted RCS/signal)
+    //    onto an intact ship in cone, while conventional BOL AShM continues homing onto the strongest wreck echo.
+    Span<SalvoCandidate> candidates = stackalloc SalvoCandidate[]
+    {
+        new SalvoCandidate(targetUid: 1001, signalValue: 18000.0, observedRcs: 18000f, rangeU: 100f, signedBearingOffsetDeg: 0f, isSinking: true),
+        new SalvoCandidate(targetUid: 1002, signalValue: 10000.0, observedRcs: 10000f, rangeU: 105f, signedBearingOffsetDeg: 3f, isSinking: false)
+    };
+    Span<int> siblingCounts = stackalloc int[] { 0, 0 };
+
+    int lrasmPick = SalvoDistributionMath.SelectCollaborativeSwarmTarget(candidates, siblingCounts, stickyTargetUid: 1001);
+    Expect(lrasmPick == 1, $"LRASM must break sticky lock on burning sinking wreck and select intact ship (got idx={lrasmPick}).");
+
+    int bolPick = SalvoDistributionMath.SelectBolStaggerTarget(candidates, salvoSlotIndex: 0);
+    Expect(bolPick == 0, $"Conventional non-ATR BOL AShM must have no sinking discrimination and pick strongest wreck echo (got idx={bolPick}).");
+
+    Console.WriteLine("[PASS] FloatingWreck.TrackingAndAtr: trackability truth table, LRASM wreck rejection & conventional BOL wreck lock verified");
 }
 
 static void Expect(bool condition, string message)

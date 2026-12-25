@@ -1,5 +1,18 @@
 # SPEAR changelog
 
+## 0.27.2.0 — Floating Surface Wreck RF Tracking & EW Dead-Target Decay (`Fixes #55`)
+
+- **Fixed `SPEAR.EW` `LockBreakCoast` permanent freeze when a target becomes `IsDestroyed` before the coast timer expires** (`TerminalEwMath.cs`, `EwTerminalState.cs`, `TerminalMissileJammingPatch.cs`):
+  - Added `TerminalEwMath.StepInactiveJammerTerminalDecay` and wired it into `RunContinuousTerminalDefense` for both inactive-jammer and `currentTarget == null || currentTarget.IsDestroyed` ticks so `LockBreakCoast` always expires (`now >= LockBreakUntilTime || rangeNmi <= 1.25f`) and `GateWalking` tapers cleanly back to zero offset while preserving any already-triggered `SoftKilledWideMiss`.
+  - Added a belt-and-suspenders `LockBreakUntilTime` expiry check in `ApplyTerminalAimpointModification` so frozen coast aimpoints can never outlive their timer, and allowed `SoftKilledWideMiss` passed-target latching against floating surface wrecks.
+- **Kept non-ATR ARH/RF seekers homing on burning floating surface wrecks until submerged, while enabling ATR sinking-wreck rejection on LRASM** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `SeekerLifecycleAndUiPatch.cs`, `SeekerStateManager.cs`, `PhysicalChaffPatch.cs`, `DynamicRcsManager.cs`):
+  - Added `SeekerKinematicsMath.IsFloatingSurfaceWreck` and `IsRadarTrackableTarget` so destroyed vessels/surfaced submarines remain radar-trackable while still controlled and above the waterline (`!isSubmerged()`), while submerged wrecks (`y < -0.15f`), despawned units (`!_hasControl`), and destroyed airborne targets are rejected immediately (preventing infinite INS coast loiter).
+  - Added `ActiveRadarSeekerFloatingWreckContactPatch` and bounded `SeekerStateManager.FloatingWrecks` registry (`MaxFloatingWrecks = 32`, registered on `ObjectBase.setDestroyedFlag`, pruned on `!_hasControl || isSubmerged()`) so active RF seekers continue seeing floating hulls even when third-party mods such as `PLA & PLAN & PLAAF AEP` (`SubAmmunitionMod.EsmDeadObjectPatch`, Workshop `3789188689`) evict `IsDestroyed` ships from `ObjectsManager._listOfAllObjects` and short-circuit `UnitSensorCache.UnitsHaveDirectlLOS` to `false`. Restored wrecks still run the vanilla layer-10 terrain raycast (`heightOffset = 0.0453571f`, mask `1024`).
+  - Updated `ApplyBolOrSwarmSelection` to include floating wrecks with `isSinking = obj.IsDestroyed || (obj.Compartments != null && obj.Compartments._isSinking)` so conventional BOL AShMs continue homing into burning wrecks while `LRASM` (`HasCollaborativeSwarm`) can now break sticky lock and switch onto intact ships even when a burning wreck has higher fire-boosted RCS.
+  - Updated `DynamicRcsManager.RecomputeVesselProfile` so uncached floating wrecks still receive damaged/burning vessel RCS profiles.
+- **Added throttled verbose per-missile diagnostics** (`PhysicalChaffPatch.cs`, `TerminalMissileJammingPatch.cs`):
+  - Gated behind existing `SeekerConfig.VerboseLogging` (`CENTROID PULL` / `CENTROID CLEAR`) and `EwConfig.VerboseLogging` (`GATE WALK` / `LOCK-BREAK COAST`), zero allocation when disabled.
+
 ## 0.27.1.0 — Missile-vs-Ship Balance & Bug Fix Suite (`Fixes #52`)
 
 - **RF passive ship chaff & Nulka recalibrated to Sea Power's logarithmic vessel RCS ladder** (`SPEAR.Core`, `SPEAR.Seeker`, `SPEAR.Game`):

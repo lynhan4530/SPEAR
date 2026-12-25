@@ -60,6 +60,7 @@ namespace SPEAR.Seeker.State
         internal int LockedCountermeasureUid;
         internal bool CentroidActive;
         internal Vector3 CentroidOffsetWorld;
+        internal double LastCentroidLogTime;
         internal ObjectBase OriginalTargetBeforeChaff;
         internal double LastChaffEvalTime;
         internal bool BallisticAbortActive;
@@ -149,6 +150,7 @@ namespace SPEAR.Seeker.State
             LockedCountermeasureUid = 0;
             CentroidActive = false;
             CentroidOffsetWorld = Vector3.zero;
+            LastCentroidLogTime = -1000.0;
             OriginalTargetBeforeChaff = null;
             LastChaffEvalTime = -1000.0;
             BallisticAbortActive = false;
@@ -561,8 +563,46 @@ namespace SPEAR.Seeker.State
         internal static int ActiveOpticalTrackedCount => _opticalRecords.Count;
         internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
 
+        private const int MaxFloatingWrecks = 32;
+        internal static readonly List<ObjectBase> FloatingWrecks = new List<ObjectBase>(MaxFloatingWrecks);
+
+        internal static void RegisterFloatingWreck(ObjectBase obj)
+        {
+            if (obj == null || !(obj is Vessel || obj is Submarine))
+                return;
+
+            for (int i = FloatingWrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase existing = FloatingWrecks[i];
+                if (existing == null || !existing._hasControl || existing.isSubmerged())
+                {
+                    FloatingWrecks.RemoveAt(i);
+                    continue;
+                }
+                if (ReferenceEquals(existing, obj))
+                    return;
+            }
+
+            if (FloatingWrecks.Count < MaxFloatingWrecks)
+                FloatingWrecks.Add(obj);
+        }
+
+        internal static void RemoveFloatingWreck(ObjectBase obj)
+        {
+            if (obj == null)
+                return;
+
+            for (int i = FloatingWrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase existing = FloatingWrecks[i];
+                if (existing == null || ReferenceEquals(existing, obj))
+                    FloatingWrecks.RemoveAt(i);
+            }
+        }
+
         internal static void ClearAll()
         {
+            FloatingWrecks.Clear();
             foreach (var kv in _records)
             {
                 if (_pool.Count < 128)
@@ -1143,7 +1183,7 @@ namespace SPEAR.Seeker.State
             ObjectBase target,
             bool isPoppingUp)
         {
-            if (rec == null || missile == null || target == null || target.IsDestroyed)
+            if (rec == null || missile == null || !Patches.SeekerKinematicsHelpers.IsRadarTrackableTarget(target))
                 return;
 
             Vector3 mPos = missile.transform.position;
