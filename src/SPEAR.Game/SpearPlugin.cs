@@ -29,7 +29,7 @@ namespace SPEAR.Game
     public sealed partial class SpearPlugin : BaseUnityPlugin
     {
         internal const string Id = "com.spear.seapower";
-        internal const string Version = "0.27.2.0";
+        internal const string Version = "0.27.3.0";
 
         private static SpearPlugin? _instance;
         private SensorCatalog? _catalog;

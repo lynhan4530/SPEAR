@@ -238,11 +238,11 @@ namespace SPEAR.Core
             float safeLive = float.IsFinite(liveRcsSqm) && liveRcsSqm > 0.001f ? liveRcsSqm : safeBase;
             float aspectRatio = Math.Clamp(safeLive / safeBase, 0.08f, 4.0f);
             float physBroadside = safeBase < 50f
-                ? 1856f * (safeBase / 50f)
-                : 2500f * MathF.Pow(safeBase / 100f, 0.43f);
-            // Compress bow-on ratio with sqrt on physical scale so conventional hulls drop ~0.47x (-3.3 dB) bow-on
+                ? 2785f * (safeBase / 50f)
+                : 3600f * MathF.Pow(safeBase / 100f, 0.37f);
+            // Compress bow-on ratio (^0.42) on physical scale so conventional hulls drop ~0.53x (-2.8 dB) bow-on
             // rather than an unrealistic 0.14-0.22x, while damage/fire growth (>1.0) applies directly.
-            float physAspect = aspectRatio < 1f ? MathF.Sqrt(aspectRatio) : aspectRatio;
+            float physAspect = aspectRatio < 1f ? MathF.Pow(aspectRatio, 0.42f) : aspectRatio;
             return Math.Max(1f, physBroadside * physAspect);
         }
 
@@ -266,7 +266,7 @@ namespace SPEAR.Core
                         angleCellHalfDeg: 3.0f,
                         dopplerSepThresholdKt: 45f,
                         passiveChaffDopplerAtten: 0.04f,
-                        leadingEdgeRejection: 0.56f,
+                        leadingEdgeRejection: 0.46f,
                         repeaterRejection: 0.95f,
                         defaultAntiChaffBaseline: 0.25f);
 
@@ -287,7 +287,7 @@ namespace SPEAR.Core
                         angleCellHalfDeg: 1.8f,
                         dopplerSepThresholdKt: 30f,
                         passiveChaffDopplerAtten: 0.02f,
-                        leadingEdgeRejection: 0.38f,
+                        leadingEdgeRejection: 0.36f,
                         repeaterRejection: 0.80f,
                         defaultAntiChaffBaseline: 0.45f);
             }
@@ -521,7 +521,7 @@ namespace SPEAR.Core
             float invTargetR4 = 1f / (targetRangeU * targetRangeU * targetRangeU * targetRangeU);
 
             // Noise degrades target SNR; RGPO/VGPO walks the tracking gate off the target skin echo.
-            float targetSnrFactor = Math.Max(0.50f, (1f - 0.25f * noise) * (1f - 0.25f * pull));
+            float targetSnrFactor = Math.Max(0.50f, (1f - 0.20f * noise) * (1f - 0.20f * pull));
             float targetReturn = safeTargetRcs * targetSnrFactor * invTargetR4;
 
             if (candidates.Length == 0)
@@ -581,18 +581,18 @@ namespace SPEAR.Core
                 {
                     // Ship chaff blooming ahead/abeam of the hull (centroid/seduction geometry) is still
                     // strongly separated by seeker era rather than collapsing toward 1.0.
-                    discriminationFactor = Math.Clamp(gate.LeadingEdgeRejection * 1.25f, 0.20f, 1.0f);
+                    discriminationFactor = Math.Clamp(gate.LeadingEdgeRejection * 1.12f, 0.20f, 1.0f);
                 }
 
                 // RGPO/VGPO dump-to-chaff: walking the range/velocity gate off target lifts discrimination rejection.
                 if (pull > 0.01f)
                 {
-                    discriminationFactor = discriminationFactor + (1f - discriminationFactor) * (0.45f * pull);
+                    discriminationFactor = discriminationFactor + (1f - discriminationFactor) * (0.30f * pull);
                 }
 
                 // Per-missile ChaffRejectionScale (>1 resists chaff better, <1 more vulnerable).
                 float effectiveDiscrim = Math.Clamp(discriminationFactor / rejScale, 0.02f, 1.35f);
-                float ewCaptureBoost = 1f + 0.15f * pull;
+                float ewCaptureBoost = 1f + 0.10f * pull;
 
                 // Damp terminal 1/R^4 forward-chaff spikes at close range while preserving comparable-range physics.
                 // Surface ship SRBOC blooms sit only ~100-300 m off the hull, so keep ship range leverage tightly bounded.

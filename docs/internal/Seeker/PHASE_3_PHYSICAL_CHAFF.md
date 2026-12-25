@@ -33,8 +33,8 @@ Verified directly against `.game-ref/Seapower-Scripts/Seapower/`:
 | Generation | Range Gate (±m) | Angle Cell (±°) | Doppler Sep Threshold (kt) | Passive Chaff Doppler Atten | Trailing Leading-Edge Factor | Active Repeater Factor | Missing `AntiCountermeasuresBonus` Baseline |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `ConicalScan` | 220 | 5.0 | 120 | 0.85 | 0.95 | 1.00 | 0.10 |
-| `EarlyMonopulsePd` | 120 | 3.0 | 45 | 0.04 | 0.56 | 0.95 | 0.25 |
-| `ModernMonopulsePd` | 65 | 1.8 | 30 | 0.02 | 0.38 | 0.80 | 0.45 |
+| `EarlyMonopulsePd` | 120 | 3.0 | 45 | 0.04 | 0.46 | 0.95 | 0.25 |
+| `ModernMonopulsePd` | 65 | 1.8 | 30 | 0.02 | 0.36 | 0.80 | 0.45 |
 | `AesaDigital` | 35 | 1.2 | 22 | 0.008 | 0.18 | 0.62 | 0.65 |
 
 ### 2.2 Physical World-Space Cloud Motion & 3-Class Taxonomy (`SPEAR.Core.RfCountermeasureCatalog`)
@@ -45,7 +45,7 @@ Verified directly against `.game-ref/Seapower-Scripts/Seapower/`:
 > - **Ship `rangeWeightRatio` clamp `[0.65, 1.05]`** (airborne `[0.50, 1.20]`): surface SRBOC blooms ~100–300 m off-hull must not dominate terminal `1/R^4` physics.
 > - **Passive ship break-lock hysteresis `+0.8 dB` (`1.20×`)**: separated passive chaff competing against a locked surface ship must exceed `1.20 × targetReturn` so transient `~1.01×` ticks across a 20–30 s terminal run do not permanently snap lock. Active RF repeaters (Nulka/Sealem) and airborne targets keep `1.00×`.
 > - **Pre-terminal co-band DECM floor** (`PhysicalChaffHelpers.QueryEwTerminalState`): `ConicalScan 0.22`, `EarlyMonopulsePd 0.16`, `ModernMonopulsePd 0.10`, `AesaDigital 0.05`.
-> - **EW stacking bounds:** `targetSnrFactor = max(0.50, (1 - 0.25*noise)*(1 - 0.25*pull))`, discrimination lift `0.45 * pull`, `ewCaptureBoost = 1 + 0.15 * pull`.
+> - **EW stacking bounds (`0.27.3.0`):** `targetSnrFactor = max(0.50, (1 - 0.20*noise)*(1 - 0.20*pull))`, ahead/abeam passive ship chaff `×1.12`, discrimination lift `0.30 * pull`, `ewCaptureBoost = 1 + 0.10 * pull`. Vessel physical RCS mapping (`3600 * (base/100)^0.37`, `aspect^0.42` bow compression) keeps `Krivak`/`Alvand` (`Medium=100`) at `3,600 m²` broadside / `1,906 m²` bow while leaving `RfCountermeasureCatalog` (`2,200–7,500 m²`) untouched for `SPEAR.Radar` clutter.
 
 Every active `ChaffCloud` is tracked in zero-GC state (`ChaffCloudManager`) and moved safely in world space (`RelocationHandler`-compatible, synced `GeoPosition`, clamped above sea surface):
 

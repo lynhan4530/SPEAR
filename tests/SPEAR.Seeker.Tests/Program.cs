@@ -961,15 +961,15 @@ static void CheckChaffCellCompetitionAndEwSynergy()
     };
 
     // Bow-on destroyer/cruiser (2,000 m^2) firing 3,800 m^2 passive ship chaff (NO DECM):
-    // ConicalScan breaks lock on trailing chaff; Early PD holds marginal trailing chaff (+0.14 dB < +0.8 dB break-lock)
-    // but is seduced by smaller bow-on frigate (1,500 m^2) trailing chaff or ahead/abeam chaff; Modern PD & AESA reject pure passive chaff.
+    // ConicalScan breaks lock on trailing chaff; Early PD holds marginal trailing chaff (< +0.8 dB break-lock)
+    // but is seduced by smaller bow-on corvette/FAC (1,250 m^2) trailing chaff; Modern PD & AESA reject pure passive chaff.
     var shipCon = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
     var shipEarlyTrail2k = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
-    var shipEarly = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 1500f, false, shipSep, 0f, 0f, false);
+    var shipEarly = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 1250f, false, shipSep, 0f, 0f, false);
     var shipMod = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
     var shipAesa = ChaffPhysicsMath.EvaluateCellCompetition(in aesa, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
     Expect(shipCon.Outcome == ChaffCompetitionOutcome.Countermeasure && shipEarly.Outcome == ChaffCompetitionOutcome.Countermeasure,
-        "Passive 3,800 m^2 chaff must seduce ConicalScan vs 2,000 m^2 warship and Early PD vs 1,500 m^2 bow-on frigate.");
+        "Passive 3,800 m^2 chaff must seduce ConicalScan vs 2,000 m^2 warship and Early PD vs 1,250 m^2 bow-on FAC.");
     Expect(shipEarlyTrail2k.Outcome == ChaffCompetitionOutcome.Target,
         "Early PD must hold a 2,000 m^2 warship against bare trailing 3,800 m^2 chaff under +0.8 dB break-lock hysteresis.");
     Expect(shipMod.Outcome == ChaffCompetitionOutcome.Target && shipAesa.Outcome == ChaffCompetitionOutcome.Target,
@@ -1643,17 +1643,18 @@ static void CheckFullMissileVsShipMatrix()
     float physSemiLarge = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(1000f, 1000f);
     float physLarge = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(10000f, 10000f);
     float physVeryLarge = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(100000f, 100000f);
-    Expect(physMeager > 1500f && physMeager < 2200f, $"Unexpected Meager(50) phys RCS: {physMeager:F1}");
-    Expect(MathF.Abs(physMedium - 2500f) < 5f, $"Unexpected Medium(100) phys RCS: {physMedium:F1}");
-    Expect(physSemiLarge > 6000f && physSemiLarge < 7500f, $"Unexpected SemiLarge(1k) phys RCS: {physSemiLarge:F1}");
-    Expect(physLarge > 16000f && physLarge < 20000f, $"Unexpected Large(10k) phys RCS: {physLarge:F1}");
-    Expect(physVeryLarge > 45000f && physVeryLarge < 52000f, $"Unexpected VeryLarge(100k) phys RCS: {physVeryLarge:F1}");
+    Expect(physMeager > 2500f && physMeager < 3000f, $"Unexpected Meager(50) phys RCS: {physMeager:F1}");
+    Expect(MathF.Abs(physMedium - 3600f) < 5f, $"Unexpected Medium(100) phys RCS: {physMedium:F1}");
+    Expect(physSemiLarge > 7800f && physSemiLarge < 9000f, $"Unexpected SemiLarge(1k) phys RCS: {physSemiLarge:F1}");
+    Expect(physLarge > 18000f && physLarge < 21500f, $"Unexpected Large(10k) phys RCS: {physLarge:F1}");
+    Expect(physVeryLarge > 42000f && physVeryLarge < 50000f, $"Unexpected VeryLarge(100k) phys RCS: {physVeryLarge:F1}");
     Expect(physMeager < physMedium && physMedium < physSemiLarge && physSemiLarge < physLarge && physLarge < physVeryLarge,
         "Mapped physical vessel RCS must increase monotonically across Sea Power RCS tiers.");
 
-    // Bow-on aspect uses sqrt compression on physical scale (Alvand 22/100 -> ~0.469x, not 0.22x).
+    // Bow-on aspect uses ^0.42 compression on physical scale (Alvand/Krivak 22/100 -> ~0.529x, ~1,906 m^2).
     float physAlvandBow = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(100f, 22f);
-    Expect(physAlvandBow > 1050f && physAlvandBow < 1300f, $"Unexpected Alvand bow-on phys RCS: {physAlvandBow:F1}");
+    float physKrivakQtr = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(100f, 50f);
+    Expect(physAlvandBow > 1750f && physAlvandBow < 2050f, $"Unexpected Alvand/Krivak bow-on phys RCS: {physAlvandBow:F1}");
 
     // 2. Built-in AntiCountermeasuresBonus wiring into RfSeekerClassifier.ChaffRejectionScale.
     var rfClf = new RfSeekerClassifier();
@@ -1680,16 +1681,42 @@ static void CheckFullMissileVsShipMatrix()
 
     int aheadHits = 0;
     int trailHits = 0;
+    int rgmABroadHits = 0;
+    int rgmAQtrEcmHits = 0;
+    int rgmABowEcmHits = 0;
+    int agmCBowEcmHits = 0;
     for (int i = 0; i < 20; i++)
     {
         int uid = 9000 + i * 17;
         var rAhead = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, shipAhead, 0f, 0f, false, uid);
         var rTrail = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, shipTrail, 0f, 0f, false, uid);
+        var rABroad = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonA, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physMedium, false, shipAhead, 0f, 0f, false, uid);
+        var rAQtrEcm = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonA, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physKrivakQtr, false, shipAhead, ewDeceptionPull: 0.30f, ewNoiseDegradation: 0f, inPassiveHoj: false, uid);
+        var rABowEcm = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonA, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, shipAhead, ewDeceptionPull: 0.30f, ewNoiseDegradation: 0f, inPassiveHoj: false, uid);
+        var rCBowEcm = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, shipAhead, ewDeceptionPull: 0.30f, ewNoiseDegradation: 0f, inPassiveHoj: false, uid);
         if (rAhead.Outcome == ChaffCompetitionOutcome.Target) aheadHits++;
         if (rTrail.Outcome == ChaffCompetitionOutcome.Target) trailHits++;
+        if (rABroad.Outcome == ChaffCompetitionOutcome.Target) rgmABroadHits++;
+        if (rAQtrEcm.Outcome == ChaffCompetitionOutcome.Target) rgmAQtrEcmHits++;
+        if (rABowEcm.Outcome == ChaffCompetitionOutcome.Target) rgmABowEcmHits++;
+        if (rCBowEcm.Outcome == ChaffCompetitionOutcome.Target) agmCBowEcmHits++;
     }
-    Expect(aheadHits >= 12 && aheadHits <= 19, $"20x AGM-84C vs Alvand broadside ahead/abeam must mostly penetrate without ECM (got {aheadHits}/20 hits).");
+    Expect(aheadHits >= 18 && rgmABroadHits >= 18, $"20x Harpoon A/C vs broadside Krivak/Alvand without ECM must penetrate heavily (A={rgmABroadHits}/20, C={aheadHits}/20).");
     Expect(trailHits >= 18, $"20x AGM-84C vs Alvand broadside trailing should penetrate heavily (got {trailHits}/20 hits).");
+    Expect(rgmAQtrEcmHits >= 14, $"20x RGM-84A vs quartering Krivak + Start_ECM must mostly penetrate (got {rgmAQtrEcmHits}/20 hits).");
+    Expect(rgmABowEcmHits >= 4 && rgmABowEcmHits <= 14, $"20x RGM-84A vs bow-on Krivak + Start_ECM must yield partial split (got {rgmABowEcmHits}/20 hits).");
+    Expect(agmCBowEcmHits >= 8 && agmCBowEcmHits <= 18, $"20x AGM-84C vs bow-on Krivak + Start_ECM must yield partial split (got {agmCBowEcmHits}/20 hits).");
+
+    var styxBowEcm = ChaffPhysicsMath.EvaluateCellCompetition(in styxProf, in ashmPos, null, in ashmVel, in shipPos, in shipVel, physAlvandBow, false, shipAhead, ewDeceptionPull: 0.30f, ewNoiseDegradation: 0f, inPassiveHoj: false, 0);
+    Expect(styxBowEcm.Outcome == ChaffCompetitionOutcome.Countermeasure,
+        $"ConicalScan (Styx) vs bow-on Krivak + Start_ECM must be seduced by passive chaff, got {styxBowEcm.Outcome}.");
+
+    // Unlocked backward/out-of-gimbal search look must reset to boresight (0 deg) rather than clamping +/-45 deg sideways.
+    Expect(SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(180f, 45f), "180 deg backward unlocked look must reset to boresight.");
+    Expect(SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(95f, 45f), "95 deg abeam/behind unlocked look must reset to boresight.");
+    Expect(SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(60f, 45f), "60 deg out-of-gimbal unlocked look must reset to boresight.");
+    Expect(!SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(30f, 45f), "30 deg forward in-gimbal look must stay valid.");
+    Expect(SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(float.NaN, 45f), "NaN look angle must reset to boresight.");
 
     // Modern PD (AGM-84D) and AESA must reject bare passive trailing chaff against broadside Alvand,
     // and AESA must reject bare passive chaff even on bow-on Alvand.

@@ -80,12 +80,10 @@ namespace SPEAR.Seeker.Patches
             Missile missile,
             Vector3 desiredVec,
             float effectiveGimbalHalfDeg,
-            bool isPoppingUp)
+            bool isPoppingUp,
+            bool resetToBoresightIfOutside = false)
         {
             Vector3 fwd = missile.transform.forward;
-            if (desiredVec.sqrMagnitude < 1e-4f)
-                return fwd;
-
             Vector3 from = fwd;
             Vector3 to = desiredVec;
             if (isPoppingUp)
@@ -93,18 +91,24 @@ namespace SPEAR.Seeker.Patches
                 from.y = 0f;
                 to.y = 0f;
             }
+            Vector3 forwardDir = (isPoppingUp && from.sqrMagnitude > 1e-4f) ? from.normalized : fwd;
 
-            if (to.sqrMagnitude < 1e-4f)
-                return fwd;
+            if (desiredVec.sqrMagnitude < 1e-4f || to.sqrMagnitude < 1e-4f)
+                return forwardDir;
 
             float angle = Vector3.Angle(from, to);
             if (angle <= effectiveGimbalHalfDeg || angle < 1e-4f)
                 return desiredVec.normalized;
 
-            // Clamp smoothly to the physical gimbal stop rather than snapping back to boresight.
+            // Unlocked/non-coasting search resets to boresight (matching vanilla ActiveRadarSeeker)
+            // so a stale or backward aimpoint never clamps the beam ±45° sideways away from targets ahead.
+            if (resetToBoresightIfOutside && SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight(angle, effectiveGimbalHalfDeg))
+                return forwardDir;
+
+            // Clamp smoothly to the physical gimbal stop when actively tracking or coasting on a forward INS track.
             float t = effectiveGimbalHalfDeg / angle;
             Vector3 clamped = Vector3.Slerp(from.normalized, to.normalized, t);
-            return clamped.sqrMagnitude > 1e-6f ? clamped.normalized : fwd;
+            return clamped.sqrMagnitude > 1e-6f ? clamped.normalized : forwardDir;
         }
 
         private const SensorSystem.SensorTypeSet LiveRadarTrackMask =
@@ -492,13 +496,16 @@ namespace SPEAR.Seeker.Patches
                 Vector3 desiredLook;
 
                 ObjectBase lockedObj = __instance._strongestSensorEcho?._objectBase;
+                bool hasTrackedOrCoastLook = false;
                 if (SeekerKinematicsHelpers.IsRadarTrackableTarget(lockedObj))
                 {
                     desiredLook = lockedObj.transform.position - missilePos;
+                    hasTrackedOrCoastLook = true;
                 }
                 else if (rec.Coast.IsCoasting)
                 {
                     desiredLook = rec.ResolveTerminalPredictedUnityPos() - missilePos;
+                    hasTrackedOrCoastLook = true;
                 }
                 else
                 {
@@ -508,7 +515,7 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.ActiveAntennaScopeActive = true;
                 SeekerStateManager.ActiveAntennaMissile = missile;
                 SeekerStateManager.ActiveLookDirWorld = SeekerKinematicsHelpers.ResolveClampedLookDirection(
-                    missile, desiredLook, effectiveGimbalHalf, isPop);
+                    missile, desiredLook, effectiveGimbalHalf, isPop, resetToBoresightIfOutside: !hasTrackedOrCoastLook);
                 SeekerStateManager.ActiveEffectiveGimbalHalfDeg = effectiveGimbalHalf;
                 SeekerStateManager.ActiveIsPoppingUp = isPop;
             }
