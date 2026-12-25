@@ -65,6 +65,7 @@ namespace DynamicEwMod.UI
 
             internal int BoundKey;
             internal int BoundIndex;
+            internal bool BoundInitialized;
             internal bool BoundSilent;
             internal bool BoundSelected;
             internal bool IsHovered;
@@ -477,7 +478,7 @@ namespace DynamicEwMod.UI
             _entries.Clear();
             int filterMode = (int)_view;
 
-            if (receiver || hasMaws)
+            if ((receiver || hasMaws) && _view != JournalView.History)
                 AppendLiveEntries(unit, missionNow, filterMode);
 
             if (_journal != null && _view != JournalView.Live)
@@ -765,6 +766,11 @@ namespace DynamicEwMod.UI
                 else
                 {
                     row.BoundKey = 0;
+                    if (row.IsHovered)
+                    {
+                        row.IsHovered = false;
+                        ApplyRowBackground(row, i);
+                    }
                     if (row.Container.Visibility != Visibility.Collapsed)
                         row.Container.Visibility = Visibility.Collapsed;
                 }
@@ -888,6 +894,7 @@ namespace DynamicEwMod.UI
             fixStack.Children.Add(row.FixIcon);
             row.FixText = new TextBlock
             {
+                Text = "Bearing only",
                 FontSize = 9.5f,
                 Foreground = EwTheme.TextMuted,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -950,17 +957,19 @@ namespace DynamicEwMod.UI
 
         private void BindRow(RowView row, int index, in RowEntry entry)
         {
+            bool firstBind = !row.BoundInitialized;
+            row.BoundInitialized = true;
             row.BoundKey = entry.Key;
             bool selected = _selectedKey != 0 && entry.Key == _selectedKey;
 
-            bool silentChanged = row.BoundSilent != entry.Silent;
+            bool silentChanged = firstBind || row.BoundSilent != entry.Silent;
             row.BoundSilent = entry.Silent;
             if (silentChanged)
             {
                 row.Container.Opacity = entry.Silent ? 0.68f : 1f;
             }
 
-            if (row.BoundSelected != selected || silentChanged || row.BoundIndex != index)
+            if (firstBind || row.BoundSelected != selected || silentChanged || row.BoundIndex != index)
             {
                 row.BoundSelected = selected;
                 row.BoundIndex = index;
@@ -1028,7 +1037,7 @@ namespace DynamicEwMod.UI
             if (!ReferenceEquals(row.SignalText.Foreground, sigBrush))
                 row.SignalText.Foreground = sigBrush;
 
-            if (row.BoundSharedFix != entry.SharedFix || silentChanged)
+            if (firstBind || row.BoundSharedFix != entry.SharedFix || silentChanged)
             {
                 row.BoundSharedFix = entry.SharedFix;
                 if (entry.SharedFix)
