@@ -460,12 +460,28 @@ namespace DynamicEwMod.Patches
                                 rec.CoastFrozenPos = currentTarget.transform.position;
                                 rec.CoastFrozenGeoPos = new GeoPosition(currentTarget.transform.position);
                                 rec.HasCoastFrozenGeoPos = true;
+                                if (EwConfig.VerboseLogging && DynamicEwMod.EwPlugin.Log != null)
+                                {
+                                    DynamicEwMod.EwPlugin.Log.LogInfo(
+                                        $"[DynamicEW] LOCK-BREAK COAST {rec.AmmoName}#{missile.UniqueID} -> {currentTarget.DisplayNameShort} start dur={dur:F2}s rng={rangeNmi:F2}nm");
+                                }
+                                rec.LastLoggedStage = rec.Stage;
+                                rec.LastAimOffsetLogTime = now;
                             }
 
                             if (rec.Stage == TerminalSoftKillStage.LockBreakCoast &&
                                 (now >= rec.LockBreakUntilTime || rangeNmi <= 1.25f))
                             {
+                                rec.HasCoastFrozenGeoPos = false;
+                                rec.CoastFrozenPos = Vector3.zero;
                                 rec.Stage = TerminalSoftKillStage.GateWalking;
+                                if (EwConfig.VerboseLogging && DynamicEwMod.EwPlugin.Log != null)
+                                {
+                                    DynamicEwMod.EwPlugin.Log.LogInfo(
+                                        $"[DynamicEW] LOCK-BREAK COAST {rec.AmmoName}#{missile.UniqueID} -> {currentTarget.DisplayNameShort} expired rng={rangeNmi:F2}nm");
+                                }
+                                rec.LastLoggedStage = rec.Stage;
+                                rec.LastAimOffsetLogTime = now;
                             }
 
                             // Continuous cumulative soft-kill hazard check (100% symmetrical Player/AI).
@@ -483,24 +499,48 @@ namespace DynamicEwMod.Patches
                         else if (rec.Stage == TerminalSoftKillStage.LockBreakCoast &&
                                  (now >= rec.LockBreakUntilTime || rangeNmi <= 1.25f))
                         {
+                            rec.HasCoastFrozenGeoPos = false;
+                            rec.CoastFrozenPos = Vector3.zero;
                             rec.Stage = TerminalSoftKillStage.GateWalking;
+                            if (EwConfig.VerboseLogging && DynamicEwMod.EwPlugin.Log != null)
+                            {
+                                DynamicEwMod.EwPlugin.Log.LogInfo(
+                                    $"[DynamicEW] LOCK-BREAK COAST {rec.AmmoName}#{missile.UniqueID} -> {currentTarget.DisplayNameShort} expired rng={rangeNmi:F2}nm");
+                            }
+                            rec.LastLoggedStage = rec.Stage;
+                            rec.LastAimOffsetLogTime = now;
                         }
                     }
                 }
                 else if (dt > 0f && rec.Stage != TerminalSoftKillStage.SoftKilledWideMiss)
                 {
-                    // Jammer turned off / out of envelope / in EMCON: gate pull decays smoothly.
-                    rec.DeceptionPullLevel = Mathf.MoveTowards(rec.DeceptionPullLevel, 0f, 0.40f * dt);
-                    if (rec.Stage == TerminalSoftKillStage.LockBreakCoast &&
-                        (now >= rec.LockBreakUntilTime || rangeNmi <= 1.25f))
+                    // Jammer turned off / out of envelope / in EMCON: gate pull and coast decay cleanly.
+                    TerminalSoftKillStage prevStage = rec.Stage;
+                    TerminalEwMath.StepInactiveJammerTerminalDecay(
+                        ref rec.Stage,
+                        ref rec.DeceptionPullLevel,
+                        ref rec.CurrentMissOffsetUnity,
+                        ref rec.HasCoastFrozenGeoPos,
+                        now,
+                        rec.LockBreakUntilTime,
+                        rangeNmi,
+                        dt);
+                    if (!rec.HasCoastFrozenGeoPos)
+                        rec.CoastFrozenPos = Vector3.zero;
+                    if (EwConfig.VerboseLogging && DynamicEwMod.EwPlugin.Log != null && prevStage != rec.Stage)
                     {
-                        rec.Stage = rec.DeceptionPullLevel > 0.10f
-                            ? TerminalSoftKillStage.GateWalking
-                            : TerminalSoftKillStage.None;
-                    }
-                    else if (rec.Stage == TerminalSoftKillStage.GateWalking && rec.DeceptionPullLevel <= 0.05f)
-                    {
-                        rec.Stage = TerminalSoftKillStage.None;
+                        if (prevStage == TerminalSoftKillStage.LockBreakCoast)
+                        {
+                            DynamicEwMod.EwPlugin.Log.LogInfo(
+                                $"[DynamicEW] LOCK-BREAK COAST {rec.AmmoName}#{missile.UniqueID} -> {currentTarget.DisplayNameShort} expired -> {rec.Stage} rng={rangeNmi:F2}nm");
+                        }
+                        else if (prevStage == TerminalSoftKillStage.GateWalking && rec.Stage == TerminalSoftKillStage.None)
+                        {
+                            DynamicEwMod.EwPlugin.Log.LogInfo(
+                                $"[DynamicEW] GATE WALK {rec.AmmoName}#{missile.UniqueID} -> {currentTarget.DisplayNameShort} exit rng={rangeNmi:F2}nm");
+                        }
+                        rec.LastLoggedStage = rec.Stage;
+                        rec.LastAimOffsetLogTime = now;
                     }
                 }
 
@@ -563,6 +603,54 @@ namespace DynamicEwMod.Patches
                     }
                     if (missile._finalDeviationMagnitude < minMiss)
                         missile._finalDeviationMagnitude = minMiss;
+                }
+            }
+            else if (dt > 0f && !lockedOnDecoy)
+            {
+                if (rec.Stage == TerminalSoftKillStage.SoftKilledWideMiss)
+                {
+                    if (!missile._isTargetAirborne || isEgManaged)
+                    {
+                        float rampRate = Mathf.Max(rec.TargetMissOffsetUnity, 2.5f) / 1.4f;
+                        rec.CurrentMissOffsetUnity = Mathf.MoveTowards(
+                            rec.CurrentMissOffsetUnity,
+                            rec.TargetMissOffsetUnity,
+                            rampRate * dt);
+                    }
+                }
+                else if (rec.Stage != TerminalSoftKillStage.None)
+                {
+                    float deadRangeNmi = currentTarget != null
+                        ? (currentTarget.transform.position - missile.transform.position).magnitude / TerminalEwMath.UnityPerNmi
+                        : float.MaxValue;
+                    TerminalSoftKillStage prevStage = rec.Stage;
+                    TerminalEwMath.StepInactiveJammerTerminalDecay(
+                        ref rec.Stage,
+                        ref rec.DeceptionPullLevel,
+                        ref rec.CurrentMissOffsetUnity,
+                        ref rec.HasCoastFrozenGeoPos,
+                        now,
+                        rec.LockBreakUntilTime,
+                        deadRangeNmi,
+                        dt);
+                    if (!rec.HasCoastFrozenGeoPos)
+                        rec.CoastFrozenPos = Vector3.zero;
+                    if (EwConfig.VerboseLogging && DynamicEwMod.EwPlugin.Log != null && prevStage != rec.Stage)
+                    {
+                        string tgtName = currentTarget != null ? currentTarget.DisplayNameShort : "none";
+                        if (prevStage == TerminalSoftKillStage.LockBreakCoast)
+                        {
+                            DynamicEwMod.EwPlugin.Log.LogInfo(
+                                $"[DynamicEW] LOCK-BREAK COAST {rec.AmmoName}#{missile.UniqueID} -> {tgtName} target-dead-decay -> {rec.Stage} rng={deadRangeNmi:F2}nm");
+                        }
+                        else if (prevStage == TerminalSoftKillStage.GateWalking && rec.Stage == TerminalSoftKillStage.None)
+                        {
+                            DynamicEwMod.EwPlugin.Log.LogInfo(
+                                $"[DynamicEW] GATE WALK {rec.AmmoName}#{missile.UniqueID} -> {tgtName} target-dead-decay exit rng={deadRangeNmi:F2}nm");
+                        }
+                        rec.LastLoggedStage = rec.Stage;
+                        rec.LastAimOffsetLogTime = now;
+                    }
                 }
             }
 
@@ -799,6 +887,12 @@ namespace DynamicEwMod.Patches
 
                 if (rec.Stage == TerminalSoftKillStage.LockBreakCoast)
                 {
+                    if (GameTime.missionElapsedTime >= rec.LockBreakUntilTime)
+                    {
+                        rec.HasCoastFrozenGeoPos = false;
+                        rec.CoastFrozenPos = Vector3.zero;
+                        return false;
+                    }
                     if (rec.HasCoastFrozenGeoPos)
                     {
                         aimPos = rec.CoastFrozenGeoPos.ToUnity();
@@ -831,7 +925,7 @@ namespace DynamicEwMod.Patches
                     }
 
                     ObjectBase passTarget = target ?? missile.CurrentIntendedTargetObject;
-                    if (passTarget != null && !passTarget.IsDestroyed)
+                    if (passTarget != null && (!passTarget.IsDestroyed || (passTarget is Vessel && !passTarget.isSubmerged())))
                     {
                         EnsureLateralMissDirection(missile, passTarget, rec);
 
@@ -880,6 +974,17 @@ namespace DynamicEwMod.Patches
                     {
                         aimPos.x += rec.LateralMissDir.x * effOffset;
                         aimPos.z += rec.LateralMissDir.z * effOffset;
+                        if (EwConfig.VerboseLogging && DynamicEwMod.EwPlugin.Log != null)
+                        {
+                            double now = GameTime.missionElapsedTime;
+                            if (rec.LastLoggedStage != TerminalSoftKillStage.GateWalking || now - rec.LastAimOffsetLogTime >= 1.0)
+                            {
+                                DynamicEwMod.EwPlugin.Log.LogInfo(
+                                    $"[DynamicEW] GATE WALK {rec.AmmoName}#{missile.UniqueID} -> {target.DisplayNameShort} offset={effOffset * TerminalEwMath.MetersPerUnity:F1}m pull={rec.DeceptionPullLevel:F2} rng={liveRangeNmi:F2}nm");
+                                rec.LastLoggedStage = TerminalSoftKillStage.GateWalking;
+                                rec.LastAimOffsetLogTime = now;
+                            }
+                        }
                         return true;
                     }
                 }

@@ -60,6 +60,7 @@ namespace SPEAR.Seeker.State
         internal int LockedCountermeasureUid;
         internal bool CentroidActive;
         internal Vector3 CentroidOffsetWorld;
+        internal double LastCentroidLogTime;
         internal ObjectBase OriginalTargetBeforeChaff;
         internal double LastChaffEvalTime;
         internal bool BallisticAbortActive;
@@ -149,6 +150,7 @@ namespace SPEAR.Seeker.State
             LockedCountermeasureUid = 0;
             CentroidActive = false;
             CentroidOffsetWorld = Vector3.zero;
+            LastCentroidLogTime = -1000.0;
             OriginalTargetBeforeChaff = null;
             LastChaffEvalTime = -1000.0;
             BallisticAbortActive = false;
@@ -1143,7 +1145,7 @@ namespace SPEAR.Seeker.State
             ObjectBase target,
             bool isPoppingUp)
         {
-            if (rec == null || missile == null || target == null || target.IsDestroyed)
+            if (rec == null || missile == null || !Patches.SeekerKinematicsHelpers.IsRadarTrackableTarget(target))
                 return;
 
             Vector3 mPos = missile.transform.position;

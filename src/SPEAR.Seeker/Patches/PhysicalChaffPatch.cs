@@ -356,7 +356,7 @@ namespace SPEAR.Seeker.Patches
 
             bool shouldAbort = false;
             string abortReason = "chaff pass";
-            if (origTarget == null || origTarget.IsDestroyed)
+            if (!SeekerKinematicsHelpers.IsRadarTrackableTarget(origTarget))
             {
                 if (missile._isTargetAirborne)
                 {
@@ -388,10 +388,55 @@ namespace SPEAR.Seeker.Patches
             {
                 SeekerKinematicsHelpers.TriggerBallisticAbort(missile, rec, now, abortReason);
             }
-            else if (isSarh && seeker is SemiActiveRadarSeeker sarhSeeker && origTarget != null && !origTarget.IsDestroyed)
+            else if (isSarh && seeker is SemiActiveRadarSeeker sarhSeeker && SeekerKinematicsHelpers.IsRadarTrackableTarget(origTarget))
             {
                 sarhSeeker.setCurrentTarget(origTarget);
             }
+        }
+
+        internal static void LogCentroidPullIfVerbose(
+            string guidanceKind,
+            Missile missile,
+            ObjectBase target,
+            ChaffCloud cloud,
+            SeekerTelemetryRecord rec,
+            float weight01,
+            Vector3 offsetWorld,
+            double now,
+            bool entering)
+        {
+            if (!SeekerConfig.VerboseLogging || SeekerPlugin.Log == null || missile == null || rec == null)
+                return;
+            if (!entering && (now - rec.LastCentroidLogTime) < 1.0)
+                return;
+
+            rec.LastCentroidLogTime = now;
+            float offsetM = offsetWorld.magnitude * SpearUnits.MetersPerUnity;
+            float rangeNm = target != null
+                ? (target.transform.position - missile.transform.position).magnitude * SpearUnits.NmiPerUnity
+                : 0f;
+            string tgtName = target != null ? target.DisplayNameShort : "none";
+            int cloudUid = cloud != null ? cloud.UniqueID : 0;
+            SeekerPlugin.Log.LogInfo(
+                $"[Seeker] {guidanceKind} CENTROID PULL {rec.AmmoName}#{missile.UniqueID} -> {tgtName} offset={offsetM:F1}m w={weight01:F2} cloud=#{cloudUid} rng={rangeNm:F2}nm");
+        }
+
+        internal static void LogCentroidClearIfVerbose(
+            string guidanceKind,
+            Missile missile,
+            ObjectBase target,
+            SeekerTelemetryRecord rec,
+            double now)
+        {
+            if (!SeekerConfig.VerboseLogging || SeekerPlugin.Log == null || missile == null || rec == null)
+                return;
+            rec.LastCentroidLogTime = now;
+            float rangeNm = target != null
+                ? (target.transform.position - missile.transform.position).magnitude * SpearUnits.NmiPerUnity
+                : 0f;
+            string tgtName = target != null ? target.DisplayNameShort : "none";
+            SeekerPlugin.Log.LogInfo(
+                $"[Seeker] {guidanceKind} CENTROID CLEAR {rec.AmmoName}#{missile.UniqueID} -> {tgtName} rng={rangeNm:F2}nm");
         }
 
         internal static SensorEcho BuildCloudEcho(ChaffCloud cloud, Missile missile, float effectiveRcsSqm)
@@ -647,7 +692,7 @@ namespace SPEAR.Seeker.Patches
             }
 
             SensorEcho targetEcho = __instance._strongestSensorEcho;
-            if (targetEcho == null || targetEcho._objectBase == null || targetEcho._objectBase.IsDestroyed)
+            if (targetEcho == null || !SeekerKinematicsHelpers.IsRadarTrackableTarget(targetEcho._objectBase))
             {
                 rec.CentroidActive = false;
                 rec.CentroidOffsetWorld = Vector3.zero;
@@ -700,8 +745,11 @@ namespace SPEAR.Seeker.Patches
 
             if (res.Outcome == ChaffCompetitionOutcome.Target || res.BestCandidateIndex < 0)
             {
+                bool wasCentroid = rec.CentroidActive;
                 rec.CentroidActive = false;
                 rec.CentroidOffsetWorld = Vector3.zero;
+                if (wasCentroid)
+                    PhysicalChaffHelpers.LogCentroidClearIfVerbose("ARH", missile, target, rec, now);
                 return;
             }
 
@@ -715,6 +763,8 @@ namespace SPEAR.Seeker.Patches
                 rec.CentroidOffsetWorld = (winnerCloud.transform.position - target.transform.position) * res.CentroidWeight01;
                 if (!wasCentroid)
                     SeekerStateManager.CentroidPullEvents++;
+                PhysicalChaffHelpers.LogCentroidPullIfVerbose(
+                    "ARH", missile, target, winnerCloud, rec, res.CentroidWeight01, rec.CentroidOffsetWorld, now, !wasCentroid);
                 return;
             }
 
@@ -864,8 +914,11 @@ namespace SPEAR.Seeker.Patches
 
             if (res.Outcome == ChaffCompetitionOutcome.Target || res.BestCandidateIndex < 0)
             {
+                bool wasCentroid = rec.CentroidActive;
                 rec.CentroidActive = false;
                 rec.CentroidOffsetWorld = Vector3.zero;
+                if (wasCentroid)
+                    PhysicalChaffHelpers.LogCentroidClearIfVerbose("SARH", missile, target, rec, now);
                 return;
             }
 
@@ -879,6 +932,8 @@ namespace SPEAR.Seeker.Patches
                 rec.CentroidOffsetWorld = (winnerCloud.transform.position - target.transform.position) * res.CentroidWeight01;
                 if (!wasCentroid)
                     SeekerStateManager.CentroidPullEvents++;
+                PhysicalChaffHelpers.LogCentroidPullIfVerbose(
+                    "SARH", missile, target, winnerCloud, rec, res.CentroidWeight01, rec.CentroidOffsetWorld, now, !wasCentroid);
                 return;
             }
 
@@ -1047,8 +1102,11 @@ namespace SPEAR.Seeker.Patches
 
             if (res.Outcome == ChaffCompetitionOutcome.Target || res.BestCandidateIndex < 0)
             {
+                bool wasCentroid = rec.CentroidActive;
                 rec.CentroidActive = false;
                 rec.CentroidOffsetWorld = Vector3.zero;
+                if (wasCentroid)
+                    PhysicalChaffHelpers.LogCentroidClearIfVerbose("CMD", __instance, target, rec, now);
                 return;
             }
 
@@ -1062,6 +1120,8 @@ namespace SPEAR.Seeker.Patches
                 rec.CentroidOffsetWorld = (winnerCloud.transform.position - target.transform.position) * res.CentroidWeight01;
                 if (!wasCentroid)
                     SeekerStateManager.CentroidPullEvents++;
+                PhysicalChaffHelpers.LogCentroidPullIfVerbose(
+                    "CMD", __instance, target, winnerCloud, rec, res.CentroidWeight01, rec.CentroidOffsetWorld, now, !wasCentroid);
                 return;
             }
 

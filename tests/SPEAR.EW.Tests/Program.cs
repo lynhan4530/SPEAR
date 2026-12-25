@@ -156,9 +156,58 @@ namespace EwCalibrationTest
             Check59_AutoEwZeroGc();
             CheckEwAudit();
             CheckWarningOverhaul();
+            CheckInactiveJammerTerminalDecay();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
+        }
+
+        private static void CheckInactiveJammerTerminalDecay()
+        {
+            // 1. LockBreakCoast stays active while before expiry AND outside 1.25 nm, while decaying pull.
+            var stage = TerminalSoftKillStage.LockBreakCoast;
+            float pull = 0.60f;
+            float offset = 0.04f;
+            bool hasFrozen = true;
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 100.5, lockBreakUntilSeconds: 101.5, rangeNmi: 1.80f, dtSeconds: 0.5f);
+            Assert(stage == TerminalSoftKillStage.LockBreakCoast && hasFrozen && Math.Abs(pull - 0.40f) < 1e-4f,
+                "InactiveJammer.HoldCoast", $"stage={stage}, hasFrozen={hasFrozen}, pull={pull:F2}");
+
+            // 2. LockBreakCoast expires on range <= 1.25 nm even before timer, clears frozen pos, transitions to GateWalking.
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 100.6, lockBreakUntilSeconds: 101.5, rangeNmi: 1.20f, dtSeconds: 0.1f);
+            Assert(stage == TerminalSoftKillStage.GateWalking && !hasFrozen && pull > 0.10f,
+                "InactiveJammer.RangeExpire", $"stage={stage}, hasFrozen={hasFrozen}, pull={pull:F2}");
+
+            // 3. GateWalking decays pull and tapers offset to exact zero -> None.
+            for (int i = 0; i < 20; i++)
+            {
+                TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                    nowSeconds: 101.0 + i * 0.1, lockBreakUntilSeconds: 101.5, rangeNmi: 1.10f, dtSeconds: 0.1f);
+            }
+            Assert(stage == TerminalSoftKillStage.None && pull == 0f && offset == 0f && !hasFrozen,
+                "InactiveJammer.DecayToNone", $"stage={stage}, pull={pull:F2}, offset={offset:F3}");
+
+            // 4. LockBreakCoast expires on now >= lockBreakUntil even outside 1.25 nm (e.g. dead target at 2.0 nm).
+            stage = TerminalSoftKillStage.LockBreakCoast;
+            pull = 0.20f;
+            offset = 0.03f;
+            hasFrozen = true;
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 102.0, lockBreakUntilSeconds: 101.5, rangeNmi: 2.00f, dtSeconds: 0.4f);
+            Assert(stage == TerminalSoftKillStage.None && !hasFrozen && offset == 0f,
+                "InactiveJammer.TimeExpireToNone", $"stage={stage}, hasFrozen={hasFrozen}, offset={offset:F3}");
+
+            // 5. SoftKilledWideMiss is NEVER cleared or reverted by inactive-jammer / dead-target decay.
+            stage = TerminalSoftKillStage.SoftKilledWideMiss;
+            pull = 1.0f;
+            offset = 3.5f;
+            hasFrozen = false;
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 120.0, lockBreakUntilSeconds: 101.5, rangeNmi: 0.50f, dtSeconds: 0.5f);
+            Assert(stage == TerminalSoftKillStage.SoftKilledWideMiss && pull == 1.0f && offset == 3.5f,
+                "InactiveJammer.PreserveWideMiss", $"stage={stage}, pull={pull:F2}, offset={offset:F2}");
         }
 
         private static void Check58_AutoEwCrew()

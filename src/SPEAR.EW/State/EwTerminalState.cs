@@ -48,6 +48,8 @@ namespace DynamicEwMod.State
         internal bool HasCoastFrozenGeoPos;
         internal Vector3 PassedTargetDir;
         internal float HojPhaseRad;
+        internal TerminalSoftKillStage LastLoggedStage;
+        internal double LastAimOffsetLogTime;
 
         internal void Reset(int missileUid, string ammoName, SeekerEccmTier tier)
         {
@@ -80,6 +82,8 @@ namespace DynamicEwMod.State
             HasCoastFrozenGeoPos = false;
             PassedTargetDir = Vector3.zero;
             HojPhaseRad = ((missileUid * 1103515245 + 12345) & 0x7FFF) / 32767f * (Mathf.PI * 2f);
+            LastLoggedStage = TerminalSoftKillStage.None;
+            LastAimOffsetLogTime = -1000.0;
         }
     }
 
