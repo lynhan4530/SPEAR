@@ -875,7 +875,7 @@ namespace SPEAR.Seeker.Patches
 
             ObjectBase target = __instance._strongestSensorEcho?._objectBase
                 ?? (RefTargetObject != null ? RefTargetObject(__instance) : missile.CurrentIntendedTargetObject);
-            if (target == null || target.IsDestroyed || target is ChaffCloud || __instance._strongestSensorEcho == null)
+            if (!SeekerKinematicsHelpers.IsRadarTrackableTarget(target) || target is ChaffCloud || __instance._strongestSensorEcho == null)
             {
                 rec.CentroidActive = false;
                 rec.CentroidOffsetWorld = Vector3.zero;

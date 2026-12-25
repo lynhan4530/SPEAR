@@ -96,7 +96,7 @@ namespace SPEAR.Seeker.Patches
             ObjectBase desiredObj = __instance._lockedOnCountermeasure
                 ?? __instance._strongestSensorEcho?._objectBase
                 ?? missile.CurrentIntendedTargetObject;
-            Vector3 desiredDir = desiredObj != null && !desiredObj.IsDestroyed
+            Vector3 desiredDir = SeekerKinematicsHelpers.IsIrTrackableTarget(desiredObj)
                 ? (desiredObj.transform.position - mPos)
                 : mFwd;
             Vec3 boreV = SeekerStateManager.ToVec3(mFwd);
@@ -207,7 +207,7 @@ namespace SPEAR.Seeker.Patches
 
             // 6. Zero-dice physical flare / ship IR decoy competition against locked real target.
             SensorEcho strongest = __instance._strongestSensorEcho;
-            if (strongest != null && strongest._objectBase != null && !strongest._objectBase.IsDestroyed && strongest._objectBase is not ChaffCloud)
+            if (strongest != null && SeekerKinematicsHelpers.IsIrTrackableTarget(strongest._objectBase) && strongest._objectBase is not ChaffCloud)
             {
                 ObjectBase target = strongest._objectBase;
                 rec.OriginalTarget = target;
@@ -514,6 +514,92 @@ namespace SPEAR.Seeker.Patches
             echo._signalValue = 1f;
             echo._irEmission = 1f;
             return echo;
+        }
+    }
+
+    [HarmonyPatch(typeof(IRSeeker), "createListOfPotentialContacts")]
+    internal static class IrSeekerFloatingWreckContactPatch
+    {
+        private const float DirectLosHeightOffsetUnity = 0.0453571f;
+        private const int TerrainLayerMask = 1024;
+
+        [HarmonyPostfix]
+        private static void Postfix(IRSeeker __instance)
+        {
+            if (!SeekerPlugin.IsActive || SeekerPlugin.YieldIrHooks || !DynamicIrConfig.EnableDynamicIR)
+                return;
+
+            if (__instance == null || SeekerKinematicsHelpers.RefSeekerAmmo == null)
+                return;
+
+            WeaponBase wb = SeekerKinematicsHelpers.RefSeekerAmmo(__instance);
+            if (wb is not Missile missile || missile._ap == null)
+                return;
+
+            CoreIrSeekerProfile profile = SeekerStateManager.ResolveIrProfile(missile._ap);
+            if (profile.IsExcludedNonThermal)
+                return;
+
+            AmmunitionParameters ap = missile._ap;
+            if (ap._targetType != Ammunition.Target.ASuW && ap._secondaryTargetType != Ammunition.Target.ASuW)
+                return;
+
+            if (__instance._mode == Ammunition.SeekerMode.LandUnit)
+                return;
+
+            TryRestoreFloatingWreck(__instance, missile, ap, missile.CurrentIntendedTargetObject);
+
+            List<ObjectBase> wrecks = SeekerStateManager.FloatingWrecks;
+            for (int i = wrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase wreck = wrecks[i];
+                if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                {
+                    wrecks.RemoveAt(i);
+                    continue;
+                }
+                TryRestoreFloatingWreck(__instance, missile, ap, wreck);
+            }
+        }
+
+        private static void TryRestoreFloatingWreck(
+            IRSeeker seeker,
+            Missile missile,
+            AmmunitionParameters ap,
+            ObjectBase wreck)
+        {
+            if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                return;
+
+            if (ReferenceEquals(wreck, missile) || wreck._sensorData == null)
+                return;
+
+            if (ap._canNotAttackTypes.Contains(wreck._type))
+                return;
+
+            if (seeker._mode == 0 && ap._defaultIgnoredTypes.Contains(wreck._type))
+                return;
+
+            if (wreck._obp != null && (wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Deco)
+                || wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine)))
+                return;
+
+            if (seeker._ignoredObjects.Contains(wreck) || seeker._potentialContacts.Contains(wreck))
+                return;
+
+            // IRSeeker overrides isInRange(ObjectBase); the Vector3 overload always returns false.
+            if (!seeker.isInRange(wreck))
+                return;
+
+            Vector3 p1 = missile.transform.position;
+            Vector3 p2 = wreck.transform.position;
+            float distU = (p2 - p1).magnitude;
+            p1.y += DirectLosHeightOffsetUnity;
+            p2.y += DirectLosHeightOffsetUnity;
+            if (distU > 1e-4f && Physics.Raycast(p1, p2 - p1, distU * 0.999f, TerrainLayerMask))
+                return;
+
+            seeker._potentialContacts.Add(wreck);
         }
     }
 }

@@ -155,7 +155,8 @@ namespace EwCalibrationTest
                 if (DcmJammerPolicy.IsDcmJammerWaypoint(true, true, (i & 8) != 0, "Jammer")) acc++;
                 return acc;
             }
-            int dcmSink = DcmHot(3);
+            int dcmSink = 0;
+            for (int i = 0; i < 1000; i++) dcmSink += DcmHot(i);
             long dcmStart = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 100000; i++) dcmSink += DcmHot(i);
             long dcmBytes = GC.GetAllocatedBytesForCurrentThread() - dcmStart;
