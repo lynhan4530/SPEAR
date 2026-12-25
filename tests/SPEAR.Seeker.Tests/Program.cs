@@ -960,13 +960,17 @@ static void CheckChaffCellCompetitionAndEwSynergy()
     };
 
     // Bow-on destroyer/cruiser (2,000 m^2) firing 3,800 m^2 passive ship chaff (NO DECM):
-    // ConicalScan & Early PD are seduced; Modern PD & AESA reject pure passive chaff!
+    // ConicalScan breaks lock on trailing chaff; Early PD holds marginal trailing chaff (+0.14 dB < +0.8 dB break-lock)
+    // but is seduced by smaller bow-on frigate (1,500 m^2) trailing chaff or ahead/abeam chaff; Modern PD & AESA reject pure passive chaff.
     var shipCon = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
-    var shipEarly = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    var shipEarlyTrail2k = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    var shipEarly = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 1500f, false, shipSep, 0f, 0f, false);
     var shipMod = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
     var shipAesa = ChaffPhysicsMath.EvaluateCellCompetition(in aesa, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
     Expect(shipCon.Outcome == ChaffCompetitionOutcome.Countermeasure && shipEarly.Outcome == ChaffCompetitionOutcome.Countermeasure,
-        "Bow-on 2,000 m^2 warship with 3,800 m^2 passive chaff must seduce ConicalScan and Early PD.");
+        "Passive 3,800 m^2 chaff must seduce ConicalScan vs 2,000 m^2 warship and Early PD vs 1,500 m^2 bow-on frigate.");
+    Expect(shipEarlyTrail2k.Outcome == ChaffCompetitionOutcome.Target,
+        "Early PD must hold a 2,000 m^2 warship against bare trailing 3,800 m^2 chaff under +0.8 dB break-lock hysteresis.");
     Expect(shipMod.Outcome == ChaffCompetitionOutcome.Target && shipAesa.Outcome == ChaffCompetitionOutcome.Target,
         "Modern PD and AESA must reject pure 3,800 m^2 passive trailing chaff against a 2,000 m^2 bow-on warship.");
     Expect(shipCon.BestCloudEffectiveReturn > shipEarly.BestCloudEffectiveReturn &&
@@ -1683,8 +1687,8 @@ static void CheckFullMissileVsShipMatrix()
         if (rAhead.Outcome == ChaffCompetitionOutcome.Target) aheadHits++;
         if (rTrail.Outcome == ChaffCompetitionOutcome.Target) trailHits++;
     }
-    Expect(aheadHits >= 4 && aheadHits <= 16, $"20x AGM-84C vs Alvand broadside ahead/abeam must partially penetrate (got {aheadHits}/20 hits).");
-    Expect(trailHits >= 10, $"20x AGM-84C vs Alvand broadside trailing should penetrate heavily (got {trailHits}/20 hits).");
+    Expect(aheadHits >= 12 && aheadHits <= 19, $"20x AGM-84C vs Alvand broadside ahead/abeam must mostly penetrate without ECM (got {aheadHits}/20 hits).");
+    Expect(trailHits >= 18, $"20x AGM-84C vs Alvand broadside trailing should penetrate heavily (got {trailHits}/20 hits).");
 
     // Modern PD (AGM-84D) and AESA must reject bare passive trailing chaff against broadside Alvand,
     // and AESA must reject bare passive chaff even on bow-on Alvand.

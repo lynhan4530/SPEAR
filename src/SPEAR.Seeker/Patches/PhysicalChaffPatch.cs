@@ -236,11 +236,11 @@ namespace SPEAR.Seeker.Patches
             {
                 float genFloor = rec.Profile.Generation switch
                 {
-                    RfSeekerGeneration.ConicalScan => 0.35f,
-                    RfSeekerGeneration.EarlyMonopulsePd => 0.26f,
-                    RfSeekerGeneration.ModernMonopulsePd => 0.16f,
-                    RfSeekerGeneration.AesaDigital => 0.08f,
-                    _ => 0.16f
+                    RfSeekerGeneration.ConicalScan => 0.22f,
+                    RfSeekerGeneration.EarlyMonopulsePd => 0.16f,
+                    RfSeekerGeneration.ModernMonopulsePd => 0.10f,
+                    RfSeekerGeneration.AesaDigital => 0.05f,
+                    _ => 0.10f
                 };
                 if (deceptionPull < genFloor)
                 {

@@ -266,7 +266,7 @@ namespace SPEAR.Core
                         angleCellHalfDeg: 3.0f,
                         dopplerSepThresholdKt: 45f,
                         passiveChaffDopplerAtten: 0.04f,
-                        leadingEdgeRejection: 0.62f,
+                        leadingEdgeRejection: 0.56f,
                         repeaterRejection: 0.95f,
                         defaultAntiChaffBaseline: 0.25f);
 
@@ -521,7 +521,7 @@ namespace SPEAR.Core
             float invTargetR4 = 1f / (targetRangeU * targetRangeU * targetRangeU * targetRangeU);
 
             // Noise degrades target SNR; RGPO/VGPO walks the tracking gate off the target skin echo.
-            float targetSnrFactor = Math.Max(0.30f, (1f - 0.35f * noise) * (1f - 0.40f * pull));
+            float targetSnrFactor = Math.Max(0.50f, (1f - 0.25f * noise) * (1f - 0.25f * pull));
             float targetReturn = safeTargetRcs * targetSnrFactor * invTargetR4;
 
             if (candidates.Length == 0)
@@ -587,20 +587,24 @@ namespace SPEAR.Core
                 // RGPO/VGPO dump-to-chaff: walking the range/velocity gate off target lifts discrimination rejection.
                 if (pull > 0.01f)
                 {
-                    discriminationFactor = discriminationFactor + (1f - discriminationFactor) * (0.65f * pull);
+                    discriminationFactor = discriminationFactor + (1f - discriminationFactor) * (0.45f * pull);
                 }
 
                 // Per-missile ChaffRejectionScale (>1 resists chaff better, <1 more vulnerable).
                 float effectiveDiscrim = Math.Clamp(discriminationFactor / rejScale, 0.02f, 1.35f);
-                float ewCaptureBoost = 1f + 0.30f * pull;
+                float ewCaptureBoost = 1f + 0.15f * pull;
 
                 // Damp terminal 1/R^4 forward-chaff spikes at close range while preserving comparable-range physics.
-                float rangeWeightRatio = Math.Clamp(invCloudR4 / Math.Max(1e-24f, invTargetR4), 0.40f, 1.65f);
+                // Surface ship SRBOC blooms sit only ~100-300 m off the hull, so keep ship range leverage tightly bounded.
+                float rangeWeightRatio = isTargetAirborne
+                    ? Math.Clamp(invCloudR4 / Math.Max(1e-24f, invTargetR4), 0.50f, 1.20f)
+                    : Math.Clamp(invCloudR4 / Math.Max(1e-24f, invTargetR4), 0.65f, 1.05f);
                 float dampedCloudInvR4 = invTargetR4 * rangeWeightRatio;
 
-                // Deterministic per-(missile, cloud) glint/aspect dispersion avoids 0/20 vs 20/20 salvo cliffs.
+                // Deterministic per-missile glint/aspect dispersion avoids 0/20 vs 20/20 salvo cliffs
+                // without giving a 6-cloud SRBOC salvo 6 independent max-rerolls per missile.
                 float glintMult = missileUid != 0
-                    ? 0.68f + 0.70f * RfPropagationMath.Hash01(missileUid, c.CloudUid)
+                    ? 0.72f + 0.56f * RfPropagationMath.Hash01(missileUid, 0x7A3D)
                     : 1.0f;
 
                 float cloudReturn = c.EffectiveRcsSqm * dopplerFactor * effectiveDiscrim * ewCaptureBoost * dampedCloudInvR4 * glintMult;
@@ -652,7 +656,11 @@ namespace SPEAR.Core
             }
 
             // Separated beyond the seeker's resolution cell: strongest return wins the tracked gate.
-            if (bestReturn > targetReturn)
+            // Passive chaff competing against a locked surface ship requires a +0.8 dB (1.20x) break-lock
+            // hysteresis margin so transient ~1.01x ticks over a 20-30 s terminal run do not snap lock permanently;
+            // active RF repeaters (Nulka/Sealem) and airborne chaff use pure 1.0x competition.
+            float captureThreshold = (isTargetAirborne || bestIsRepeater) ? 1.00f : 1.20f;
+            if (bestReturn > targetReturn * captureThreshold)
             {
                 return new ChaffCompetitionResult(
                     ChaffCompetitionOutcome.Countermeasure,
