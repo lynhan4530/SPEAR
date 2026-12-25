@@ -71,7 +71,7 @@ namespace SPEAR.Seeker.Patches
                 SeekerKinematicsHelpers.RefTargetLastSeenTime(__instance) = -1000.0;
 
             {
-                bool isPop = missile._poppingUp || missile._hasPoppedUp;
+                bool isPop = SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile);
                 Vector3 missilePos = missile.getUnityPosition();
                 Vector3 desiredLook;
                 bool hasTrackedOrCoastLook = false;
@@ -120,7 +120,7 @@ namespace SPEAR.Seeker.Patches
             rec.LastEvalTime = now;
             rec.IsSeekerActive = true;
 
-            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            bool isPop = SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile);
             if (rec.BallisticAbortActive)
             {
                 __instance._lockedOnCountermeasure = null;
@@ -223,7 +223,7 @@ namespace SPEAR.Seeker.Patches
                     && SeekerKinematicsHelpers.IsRadarTrackableTarget(intended)
                     && !rec.LockedCountermeasureActive
                     && (rec.HasEverBeenAheadOfTarget || rec.WasChaffCaptured || missile._flightStage == WeaponBase.FlightStage.TerminalApproach)
-                    && Vector3.Dot(intended.transform.position - missile.transform.position, missile.transform.forward) <= 0f)
+                    && SeekerKinematicsHelpers.IsTargetBehindBeam(missile, intended, isPop))
                 {
                     SeekerKinematicsHelpers.TriggerBallisticAbort(missile, rec, now, "SARH target behind 90° beam");
                     return;

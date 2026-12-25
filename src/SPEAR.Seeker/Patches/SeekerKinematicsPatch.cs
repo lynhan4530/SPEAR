@@ -64,6 +64,29 @@ namespace SPEAR.Seeker.Patches
             return false;
         }
 
+        internal static bool UseHorizontalSeekerGeometry(Missile missile)
+        {
+            if (missile == null)
+                return false;
+
+            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            bool ignoreHeight = missile._ap != null && missile._ap._ignoreHeightDifferenceForTargetDist;
+            float altMeters = missile.transform.position.y * SpearUnits.MetersPerUnity;
+            return SeekerKinematicsMath.ShouldUseHorizontalSeekerGeometry(
+                isPop, ignoreHeight, missile._isTargetAirborne, altMeters);
+        }
+
+        internal static bool IsTargetBehindBeam(Missile missile, ObjectBase target, bool horizontalOnly)
+        {
+            if (missile == null || target == null)
+                return false;
+
+            Vec3 mPos = SeekerStateManager.ToVec3(missile.transform.position);
+            Vec3 mFwd = SeekerStateManager.ToVec3(missile.transform.forward);
+            Vec3 tPos = SeekerStateManager.ToVec3(target.transform.position);
+            return SeekerKinematicsMath.IsTargetBehindBeam(in mPos, in mFwd, in tPos, horizontalOnly);
+        }
+
         internal static float ComputeOffBoresightDeg(Missile missile, Vector3 targetPosWorld, bool isPoppingUp)
         {
             Vector3 fwd = missile.transform.forward;
@@ -269,8 +292,15 @@ namespace SPEAR.Seeker.Patches
             if (missile == null || rec == null || rec.HasEverBeenAheadOfTarget || !IsRadarTrackableTarget(target) || target is ChaffCloud)
                 return;
 
+            bool horiz = UseHorizontalSeekerGeometry(missile);
             Vector3 toTarget = target.transform.position - missile.transform.position;
-            if (toTarget.sqrMagnitude > 1e-6f && Vector3.Dot(toTarget.normalized, missile.transform.forward) > 0.25f)
+            Vector3 fwd = missile.transform.forward;
+            if (horiz)
+            {
+                toTarget.y = 0f;
+                fwd.y = 0f;
+            }
+            if (toTarget.sqrMagnitude > 1e-6f && fwd.sqrMagnitude > 1e-6f && Vector3.Dot(toTarget.normalized, fwd.normalized) > 0.25f)
                 rec.HasEverBeenAheadOfTarget = true;
         }
 
@@ -448,6 +478,8 @@ namespace SPEAR.Seeker.Patches
             public SeekerTelemetryRecord Record;
             public bool SwappedGimbal;
             public float OrigGimbalFov;
+            public bool SwappedHasPoppedUp;
+            public bool OrigHasPoppedUp;
             public bool PrevScopeActive;
             public Missile PrevScopeMissile;
             public Vector3 PrevLookDir;
@@ -500,7 +532,13 @@ namespace SPEAR.Seeker.Patches
             }
 
             {
-                bool isPop = missile._poppingUp || missile._hasPoppedUp;
+                bool isPop = SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile);
+                if (isPop && !missile._hasPoppedUp)
+                {
+                    __state.SwappedHasPoppedUp = true;
+                    __state.OrigHasPoppedUp = missile._hasPoppedUp;
+                    missile._hasPoppedUp = true;
+                }
                 Vector3 missilePos = missile.getUnityPosition();
                 Vector3 desiredLook;
 
@@ -544,7 +582,7 @@ namespace SPEAR.Seeker.Patches
             rec.LastTouchTime = now;
             rec.IsSeekerActive = true;
 
-            bool isPop = missile._poppingUp || missile._hasPoppedUp;
+            bool isPop = SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile);
             if (rec.BallisticAbortActive)
             {
                 __instance._lockedOnCountermeasure = null;
@@ -667,7 +705,7 @@ namespace SPEAR.Seeker.Patches
                     && SeekerKinematicsHelpers.IsRadarTrackableTarget(intended)
                     && !rec.LockedCountermeasureActive
                     && (rec.HasEverBeenAheadOfTarget || rec.WasChaffCaptured || missile._flightStage == WeaponBase.FlightStage.TerminalApproach)
-                    && Vector3.Dot(intended.transform.position - missile.transform.position, missile.transform.forward) <= 0f)
+                    && SeekerKinematicsHelpers.IsTargetBehindBeam(missile, intended, isPop))
                 {
                     SeekerKinematicsHelpers.TriggerBallisticAbort(missile, rec, now, "ARH target behind 90° beam");
                     return;
@@ -767,6 +805,8 @@ namespace SPEAR.Seeker.Patches
         {
             if (__state.SwappedGimbal && __state.Missile != null && __state.Missile._ap != null)
                 __state.Missile._ap._seekerGimbalFOV = __state.OrigGimbalFov;
+            if (__state.SwappedHasPoppedUp && __state.Missile != null)
+                __state.Missile._hasPoppedUp = __state.OrigHasPoppedUp;
 
             SeekerStateManager.ActiveAntennaScopeActive = __state.PrevScopeActive;
             SeekerStateManager.ActiveAntennaMissile = __state.PrevScopeMissile;
@@ -1160,7 +1200,7 @@ namespace SPEAR.Seeker.Patches
                 ObjectBase midTarget = __instance.CurrentTarget ?? __instance.CurrentIntendedTargetObject;
                 if (SeekerKinematicsHelpers.IsRadarTrackableTarget(midTarget))
                 {
-                    SeekerStateManager.UpdateTargetTelemetry(rec, __instance, midTarget, __instance._poppingUp || __instance._hasPoppedUp);
+                    SeekerStateManager.UpdateTargetTelemetry(rec, __instance, midTarget, SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(__instance));
                     SeekerKinematicsHelpers.ObserveTargetForwardAspect(__instance, rec, midTarget);
                 }
 

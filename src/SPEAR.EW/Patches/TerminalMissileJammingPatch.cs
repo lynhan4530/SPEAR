@@ -73,7 +73,8 @@ namespace DynamicEwMod.Patches
             EwTerminalState.ActiveSeekerMissile = missile;
             EwTerminalState.ActiveSeekerProfile = meta.Profile;
             EwTerminalState.ActiveSeekerAntiJammerBonus =
-                TerminalEwMath.ComputeEffectiveAntiJammerBonus(missile._ap._antiJammerBonus, in meta.Profile);
+                TerminalEwMath.ResolveRuntimeAntiJammerBonus(
+                    missile._ap._antiJammerBonus, in meta.Profile, EwConfig.EnableMissileBonusNormalization);
         }
 
         [HarmonyPatch(typeof(ActiveRadarSeeker), "searchForTarget")]
@@ -315,6 +316,15 @@ namespace DynamicEwMod.Patches
                 if (share <= 0 || (ep._type == ECMParameters.ECMType.Offensive &&
                     (ep._jamChance <= 0 || !ecm.Jams.Value))) continue;
 
+                if (ep._type == ECMParameters.ECMType.Offensive ||
+                    (ep._type == ECMParameters.ECMType.Universal &&
+                     (ecm.Jams.Value || ecm._associatedTarget != null || ecm._geoPositionTargeted)))
+                {
+                    float halfFov = (ep._jamConeFov > 1f ? ep._jamConeFov : 30f) * 0.5f;
+                    if (!EwMultiPodAndSurgeManager.TryMatchAnyBeamForVictim(ecm, target, missile.transform.position, halfFov, out _, out _))
+                        continue;
+                }
+
                 if (!ep._frequencies.Contains(missileFreq))
                     continue;
 
@@ -398,15 +408,18 @@ namespace DynamicEwMod.Patches
 
                 bool hasActiveJammer = EvaluateDefensiveEcmTrigger(
                     missile, currentTarget, out SensorSystemECM bestEcm, out float rangeNmi, out float maxEnvNmi);
+                bool inPassiveHoj = rec.InHojFallback && (now - rec.LastHojTime) <= 0.5;
 
-                if (hasActiveJammer && bestEcm?._ecm?._ep != null)
+                if (hasActiveJammer && bestEcm?._ecm?._ep != null &&
+                    TerminalEwMath.ShouldEvaluateActiveDeception(false, inPassiveHoj))
                 {
                     ECMParameters ep = bestEcm._ecm._ep;
                     CachedEcmMeta ecmMeta = EwUnitStateManager.GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Deceptive;
                     rec.ActiveJammerName = bestEcm.DisplayName.Value ?? ep._systemName ?? string.Empty;
 
-                    float effAjb = TerminalEwMath.ComputeEffectiveAntiJammerBonus(missile._ap._antiJammerBonus, in profile);
+                    float effAjb = TerminalEwMath.ResolveRuntimeAntiJammerBonus(
+                        missile._ap._antiJammerBonus, in profile, EwConfig.EnableMissileBonusNormalization);
 
                     float surgeDecMult = EwMultiPodAndSurgeManager.GetUnitSurgeDeceptionMult(currentTarget);
                     if (ep._type != ECMParameters.ECMType.Defensive)
@@ -561,7 +574,8 @@ namespace DynamicEwMod.Patches
                     else
                     {
                         // Surface missiles (Vanilla + EG) AND airborne EG missiles steer laterally via aimpoint offset.
-                        float rampRate = Mathf.Max(rec.TargetMissOffsetUnity, 2.5f) / 1.4f;
+                        float rampDur = TerminalEwMath.ComputeWideMissRampDurationSeconds(rangeNmi);
+                        float rampRate = Mathf.Max(rec.TargetMissOffsetUnity, 2.5f) / rampDur;
                         rec.CurrentMissOffsetUnity = Mathf.MoveTowards(
                             rec.CurrentMissOffsetUnity,
                             rec.TargetMissOffsetUnity,
@@ -753,7 +767,7 @@ namespace DynamicEwMod.Patches
             EnsureLateralMissDirection(missile, target, rec);
 
             float fuzeMeters = missile._ap._fuzeProximityDistance * TerminalEwMath.MetersPerUnity;
-            float missMeters = TerminalEwMath.ComputeWideMissOffsetMeters(in profile, arch, missile._isTargetAirborne, fuzeMeters);
+            float missMeters = TerminalEwMath.ComputeWideMissOffsetMeters(in profile, arch, missile._isTargetAirborne, fuzeMeters, missile.UniqueID);
             rec.TargetMissOffsetUnity = missMeters / TerminalEwMath.MetersPerUnity;
 
             if (missile._isTargetAirborne && !isEgManaged)
@@ -1030,7 +1044,8 @@ namespace DynamicEwMod.Patches
 
                     float t = (float)now;
                     float phase = rec.HojPhaseRad;
-                    float lateralWave = Mathf.Sin(t * 0.95f + phase);
+                    float latFreq = TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(isAir);
+                    float lateralWave = Mathf.Sin(t * latFreq + phase);
                     float verticalWave = Mathf.Cos(t * 0.72f + phase * 1.37f);
 
                     float offsetMag = distUnity * Mathf.Tan(errorDeg * Mathf.Deg2Rad);
