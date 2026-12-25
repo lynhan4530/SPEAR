@@ -158,6 +158,15 @@ namespace SPEAR.Seeker.Patches
                 isSurfaceHull, obj.IsDestroyed, obj._hasControl, obj.isSubmerged());
         }
 
+        internal static bool IsIrTrackableTarget(ObjectBase obj)
+        {
+            if (obj == null)
+                return false;
+            bool isSurfaceHull = obj is Vessel || obj is Submarine;
+            return SeekerKinematicsMath.IsIrTrackableTarget(
+                isSurfaceHull, obj.IsDestroyed, obj._hasControl, obj.isSubmerged());
+        }
+
         private static bool CanPlatformSupportDatalink(
             ObjectBase host,
             SensorSystemRadar preferredRadar,

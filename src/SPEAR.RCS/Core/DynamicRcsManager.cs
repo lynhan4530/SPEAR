@@ -1246,7 +1246,9 @@ namespace DynamicRcsMod.Core
             else
             {
                 profile.UsedCuratedBaseline = false;
-                if (profile.VanillaMaxRcs <= 150f && profile.VesselDisplacement >= 500f)
+                int fallbackTier = SPEAR.Core.RcsBandMath.ClassifyFallbackVesselStealthTier(
+                    profile.VanillaMaxRcs, profile.VesselDisplacement);
+                if (fallbackTier == 2)
                 {
                     rule = new VesselProfileRule
                     {
@@ -1257,7 +1259,7 @@ namespace DynamicRcsMod.Core
                         MaxDamageRcsMult = 4.0f
                     };
                 }
-                else if (profile.VanillaMaxRcs <= 1500f && profile.VesselDisplacement >= 3000f)
+                else if (fallbackTier == 1)
                 {
                     rule = new VesselProfileRule
                     {
