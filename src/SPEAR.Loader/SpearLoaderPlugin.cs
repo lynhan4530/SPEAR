@@ -24,7 +24,7 @@ namespace SPEAR.Loader
     public sealed class SpearLoaderPlugin : BaseUnityPlugin
     {
         internal const string PluginId = "com.spear.seapower";
-        internal const string PluginVersion = "0.27.5.0";
+        internal const string PluginVersion = "0.28.0.0";
         internal const string DefaultPayloadFile = "SPEAR.default.bin";
         internal const string StablePayloadFile = "SPEAR.stable.bin";
         private const string PayloadEntryType = "SPEAR.Game.SpearPlugin";

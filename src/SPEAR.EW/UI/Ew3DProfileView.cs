@@ -79,16 +79,8 @@ namespace DynamicEwMod.UI
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            var badgeStrip = new Border
-            {
-                Background = EwTheme.HeaderBg,
-                BorderBrush = EwTheme.BorderDim,
-                BorderThickness = new Thickness(1f),
-                CornerRadius = new CornerRadius(0f),
-                Padding = new Thickness(7f, 4f, 7f, 4f),
-                Margin = new Thickness(0f, 0f, 0f, 6f),
-                Child = _badgeText
-            };
+            var badgeStrip = EwUiPrimitives.MakeLcdStrip(_badgeText);
+            badgeStrip.Margin = new Thickness(0f, 0f, 0f, 6f);
             mainStack.Children.Add(badgeStrip);
 
             // 620x188 plot canvas (1:1 at default 648px width; scales down smoothly if resized narrower)
@@ -221,11 +213,26 @@ namespace DynamicEwMod.UI
             Grid.SetColumn(_rangeSlider, 2);
             controlsGrid.Children.Add(_rangeSlider);
 
-            _rangePill = EwUiPrimitives.MakePill("AUTO · 40 nm", EwPillTone.Warn);
-            _rangePill.MinWidth = 96f;
-            _rangePill.Margin = new Thickness(8f, 0f, 0f, 0f);
+            _rangePill = new Border
+            {
+                Background = EwTheme.RecessBg,
+                BorderBrush = EwTheme.BorderDim,
+                BorderThickness = new Thickness(1f),
+                CornerRadius = new CornerRadius(0f),
+                Padding = new Thickness(6f, 2f, 6f, 2f),
+                MinWidth = 96f,
+                Margin = new Thickness(8f, 0f, 0f, 0f),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = "AUTO · 40 nm",
+                    Foreground = EwTheme.SandActive,
+                    FontSize = 9.5f,
+                    FontWeight = FontWeights.Bold,
+                    TextAlignment = Noesis.TextAlignment.Center
+                }
+            };
             _rangePillText = (TextBlock)_rangePill.Child;
-            _rangePillText.TextAlignment = Noesis.TextAlignment.Center;
             Grid.SetColumn(_rangePill, 3);
             controlsGrid.Children.Add(_rangePill);
 
@@ -480,7 +487,8 @@ namespace DynamicEwMod.UI
             }
 
             string pillText = isAuto ? $"AUTO · {_renderer.AxisMaxNm:0} nm" : $"{_renderer.AxisMaxNm:0} nm";
-            EwUiPrimitives.SetPill(_rangePill, _rangePillText, pillText, isAuto ? EwPillTone.Warn : EwPillTone.Cyan);
+            SetText(_rangePillText, pillText);
+            _rangePillText.Foreground = isAuto ? EwTheme.SandActive : EwTheme.TextLight;
 
             // 3-cell telemetry strip
             SetCell(_cell1Title, _cell1Value, "STATUS", _renderer.Cell1Label, _renderer.Cell1Value, _renderer.Cell1Color);

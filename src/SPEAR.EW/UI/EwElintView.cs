@@ -45,6 +45,9 @@ namespace DynamicEwMod.UI
             internal string State;
             internal string Strength;
             internal bool SharedFix;
+            internal string FixLabel;
+            internal bool HasMapTarget;
+            internal GeoPosition MapTargetGeo;
             internal string SubLine;
         }
 
@@ -79,10 +82,17 @@ namespace DynamicEwMod.UI
             internal string BoundStrength;
             internal int BoundBars;
             internal bool BoundSharedFix;
+            internal string BoundFixLabel;
+            internal bool BoundHasMapTarget;
+            internal GeoPosition BoundMapTargetGeo;
             internal MouseButtonEventHandler ClickHandler;
             internal MouseEventHandler EnterHandler;
             internal MouseEventHandler LeaveHandler;
         }
+
+        private const double DoubleClickWindowSeconds = 0.38;
+        private int _lastClickKey;
+        private double _lastClickTime = -10.0;
 
         private Brush _transparentBrush;
         private Brush _rowSelectedBg;
@@ -242,11 +252,16 @@ namespace DynamicEwMod.UI
 
             topStack.Children.Add(filterStrip);
 
-            _summaryPill = EwUiPrimitives.MakePill("No receiver", EwPillTone.Neutral);
-            _summaryPill.HorizontalAlignment = HorizontalAlignment.Left;
-            _summaryPill.Padding = new Thickness(6f, 2f, 6f, 2f);
+            _summaryPill = EwUiPrimitives.MakeLcdStrip(new TextBlock
+            {
+                Text = "No receiver",
+                Foreground = EwTheme.TextMuted,
+                FontSize = 9.5f,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            _summaryPill.HorizontalAlignment = HorizontalAlignment.Stretch;
             _summaryPillText = (TextBlock)_summaryPill.Child;
-            _summaryPillText.TextWrapping = TextWrapping.Wrap;
             topStack.Children.Add(_summaryPill);
 
             Grid.SetRow(topStack, 0);
@@ -472,7 +487,17 @@ namespace DynamicEwMod.UI
                 else
                     summaryTone = EwPillTone.Ok;
             }
-            EwUiPrimitives.SetPill(_summaryPill, _summaryPillText, summaryText, summaryTone);
+            if (!string.Equals(_summaryPillText.Text, summaryText, StringComparison.Ordinal))
+                _summaryPillText.Text = summaryText;
+            _summaryPillText.Foreground = summaryTone switch
+            {
+                EwPillTone.Ok => EwTheme.GreenFg,
+                EwPillTone.Warn => EwTheme.SandActive,
+                EwPillTone.Bad => EwTheme.RedFg,
+                EwPillTone.Cyan => EwTheme.CyanFg,
+                EwPillTone.Purple => EwTheme.PurpleFg,
+                _ => EwTheme.TextMuted
+            };
 
             // Build visible row list
             _entries.Clear();
@@ -484,6 +509,7 @@ namespace DynamicEwMod.UI
             if (_journal != null && _view != JournalView.Live)
                 AppendHistoryEntries(filterMode);
 
+            PromotePinnedEntries();
             SyncRows();
 
             // Refresh details panel if a row is selected
@@ -511,6 +537,8 @@ namespace DynamicEwMod.UI
             ReleaseTypingFocusIfOurs();
             _lastUnit = null;
             _lastUnitId = int.MinValue;
+            _lastClickKey = 0;
+            _lastClickTime = -10.0;
             _forceRefresh = true;
         }
 
@@ -565,6 +593,31 @@ namespace DynamicEwMod.UI
             _detailsLoadedUnitId = 0;
         }
 
+        private void PromotePinnedEntries()
+        {
+            if (_journal == null || _entries.Count <= 1)
+                return;
+
+            // Stable zero-GC insertion pass: float pinned rows to the top of Live, History, and All
+            // while preserving existing alert/bearing/recency ordering within pinned and unpinned groups.
+            int writeIdx = 0;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                Record rec = _journal.Find(_entries[i].Key);
+                if (rec == null || !rec.Pinned)
+                    continue;
+
+                if (i != writeIdx)
+                {
+                    RowEntry pinned = _entries[i];
+                    for (int j = i; j > writeIdx; j--)
+                        _entries[j] = _entries[j - 1];
+                    _entries[writeIdx] = pinned;
+                }
+                writeIdx++;
+            }
+        }
+
         private void ClearDataBuffers()
         {
             _reports.Clear();
@@ -602,6 +655,10 @@ namespace DynamicEwMod.UI
                     continue;
 
                 bool fix = !c.WarningOnly && EwTriangulationManager.HasFix(unit, c.Host);
+                ResolveMapTarget(c.Host, fix, out string fixLabel, out int trackId, out bool hasMapTarget, out GeoPosition mapGeo);
+                string idText = c.WarningOnly
+                    ? "RWR"
+                    : (c.Classified ? (trackId > 0 ? trackId.ToString() : "Known") : $"{(int)(100 * c.Progress)}%");
                 string bearingText = $"{(int)Math.Round(c.Bearing) % 360:000}°";
                 if (c.WarningOnly && c.Emitter is SensorSystemRadar wr &&
                     EwWarningManager.TryGetRadarWarning(unit, wr, out float qBrg, out float qRes, out _))
@@ -614,12 +671,15 @@ namespace DynamicEwMod.UI
                     Key = c.EmitterKey,
                     Silent = false,
                     Emitter = c.Label,
-                    IdText = c.WarningOnly ? "RWR" : c.Classified ? "Known" : $"{(int)(100 * c.Progress)}%",
+                    IdText = idText,
                     Bearing = bearingText,
                     Band = EwElintJournal.Band(c.Band),
                     State = c.State,
                     Strength = EwElintJournal.Strength(c.Signal),
-                    SharedFix = fix,
+                    SharedFix = fix || hasMapTarget,
+                    FixLabel = fixLabel,
+                    HasMapTarget = hasMapTarget,
+                    MapTargetGeo = mapGeo,
                     SubLine = BuildSubLine(c.EmitterKey, silent: false)
                 });
             }
@@ -694,17 +754,27 @@ namespace DynamicEwMod.UI
                 if (!EwElintSummary.ShouldShowRow(isLive: false, ElintJournalStore.Alert(c.State), filterMode, _alertsOnly))
                     continue;
 
+                ObjectBase host = c.PlatformKey != 0 ? EwUnitStateManager.FindUnit(c.PlatformKey) : null;
+                bool isShared = c.Source == SourceKind.SharedFix;
+                ResolveMapTarget(host, isShared, out string fixLabel, out int trackId, out bool hasMapTarget, out GeoPosition mapGeo);
+                string idText = c.Classified
+                    ? (trackId > 0 ? trackId.ToString() : "Known")
+                    : (c.WarningOnly ? "RWR" : $"{(int)(100 * c.Progress)}%");
+
                 _entries.Add(new RowEntry
                 {
                     Key = c.EmitterKey,
                     Silent = true,
                     Emitter = c.EmitterLabel,
-                    IdText = c.Classified ? "Known" : c.WarningOnly ? "RWR" : $"{(int)(100 * c.Progress)}%",
+                    IdText = idText,
                     Bearing = $"{c.BearingDeg:000}°",
                     Band = c.BandLabel,
                     State = c.State,
                     Strength = c.StrengthLabel,
-                    SharedFix = c.Source == SourceKind.SharedFix,
+                    SharedFix = isShared || hasMapTarget,
+                    FixLabel = fixLabel,
+                    HasMapTarget = hasMapTarget,
+                    MapTargetGeo = mapGeo,
                     SubLine = BuildSubLine(c.EmitterKey, silent: true)
                 });
             }
@@ -931,6 +1001,19 @@ namespace DynamicEwMod.UI
             {
                 if (_disposed || NoesisTeardown.InProgress || row.BoundKey == 0)
                     return;
+
+                double now = Time.unscaledTimeAsDouble;
+                bool isDoubleClick = row.BoundKey == _lastClickKey && (now - _lastClickTime) <= DoubleClickWindowSeconds;
+                _lastClickKey = row.BoundKey;
+                _lastClickTime = now;
+
+                if (isDoubleClick && row.BoundHasMapTarget)
+                {
+                    CenterMapOnElintTarget(row.BoundMapTargetGeo);
+                    e.Handled = true;
+                    return;
+                }
+
                 if (_journal?.Find(row.BoundKey) != null)
                 {
                     SelectRow(_selectedKey == row.BoundKey ? 0 : row.BoundKey);
@@ -1037,19 +1120,27 @@ namespace DynamicEwMod.UI
             if (!ReferenceEquals(row.SignalText.Foreground, sigBrush))
                 row.SignalText.Foreground = sigBrush;
 
-            if (firstBind || row.BoundSharedFix != entry.SharedFix || silentChanged)
+            row.BoundHasMapTarget = entry.HasMapTarget;
+            row.BoundMapTargetGeo = entry.MapTargetGeo;
+
+            string nextFixLabel = string.IsNullOrEmpty(entry.FixLabel)
+                ? (entry.SharedFix ? "Shared fix" : "Bearing only")
+                : entry.FixLabel;
+
+            if (firstBind || row.BoundSharedFix != entry.SharedFix || !string.Equals(row.BoundFixLabel, nextFixLabel, StringComparison.Ordinal) || silentChanged)
             {
                 row.BoundSharedFix = entry.SharedFix;
+                row.BoundFixLabel = nextFixLabel;
                 if (entry.SharedFix)
                 {
                     row.FixIcon.Visibility = Visibility.Visible;
-                    SetText(row.FixText, "Shared fix");
+                    SetText(row.FixText, nextFixLabel);
                     row.FixText.Foreground = EwTheme.GreenFg;
                 }
                 else
                 {
                     row.FixIcon.Visibility = Visibility.Collapsed;
-                    SetText(row.FixText, "Bearing only");
+                    SetText(row.FixText, nextFixLabel);
                     row.FixText.Foreground = EwTheme.TextMuted;
                 }
             }
@@ -1410,7 +1501,7 @@ namespace DynamicEwMod.UI
 
             pinBtn = EwUiPrimitives.MakeButton(
                 "PIN", EwIconKind.Pin, OnPinClick,
-                "Pin Record", "Keep this emitter record pinned at the top of History and protected from eviction.", minWidth: 58f);
+                "Pin Record", "Keep this emitter record pinned at the top of the table and protected from eviction.", minWidth: 58f);
             ExtractButtonParts(pinBtn, out pinBtnLabel, out pinBtnIcon);
             pinBtn.Margin = new Thickness(0f, 0f, 4f, 0f);
             Grid.SetColumn(pinBtn, 1);
@@ -1623,6 +1714,49 @@ namespace DynamicEwMod.UI
                         icon = p;
                 }
             }
+        }
+
+        private static void ResolveMapTarget(
+            ObjectBase host,
+            bool hasSharedFix,
+            out string fixLabel,
+            out int trackId,
+            out bool hasMapTarget,
+            out GeoPosition mapGeo)
+        {
+            fixLabel = hasSharedFix ? "Shared fix" : "Bearing only";
+            trackId = 0;
+            hasMapTarget = false;
+            mapGeo = default;
+
+            if (host == null || host.IsDestroyed)
+                return;
+
+            // Fog-of-war safe: only use real player-held plotting-table tracks or triangulated fixes.
+            // Never leak unlocalized enemy UniqueID, true ship name, or truth position.
+            Vehicle veh = Globals._playerTaskforce?.PlottingTable?.VehicleForObject(host);
+            if (veh != null && veh.PositionEstimate.HasValue)
+            {
+                trackId = veh.Id;
+                mapGeo = veh.PositionEstimate.Value.Item1;
+                hasMapTarget = true;
+                fixLabel = hasSharedFix ? "Shared fix" : "Tracked";
+                return;
+            }
+
+            if (EwTriangulationManager.TryGetPlayerFix(host.UniqueID, out TriangulatedFixRecord triFix))
+            {
+                mapGeo = triFix.FixGeo;
+                hasMapTarget = true;
+                fixLabel = "Shared fix";
+            }
+        }
+
+        private static void CenterMapOnElintTarget(GeoPosition geo)
+        {
+            var map = Globals._mainGameViewModel?.Map;
+            if (map?.DisplayMap != null)
+                map.DisplayMap.Center = geo;
         }
 
         private static void SetText(TextBlock tb, string text)

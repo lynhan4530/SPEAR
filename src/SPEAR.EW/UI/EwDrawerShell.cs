@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using DynamicEwMod.Config;
+using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
 using DynamicEwMod.State;
 using Noesis;
@@ -83,6 +84,23 @@ namespace DynamicEwMod.UI
         private static ContentControl _drawerExtraHost;
         private static Border _railBorder;
         private static ContentControl _drawerContentHost;
+
+        // Shared header Map Overlay Layers popover
+        private static bool _layersOpen;
+        private static Button _layersBtn;
+        private static TextBlock _layersBtnLabel;
+        private static Noesis.Path _layersBtnIcon;
+        private static Border _layersPopover;
+        private static Button _layersMasterBtn;
+        private static TextBlock _layersMasterLabel;
+        private static EwSegButton _layersScopeShip;
+        private static EwSegButton _layersScopeGrp;
+        private static EwSegButton _layersScopeFlt;
+        private static EwPushKey _layerKeyRdr;
+        private static EwPushKey _layerKeyEsm;
+        private static EwPushKey _layerKeyJam;
+        private static EwPushKey _layerKeyEsc;
+        private static EwPushKey _layerKeyFix;
 
         private static EwDrawerTab? _mountedDockedTab;
         private static float _currentDrawerWidth;
@@ -550,6 +568,7 @@ namespace DynamicEwMod.UI
 
             _state.ResetMission();
             _mountedDockedTab = null;
+            _layersOpen = false;
             _currentDrawerWidth = 0f;
             _lastTargetDrawerWidth = 0f;
             _refreshAccumulator = 0f;
@@ -683,11 +702,17 @@ namespace DynamicEwMod.UI
                 VerticalAlignment = VerticalAlignment.Top
             };
             _drawerContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _drawerContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _drawerContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1f, GridUnitType.Star) });
 
             Border headerStrip = BuildDrawerHeader();
             Grid.SetRow(headerStrip, 0);
             _drawerContentGrid.Children.Add(headerStrip);
+
+            _layersPopover = BuildLayersPopover();
+            _layersPopover.Visibility = _layersOpen ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetRow(_layersPopover, 1);
+            _drawerContentGrid.Children.Add(_layersPopover);
 
             _drawerContentHost = new ContentControl
             {
@@ -696,7 +721,7 @@ namespace DynamicEwMod.UI
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Stretch
             };
-            Grid.SetRow(_drawerContentHost, 1);
+            Grid.SetRow(_drawerContentHost, 2);
             _drawerContentGrid.Children.Add(_drawerContentHost);
 
             _drawerBorder.Child = _drawerContentGrid;
@@ -744,6 +769,7 @@ namespace DynamicEwMod.UI
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var titleStack = new StackPanel
             {
@@ -767,12 +793,33 @@ namespace DynamicEwMod.UI
             Grid.SetColumn(titleStack, 0);
             grid.Children.Add(titleStack);
 
+            _layersBtn = EwUiPrimitives.MakeButton(
+                "ON",
+                EwIconKind.Layers,
+                OnToggleLayersClick,
+                "Map Overlays",
+                "Show/hide tactical map overlay layers (RDR, ESM, JAM, ESC, FIX) and scope across all tabs.");
+            _layersBtn.Margin = new Thickness(4f, 0f, 3f, 0f);
+            _layersBtn.Padding = new Thickness(5f, 3f, 5f, 3f);
+            if (_layersBtn.Content is StackPanel lp)
+            {
+                for (int i = 0; i < lp.Children.Count; i++)
+                {
+                    if (_layersBtnLabel == null && lp.Children[i] is TextBlock tb)
+                        _layersBtnLabel = tb;
+                    else if (_layersBtnIcon == null && lp.Children[i] is Noesis.Path p)
+                        _layersBtnIcon = p;
+                }
+            }
+            Grid.SetColumn(_layersBtn, 1);
+            grid.Children.Add(_layersBtn);
+
             _drawerExtraHost = new ContentControl
             {
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(4f, 0f, 4f, 0f)
+                Margin = new Thickness(0f, 0f, 3f, 0f)
             };
-            Grid.SetColumn(_drawerExtraHost, 1);
+            Grid.SetColumn(_drawerExtraHost, 2);
             grid.Children.Add(_drawerExtraHost);
 
             Button pinBtn = EwUiPrimitives.MakeButton(
@@ -781,8 +828,8 @@ namespace DynamicEwMod.UI
                 OnDrawerPinClick,
                 "Pop Out Window",
                 "Detach this panel into a draggable, resizable floating window.");
-            pinBtn.Margin = new Thickness(0f, 0f, 4f, 0f);
-            Grid.SetColumn(pinBtn, 2);
+            pinBtn.Margin = new Thickness(0f, 0f, 3f, 0f);
+            Grid.SetColumn(pinBtn, 3);
             grid.Children.Add(pinBtn);
 
             Button closeBtn = EwUiPrimitives.MakeButton(
@@ -792,8 +839,10 @@ namespace DynamicEwMod.UI
                 "Close Drawer",
                 "Slide this drawer closed.");
             closeBtn.MinWidth = 22f;
-            Grid.SetColumn(closeBtn, 3);
+            Grid.SetColumn(closeBtn, 4);
             grid.Children.Add(closeBtn);
+
+            SyncLayersPopoverVisuals();
 
             return new Border
             {
@@ -804,6 +853,214 @@ namespace DynamicEwMod.UI
                 Padding = new Thickness(8f, 5f, 6f, 5f),
                 Child = grid
             };
+        }
+
+        private static Border BuildLayersPopover()
+        {
+            EwTheme.EnsureInitialized();
+
+            var stack = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                Margin = new Thickness(8f, 6f, 8f, 7f)
+            };
+
+            var topRow = new Grid { Margin = new Thickness(0f, 0f, 0f, 5f) };
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var labelStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            labelStack.Children.Add(new TextBlock
+            {
+                Text = "MAP OVERLAYS",
+                Foreground = EwTheme.SandActive,
+                FontSize = 9.5f,
+                FontWeight = FontWeights.Bold,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            labelStack.Children.Add(new TextBlock
+            {
+                Text = " · all tabs",
+                Foreground = EwTheme.TextMuted,
+                FontSize = 9f,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            Grid.SetColumn(labelStack, 0);
+            topRow.Children.Add(labelStack);
+
+            _layersMasterBtn = EwUiPrimitives.MakeButton(
+                "OVERLAYS: ON",
+                null,
+                OnToggleMapOverlayMasterClick,
+                "Map Overlay Master",
+                "Toggle all EW tactical map rings, corridors, and emitter strobes.");
+            _layersMasterBtn.Padding = new Thickness(6f, 2f, 6f, 2f);
+            _layersMasterBtn.MinHeight = 19f;
+            if (_layersMasterBtn.Content is StackPanel mp && mp.Children.Count > 0 && mp.Children[0] is TextBlock mtb)
+                _layersMasterLabel = mtb;
+            Grid.SetColumn(_layersMasterBtn, 1);
+            topRow.Children.Add(_layersMasterBtn);
+            stack.Children.Add(topRow);
+
+            _layersScopeShip = EwUiPrimitives.MakeSegButton("SHIP", null, () => SetMapOverlayScope(EwMapScope.Ship),
+                "Scope: Ship", "Show overlays for the selected unit only.");
+            _layersScopeGrp = EwUiPrimitives.MakeSegButton("GROUP", null, () => SetMapOverlayScope(EwMapScope.Group),
+                "Scope: Group", "Show overlays for the selected unit's formation / task group.");
+            _layersScopeFlt = EwUiPrimitives.MakeSegButton("FLEET", null, () => SetMapOverlayScope(EwMapScope.Fleet),
+                "Scope: Fleet", "Show overlays across the fleet (up to 16 units).");
+
+            Grid scopeRow = EwUiPrimitives.MakeLabeledTrayRow("SCOPE", out _, _layersScopeShip, _layersScopeGrp, _layersScopeFlt);
+            scopeRow.Margin = new Thickness(0f, 0f, 0f, 6f);
+            stack.Children.Add(scopeRow);
+
+            var keysGrid = new Grid();
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4f, GridUnitType.Pixel) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4f, GridUnitType.Pixel) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4f, GridUnitType.Pixel) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4f, GridUnitType.Pixel) });
+            keysGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+
+            _layerKeyRdr = EwUiPrimitives.MakePushKey("RDR", EwIconKind.Radar, OnToggleLayerRdrClick,
+                "Radar Envelope Layer", "Effective radar range including jamming notches, Stealth pull-in, and Burn-Through wedges.");
+            _layerKeyEsm = EwUiPrimitives.MakePushKey("ESM", EwIconKind.Listen, OnToggleLayerEsmClick,
+                "ESM Exposure Layer", "Dashed ring showing how far hostile passive ESM receivers can detect your radar emissions.");
+            _layerKeyJam = EwUiPrimitives.MakePushKey("JAM", EwIconKind.Jam, OnToggleLayerJamClick,
+                "Jammer Beams Layer", "Hostile standoff jammer corridors and friendly jammer halos/beams.");
+            _layerKeyEsc = EwUiPrimitives.MakePushKey("ESC", EwIconKind.Escort, OnToggleLayerEscClick,
+                "Escort Bubbles Layer", "Active escort jamming cover zones around friendly formations.");
+            _layerKeyFix = EwUiPrimitives.MakePushKey("FIX", EwIconKind.Target, OnToggleLayerFixClick,
+                "Triangulation Fixes Layer", "Passive ESM bearing strobes and cross-fix triangulation ellipses.");
+
+            Grid.SetColumn(_layerKeyRdr.Button, 0);
+            Grid.SetColumn(_layerKeyEsm.Button, 2);
+            Grid.SetColumn(_layerKeyJam.Button, 4);
+            Grid.SetColumn(_layerKeyEsc.Button, 6);
+            Grid.SetColumn(_layerKeyFix.Button, 8);
+            keysGrid.Children.Add(_layerKeyRdr.Button);
+            keysGrid.Children.Add(_layerKeyEsm.Button);
+            keysGrid.Children.Add(_layerKeyJam.Button);
+            keysGrid.Children.Add(_layerKeyEsc.Button);
+            keysGrid.Children.Add(_layerKeyFix.Button);
+            stack.Children.Add(keysGrid);
+
+            SyncLayersPopoverVisuals();
+
+            return new Border
+            {
+                Background = EwTheme.HeaderBg,
+                BorderBrush = EwTheme.SandBorder,
+                BorderThickness = new Thickness(0f, 0f, 0f, 1f),
+                CornerRadius = new CornerRadius(0f),
+                Child = stack
+            };
+        }
+
+        private static void OnToggleLayersClick()
+        {
+            _layersOpen = !_layersOpen;
+            if (IsAlive(_layersPopover))
+                _layersPopover.Visibility = _layersOpen ? Visibility.Visible : Visibility.Collapsed;
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void OnToggleMapOverlayMasterClick()
+        {
+            EwConfig.EnableMapOverlay = !EwConfig.EnableMapOverlay;
+            EwUnitStateManager.NotifyMapOverlayChanged();
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void SetMapOverlayScope(EwMapScope scope)
+        {
+            EwConfig.MapOverlayScope = scope;
+            EwUnitStateManager.NotifyMapOverlayChanged();
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void OnToggleLayerRdrClick()
+        {
+            EwConfig.MapShowRadarEnvelope = !EwConfig.MapShowRadarEnvelope;
+            EwUnitStateManager.NotifyMapOverlayChanged();
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void OnToggleLayerEsmClick()
+        {
+            EwConfig.MapShowEsmExposure = !EwConfig.MapShowEsmExposure;
+            EwUnitStateManager.NotifyMapOverlayChanged();
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void OnToggleLayerJamClick()
+        {
+            EwConfig.MapShowJammerBeams = !EwConfig.MapShowJammerBeams;
+            EwUnitStateManager.NotifyMapOverlayChanged();
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void OnToggleLayerEscClick()
+        {
+            EwConfig.MapShowEscortBubbles = !EwConfig.MapShowEscortBubbles;
+            EwUnitStateManager.NotifyMapOverlayChanged();
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void OnToggleLayerFixClick()
+        {
+            EwConfig.MapShowTriangulationStrobes = !EwConfig.MapShowTriangulationStrobes;
+            EwUnitStateManager.NotifyMapOverlayChanged();
+            SyncLayersPopoverVisuals();
+        }
+
+        private static void SyncLayersPopoverVisuals()
+        {
+            if (NoesisTeardown.InProgress)
+                return;
+
+            bool masterOn = EwConfig.EnableMapOverlay;
+            if (IsAlive(_layersBtn))
+            {
+                if (_layersBtnLabel != null)
+                {
+                    string next = masterOn ? "ON" : "OFF";
+                    if (!string.Equals(_layersBtnLabel.Text, next, StringComparison.Ordinal))
+                        _layersBtnLabel.Text = next;
+                }
+                EwUiPrimitives.SetButtonState(
+                    _layersBtn,
+                    _layersOpen ? EwButtonTone.SandActive : EwButtonTone.Inactive,
+                    _layersBtnLabel,
+                    _layersBtnIcon);
+            }
+
+            if (IsAlive(_layersMasterBtn))
+            {
+                if (_layersMasterLabel != null)
+                {
+                    string next = masterOn ? "OVERLAYS: ON" : "OVERLAYS: OFF";
+                    if (!string.Equals(_layersMasterLabel.Text, next, StringComparison.Ordinal))
+                        _layersMasterLabel.Text = next;
+                }
+                EwUiPrimitives.SetButtonState(
+                    _layersMasterBtn,
+                    masterOn ? EwButtonTone.SandActive : EwButtonTone.Inactive,
+                    _layersMasterLabel);
+            }
+
+            EwMapScope scope = EwConfig.MapOverlayScope;
+            EwUiPrimitives.SetSegButtonState(_layersScopeShip, masterOn && scope == EwMapScope.Ship, enabled: masterOn);
+            EwUiPrimitives.SetSegButtonState(_layersScopeGrp, masterOn && scope == EwMapScope.Group, enabled: masterOn);
+            EwUiPrimitives.SetSegButtonState(_layersScopeFlt, masterOn && scope == EwMapScope.Fleet, enabled: masterOn);
+
+            EwUiPrimitives.SetPushKeyState(_layerKeyRdr, (masterOn && EwConfig.MapShowRadarEnvelope) ? EwKeyTone.Active : EwKeyTone.Off, enabled: masterOn);
+            EwUiPrimitives.SetPushKeyState(_layerKeyEsm, (masterOn && EwConfig.MapShowEsmExposure) ? EwKeyTone.Active : EwKeyTone.Off, enabled: masterOn);
+            EwUiPrimitives.SetPushKeyState(_layerKeyJam, (masterOn && EwConfig.MapShowJammerBeams) ? EwKeyTone.Active : EwKeyTone.Off, enabled: masterOn);
+            EwUiPrimitives.SetPushKeyState(_layerKeyEsc, (masterOn && EwConfig.MapShowEscortBubbles) ? EwKeyTone.Active : EwKeyTone.Off, enabled: masterOn);
+            EwUiPrimitives.SetPushKeyState(_layerKeyFix, (masterOn && EwConfig.MapShowTriangulationStrobes) ? EwKeyTone.Active : EwKeyTone.Off, enabled: masterOn);
         }
 
         private static Button BuildRailButton(TabSlot slot)
@@ -1236,6 +1493,7 @@ namespace DynamicEwMod.UI
             }
 
             UpdateStatusDots(unit);
+            SyncLayersPopoverVisuals();
         }
 
         private static void UpdateStatusDots(ObjectBase unit)
@@ -1582,6 +1840,20 @@ namespace DynamicEwMod.UI
             _drawerExtraHost = null;
             _railBorder = null;
             _drawerContentHost = null;
+            _layersBtn = null;
+            _layersBtnLabel = null;
+            _layersBtnIcon = null;
+            _layersPopover = null;
+            _layersMasterBtn = null;
+            _layersMasterLabel = null;
+            _layersScopeShip = null;
+            _layersScopeGrp = null;
+            _layersScopeFlt = null;
+            _layerKeyRdr = null;
+            _layerKeyEsm = null;
+            _layerKeyJam = null;
+            _layerKeyEsc = null;
+            _layerKeyFix = null;
             _mountedDockedTab = null;
 
             for (int i = 0; i < TabCount; i++)

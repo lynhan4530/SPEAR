@@ -206,11 +206,11 @@ namespace DynamicEwMod.UI
 
             _contentStack.Children.Add(new Border
             {
-                Background = EwTheme.CardBg,
-                BorderBrush = EwTheme.BorderPrimary,
+                Background = EwTheme.RecessBg,
+                BorderBrush = EwTheme.BorderDim,
                 BorderThickness = new Thickness(1f),
                 CornerRadius = new CornerRadius(0f),
-                Padding = new Thickness(7f, 5f, 7f, 5f),
+                Padding = new Thickness(8f, 6f, 8f, 6f),
                 Margin = new Thickness(0f, 0f, 0f, 6f),
                 Child = headerCardBody
             });
@@ -688,10 +688,11 @@ namespace DynamicEwMod.UI
                 EwUiPrimitives.SetButtonState(_placeAimBtn, pickingPlace ? EwButtonTone.SandActive : EwButtonTone.Inactive, _placeAimLabel, _placeAimIcon);
 
                 SetText(_startLabel, active ? "ACTIVE" : "START");
-                EwUiPrimitives.SetButtonState(_startBtn, active ? EwButtonTone.Green : EwButtonTone.SandActive, _startLabel, _startIcon);
+                EwUiPrimitives.SetButtonState(_startBtn, active ? EwButtonTone.SandActive : EwButtonTone.Inactive, _startLabel, _startIcon);
 
                 bool canCancel = pickingAny || active || armed;
                 _cancelBtn.IsEnabled = canCancel;
+                _cancelBtn.Opacity = canCancel ? 1f : 0.36f;
                 EwUiPrimitives.SetButtonState(_cancelBtn, canCancel ? EwButtonTone.Red : EwButtonTone.Inactive);
                 if (pickingAny)
                 {
@@ -725,9 +726,9 @@ namespace DynamicEwMod.UI
             if (force || !_stateInitialized || anchor != _lastAnchorMode || pickMode != _lastPickMode ||
                 standoffDistInt != _lastStandoffDistInt || hasAimPoint != _lastHasAimPoint)
             {
-                EwUiPrimitives.SetButtonState(_anchorMapBtn, isMap ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                EwUiPrimitives.SetButtonState(_anchorStandoffBtn, isStandoff ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                EwUiPrimitives.SetButtonState(_anchorCvBtn, isFollow ? EwButtonTone.Cyan : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_anchorMapBtn, isMap ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_anchorStandoffBtn, isStandoff ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_anchorCvBtn, isFollow ? EwButtonTone.SandActive : EwButtonTone.Inactive);
 
                 SetVisibility(_standoffPanel, isStandoff ? Visibility.Visible : Visibility.Collapsed);
                 SetVisibility(_followPanel, isFollow ? Visibility.Visible : Visibility.Collapsed);
@@ -744,7 +745,7 @@ namespace DynamicEwMod.UI
                     for (int i = 0; i < StandoffRangePresets.Length; i++)
                     {
                         bool sel = Math.Abs(cfg.StandoffRangeNm - StandoffRangePresets[i]) < 2.5f;
-                        EwUiPrimitives.SetButtonState(_standoffRangeBtns[i], sel ? EwButtonTone.Cyan : EwButtonTone.Inactive);
+                        EwUiPrimitives.SetButtonState(_standoffRangeBtns[i], sel ? EwButtonTone.SandActive : EwButtonTone.Inactive);
                     }
                 }
             }
@@ -790,10 +791,10 @@ namespace DynamicEwMod.UI
                 RacetrackFleetStation station = cfg.FollowStation;
                 if (force || !_stateInitialized || station != _lastFollowStation || followDistInt != _lastFollowDistInt || anchor != _lastAnchorMode)
                 {
-                    EwUiPrimitives.SetButtonState(_stationAheadBtn, station == RacetrackFleetStation.Ahead ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                    EwUiPrimitives.SetButtonState(_stationPortBtn, station == RacetrackFleetStation.Port ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                    EwUiPrimitives.SetButtonState(_stationStbdBtn, station == RacetrackFleetStation.Starboard ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                    EwUiPrimitives.SetButtonState(_stationOffsetBtn, station == RacetrackFleetStation.CustomLastWaypoint ? EwButtonTone.Cyan : EwButtonTone.Inactive);
+                    EwUiPrimitives.SetButtonState(_stationAheadBtn, station == RacetrackFleetStation.Ahead ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                    EwUiPrimitives.SetButtonState(_stationPortBtn, station == RacetrackFleetStation.Port ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                    EwUiPrimitives.SetButtonState(_stationStbdBtn, station == RacetrackFleetStation.Starboard ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                    EwUiPrimitives.SetButtonState(_stationOffsetBtn, station == RacetrackFleetStation.CustomLastWaypoint ? EwButtonTone.SandActive : EwButtonTone.Inactive);
 
                     bool showDist = station != RacetrackFleetStation.CustomLastWaypoint;
                     SetVisibility(_followDistRow, showDist ? Visibility.Visible : Visibility.Collapsed);
@@ -802,7 +803,7 @@ namespace DynamicEwMod.UI
                         for (int i = 0; i < FollowDistancePresets.Length; i++)
                         {
                             bool sel = Math.Abs(cfg.FollowDistanceNm - FollowDistancePresets[i]) < 2.5f;
-                            EwUiPrimitives.SetButtonState(_followDistBtns[i], sel ? EwButtonTone.Cyan : EwButtonTone.Inactive);
+                            EwUiPrimitives.SetButtonState(_followDistBtns[i], sel ? EwButtonTone.SandActive : EwButtonTone.Inactive);
                         }
                     }
                 }
@@ -813,17 +814,17 @@ namespace DynamicEwMod.UI
             if (force || !_stateInitialized || preset != _lastPreset)
             {
                 _lastPreset = preset;
-                EwUiPrimitives.SetButtonState(_sizeTightBtn, preset == RacetrackSizePreset.Tight ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                EwUiPrimitives.SetButtonState(_sizeStdBtn, preset == RacetrackSizePreset.Standard ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                EwUiPrimitives.SetButtonState(_sizeWideBtn, preset == RacetrackSizePreset.Wide ? EwButtonTone.Cyan : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_sizeTightBtn, preset == RacetrackSizePreset.Tight ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_sizeStdBtn, preset == RacetrackSizePreset.Standard ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_sizeWideBtn, preset == RacetrackSizePreset.Wide ? EwButtonTone.SandActive : EwButtonTone.Inactive);
             }
 
             RacetrackPattern pattern = cfg.Pattern;
             if (force || !_stateInitialized || pattern != _lastPattern)
             {
                 _lastPattern = pattern;
-                EwUiPrimitives.SetButtonState(_patternTrailBtn, pattern == RacetrackPattern.Trail ? EwButtonTone.Cyan : EwButtonTone.Inactive);
-                EwUiPrimitives.SetButtonState(_patternCounterBtn, pattern == RacetrackPattern.CounterRotate ? EwButtonTone.Cyan : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_patternTrailBtn, pattern == RacetrackPattern.Trail ? EwButtonTone.SandActive : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_patternCounterBtn, pattern == RacetrackPattern.CounterRotate ? EwButtonTone.SandActive : EwButtonTone.Inactive);
             }
 
             // Heading trim
@@ -834,11 +835,11 @@ namespace DynamicEwMod.UI
             bool pickingFace = pickMode == RacetrackMapPickMode.FaceMapPoint;
             if (force || !_stateInitialized || orientMode != _lastOrientMode || pickMode != _lastPickMode)
             {
-                EwUiPrimitives.SetButtonState(_hdgAutoBtn, (orientMode == RacetrackOrientationMode.Auto && !pickingFace) ? EwButtonTone.Cyan : EwButtonTone.Inactive);
+                EwUiPrimitives.SetButtonState(_hdgAutoBtn, (orientMode == RacetrackOrientationMode.Auto && !pickingFace) ? EwButtonTone.SandActive : EwButtonTone.Inactive);
                 SetText(_hdgFaceLabel, pickingFace ? "CLICK..." : "FACE PT");
                 EwUiPrimitives.SetButtonState(
                     _hdgFaceBtn,
-                    pickingFace ? EwButtonTone.SandActive : (orientMode == RacetrackOrientationMode.AimPoint ? EwButtonTone.Cyan : EwButtonTone.Inactive),
+                    (pickingFace || orientMode == RacetrackOrientationMode.AimPoint) ? EwButtonTone.SandActive : EwButtonTone.Inactive,
                     _hdgFaceLabel);
             }
 

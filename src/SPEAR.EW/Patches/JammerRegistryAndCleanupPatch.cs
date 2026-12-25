@@ -144,9 +144,16 @@ namespace DynamicEwMod.Patches
             if (!EwConfig.EnableMod || __instance == null || __instance.IsDestroyed)
                 return;
 
+            // Keep Emcon=false while a search radar is spinning up after an explicit enable.
+            if (__instance.Emcon.Value && EwUnitStateManager.HasPendingSearchRadarEnable(__instance))
+                __instance.Emcon.Value = false;
+
             var ecms = __instance._obp?._ecmSystems;
             if (ecms == null)
                 return;
+
+            bool manualPodWake = EwUnitStateManager.HasManualSinglePodWake(__instance);
+            bool anyManualPodActive = false;
 
             for (int i = 0; i < ecms.Count; i++)
             {
@@ -158,16 +165,25 @@ namespace DynamicEwMod.Patches
                 if (t != ECMParameters.ECMType.Offensive && t != ECMParameters.ECMType.Universal)
                     continue;
 
-                if (EwUnitStateManager.IsSensorEffectivelyOn(e) &&
-                    (e.Jams.Value || e._associatedTarget != null || e._geoPositionTargeted))
+                bool activeJam = EwUnitStateManager.IsSensorEffectivelyOn(e) &&
+                    (e.Jams.Value || e._associatedTarget != null || e._geoPositionTargeted);
+                bool manualOn = manualPodWake && !CarrierLaunchStandby.Contains(e) &&
+                    EwUnitStateManager.IsSensorCommandedOn(e);
+
+                if (manualOn)
+                    anyManualPodActive = true;
+
+                if (activeJam || manualOn)
                 {
-                    if (!__instance.IsOffensivelyJamming.Value)
+                    if (activeJam && !__instance.IsOffensivelyJamming.Value)
                         __instance.IsOffensivelyJamming.Value = true;
                     if (__instance.Emcon.Value)
                         __instance.Emcon.Value = false;
-                    break;
                 }
             }
+
+            if (manualPodWake && !anyManualPodActive)
+                EwUnitStateManager.ClearManualSinglePodWake(__instance);
         }
 
         [HarmonyPatch(typeof(ObjectBase), "OnDestroy")]
