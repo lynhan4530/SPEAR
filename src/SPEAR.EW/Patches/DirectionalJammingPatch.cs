@@ -119,7 +119,7 @@ namespace DynamicEwMod.Patches
                 g == AmmunitionParameters.GuidanceType.TVHoming ||
                 g == AmmunitionParameters.GuidanceType.LaserHoming ||
                 g == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
-                ammo._ap._secondaryPassiveRadarGuidanceType == AmmunitionParameters.SecondaryPassiveRadarGuidanceType.Full;
+                EwTerminalState.IsAntiRadiationOrDualModeArm(ammo._ap);
 
             if (isNonRadarOrArm && !ammo._ap._midCourseCorrection.AllowsLauncherGuidance)
             {

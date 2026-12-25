@@ -1716,13 +1716,14 @@ static void CheckFullMissileVsShipMatrix()
     var nulkaProf = cmCatalog.Resolve("usn_mk234_nulka", isAirborneLauncher: false, false, false, 60f, 100000f);
     Expect(nulkaProf.PeakRcsSqm <= 3000f && nulkaProf.RepeaterMaxRcsSqm >= 90000f,
         $"Nulka floor/cap out of calibrated range: peak={nulkaProf.PeakRcsSqm}, cap={nulkaProf.RepeaterMaxRcsSqm}.");
+    Span<ChaffCandidate> nulkaCand = stackalloc ChaffCandidate[1];
     foreach (float hostBase in new[] { 100f, 1000f, 10000f, 100000f })
     {
         float hostPhys = ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(hostBase, hostBase);
         var nulkaState = new ChaffCloudPhysicsState();
         nulkaState.Initialize(0.0, in sepAheadPos, in shipVel, new Vec3(0f, 0f, 1f), hostPhys, 60f, 1, false, in nulkaProf);
         float nulkaRcs = ChaffPhysicsMath.ComputeEffectiveCloudRcsSqm(in nulkaState, 5f);
-        Span<ChaffCandidate> nulkaCand = stackalloc ChaffCandidate[] { new ChaffCandidate(504, in sepAheadPos, in shipVel, nulkaRcs, 0.88f, true) };
+        nulkaCand[0] = new ChaffCandidate(504, in sepAheadPos, in shipVel, nulkaRcs, 0.88f, true);
         var vsEarly = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonC, in ashmPos, null, in ashmVel, in shipPos, in shipVel, hostPhys, false, nulkaCand, 0f, 0f, false, 0);
         var vsModern = ChaffPhysicsMath.EvaluateCellCompetition(in harpoonD, in ashmPos, null, in ashmVel, in shipPos, in shipVel, hostPhys, false, nulkaCand, 0f, 0f, false, 0);
         Expect(vsEarly.Outcome == ChaffCompetitionOutcome.Countermeasure && vsModern.Outcome == ChaffCompetitionOutcome.Countermeasure,
