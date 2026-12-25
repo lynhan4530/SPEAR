@@ -1,5 +1,17 @@
 # SPEAR changelog
 
+## 0.29.0.0 — Guns & CIWS Phase 1: Discharge Accounting, Readiness Guards & In-Flight Streams (`[stable]` Beta, PR #17)
+
+- **New `SPEAR.Guns` pillar (CIWS discharge accounting & readiness guards)** (`src/SPEAR.Guns/`, `tests/SPEAR.Guns.Tests/`, [verification sheet](tests/manual/SPEAR-Guns-01-Verification.md)):
+  - Accounts for interrupted bursts, fractional carry, shared reserves, and native Weapon Report counts across 18 stock CIWS sections on 6 classes (`usn_cg_ticonderoga`, `usn_cg_bunker_hill`, `wp_bpk_udaloy`, `wp_bpk_kara`, `wp_bpk_kanin`, `rn_ddg_bristol`).
+  - Checks readiness (`_isOffline`, `Inoperable.Value || IsDestroyed`, diving, empty, reloading, loaded > 0) before firing and corrects onboard tracer velocity to the loaded round's speed (`wp_bpk_udaloy` 900 m/s, `wp_bpk_kanin` 1,050 m/s).
+  - Rebuilds onboard ammunition totals without double-counting `_internalAmmoCount`, persists fractional carry (`SpearCiwsCarryV1`) and same-tick reload timers across normal saves, and keeps post-kill fire inside the existing ranging/volley quota.
+  - Preserves original target, timing, observations, and clustering draw (`_streamHeldDraw`) for rounds already in flight across target switches and same-target native clock resets (6 detached streams + 1 active stream).
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` remains frozen until promotion.
+- **Forensic review fixes (`CiwsMountState.cs`, `CiwsFlight.cs`)**:
+  - Replaced `gun.CurrentDamageType != DamageValues.DamageType.No` with `gun.IsDestroyed` in `Available()` so Light-damaged operable mounts and Damage-Control-repaired Medium/Severe mounts (which vanilla `Compartments.RepairSystems` permanently leaves one grade below `BiggestDamageType`) are not permanently locked out.
+  - Kept `state.Flight` in-place in `Settle()` when `_burstTarget` is `null` (syncing `Observed` back to `_roundsObservedAtTarget`), so same-target neutral/arc-edge interruptions within 0.5 s preserve walk-on credit and avoid detaching into the 6-slot `_tails` pool.
+
 ## 0.28.1.0 — Submodel-Only Drop-Tank RCS Tracking & Jettison Clearing (`[stable]` Beta, `Fixes #51`)
 
 - **Submodel-only drop-tank RCS accounting** (`SubmodelTankRcsHelper.cs`, `StoreCatalogResolver.cs`, `DynamicRcsManager.cs`, `LifecycleAndStoresPatches.cs`):
