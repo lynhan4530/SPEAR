@@ -255,7 +255,7 @@ namespace DynamicEwMod.UI
 
         internal static void OpenTab(EwDrawerTab tab, ObjectBase selectUnit = null)
         {
-            if (NoesisTeardown.InProgress)
+            if (NoesisTeardown.InProgress || !EwConfig.EnableMod)
                 return;
 
             int idx = (int)tab;
@@ -302,7 +302,7 @@ namespace DynamicEwMod.UI
 
         internal static void JumpToUnitEwTab(ObjectBase unit)
         {
-            if (unit == null || unit.IsDestroyed)
+            if (!EwConfig.EnableMod || unit == null || unit.IsDestroyed)
                 return;
 
             MainGameViewModel mgvm = Globals._mainGameViewModel;
@@ -321,7 +321,7 @@ namespace DynamicEwMod.UI
 
         internal static void PinTab(EwDrawerTab tab)
         {
-            if (NoesisTeardown.InProgress)
+            if (NoesisTeardown.InProgress || !EwConfig.EnableMod)
                 return;
 
             int idx = (int)tab;
@@ -356,14 +356,27 @@ namespace DynamicEwMod.UI
             slot.PinnedWindow = win;
             slot.ClosingPinned = false;
 
+            bool openedInHost = false;
             try
             {
                 WindowHostCommands.OpenWindowCommand.Execute(win, mainView);
+                openedInHost = true;
                 slot.View.Refresh(GetSelectedUnit(), force: true);
             }
             catch (Exception ex)
             {
                 EwPlugin.Log?.LogWarning($"[SPEAR][EW][UI] Failed to open pinned window for {tab}: {ex.Message}");
+                if (openedInHost)
+                {
+                    try
+                    {
+                        WindowHostCommands.CloseWindowCommand.Execute(win, mainView);
+                    }
+                    catch
+                    {
+                        // WindowHost may already have been torn down.
+                    }
+                }
                 DetachViewFromPinnedWindow(slot);
                 _state.DockTab(tab, openInDrawer: true);
                 MountDockedTab(tab, forceRefresh: true);
@@ -557,6 +570,10 @@ namespace DynamicEwMod.UI
 
             try
             {
+                Grid.SetRow(_drawerRoot, 0);
+                Grid.SetColumn(_drawerRoot, 0);
+                Grid.SetRowSpan(_drawerRoot, Math.Max(1, overlay.RowDefinitions.Count));
+                Grid.SetColumnSpan(_drawerRoot, Math.Max(1, overlay.ColumnDefinitions.Count));
                 Panel.SetZIndex(_drawerRoot, 50);
                 overlay.Children.Add(_drawerRoot);
                 _boundOverlay = overlay;
@@ -907,7 +924,7 @@ namespace DynamicEwMod.UI
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(4f, 0f, 4f, 0f)
             };
-            if (slot.View?.HeaderExtraTools != null)
+            if (IsAlive(slot.View?.HeaderExtraTools))
             {
                 DetachElement(slot.View.HeaderExtraTools);
                 slot.PinnedExtraHost.Content = slot.View.HeaderExtraTools;
@@ -922,7 +939,7 @@ namespace DynamicEwMod.UI
 
             win.Header = headerGrid;
 
-            if (slot.View?.Root != null)
+            if (IsAlive(slot.View?.Root))
             {
                 DetachElement(slot.View.Root);
                 win.Content = slot.View.Root;
@@ -1049,7 +1066,7 @@ namespace DynamicEwMod.UI
             if (IsAlive(_drawerExtraHost))
             {
                 _drawerExtraHost.Content = null;
-                if (slot.View?.HeaderExtraTools != null)
+                if (IsAlive(slot.View?.HeaderExtraTools))
                 {
                     DetachElement(slot.View.HeaderExtraTools);
                     _drawerExtraHost.Content = slot.View.HeaderExtraTools;
@@ -1057,7 +1074,7 @@ namespace DynamicEwMod.UI
             }
 
             _drawerContentHost.Content = null;
-            if (slot.View?.Root != null)
+            if (IsAlive(slot.View?.Root))
             {
                 DetachElement(slot.View.Root);
                 _drawerContentHost.Content = slot.View.Root;
@@ -1450,7 +1467,7 @@ namespace DynamicEwMod.UI
             }
         }
 
-        private static bool IsAlive(FrameworkElement element)
+        private static bool IsAlive(UIElement element)
         {
             return element != null && !element.IsDisposed && BaseComponent.getCPtr(element).Handle != IntPtr.Zero;
         }
