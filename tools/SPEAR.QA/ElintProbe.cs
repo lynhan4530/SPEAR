@@ -11,6 +11,7 @@ namespace SPEAR.QA
     {
         public string Action { get; set; }
         public string Unit { get; set; }
+        public string Tab { get; set; }
         public ElintProbe() { }
 
         public object Run()
@@ -84,6 +85,22 @@ namespace SPEAR.QA
                         DockTab(profileTab, false);
                     else if (Equals(ProbeHelpers.GetMember(state, "DockedTab"), profileTab))
                         OpenTab(elintTab, unit);
+                    break;
+                case "open_tab":
+                {
+                    object targetTab = Enum.Parse(tabEnum, Tab ?? "Ew", ignoreCase: true);
+                    OpenTab(targetTab, unit);
+                    break;
+                }
+                case "pin_tab":
+                {
+                    object targetTab = Enum.Parse(tabEnum, Tab ?? "Profile3D", ignoreCase: true);
+                    OpenTab(targetTab, unit);
+                    PinTab(targetTab);
+                    break;
+                }
+                case "close_drawer":
+                    shell.GetMethod("OnDrawerCloseClick", flags).Invoke(null, null);
                     break;
                 case "read":
                     break;

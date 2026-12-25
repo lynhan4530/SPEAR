@@ -30,7 +30,9 @@ namespace DynamicEwMod.UI
         private const string DrawerRootName = "SpearEw_DrawerRoot";
         private const float RailWidth = 34f;
         private const float SafetyMargin = 16f;
-        private const float DrawerVerticalMargin = 44f;
+        private const float DrawerTopMargin = 80f;
+        private const float DrawerBottomMargin = 44f;
+        private const float DockedElintHeight = 460f;
         private const float RefreshIntervalSeconds = 0.25f;
         private const float AnimationDurationSeconds = 0.16f;
         private const float ResizeHandleWidth = 10f;
@@ -666,19 +668,19 @@ namespace DynamicEwMod.UI
                 BorderBrush = EwTheme.BorderPrimary,
                 BorderThickness = new Thickness(1f, 1f, 0f, 1f),
                 CornerRadius = new CornerRadius(0f),
-                Margin = new Thickness(0f, DrawerVerticalMargin, 0f, DrawerVerticalMargin),
+                Margin = new Thickness(0f, DrawerTopMargin, 0f, DrawerBottomMargin),
                 Width = 0f,
                 ClipToBounds = true,
                 Visibility = Visibility.Collapsed,
                 IsHitTestVisible = false,
-                VerticalAlignment = VerticalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Top,
                 HorizontalAlignment = HorizontalAlignment.Right
             };
 
             _drawerContentGrid = new Grid
             {
                 HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Stretch
+                VerticalAlignment = VerticalAlignment.Top
             };
             _drawerContentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             _drawerContentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1f, GridUnitType.Star) });
@@ -1196,9 +1198,28 @@ namespace DynamicEwMod.UI
             _drawerBorder.IsHitTestVisible = true;
             _drawerBorder.Width = width;
 
+            float maxAvail = Math.Max(220f, _lastViewportHeight - DrawerTopMargin - DrawerBottomMargin);
+            _drawerBorder.MaxHeight = maxAvail;
+            EwDrawerTab? dockedTab = _state.DockedTab;
+            if (dockedTab == EwDrawerTab.Elint)
+            {
+                float targetH = Math.Min(DockedElintHeight, maxAvail);
+                if (float.IsNaN(_drawerBorder.Height) || Math.Abs(_drawerBorder.Height - targetH) > 0.5f)
+                    _drawerBorder.Height = targetH;
+                if (IsAlive(_drawerContentGrid) && (float.IsNaN(_drawerContentGrid.Height) || Math.Abs(_drawerContentGrid.Height - targetH) > 0.5f))
+                    _drawerContentGrid.Height = targetH;
+            }
+            else
+            {
+                if (!float.IsNaN(_drawerBorder.Height))
+                    _drawerBorder.Height = float.NaN;
+                if (IsAlive(_drawerContentGrid) && !float.IsNaN(_drawerContentGrid.Height))
+                    _drawerContentGrid.Height = float.NaN;
+            }
+
             // Keep inner content grid fixed at the target width while sliding to avoid text reflow jitter.
             float layoutWidth = targetWidth > 0.5f ? targetWidth : width;
-            if (IsAlive(_drawerContentGrid) && Math.Abs(_drawerContentGrid.Width - layoutWidth) > 0.5f)
+            if (IsAlive(_drawerContentGrid) && (float.IsNaN(_drawerContentGrid.Width) || Math.Abs(_drawerContentGrid.Width - layoutWidth) > 0.5f))
                 _drawerContentGrid.Width = layoutWidth;
         }
 

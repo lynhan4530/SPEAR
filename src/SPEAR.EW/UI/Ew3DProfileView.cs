@@ -410,12 +410,12 @@ namespace DynamicEwMod.UI
             // Side labels (Y-flip: Noesis Canvas.Top = CanvasH - 1 - texY)
             if (_renderer.IsPlayerUnit)
             {
-                PlaceCanvasLabel(_lblLeftSide, 4f, Ew3DProfileRenderer.PlotTop - 2f, "HOSTILE", Ew3DProfileRenderer.ColRed, alignRight: false);
+                PlaceCanvasLabel(_lblLeftSide, Ew3DProfileRenderer.PlotLeft + 6f, Ew3DProfileRenderer.PlotTop - 2f, "HOSTILE", Ew3DProfileRenderer.ColRed, alignRight: false);
                 PlaceCanvasLabel(_lblRightSide, Ew3DProfileRenderer.PlotRight - 4f, Ew3DProfileRenderer.PlotTop - 2f, "OWN", Ew3DProfileRenderer.ColCyan, alignRight: true);
             }
             else
             {
-                PlaceCanvasLabel(_lblLeftSide, 4f, Ew3DProfileRenderer.PlotTop - 2f, "HOSTILE", Ew3DProfileRenderer.ColCyan, alignRight: false);
+                PlaceCanvasLabel(_lblLeftSide, Ew3DProfileRenderer.PlotLeft + 6f, Ew3DProfileRenderer.PlotTop - 2f, "HOSTILE", Ew3DProfileRenderer.ColCyan, alignRight: false);
                 PlaceCanvasLabel(_lblRightSide, Ew3DProfileRenderer.PlotRight - 4f, Ew3DProfileRenderer.PlotTop - 2f, "OWN", Ew3DProfileRenderer.ColRed, alignRight: true);
             }
 
