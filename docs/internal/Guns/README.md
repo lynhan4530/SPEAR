@@ -2,7 +2,7 @@
 
 [Documentation index](../../README.md) · [Stage 3 scope](../Shared/SPEAR_VISION_AND_ARCHITECTURE.md#4-phased-rollout-roadmap) · [Crew and OODA contract](../Shared/CREW_SKILL.md)
 
-**Stable candidate, manual QA pending.** See [CIWS firing and lifecycle](CIWS_FIRING.md) for the implementation, supported fits, test evidence and remaining risks. [Live verification](../../../tests/manual/SPEAR-Guns-01-Verification.md) covers interrupted bursts, switching, reloads, damage, save restoration and tracer speed. Earlier live results predate the dual-payload loader. Repeat the cases on Steam `[stable]`.
+**Stable candidate, manual QA pending.** See [CIWS firing and lifecycle](CIWS_FIRING.md) for the implementation, supported fits, test evidence and remaining risks. [Live verification](../../../tests/manual/SPEAR-Guns-01-Verification.md) covers interrupted bursts, switching, reloads, damage, save restoration and tracer speed. The sheet separates the Steam `[stable]` results from earlier builds.
 
 1. [Vanilla engine and real-world comparison](GUNS_DISCOVERY_AND_ANALYSIS.md) covers the installed build, stock ship inventory, reference systems and evidence for each gap.
 2. [Proposed roadmap and acceptance cases](GUNS_ROADMAP.md) identifies what to measure first and when to leave native behavior intact.

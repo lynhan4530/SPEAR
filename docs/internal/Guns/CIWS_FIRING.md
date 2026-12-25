@@ -1,6 +1,6 @@
 # CIWS discharge, readiness and projectile speed
 
-**Stable candidate awaiting live review.** [Plan](PHASE_1_IMPLEMENTATION_PLAN.md) · [Eleven failure modes](PHASE_1_LOGIC_REVIEW.md) · [Candidate verification sheet](../../../tests/manual/SPEAR-Guns-01-Verification.md) · [Vanilla screen](../../../tests/manual/SPEAR-Guns-00-Vanilla-Results.md)
+**Stable candidate tested through seapower-qa. Manual review pending.** [Plan](PHASE_1_IMPLEMENTATION_PLAN.md) · [Eleven failure modes](PHASE_1_LOGIC_REVIEW.md) · [Candidate verification sheet](../../../tests/manual/SPEAR-Guns-01-Verification.md) · [Vanilla screen](../../../tests/manual/SPEAR-Guns-00-Vanilla-Results.md)
 
 ## Coverage and rollback
 
@@ -45,7 +45,7 @@ Run `dotnet run --project tests/SPEAR.Guns.Tests -c Release`, then `scripts/test
 
 ### Stable candidate
 
-The `0.26.1.0` package passed seven suites and 29 Python tests, including 50,840 accounting and IL checks and 104 isolated assertions. The fixture runs the stable assembly with all ten detours. The real `WeaponSystem.SaveStateToFile` and `LoadStateFromFile` round-trip just-started and partial reloads. The isolated .NET Framework process uses a managed null check for the blank vessel, equivalent string-split overloads in the ammo reader and explicit false values for two omitted flags to avoid the Unity logger. These adaptations leave the patch targets intact. A complete Unity mission save remains a live check.
+The `0.27.1.0` package on main through PR #50 passed seven suites and 29 Python tests, including 50,840 accounting and IL checks and 104 isolated assertions. The fixture runs the stable assembly with all ten detours. The real `WeaponSystem.SaveStateToFile` and `LoadStateFromFile` round-trip just-started and partial reloads. The isolated .NET Framework process uses a managed null check for the blank vessel, equivalent string-split overloads in the ammo reader and explicit false values for two omitted flags to avoid the Unity logger. These adaptations leave the patch targets intact. The [stable live record](../../../tests/manual/SPEAR-Guns-01-Verification.md) covers mission saves during reload, target replacement and missile wrecks.
 
 ### Historical evidence before the loader transition
 
