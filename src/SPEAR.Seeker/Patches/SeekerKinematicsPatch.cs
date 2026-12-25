@@ -340,6 +340,90 @@ namespace SPEAR.Seeker.Patches
         }
     }
 
+    [HarmonyPatch(typeof(ActiveRadarSeeker), "createListOfPotentialContacts")]
+    internal static class ActiveRadarSeekerFloatingWreckContactPatch
+    {
+        private const float DirectLosHeightOffsetUnity = 0.0453571f;
+        private const int TerrainLayerMask = 1024;
+
+        [HarmonyPostfix]
+        private static void Postfix(ActiveRadarSeeker __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || SeekerKinematicsHelpers.RefSeekerAmmo == null)
+                return;
+
+            WeaponBase wb = SeekerKinematicsHelpers.RefSeekerAmmo(__instance);
+            if (wb is not Missile missile || missile._ap == null || !SeekerStateManager.IsRfSeekerMissile(missile))
+                return;
+
+            AmmunitionParameters ap = missile._ap;
+            if (ap._targetType != Ammunition.Target.ASuW && ap._secondaryTargetType != Ammunition.Target.ASuW)
+                return;
+
+            if (__instance._mode == Ammunition.SeekerMode.LandUnit)
+                return;
+
+            TryRestoreFloatingWreck(__instance, missile, ap, missile.CurrentIntendedTargetObject);
+
+            if (SeekerKinematicsHelpers.RefLastTrackedObject != null)
+                TryRestoreFloatingWreck(__instance, missile, ap, SeekerKinematicsHelpers.RefLastTrackedObject(__instance));
+
+            List<ObjectBase> wrecks = SeekerStateManager.FloatingWrecks;
+            for (int i = wrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase wreck = wrecks[i];
+                if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                {
+                    wrecks.RemoveAt(i);
+                    continue;
+                }
+                TryRestoreFloatingWreck(__instance, missile, ap, wreck);
+            }
+        }
+
+        private static void TryRestoreFloatingWreck(
+            ActiveRadarSeeker seeker,
+            Missile missile,
+            AmmunitionParameters ap,
+            ObjectBase wreck)
+        {
+            if (!SeekerKinematicsHelpers.IsFloatingSurfaceWreck(wreck))
+                return;
+
+            if (ReferenceEquals(wreck, missile) || wreck._sensorData == null)
+                return;
+
+            if (ap._canNotAttackTypes.Contains(wreck._type))
+                return;
+
+            if (seeker._mode == 0 && ap._defaultIgnoredTypes.Contains(wreck._type))
+                return;
+
+            if (wreck._obp != null && (wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Deco)
+                || wreck._obp._unitRoles.Contains(ObjectBaseParameters.UnitRoles.SeaMine)))
+                return;
+
+            if (seeker._ignoredObjects.Contains(wreck) || seeker._potentialContacts.Contains(wreck))
+                return;
+
+            Vector3 wreckPos = wreck.getUnityPosition();
+            if (!seeker.isInRange(wreckPos))
+                return;
+
+            Vector3 p1 = missile.transform.position;
+            Vector3 p2 = wreck.transform.position;
+            float distU = (p2 - p1).magnitude;
+            p1.y += DirectLosHeightOffsetUnity;
+            p2.y += DirectLosHeightOffsetUnity;
+            // Match vanilla UnitSensorCache.UnitsHaveDirectlLOS terrain raycast directly so third-party
+            // mods that short-circuit IsDestroyed LoS checks cannot hide still-floating hulls.
+            if (distU > 1e-4f && Physics.Raycast(p1, p2 - p1, distU * 0.999f, TerrainLayerMask))
+                return;
+
+            seeker._potentialContacts.Add(wreck);
+        }
+    }
+
     [HarmonyPatch(typeof(ActiveRadarSeeker), "searchForTarget")]
     internal static class ActiveRadarSeekerKinematicsPatch
     {

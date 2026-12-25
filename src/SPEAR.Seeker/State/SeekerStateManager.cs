@@ -563,8 +563,46 @@ namespace SPEAR.Seeker.State
         internal static int ActiveOpticalTrackedCount => _opticalRecords.Count;
         internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
 
+        private const int MaxFloatingWrecks = 32;
+        internal static readonly List<ObjectBase> FloatingWrecks = new List<ObjectBase>(MaxFloatingWrecks);
+
+        internal static void RegisterFloatingWreck(ObjectBase obj)
+        {
+            if (obj == null || !(obj is Vessel || obj is Submarine))
+                return;
+
+            for (int i = FloatingWrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase existing = FloatingWrecks[i];
+                if (existing == null || !existing._hasControl || existing.isSubmerged())
+                {
+                    FloatingWrecks.RemoveAt(i);
+                    continue;
+                }
+                if (ReferenceEquals(existing, obj))
+                    return;
+            }
+
+            if (FloatingWrecks.Count < MaxFloatingWrecks)
+                FloatingWrecks.Add(obj);
+        }
+
+        internal static void RemoveFloatingWreck(ObjectBase obj)
+        {
+            if (obj == null)
+                return;
+
+            for (int i = FloatingWrecks.Count - 1; i >= 0; i--)
+            {
+                ObjectBase existing = FloatingWrecks[i];
+                if (existing == null || ReferenceEquals(existing, obj))
+                    FloatingWrecks.RemoveAt(i);
+            }
+        }
+
         internal static void ClearAll()
         {
+            FloatingWrecks.Clear();
             foreach (var kv in _records)
             {
                 if (_pool.Count < 128)
