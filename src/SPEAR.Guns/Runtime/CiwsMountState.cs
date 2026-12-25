@@ -111,7 +111,7 @@ namespace SPEAR.Guns
 
         private bool Available(WeaponSystemCIWS gun) => gun._ammoForEngage?._ap != null &&
             CiwsFit.Available(gun._isOffline,
-            gun.Inoperable.Value || gun.CurrentDamageType != DamageValues.DamageType.No,
+            gun.Inoperable.Value || gun.IsDestroyed,
             gun._baseObject is Submarine sub && sub._divingInProgress, gun._isEmpty, gun._isReloading,
             gun.getLoadedAmmoCount(Ammo));
 
@@ -338,12 +338,34 @@ namespace SPEAR.Guns
             if (state == null || GameTime.IsPaused() || state._completed == GameTime.simulationTick ||
                 gun._ammoForEngage?._ap == null || !(state._seconds > 0)) return;
             state._completed = GameTime.simulationTick;
+            double now = GameTime.simulationTime;
             if (state.Flight.Active)
             {
                 if (ReferenceEquals(Flying(gun), state.Flight.Target)) state.Flight.Observed = Observed(gun);
-                state.PreserveFlight(Burst(gun));
+                var burst = Burst(gun);
+                if (burst is not null)
+                {
+                    state.PreserveFlight(burst);
+                }
+                else
+                {
+                    var target = (ObjectBase)state.Flight.Target!;
+                    if (now - state.Flight.LastTracked >= 20 ||
+                        target is null || target.IsDestroyed || target._externalDestructionNotified)
+                    {
+                        state.Flight.Clear();
+                    }
+                    else if (state.Flight.Due(now) && !state.Flight.Arrived(GameTime.simulationTick))
+                    {
+                        state._resolving = state.Flight;
+                        try { Resolve(gun, true); }
+                        finally { state._resolving = null; }
+                        if (ReferenceEquals(Flying(gun), target)) Observed(gun) = state.Flight.Observed;
+                        if (!state.Flight.Active || target is null || target.IsDestroyed || target._externalDestructionNotified)
+                            state.Flight.Clear();
+                    }
+                }
             }
-            double now = GameTime.simulationTime;
             for (int i = state._pending - 1; i >= 0; --i)
             {
                 var prior = state._tails[i];

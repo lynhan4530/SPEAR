@@ -189,11 +189,13 @@ internal static partial class Program
         Check(!gun._isFiring, "direct damaged start");
         gun.Inoperable.Value = false;
         foreach (var damage in new[] { DamageValues.DamageType.Light, DamageValues.DamageType.Medium,
-            DamageValues.DamageType.Severe, DamageValues.DamageType.Destroyed })
+            DamageValues.DamageType.Severe })
         {
             Set(gun, "_currentDamageType", damage);
-            Check(!CiwsMountState.CanEngage(gun), "damaged mount");
+            Check(CiwsMountState.CanEngage(gun), "operable light or DC-repaired mount stays available");
         }
+        Set(gun, "_currentDamageType", DamageValues.DamageType.Destroyed);
+        Check(!CiwsMountState.CanEngage(gun), "destroyed mount");
         Set(gun, "_currentDamageType", DamageValues.DamageType.No);
         Check(CiwsMountState.CanEngage(gun), "repaired mount");
         AccessTools.Property(typeof(GameTime), "fixedDeltaTime").SetValue(null, .024f);
@@ -262,6 +264,33 @@ internal static partial class Program
         AccessTools.Property(typeof(GameTime), "missionElapsedTime").SetValue(null, 30.0);
         CiwsMountState.Settle(gun);
         Check((int)pendingField.GetValue(state) == 1 && tails[0].Active, "Settle skips duplicate tick");
+        state.ClearFlights();
+        // Null _burstTarget keeps an in-flight stream in state.Flight instead of detaching into _tails
+        Set(gun, "_burstTarget", null!);
+        state.Flight.Track(oldTarget, 10, 10.0, 1.0, 0.5, 11.0);
+        completedField.SetValue(state, null);
+        AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 14L);
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 10.5);
+        CiwsMountState.Settle(gun);
+        Check((int)pendingField.GetValue(state) == 0 && state.Flight.Active, "null burst keeps stream in Flight");
+        // Eight interrupted bursts on the same target and clock fit inside Flight with zero _tails detachment
+        for (int b = 1; b < 8; b++)
+        {
+            state.Flight.Track(oldTarget, 10 + b * 2, 10.0 + b * 0.05, 1.0, 0.5, 11.0);
+            completedField.SetValue(state, null);
+            AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 11L + b * 2);
+            AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 10.02 + b * 0.05);
+            CiwsMountState.Settle(gun);
+            Check((int)pendingField.GetValue(state) == 0 && state.Flight.Active && !state.Flight.Overflow,
+                "interrupted same-target burst stays in Flight");
+        }
+        // Expired active Flight with null _burstTarget clears in place without detaching
+        completedField.SetValue(state, null);
+        AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 99L);
+        AccessTools.Property(typeof(GameTime), "simulationTime").SetValue(null, 35.0);
+        CiwsMountState.Settle(gun);
+        Check((int)pendingField.GetValue(state) == 0 && !state.Flight.Active, "expired null-burst Flight clears in place");
+        Set(gun, "_burstTarget", oldTarget);
         state.ClearFlights();
         // PriorAge / PriorAmount contract checks on a detached slot
         state.Flight.Track(oldTarget, 10, 1.0, 0.5, 1.0, 1.5);

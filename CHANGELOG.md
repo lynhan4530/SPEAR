@@ -1,9 +1,120 @@
 # SPEAR changelog
 
-## 0.27.1.0 — Guns and CIWS on Steam `[stable]` (draft PR #17)
+## 0.29.0.0 — Guns & CIWS Phase 1: Discharge Accounting, Readiness Guards & In-Flight Streams (`[stable]` Beta, PR #17)
 
-- **Guns and CIWS** · Selected stock mounts now spend ammunition across interrupted bursts and carry partial rounds through normal saves and forced reloads. Offline, damaged, empty or reloading guns cannot start fresh fire. Restored onboard ammunition counts once. Udaloy and Kanin now use the loaded round’s speed for surface tracers. A burst can still reach its original target while the gun reacts to another threat. Gaps between bursts no longer generate air hits. [Covered ships and live checks](tests/manual/SPEAR-Guns-01-Verification.md).
-- A delayed burst keeps its original aim error when another target takes over. Rounds fired after a kill count against the same burst or volley. The Steam default payload stays frozen.
+- **New `SPEAR.Guns` pillar (CIWS discharge accounting & readiness guards)** (`src/SPEAR.Guns/`, `tests/SPEAR.Guns.Tests/`, [verification sheet](tests/manual/SPEAR-Guns-01-Verification.md)):
+  - Accounts for interrupted bursts, fractional carry, shared reserves, and native Weapon Report counts across 18 stock CIWS sections on 6 classes (`usn_cg_ticonderoga`, `usn_cg_bunker_hill`, `wp_bpk_udaloy`, `wp_bpk_kara`, `wp_bpk_kanin`, `rn_ddg_bristol`).
+  - Checks readiness (`_isOffline`, `Inoperable.Value || IsDestroyed`, diving, empty, reloading, loaded > 0) before firing and corrects onboard tracer velocity to the loaded round's speed (`wp_bpk_udaloy` 900 m/s, `wp_bpk_kanin` 1,050 m/s).
+  - Rebuilds onboard ammunition totals without double-counting `_internalAmmoCount`, persists fractional carry (`SpearCiwsCarryV1`) and same-tick reload timers across normal saves, and keeps post-kill fire inside the existing ranging/volley quota.
+  - Preserves original target, timing, observations, and clustering draw (`_streamHeldDraw`) for rounds already in flight across target switches and same-target native clock resets (6 detached streams + 1 active stream).
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` remains frozen until promotion.
+- **Forensic review fixes (`CiwsMountState.cs`, `CiwsFlight.cs`)**:
+  - Replaced `gun.CurrentDamageType != DamageValues.DamageType.No` with `gun.IsDestroyed` in `Available()` so Light-damaged operable mounts and Damage-Control-repaired Medium/Severe mounts (which vanilla `Compartments.RepairSystems` permanently leaves one grade below `BiggestDamageType`) are not permanently locked out.
+  - Kept `state.Flight` in-place in `Settle()` when `_burstTarget` is `null` (syncing `Observed` back to `_roundsObservedAtTarget`), so same-target neutral/arc-edge interruptions within 0.5 s preserve walk-on credit and avoid detaching into the 6-slot `_tails` pool.
+
+## 0.28.1.0 — Submodel-Only Drop-Tank RCS Tracking & Jettison Clearing (`[stable]` Beta, `Fixes #51`)
+
+- **Submodel-only drop-tank RCS accounting** (`SubmodelTankRcsHelper.cs`, `StoreCatalogResolver.cs`, `DynamicRcsManager.cs`, `LifecycleAndStoresPatches.cs`):
+  - Added pure offline-testable gating helper `SPEAR.Core.SubmodelTankRcsHelper` (matching `RcsTables` Drop Tank defaults: `0.35` nose / `1.25` broadside / `0.20` pylon floor) and `StoreCatalogResolver.ResolveSubmodelTank(string)` under an isolated `submodel_tank:` cache key.
+  - Counted active, unhidden submodel-only tank parts from `AircraftParameters._shownTankParts` (e.g., `iaf_f-4e_kurnass` `FuelTank_600` / `FuelTanks_370`, `usaf_c-130` `Fuel_Tanks`) when `!unit._fuelTanksDropped`.
+  - Added anti-double-count guard (`hasHardpointFuelTank`) because vanilla `StoreDrag.LoadoutParts` inserts tank nodes into `_shownTankParts` even when matched by hardpoint tank stores (e.g., `usn_f-14a`, `usn_f-4j`, `usn_ea-6b`), and excluded bare pylon submodels (e.g., `Fueltanks_Pylons`).
+  - Hooked `ObjectBase.DropFueltanks(bool)` and `ObjectBase.LoadDropTankState(IniHandler, string)` so jettisoned or save-loaded dropped submodel tanks immediately recompute and clear external-store RCS.
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` is not rebuilt for this change.
+- **Offline regression coverage** (`tests/SPEAR.Core.Tests/Program.cs`): added checks for active submodel counting, hardpoint anti-double-count, pylon exclusion, dropped/inactive/hidden/missing gating, lifecycle hook guards, and built-in constant parity.
+
+## 0.28.0.0 — Dockable 4-Tab EW Drawer, Hybrid Console Layout & ELINT Track Integration
+
+- **Right-edge 4-tab dockable EW drawer (`EW · 3D · ELINT · ORBIT`)** (`EwDrawerShell.cs`, `EwDrawerState.cs`, `EwControlsView.cs`, `Ew3DProfileView.cs`, `EwElintView.cs`, `EwOrbitView.cs`):
+  - Replaced the legacy Unit Status EW tab and floating IMGUI windows with a native Noesis right-edge slide-out drawer styled to match vanilla *Sea Power* (keeping Unit Status 100% vanilla).
+  - Supports **POP OUT** into native draggable, resizable *Sea Power* windows (interleaving cleanly with *Tactical Display*, *Unit Status*, and *Event Log*) and **DOCK** back to the rail, with per-tab width clamping and top clock-bar clearance.
+- **Hybrid Console button layout & shared Map Overlays popover** (`EwTheme.cs`, `EwIcons.cs`, `EwUiPrimitives.cs`, `EwControlsView.cs`, `EwDrawerShell.cs`):
+  - Reworked button controls into square icon-over-label push-keys with top LED strips (`EMCON`, `AIR`, `SURF`, `RELAY`, `SURGE`), labeled recessed mode trays (`MODE`, `PODS`, `FOCUS`, `EA MODE`, `POSTURE`, `DOCTRINE`), unified vanilla Sand active highlights, borderless `● STATUS` readouts, and flat LCD telemetry strips that hide dormant placeholders (e.g., no `POD 0/0` on defensive-only ships).
+  - Split individual emitter mini-switches with `#1 / #2 / #3` deduplication and clean suffix stripping into their own cards (jammers under `JAMMERS / EA`, radars under `RADAR & EMCON`).
+  - Moved `MAP OVERLAY` out of the `EW` tab into a shared **Layers (`ON`/`OFF`)** popover on the drawer header accessible across all 4 tabs (`SHIP | GROUP | FLEET` + `RDR | ESM | JAM | ESC | FIX` push-keys).
+  - Collapsed `DEFENSE & ESM` into a single slim `ESM · N LIVE  OPEN ELINT ▸` shortcut strip (+ `LT: AUTO`/`CONT`); `COUNTER-ARM` remains a dedicated card on eligible sites.
+  - Added `FIXED` sub-label under `POSTURE` on mechanically scanned radars (e.g., `AN/APQ-148`) to clarify why `LPI` / `BURN` require PESA/AESA arrays.
+- **Interactive fixes & aircraft-first `ORBIT` tab** (`EwUnitStateManager.cs`, `HojAndDefensiveEmconPatch.cs`, `JammerRegistryAndCleanupPatch.cs`, `EwUiPrimitives.cs`):
+  - Fixed segmented button click hit-testing in NoesisGUI by replacing `Background = null` with cached `EwTheme.Transparent`.
+  - Fixed individual radar/pod toggles snapping back to `EMCON`: preserves `Emcon = false` during pending search-radar spin-up and player-commanded single-pod wakes (waking only the clicked pod; cleared on `EMCON`, turning off the last pod, or mission reset).
+  - Added aircraft-first `ORBIT` drawer controls usable on all friendly player aircraft (EW and non-EW such as `E-2C`), keeping `ECO` strictly on EW-eligible flights.
+- **ELINT Track ID correlation, minimap-only double-click & pinned sorting** (`EwElintView.cs`, `EwTriangulationManager.cs`):
+  - Displays the real Tactical Display track number (e.g., `7001`, `7002`) in the `ID` column when an emitter is classified **and** correlated to a plotting-table contact with a position estimate (`Known` remains when classified without a localized track — zero fog-of-war leaks).
+  - `Fix` column distinguishes `Tracked`, `Shared fix`, and `Bearing only`. Double-clicking a tracked or triangulated row pans the Tactical Display minimap to that estimated position without changing the selected unit.
+  - Pinned rows now float to the top across `LIVE`, `HIST`, and `ALL` (stable zero-GC insertion sort).
+
+## 0.27.5.0 — AShM Terminal Tracking, Steep-Dive Horizontal Geometry, HOJ & Salvo Saturation Fixes (`Fixes #63`)
+
+- **Fixed offensive jammer self-screen leakage, DECM beam hijacking, and 16-missile salvo cap** (`SelfScreenEmconPatch.cs`, `TerminalMissileJammingPatch.cs`, `EwTerminalState.cs`, `ecm_system_profiles.csv`):
+  - `SelfScreenEmconPatch.ComputeSelfScreenNoisePower` now falls back to `EwTerminalState.ActiveSeekerMissile` when `EwEvalContext.CurrentRadar` is `null`, checking array face, 3D elevation, and `TryMatchAnyBeamForVictim` against the missile instead of leaking offensive OECM omnidirectionally into active seeker SSJ burn-through.
+  - `EvaluateDefensiveEcmTrigger` now requires `TryMatchAnyBeamForVictim` for `Offensive` and tasked `Universal` jammers so off-axis OECM pods cannot hijack terminal DECM deception.
+  - Replaced `DefendingUnitSalvoState`'s fixed 16-slot arrays with growable parallel arrays (`32 -> 512`, zero steady-state GC) so 64–256 missile saturation raids dilute DECM channels realistically.
+  - Upgraded `RJZ-XXX_DECM` (`plan_type_055_2020`) from `Deceptive` (2 ch) to `MultiBeamAESA` (3 bands, 6 ch) to match Type-055's modern DRFM suite.
+- **Paused RGPO/VGPO during passive HOJ, smoothed surface HOJ drift, dispersed wide-miss Y-splits, and honored `EnableMissileBonusNormalization`** (`TerminalEwMath.cs`, `TerminalMissileJammingPatch.cs`, `HojAndDefensiveEmconPatch.cs`):
+  - Dual-mode AShMs currently homing in passive HOJ no longer accumulate active-radar RGPO/VGPO deception or roll `SoftKilledWideMiss` until active radar burns through.
+  - Reduced surface HOJ lateral wander frequency (`0.95 -> 0.18 rad/s`) so slow-turning subsonic AShMs ride the jammer bearing smoothly instead of S-turning outside their turning radius (airborne HOJ unchanged).
+  - Replaced alternating `missileUid & 1` side selection and fixed wide-miss offset with mixed-hash side selection, deterministic per-missile miss spread (`0.85×–1.35×` clamped within safety bounds), and range-scaled ramp duration (`3.2 s` outside `2.2 nmi`, `1.4 s` close-in).
+  - `TerminalMissileJammingPatch` now respects `EwConfig.EnableMissileBonusNormalization = false` at runtime via `ResolveRuntimeAntiJammerBonus`.
+- **Fixed steep-diving hypersonic / ballistic AShM lock-drops and false behind-beam aborts** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `ActiveSeekerPropagationPatch.cs`, `PhysicalChaffPatch.cs`, `SarhAndCommandPropagationPatch.cs`, `SeekerStateManager.cs`):
+  - Added `ShouldUseHorizontalSeekerGeometry` (strictly `false` for all AAW targets; `true` for ASuW when popping up, `_ignoreHeightDifferenceForTargetDist` is set, or diving from `>= 1,500 m`) and wired it across all 7 seeker sites plus a scoped `_hasPoppedUp = true` swap around vanilla `ActiveRadarSeeker.searchForTarget()` so high-altitude ASBMs/HGVs (`plan_yj-20`, `plan_yj-17`, `DF-21D`) never lose lock at dive initiation.
+  - Added `IsTargetBehindBeam` using horizontal XZ projection for high-altitude/steep-diving ASuW missiles so nose-up glides/wobbles never trigger false `BALLISTIC ABORT` (`ConnectionLostForever`).
+- **Closed remaining ASuW floating-wreck parity gaps** (`PhysicalChaffPatch.cs`, `TvSeekerPatch.cs`):
+  - Switched `RadioCommandPhysicalChaffPatch` from raw `IsDestroyed` to `IsRadarTrackableTarget(...)`.
+  - Added `TvSeekerFloatingWreckContactPatch` on `TVSeeker.createListOfPotentialContacts()` reusing `SeekerStateManager.FloatingWrecks` for both missiles and guided bombs.
+- **Offline regression coverage** (`tests/SPEAR.EW.Tests/Program.cs`, `tests/SPEAR.Seeker.Tests/Program.cs`): added checks for `AntiJammerBonus` normalization toggle, passive HOJ RGPO pause, hash-spread wide-miss dispersion, 256-missile salvo saturation, `RJZ-XXX_DECM` tier, steep-dive horizontal geometry/beam checks, stealth corvettes (`RCS = 5..50`), and zero-GC hot paths.
+
+## 0.27.4.0 — SARH/IR Burning-Wreck & Boresight Parity, Modern Chaff Cap, & Default-Bin Version Guard (`Fixes #61`)
+
+- **Dual-branch packaging guard, `-RebuildDefault` automation & `release/default-0.9.3` sync** (`scripts/build-package.ps1`, `src/SPEAR.Game/SPEAR.Game.csproj`, `.agents/rules/game-branches.md`, `.agents/rules/versioning.md`):
+  - Added fail-fast embedded `[BepInPlugin]` version validation in `scripts/build-package.ps1` across `SpearPlugin.Version`, `SpearLoaderPlugin.PluginVersion`, `SPEAR.stable.bin`, `SPEAR.default.bin`, and `SPEAR.Loader.dll`.
+  - Added `<SeapowerScriptsDll>` override to `SPEAR.Game.csproj` and `-RebuildDefault` to `scripts/build-package.ps1` to rebuild `SPEAR.Game.default-0.9.3.dll` from `release/default-0.9.3` in a detached temp worktree against `.game-ref/bins/default/Seapower-Scripts.dll` (zero Steam branch switching).
+  - Codified the dual-branch bugfix policy (both `default` and `[stable]` payloads must be updated before Workshop publish) and synced the missed `RcsBandMath.ClassifyFallbackVesselStealthTier` fallback call onto `release/default-0.9.3`.
+- **SARH unlocked boresight reset & burning floating-wreck parity** (`SarhAndCommandPropagationPatch.cs`, `PhysicalChaffPatch.cs`):
+  - Updated `SarhSearchKinematicsPatch.Prefix` to pass `resetToBoresightIfOutside: !hasTrackedOrCoastLook` into `ResolveClampedLookDirection(...)`, matching `ActiveRadarSeekerKinematicsPatch`.
+  - Replaced raw `!IsDestroyed` checks with `IsRadarTrackableTarget(...)` across `SarhSearchKinematicsPatch` and `SarhPhysicalChaffCompetitionPatch`, and added `SarhFloatingWreckContactPatch` on `SemiActiveRadarSeeker.createListOfPotentialContacts()` so ASuW-mode SARH missiles continue tracking burning floating surface hulls until submerged even with third-party cleanup mods active.
+- **IR/IIR burning floating-wreck tracking & cleanup guard** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `PhysicalIrFlarePatch.cs`, `IrSunAndDircmPatch.cs`):
+  - Added `IsIrTrackableTarget` and replaced raw `!IsDestroyed` checks in `PhysicalIrFlarePatch` and `IrSunAndDircmPatch` so IR/IIR anti-ship missiles continue tracking burning floating surface hulls until submerged.
+  - Added `IrSeekerFloatingWreckContactPatch` on `IRSeeker.createListOfPotentialContacts()` reusing `SeekerStateManager.FloatingWrecks` (calling `isInRange(ObjectBase)`).
+- **Modern high-peak passive ship chaff calibration vs. `Medium=100` frigates** (`ChaffPhysicsMath.cs`):
+  - Added `ComputeEffectivePassiveShipChaffCellRcsSqm`: vanilla `all_ship_chaff` (`3,800 m²`) and `all_ship_chaff_early` (`2,200 m²`) pass through unchanged, while wide high-peak passive clouds (`PK-10`/`Mk 214` `5,500`, `726-4`/`SYLENA` `6,500`, `MASS` `7,500`) scale sublinearly inside the missile tracking gate by seeker generation (`0.85 / 0.55 / 0.30 / 0.25`).
+  - Preserves `RfCountermeasureCatalog` peak RCS values (`RadarChaffMath` clutter untouched), `ConicalScan` vulnerability, and `Nulka` / active RF repeater effectiveness across all ship tiers.
+
+## 0.27.3.0 — Ship Chaff Recalibration, Post-Chaff Forward Scan & Default-Branch Parity
+
+- **Fixed post-chaff sideways `±45°` seeker clamp & target jumping** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `PhysicalChaffPatch.cs`):
+  - Added `SeekerKinematicsMath.ShouldResetUnlockedLookToBoresight` so unlocked, non-coasting RF seekers reset `ActiveLookDirWorld` to boresight (`0°`, matching vanilla `ActiveRadarSeeker.cs:96`) whenever `AimPointGeoPosition` is behind the beam or outside gimbal instead of Slerp-clamping sideways at `±45°` away from targets ahead.
+  - Updated `DropCountermeasureAndCheckAbort` so ARH missiles surviving a chaff pass reset `AimPointGeoPosition` / `_currentKnownTargetPosition` straight ahead along boresight (`+500 m`, zero-cheat) rather than leaving it behind on the passed chaff cloud.
+- **Recalibrated passive ship chaff vs. `EarlyMonopulsePd` (Harpoon A/C) & vessel RCS scale** (`ChaffPhysicsMath.cs`):
+  - Raised `MapSeaPowerVesselRcsToPhysicalSqm` baseline from `2,500 × (base/100)^0.43` (`sqrt` bow) to `3,600 × (base/100)^0.37` (`^0.42` bow; keeping `RfCountermeasureCatalog` `2,200–7,500 m²` untouched so `SPEAR.Radar` clutter stays unchanged), tightened `EarlyMonopulsePd` `LeadingEdgeRejection` (`0.56 → 0.46`) and `ModernMonopulsePd` (`0.38 → 0.36`), tightened ahead/abeam passive ship chaff multiplier (`1.25 → 1.12`), and trimmed EW pull triple-dip (`targetSnrFactor` `0.25 → 0.20`, discrimination lift `0.45 → 0.30`, `ewCaptureBoost` `0.15 → 0.10`).
+  - Eliminates the single-cloud `18/20` Harpoon A/C spoof rate on bow-on/quartering frigates (e.g. `Krivak` / `Alvand` with `all_ship_chaff` + `Start_ECM`) while keeping `ConicalScan` vulnerable to passive chaff and `Nulka` / active RF repeaters effective across all ship classes.
+- **Refreshed `SPEAR.default.bin` payload (`0.26.0.0` → `0.27.3.0`)** so Steam `default`-branch (`0.9.3-261116`) players receive the `0.27.x` ship-chaff, floating-wreck, and post-chaff scan fixes.
+
+## 0.27.2.0 — Floating Surface Wreck RF Tracking & EW Dead-Target Decay (`Fixes #55`)
+
+- **Fixed `SPEAR.EW` `LockBreakCoast` permanent freeze when a target becomes `IsDestroyed` before the coast timer expires** (`TerminalEwMath.cs`, `EwTerminalState.cs`, `TerminalMissileJammingPatch.cs`):
+  - Added `TerminalEwMath.StepInactiveJammerTerminalDecay` and wired it into `RunContinuousTerminalDefense` for both inactive-jammer and `currentTarget == null || currentTarget.IsDestroyed` ticks so `LockBreakCoast` always expires (`now >= LockBreakUntilTime || rangeNmi <= 1.25f`) and `GateWalking` tapers cleanly back to zero offset while preserving any already-triggered `SoftKilledWideMiss`.
+  - Added a belt-and-suspenders `LockBreakUntilTime` expiry check in `ApplyTerminalAimpointModification` so frozen coast aimpoints can never outlive their timer, and allowed `SoftKilledWideMiss` passed-target latching against floating surface wrecks.
+- **Kept non-ATR ARH/RF seekers homing on burning floating surface wrecks until submerged, while enabling ATR sinking-wreck rejection on LRASM** (`SeekerKinematicsMath.cs`, `SeekerKinematicsPatch.cs`, `SeekerLifecycleAndUiPatch.cs`, `SeekerStateManager.cs`, `PhysicalChaffPatch.cs`, `DynamicRcsManager.cs`):
+  - Added `SeekerKinematicsMath.IsFloatingSurfaceWreck` and `IsRadarTrackableTarget` so destroyed vessels/surfaced submarines remain radar-trackable while still controlled and above the waterline (`!isSubmerged()`), while submerged wrecks (`y < -0.15f`), despawned units (`!_hasControl`), and destroyed airborne targets are rejected immediately (preventing infinite INS coast loiter).
+  - Added `ActiveRadarSeekerFloatingWreckContactPatch` and bounded `SeekerStateManager.FloatingWrecks` registry (`MaxFloatingWrecks = 32`, registered on `ObjectBase.setDestroyedFlag`, pruned on `!_hasControl || isSubmerged()`) so active RF seekers continue seeing floating hulls even when third-party mods such as `PLA & PLAN & PLAAF AEP` (`SubAmmunitionMod.EsmDeadObjectPatch`, Workshop `3789188689`) evict `IsDestroyed` ships from `ObjectsManager._listOfAllObjects` and short-circuit `UnitSensorCache.UnitsHaveDirectlLOS` to `false`. Restored wrecks still run the vanilla layer-10 terrain raycast (`heightOffset = 0.0453571f`, mask `1024`).
+  - Updated `ApplyBolOrSwarmSelection` to include floating wrecks with `isSinking = obj.IsDestroyed || (obj.Compartments != null && obj.Compartments._isSinking)` so conventional BOL AShMs continue homing into burning wrecks while `LRASM` (`HasCollaborativeSwarm`) can now break sticky lock and switch onto intact ships even when a burning wreck has higher fire-boosted RCS.
+  - Updated `DynamicRcsManager.RecomputeVesselProfile` so uncached floating wrecks still receive damaged/burning vessel RCS profiles.
+- **Added throttled verbose per-missile diagnostics** (`PhysicalChaffPatch.cs`, `TerminalMissileJammingPatch.cs`):
+  - Gated behind existing `SeekerConfig.VerboseLogging` (`CENTROID PULL` / `CENTROID CLEAR`) and `EwConfig.VerboseLogging` (`GATE WALK` / `LOCK-BREAK COAST`), zero allocation when disabled.
+
+## 0.27.1.0 — Missile-vs-Ship Balance & Bug Fix Suite (`Fixes #52`)
+
+- **RF passive ship chaff & Nulka recalibrated to Sea Power's logarithmic vessel RCS ladder** (`SPEAR.Core`, `SPEAR.Seeker`, `SPEAR.Game`):
+  - Added `ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm` so ship chaff (`2,200–7,500 m²`, keeping `RadarChaffMath` clutter attenuation untouched) and Nulka compete on a consistent physical X-band scale across `Meager (50)`, `Medium (100)`, `SemiLarge (1,000)`, `Large (10,000)`, and `VeryLarge (100,000)` ships, with `sqrt` bow-aspect compression on physical RCS.
+  - Lowered passive chaff decay floor (`8% → 2%`), raised ship `minMaintain` (`200 → 350 m²`), tightened `EarlyMonopulsePd` leading-edge rejection (`0.72 → 0.56`), capped terminal `1/R^4` `rangeWeightRatio` (`[0.65, 1.05]` for surface ships, `[0.50, 1.20]` airborne), added deterministic per-missile glint dispersion (`[0.72, 1.28]` keyed by `missileUid`) to eliminate `0/20` vs `20/20` salvo cliffs without multi-cloud rerolls, added `+0.8 dB` (`1.20×`) break-lock hysteresis for separated passive ship chaff (active RF repeaters & airborne targets keep `1.00×`), tightened EW stacking & pre-terminal DECM floors (`0.22 / 0.16 / 0.10 / 0.05`), and expanded passed-chaff ring buffer (`4 → 8` slots).
+  - Scaled Nulka / active RF repeaters (`2,500–95,000 m²`, ADAP `3,200–110,000 m²`) from mapped physical host RCS instead of a `12,000 m²` frigate-towering floor / `45,000 m²` carrier-shortfall cap.
+  - Wired built-in `AntiCountermeasuresBonus` into RF `ChaffRejectionScale` (external overrides still take precedence) and honored explicit `AntiCountermeasuresBonus >= 0.999` immunity for visually tracked MCLOS weapons (`wp_as-7`, `usn_agm-12b`).
+- **Ship IR decoys & IIR template matching recalibrated** (`SPEAR.Core`):
+  - Scaled `ShipIrDecoy` (`0.85–1.15`, `12 s` sustain) and `ShipMultiSpectralDecoy` (`1.45–2.05`, `18 s` sustain) onto `EvaluateVessel`'s `0.39–0.98` thermal output scale.
+  - Replaced linear multi-decoy summing with sublinear combining (`best + 0.35 × rest`) and added 2D spatial/imaging template rejection (`0.22×` on `ImagingIirAsuwLand`, `0.65×` on `DualBandIir`) for ship decoys.
+- **Fixed `SPEAR.EW` dual-mode ARM exemption bug** (`EwTableDatabase.cs`, `EwTerminalState.cs`, `DirectionalJammingPatch.GetSensorRangePrefix`):
+  - Restricted `SecondaryPassiveRadarGuidanceType=Full` ARM exemptions to known broadband ARM families (`AGM-88E/G`, `SiAW`, `Kh-31PD`, `LD-10`, etc.), restoring terminal RGPO/wide-miss jamming, Sloppy HOJ, and automated EW pod targeting on 60 affected ARH/SARH missiles (including vanilla `usn_rgm-109b`, `usn_ugm-109b`, `wp_ss-n-12`, `wp_ss-n-19`, `wp_ss-n-22`, `wp_ss-n-22b`).
+- **Fixed `SPEAR.RCS` fallback vessel stealth auto-tiering** (`RcsBandMath.cs`, `DynamicRcsManager.cs`):
+  - Added `RcsBandMath.ClassifyFallbackVesselStealthTier` so uncurated `Medium` (`100 m²`) Cold War frigates like Alvand (`1,540 t`) default to `Conventional` (`0.22` bow ratio) instead of Zumwalt-tier `Stealth` (`0.14` bow ratio).
 
 ## 0.27.0.0 — Radar Frequency-Band RCS Scaling & F10 Menu Placement (`Closes #48`, PR #50)
 

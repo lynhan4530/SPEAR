@@ -19,6 +19,17 @@ Add RCS design notes, reference files, and test reports directly to this folder.
 - `RadarEvalContext.EvalBand` is cleared on `Depth == 0` in `Finalizer` so no radar band leaks across sweeps.
 - **F10 menu placement:** `PillarMenu.cs` draws the **SPEAR** button at Row 3 Col 5 (`495, 120`) in `DM.MenuWindow` — empty on both `default` (`0.9.3`) and `stable`.
 
+## Submodel-Only Drop Tanks (`[stable]` Beta, `#51`)
+
+- Pure gating & default constants live in `src/SPEAR.Core/SubmodelTankRcsHelper.cs` (matching `RcsTables` Drop Tank defaults: `0.35` nose / `1.25` broadside / `0.20` pylon floor).
+- `StoreCatalogResolver.ResolveSubmodelTank(string)` resolves tank submodels under an isolated `submodel_tank:` cache key (respecting `RcsTables` CSV overrides first).
+- `DynamicRcsManager.RecomputeUnitProfile` counts active, unhidden parts from `AircraftParameters._shownTankParts` **only** when:
+  - `!unit._fuelTanksDropped`
+  - `!hasHardpointFuelTank` (vanilla `StoreDrag.LoadoutParts` inserts tank nodes into `_shownTankParts` *before* checking `TankStoreMeshes`, so checking hardpoint tanks prevents double-counting aircraft like `usn_f-14a`, `usn_f-4j`, `usn_ea-6b`, `usn_a-6e`, and `usn_s-3a`)
+  - part name does not contain `"pylon"` (excludes bare pylon submodels like `Fueltanks_Pylons` from matching the `"fueltank"` rule)
+- `LifecycleAndStoresPatches` hooks `ObjectBase.DropFueltanks(bool)` and `ObjectBase.LoadDropTankState(IniHandler, string)` (the only two callers of `AircraftParameters.JettisonTankParts()` in `0.9.3-261216b`) to recompute and clear external-store RCS immediately on jettison or save reload.
+- Targets `[stable]` beta (`SPEAR.stable.bin`) only; `release/default-0.9.3` is not rebuilt for this beta-only feature.
+
 ## Standalone documentation
 
 Snapshot from [SP_DynamicRCS](Standalone/) on 2026-12-12. Build instructions and links to source files may depend on the original checkout.

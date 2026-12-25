@@ -1,48 +1,34 @@
 #nullable disable
 using System;
-using System.Collections.Generic;
 using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
 using DynamicEwMod.State;
 using SeaPower;
 using SPEAR.Core;
-using SPEAR.Game;
 using UnityEngine;
 
 namespace DynamicEwMod.UI
 {
-    internal sealed class Ew3DProfileWindow : MonoBehaviour
+    /// <summary>
+    /// Software rasterizer and geometry calculator for the 3D EW elevation profile.
+    /// Produces a 620x188 Texture2D alongside anti-overlap label placement data and
+    /// 3-cell summary telemetry without any IMGUI or Noesis dependencies.
+    /// </summary>
+    internal sealed class Ew3DProfileRenderer : IDisposable
     {
-        private const int WindowId = OverlayWindowIds.Ew3DProfile;
-        private const int CanvasW = 620;
-        private const int CanvasH = 188;
-        private const int PlotLeft = 46;
-        private const int PlotRight = CanvasW - 18;
-        private const int PlotBottom = 26; // Texture2D y=0 is bottom
-        private const int PlotTop = CanvasH - 14;
-        private const int XZero = PlotRight - 14;
-        private const int PlotSpanX = PlotRight - PlotLeft - 24;
+        internal const int CanvasW = 620;
+        internal const int CanvasH = 188;
+        internal const int PlotLeft = 46;
+        internal const int PlotRight = CanvasW - 18;
+        internal const int PlotBottom = 26; // Texture2D y=0 is bottom
+        internal const int PlotTop = CanvasH - 14;
+        internal const int XZero = PlotRight - 14;
+        internal const int PlotSpanX = PlotRight - PlotLeft - 24;
+        internal const int MaxLabels = 4;
+
         private const int ElevSampleCount = 129; // 0.0° .. 64.0° at 0.5° step
         private const float ElevStepDeg = 0.5f;
         private const float RadToDeg = 57.29578f;
-
-        private static bool _isOpen;
-        private static int _bringToFrontFrames;
-
-        internal static bool IsOpen
-        {
-            get => _isOpen;
-            set
-            {
-                if (_isOpen == value)
-                    return;
-                _isOpen = value;
-                if (_isOpen)
-                    _bringToFrontFrames = 2;
-                else
-                    SpearOverlayUi.UnregisterWindow(WindowId);
-            }
-        }
 
         private struct EnemyPoint
         {
@@ -54,7 +40,7 @@ namespace DynamicEwMod.UI
             internal int StyleKind; // 0=solid, 1=dashed, 2=dotted
         }
 
-        private struct LabelPlacement
+        internal struct LabelPlacement
         {
             internal bool Active;
             internal float TexX;
@@ -66,8 +52,28 @@ namespace DynamicEwMod.UI
             internal bool IsOwnUnit;
         }
 
-        private Rect _windowRect = new Rect(64f, 110f, 648f, 332f);
-        internal Rect Bounds { get => _windowRect; set => _windowRect = value; }
+        // Pre-allocated palette colors (zero per-frame allocations)
+        internal static readonly Color32 ColBg = new Color32(20, 22, 26, 255);
+        internal static readonly Color32 ColSeaFill = new Color32(24, 52, 76, 255);
+        internal static readonly Color32 ColSeaLine = new Color32(56, 189, 248, 220);
+        internal static readonly Color32 ColGrid = new Color32(44, 49, 57, 255);
+        internal static readonly Color32 ColTextMuted = new Color32(146, 152, 162, 255);
+        internal static readonly Color32 ColTextLight = new Color32(228, 231, 236, 255);
+        internal static readonly Color32 ColCyan = new Color32(56, 189, 248, 255);
+        internal static readonly Color32 ColGreen = new Color32(34, 197, 94, 255);
+        internal static readonly Color32 ColAmber = new Color32(216, 166, 77, 255);
+        internal static readonly Color32 ColRed = new Color32(239, 68, 68, 255);
+        internal static readonly Color32 ColPurple = new Color32(168, 85, 247, 255);
+        internal static readonly Color32 ColMagenta = new Color32(217, 70, 239, 255);
+        internal static readonly Color32 ColLeader = new Color32(115, 122, 134, 200);
+        internal static readonly Color32 ColHorizonFill = new Color32(10, 18, 29, 175);
+        internal static readonly Color32 ColHorizonLine = new Color32(100, 152, 198, 225);
+        internal static readonly Color32 ColRadarFill = new Color32(56, 189, 248, 38);
+        internal static readonly Color32 ColRadarEdge = new Color32(56, 189, 248, 220);
+        internal static readonly Color32 ColRadarClearArc = new Color32(56, 189, 248, 95);
+        internal static readonly Color32 ColNotchFill = new Color32(239, 68, 68, 46);
+        internal static readonly Color32 ColNotchEdge = new Color32(245, 130, 65, 225);
+
         private Texture2D _tex;
         private Color32[] _pixels;
         private Color32[] _basePixels;
@@ -75,18 +81,15 @@ namespace DynamicEwMod.UI
         private readonly EwUnitStateManager.IncomingJammerSnapshot[] _jamSnaps = new EwUnitStateManager.IncomingJammerSnapshot[3];
         private readonly float[] _elevRangeNm = new float[ElevSampleCount];
         private readonly EnemyPoint[] _points = new EnemyPoint[3];
-        private readonly LabelPlacement[] _labels = new LabelPlacement[4];
+        private readonly LabelPlacement[] _labels = new LabelPlacement[MaxLabels];
+
         private int _pointCount;
         private int _labelCount;
-
-        private double _lastRefreshUnscaled = -10.0;
-        private int _lastUnitId;
         private float _axisMaxNm = 40f;
         private float _axisMaxFt = 40000f;
         private bool _isAircraftMode;
         private bool _autoRangeScale = true;
         private float _manualRangeNm = 160f;
-        private bool _forceRedraw;
         private bool _isPlayerUnit = true;
         private bool _hasHorizonLabel;
         private float _horizonLabelTexX;
@@ -99,115 +102,47 @@ namespace DynamicEwMod.UI
         private string _cell2Val = "None";
         private string _cell3Lbl = "3D Geometry";
         private string _cell3Val = "Nominal";
-        private Color _cell1Col = new Color(0.85f, 0.87f, 0.90f);
-        private Color _cell2Col = new Color(0.22f, 0.74f, 0.97f);
-        private Color _cell3Col = new Color(0.13f, 0.77f, 0.37f);
+        private Color32 _cell1Col = ColTextLight;
+        private Color32 _cell2Col = ColCyan;
+        private Color32 _cell3Col = ColGreen;
 
-        private GUIStyle _lblTiny;
-        private GUIStyle _lblTinyBold;
-        private GUIStyle _lblBadge;
+        internal Texture2D Texture => _tex;
+        internal LabelPlacement[] Labels => _labels;
+        internal int LabelCount => _labelCount;
+        internal bool HasHorizonLabel => _hasHorizonLabel;
+        internal float HorizonLabelX => _horizonLabelTexX;
+        internal float HorizonLabelY => _horizonLabelTexY;
+        internal float AxisMaxNm => _axisMaxNm;
+        internal float AxisMaxFt => _axisMaxFt;
+        internal bool IsPlayerUnit => _isPlayerUnit;
+        internal bool IsAircraftMode => _isAircraftMode;
+        internal string BadgeText => _badgeText;
 
-        // Pre-allocated palette colors (zero per-frame allocations)
-        private static readonly Color32 ColBg = new Color32(20, 22, 26, 255);
-        private static readonly Color32 ColSeaFill = new Color32(24, 52, 76, 255);
-        private static readonly Color32 ColSeaLine = new Color32(56, 189, 248, 220);
-        private static readonly Color32 ColGrid = new Color32(44, 49, 57, 255);
-        private static readonly Color32 ColTextMuted = new Color32(146, 152, 162, 255);
-        private static readonly Color32 ColTextLight = new Color32(228, 231, 236, 255);
-        private static readonly Color32 ColCyan = new Color32(56, 189, 248, 255);
-        private static readonly Color32 ColGreen = new Color32(34, 197, 94, 255);
-        private static readonly Color32 ColAmber = new Color32(216, 166, 77, 255);
-        private static readonly Color32 ColRed = new Color32(239, 68, 68, 255);
-        private static readonly Color32 ColPurple = new Color32(168, 85, 247, 255);
-        private static readonly Color32 ColMagenta = new Color32(217, 70, 239, 255);
-        private static readonly Color32 ColLeader = new Color32(115, 122, 134, 200);
-        private static readonly Color32 ColHorizonFill = new Color32(10, 18, 29, 175);
-        private static readonly Color32 ColHorizonLine = new Color32(100, 152, 198, 225);
-        private static readonly Color32 ColRadarFill = new Color32(56, 189, 248, 38);
-        private static readonly Color32 ColRadarEdge = new Color32(56, 189, 248, 220);
-        private static readonly Color32 ColRadarClearArc = new Color32(56, 189, 248, 95);
-        private static readonly Color32 ColNotchFill = new Color32(239, 68, 68, 46);
-        private static readonly Color32 ColNotchEdge = new Color32(245, 130, 65, 225);
-
-        private void OnDisable()
+        internal bool AutoRangeScale
         {
-            SpearOverlayUi.UnregisterWindow(WindowId);
+            get => _autoRangeScale;
+            set => _autoRangeScale = value;
         }
 
-        private void OnDestroy()
+        internal float ManualRangeNm
         {
-            SpearOverlayUi.UnregisterWindow(WindowId);
-            IsOpen = false;
-            if (_tex != null)
-            {
-                Destroy(_tex);
-                _tex = null;
-            }
+            get => _manualRangeNm;
+            set => _manualRangeNm = Mathf.Clamp(value, 25f, 300f);
         }
 
-        internal void RenderWindow()
-        {
-            if (!IsOpen)
-            {
-                SpearOverlayUi.UnregisterWindow(WindowId);
-                return;
-            }
+        internal string Cell1Label => _cell1Lbl;
+        internal string Cell1Value => _cell1Val;
+        internal Color32 Cell1Color => _cell1Col;
 
-            if (EwGuiStyles.ShouldHideGui(respectHudHidden: true, out bool leftMission))
-            {
-                if (leftMission)
-                    IsOpen = false;
-                SpearOverlayUi.UnregisterWindow(WindowId);
-                return;
-            }
+        internal string Cell2Label => _cell2Lbl;
+        internal string Cell2Value => _cell2Val;
+        internal Color32 Cell2Color => _cell2Col;
 
-            EwGuiStyles.EnsureInitialized();
-            EnsureStyles();
-            EnsureCanvas();
+        internal string Cell3Label => _cell3Lbl;
+        internal string Cell3Value => _cell3Val;
+        internal Color32 Cell3Color => _cell3Col;
 
-            ObjectBase sel = GetSelectedUnit();
-            int selId = (sel != null && !sel.IsDestroyed) ? sel.UniqueID : 0;
-            double unscaledNow = Time.unscaledTimeAsDouble;
-            if (_forceRedraw || selId != _lastUnitId || unscaledNow - _lastRefreshUnscaled >= 0.25 || unscaledNow < _lastRefreshUnscaled)
-            {
-                _forceRedraw = false;
-                _lastUnitId = selId;
-                _lastRefreshUnscaled = unscaledNow;
-                RebuildPlot(sel);
-            }
-
-            _windowRect = GUI.Window(WindowId, _windowRect, DrawWindow, string.Empty, GUIStyle.none);
-            SpearOverlayUi.ApplyBringToFront(WindowId, ref _bringToFrontFrames);
-            SpearOverlayUi.RegisterWindow(WindowId, _windowRect);
-        }
-
-        private void EnsureStyles()
-        {
-            if (_lblTiny != null)
-                return;
-
-            _lblTiny = new GUIStyle(EwGuiStyles.LabelMuted)
-            {
-                fontSize = 10,
-                clipping = TextClipping.Overflow,
-                wordWrap = false
-            };
-            _lblTinyBold = new GUIStyle(EwGuiStyles.LabelText)
-            {
-                fontSize = 10,
-                fontStyle = FontStyle.Bold,
-                clipping = TextClipping.Overflow,
-                wordWrap = false
-            };
-            _lblBadge = new GUIStyle(EwGuiStyles.LabelMuted)
-            {
-                fontSize = 11,
-                clipping = TextClipping.Clip,
-                wordWrap = false
-            };
-        }
-
-        private void EnsureCanvas()
+        internal void EnsureCanvas()
         {
             if (_tex != null)
                 return;
@@ -237,7 +172,7 @@ namespace DynamicEwMod.UI
             // Range vertical gridlines (4 divisions)
             for (int r = 0; r <= 4; r++)
             {
-                int gx = PlotRight - 14 - (int)((PlotRight - PlotLeft - 24) * (r / 4f));
+                int gx = XZero - (int)(PlotSpanX * (r / 4f));
                 DrawLineRaw(_basePixels, gx, PlotBottom, gx, PlotTop, ColGrid, 2);
             }
 
@@ -246,149 +181,37 @@ namespace DynamicEwMod.UI
             _tex.Apply(false);
         }
 
-        private void DrawWindow(int id)
+        internal void Rebuild(ObjectBase unit)
         {
-            GUI.Box(new Rect(0f, 0f, _windowRect.width, _windowRect.height), GUIContent.none, EwGuiStyles.BoxPanel);
-            EwGuiStyles.DrawBorder(new Rect(0f, 0f, _windowRect.width, _windowRect.height));
+            EnsureCanvas();
 
-            // Header bar
-            GUI.DrawTexture(new Rect(1f, 1f, _windowRect.width - 2f, 26f), EwGuiStyles.TexHeaderBg);
-            GUI.Label(new Rect(10f, 3f, 195f, 22f), "3D EW Elevation Profile", EwGuiStyles.LabelHeader);
-            GUI.Label(new Rect(206f, 4f, _windowRect.width - 242f, 20f), _badgeText, _lblBadge);
-
-            if (GUI.Button(new Rect(_windowRect.width - 26f, 4f, 20f, 18f), "×", EwGuiStyles.BtnNormal))
-            {
-                IsOpen = false;
-                EwUnitStateManager.NotifyMapOverlayChanged();
-            }
-
-            // Pixel plot canvas
-            Rect canvasRect = new Rect(14f, 32f, CanvasW, CanvasH);
-            GUI.DrawTexture(canvasRect, _tex);
-            EwGuiStyles.DrawBorder(canvasRect);
-
-            // Axis & side labels (IMGUI top-down Y = canvasRect.y + (CanvasH - 1 - texY))
-            if (_isPlayerUnit)
-            {
-                DrawCanvasText(canvasRect, 4f, PlotTop - 2, "ENEMY", ColRed, alignRight: false, bold: true);
-                DrawCanvasText(canvasRect, PlotRight - 4f, PlotTop - 2, "FRIENDLY", ColCyan, alignRight: true, bold: true);
-            }
-            else
-            {
-                DrawCanvasText(canvasRect, 4f, PlotTop - 2, "OPPOSING", ColCyan, alignRight: false, bold: true);
-                DrawCanvasText(canvasRect, PlotRight - 4f, PlotTop - 2, "SELECTED", ColRed, alignRight: true, bold: true);
-            }
-
-            for (int g = 0; g <= 4; g++)
-            {
-                int texY = PlotBottom + (int)((PlotTop - PlotBottom) * (g / 4f));
-                string altLbl = g == 0 ? "Sea" : $"{(_axisMaxFt * (g / 4f)) / 1000f:0}k";
-                DrawCanvasText(canvasRect, PlotLeft - 5f, texY + 6f, altLbl, ColTextMuted, alignRight: true, bold: false);
-            }
-
-            for (int r = 0; r <= 4; r++)
-            {
-                int texX = XZero - (int)(PlotSpanX * (r / 4f));
-                string nmLbl = $"{(_axisMaxNm * (r / 4f)):0} nm";
-                DrawCanvasText(canvasRect, texX - 16f, PlotBottom - 5f, nmLbl, ColTextMuted, alignRight: false, bold: false);
-            }
-
-            if (_hasHorizonLabel)
-            {
-                DrawCanvasText(canvasRect, _horizonLabelTexX, _horizonLabelTexY, "Radar Horizon (4/3 Earth)", ColHorizonLine, alignRight: false, bold: false);
-            }
-
-            // Dynamic anti-overlap entity labels
-            for (int i = 0; i < _labelCount; i++)
-            {
-                LabelPlacement lp = _labels[i];
-                if (!lp.Active)
-                    continue;
-
-                DrawCanvasText(canvasRect, lp.TexX, lp.TexY, lp.Text, lp.TextColor, lp.AlignRight, bold: true);
-            }
-
-            // Range Zoom control bar
-            float barY = canvasRect.yMax + 6f;
-            GUIStyle autoStyle = _autoRangeScale ? EwGuiStyles.BtnActiveAmber : EwGuiStyles.BtnNormal;
-            if (GUI.Button(new Rect(14f, barY, 50f, 20f), "Auto", autoStyle))
-            {
-                _autoRangeScale = true;
-                _forceRedraw = true;
-            }
-            GUI.Label(new Rect(70f, barY + 2f, 44f, 18f), "Range:", _lblTiny);
-            float newSlider = GUI.HorizontalSlider(new Rect(116f, barY + 4f, 382f, 16f), _manualRangeNm, 25f, 300f);
-            float snapped = Mathf.Round(newSlider / 5f) * 5f;
-            if (Mathf.Abs(snapped - _manualRangeNm) >= 1f)
-            {
-                _autoRangeScale = false;
-                _manualRangeNm = Mathf.Clamp(snapped, 25f, 300f);
-                _forceRedraw = true;
-            }
-            string scaleLbl = _autoRangeScale ? $"Auto ({_axisMaxNm:0} nm)" : $"Manual: {_axisMaxNm:0} nm";
-            GUI.Label(new Rect(504f, barY + 2f, 130f, 18f), scaleLbl, _lblTiny);
-
-            // Bottom 3-cell summary strip
-            float stripY = barY + 26f;
-            float cellW = (_windowRect.width - 28f) / 3f;
-            DrawSummaryCell(new Rect(14f, stripY, cellW - 4f, 62f), _cell1Lbl, _cell1Val, _cell1Col);
-            DrawSummaryCell(new Rect(14f + cellW, stripY, cellW - 4f, 62f), _cell2Lbl, _cell2Val, _cell2Col);
-            DrawSummaryCell(new Rect(14f + cellW * 2f, stripY, cellW, 62f), _cell3Lbl, _cell3Val, _cell3Col);
-
-            GUI.DragWindow(new Rect(0f, 0f, _windowRect.width - 30f, 28f));
-        }
-
-        private void DrawSummaryCell(Rect r, string label, string value, Color valCol)
-        {
-            GUI.DrawTexture(r, EwGuiStyles.TexHeaderBg);
-            EwGuiStyles.DrawBorder(r);
-            GUI.Label(new Rect(r.x + 8f, r.y + 6f, r.width - 16f, 18f), label, _lblTiny);
-            Color prev = GUI.color;
-            GUI.color = valCol;
-            GUI.Label(new Rect(r.x + 8f, r.y + 26f, r.width - 16f, 24f), value, EwGuiStyles.LabelText);
-            GUI.color = prev;
-        }
-
-        private void DrawCanvasText(Rect canvasRect, float texX, float texY, string text, Color32 col, bool alignRight, bool bold)
-        {
-            GUIStyle st = bold ? _lblTinyBold : _lblTiny;
-            float guiY = canvasRect.y + (CanvasH - 1 - texY);
-            Color prev = GUI.color;
-            GUI.color = col;
-            if (alignRight)
-            {
-                st.alignment = TextAnchor.UpperRight;
-                GUI.Label(new Rect(canvasRect.x + texX - 180f, guiY, 180f, 16f), text, st);
-            }
-            else
-            {
-                st.alignment = TextAnchor.UpperLeft;
-                GUI.Label(new Rect(canvasRect.x + texX, guiY, 220f, 16f), text, st);
-            }
-            st.alignment = TextAnchor.MiddleLeft;
-            GUI.color = prev;
-        }
-
-        private void RebuildPlot(ObjectBase unit)
-        {
             Array.Copy(_basePixels, _pixels, _pixels.Length);
             _pointCount = 0;
             _labelCount = 0;
             _hasHorizonLabel = false;
 
-            if (unit == null || unit.IsDestroyed)
+            // Friendly-only gate: never inspect or render enemy equipment/private state.
+            if (unit == null || unit.IsDestroyed || !unit.IsPlayerObject)
             {
+                _axisMaxNm = _autoRangeScale ? 40f : Mathf.Clamp(_manualRangeNm, 25f, 300f);
                 _isPlayerUnit = true;
+                _isAircraftMode = false;
                 _badgeText = "No Unit Selected";
-                _cell1Lbl = "Status"; _cell1Val = "Select a friendly ship or EW aircraft"; _cell1Col = ColTextMuted;
-                _cell2Lbl = "Coverage"; _cell2Val = "—"; _cell2Col = ColTextMuted;
-                _cell3Lbl = "3D Geometry"; _cell3Val = "—"; _cell3Col = ColTextMuted;
+                _cell1Lbl = "Status";
+                _cell1Val = "Select a friendly ship or EW aircraft";
+                _cell1Col = ColTextMuted;
+                _cell2Lbl = "Coverage";
+                _cell2Val = "—";
+                _cell2Col = ColTextMuted;
+                _cell3Lbl = "3D Geometry";
+                _cell3Val = "—";
+                _cell3Col = ColTextMuted;
                 _tex.SetPixels32(_pixels);
                 _tex.Apply(false);
                 return;
             }
 
-            _isPlayerUnit = unit.IsPlayerObject;
+            _isPlayerUnit = true;
             bool hasOffJam = EwMultiPodAndSurgeManager.IsUnitActivelyOffensivelyJamming(unit);
             bool hasOffHardware = HasOffensiveEcmHardware(unit);
             _isAircraftMode = (unit is Aircraft || unit is Helicopter) && (hasOffJam || hasOffHardware);
@@ -405,6 +228,20 @@ namespace DynamicEwMod.UI
             ResolveLabelOverlapsAndDrawLeaders();
             _tex.SetPixels32(_pixels);
             _tex.Apply(false);
+        }
+
+        public void Dispose()
+        {
+            if (_tex != null)
+            {
+                UnityEngine.Object.Destroy(_tex);
+                _tex = null;
+            }
+            _pixels = null;
+            _basePixels = null;
+            _pointCount = 0;
+            _labelCount = 0;
+            _hasHorizonLabel = false;
         }
 
         private void BuildAircraftPlot(ObjectBase unit)
@@ -550,9 +387,10 @@ namespace DynamicEwMod.UI
                 out float highLoss, out float midLoss, out float seaLoss, _elevRangeNm, ElevStepDeg);
 
             float ownRadarAltM = 22f;
-            if (unit is Aircraft acUnit)
+            if (unit is Aircraft || unit is Helicopter)
             {
-                ownRadarAltM = Math.Max(10f, acUnit.getHeightInFeet() * 0.3048f);
+                // Helicopter derives from ObjectBase rather than Aircraft in Sea Power.
+                ownRadarAltM = Math.Max(10f, unit.getHeightInFeet() * 0.3048f);
             }
             else if (primary != null)
             {
@@ -1044,13 +882,6 @@ namespace DynamicEwMod.UI
                 }
             }
             return best;
-        }
-
-        private static ObjectBase GetSelectedUnit()
-        {
-            var sel = Globals._mainGameViewModel?.SelectedObject?.Value;
-            var unit = (sel as ObjectBase) ?? (sel as Vehicle)?.Object;
-            return unit != null && unit.IsPlayerObject ? unit : null;
         }
 
         // =========================================================================

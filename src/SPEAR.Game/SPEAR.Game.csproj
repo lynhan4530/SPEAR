@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <GameDir Condition="'$(GameDir)' == ''">G:\Program Files (x86)\Steam\steamapps\common\Sea Power</GameDir>
     <ManagedDir>$(GameDir)\Sea Power_Data\Managed</ManagedDir>
+    <SeapowerScriptsDll Condition="'$(SeapowerScriptsDll)' == ''">$(ManagedDir)\Seapower-Scripts.dll</SeapowerScriptsDll>
     <BepInExCore>$(GameDir)\BepInEx\core</BepInExCore>
   </PropertyGroup>
   <ItemGroup>
@@ -28,7 +29,7 @@
     <EmbeddedResource Include="../../data/radar_tables/01_Radar_Profiles.csv" LogicalName="SPEAR.Radar.Data.01_Radar_Profiles.csv" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
-    <Reference Include="Seapower-Scripts" HintPath="$(ManagedDir)\Seapower-Scripts.dll" Private="false" />
+    <Reference Include="Seapower-Scripts" HintPath="$(SeapowerScriptsDll)" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(ManagedDir)\UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="UnityEngine.AudioModule" HintPath="$(ManagedDir)\UnityEngine.AudioModule.dll" Private="false" />

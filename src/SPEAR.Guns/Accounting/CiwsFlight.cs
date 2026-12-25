@@ -18,6 +18,7 @@ namespace SPEAR.Guns
         internal float Observed, HeldDraw;
         internal bool Active => _count != 0 && !Overflow;
         internal bool Due(double now) => Active && now >= _bursts[_head].Due;
+        internal bool Arrived(long tick) => _lastArrival == tick;
         internal bool Overflow { get; private set; }
 
         internal bool Pending(object target) => _count != 0 && ReferenceEquals(target, _target);

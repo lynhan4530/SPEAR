@@ -134,7 +134,6 @@ namespace EwCalibrationTest
             Check37_RacetrackDriftCornerSyncAndApplyStart();
             Check38_PassiveIntercepts();
             Check39_ReceiverProfiles();
-            Check40_WindowPlacement();
             Check41_ElintJournal();
             Check42_OffensiveEcmEmconStandby();
             Check43_ArmGenerationClassification();
@@ -156,9 +155,60 @@ namespace EwCalibrationTest
             Check59_AutoEwZeroGc();
             CheckEwAudit();
             CheckWarningOverhaul();
+            CheckInactiveJammerTerminalDecay();
+            CheckAshmTerminalAuditRegression();
+            EwDrawerStateTests.RunAll();
 
             Console.WriteLine(_failures == 0 ? "ALL CHECKS PASSED." : $"FAILED: {_failures} check(s) failed.");
             return _failures == 0 ? 0 : 1;
+        }
+
+        private static void CheckInactiveJammerTerminalDecay()
+        {
+            // 1. LockBreakCoast stays active while before expiry AND outside 1.25 nm, while decaying pull.
+            var stage = TerminalSoftKillStage.LockBreakCoast;
+            float pull = 0.60f;
+            float offset = 0.04f;
+            bool hasFrozen = true;
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 100.5, lockBreakUntilSeconds: 101.5, rangeNmi: 1.80f, dtSeconds: 0.5f);
+            Assert(stage == TerminalSoftKillStage.LockBreakCoast && hasFrozen && Math.Abs(pull - 0.40f) < 1e-4f,
+                "InactiveJammer.HoldCoast", $"stage={stage}, hasFrozen={hasFrozen}, pull={pull:F2}");
+
+            // 2. LockBreakCoast expires on range <= 1.25 nm even before timer, clears frozen pos, transitions to GateWalking.
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 100.6, lockBreakUntilSeconds: 101.5, rangeNmi: 1.20f, dtSeconds: 0.1f);
+            Assert(stage == TerminalSoftKillStage.GateWalking && !hasFrozen && pull > 0.10f,
+                "InactiveJammer.RangeExpire", $"stage={stage}, hasFrozen={hasFrozen}, pull={pull:F2}");
+
+            // 3. GateWalking decays pull and tapers offset to exact zero -> None.
+            for (int i = 0; i < 20; i++)
+            {
+                TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                    nowSeconds: 101.0 + i * 0.1, lockBreakUntilSeconds: 101.5, rangeNmi: 1.10f, dtSeconds: 0.1f);
+            }
+            Assert(stage == TerminalSoftKillStage.None && pull == 0f && offset == 0f && !hasFrozen,
+                "InactiveJammer.DecayToNone", $"stage={stage}, pull={pull:F2}, offset={offset:F3}");
+
+            // 4. LockBreakCoast expires on now >= lockBreakUntil even outside 1.25 nm (e.g. dead target at 2.0 nm).
+            stage = TerminalSoftKillStage.LockBreakCoast;
+            pull = 0.20f;
+            offset = 0.03f;
+            hasFrozen = true;
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 102.0, lockBreakUntilSeconds: 101.5, rangeNmi: 2.00f, dtSeconds: 0.4f);
+            Assert(stage == TerminalSoftKillStage.None && !hasFrozen && offset == 0f,
+                "InactiveJammer.TimeExpireToNone", $"stage={stage}, hasFrozen={hasFrozen}, offset={offset:F3}");
+
+            // 5. SoftKilledWideMiss is NEVER cleared or reverted by inactive-jammer / dead-target decay.
+            stage = TerminalSoftKillStage.SoftKilledWideMiss;
+            pull = 1.0f;
+            offset = 3.5f;
+            hasFrozen = false;
+            TerminalEwMath.StepInactiveJammerTerminalDecay(ref stage, ref pull, ref offset, ref hasFrozen,
+                nowSeconds: 120.0, lockBreakUntilSeconds: 101.5, rangeNmi: 0.50f, dtSeconds: 0.5f);
+            Assert(stage == TerminalSoftKillStage.SoftKilledWideMiss && pull == 1.0f && offset == 3.5f,
+                "InactiveJammer.PreserveWideMiss", $"stage={stage}, pull={pull:F2}, offset={offset:F2}");
         }
 
         private static void Check58_AutoEwCrew()
@@ -249,28 +299,6 @@ namespace EwCalibrationTest
             for (int i = 0; i < 100000; i++) sink += Sample(i);
             long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
             Assert(bytes == 0 && sink > 0, "Check59.AutoEwZeroGC", $"{bytes} bytes in 100,000 reviews");
-        }
-
-        private static void Check40_WindowPlacement()
-        {
-            static bool Fits(float extent, float a, float b, ref float x, ref float y) =>
-                DynamicEwMod.UI.EwWindowLayout.Separate(extent, a, b, ref x, ref y);
-            float x = 80, y = 64;
-            Assert(Fits(1920, 762, 648, ref x, ref y) && x == 80 && y == 854,
-                "ELINT.Wide", "Keep ELINT in place and open Profile beside it");
-            x = 64; y = 80;
-            Assert(Fits(1920, 648, 762, ref x, ref y) && x == 64 && y == 724,
-                "ELINT.Reverse", "Preserve Profile when opened first");
-            Assert(!Fits(1280, 648, 762, ref x, ref y), "ELINT.Narrow", "Request vertical fallback");
-            x = y = 110;
-            Assert(Fits(720, 336, 332, ref x, ref y) && x >= 0 && y >= x + 348 && y + 332 <= 720,
-                "ELINT.Stack", "Stack both windows inside 720p");
-            x = 1000; y = 850;
-            Assert(Fits(1920, 762, 648, ref x, ref y) && x == 1000 && y == 340,
-                "ELINT.Left", "Open Profile to the left near the right edge");
-            x = 0; y = 900;
-            Assert(Fits(1920, 762, 648, ref x, ref y) && x == 0 && y == 900,
-                "ELINT.Manual", "Preserve separated positions");
         }
 
         private static void Check41_ElintJournal()
@@ -407,7 +435,7 @@ namespace EwCalibrationTest
             Assert(second.Fraction == 0, "ESM.Frozen", "Paused mission time gives no progress");
         }
 
-        private static void Assert(bool cond, string label, string detail)
+        internal static void Assert(bool cond, string label, string detail)
         {
             if (cond)
             {
@@ -1936,6 +1964,21 @@ namespace EwCalibrationTest
                 "Check43.NonArm", "Non-ARM missile must classify as None");
             Assert(EwTableDatabase.ClassifyArmGeneration("workshop_unknown_arm", true, hasTargetMemory: false) == ArmGeneration.Gen2InsMemory,
                 "Check43.FallbackIns", "Unknown ARM defaults to Gen 2");
+
+            // Regression (#52): ESM-cued AShMs and SAMs with SecondaryPassive=Full are NOT broadband ARMs
+            // and must remain eligible for terminal RGPO/wide-miss jamming, Sloppy HOJ, and automated EW pods.
+            foreach (string nonArm in new[]
+            {
+                "wp_ss-n-12", "wp_ss-n-19", "wp_ss-n-22", "wp_ss-n-22b",
+                "usn_rgm-109b", "usn_ugm-109b", "rfn_3m55", "plan_yj-62",
+                "usn_aim-120d-3", "plan_pl15"
+            })
+            {
+                Assert(!EwTableDatabase.IsKnownArmOrDualModeName(nonArm),
+                    "Check43.NonArmFullName." + nonArm, $"{nonArm} must not match known ARM/dual-mode families");
+                Assert(EwTableDatabase.ClassifyArmGeneration(nonArm, isAntiRadiation: false, hasFullSecondaryPassive: true) == ArmGeneration.None,
+                    "Check43.NonArmFullGen." + nonArm, $"{nonArm} with SecondaryPassive=Full must classify as None");
+            }
         }
 
         private static void Check44_CounterArmCrewDelaysAndTriage()
@@ -2409,6 +2452,100 @@ CopyFrom=no_such_id");
                 !EwCapabilityBridge.TryGetEcmProfile("tail", out _) &&
                 EwTableDatabase.GetEcmProfile("AN/ALQ-249", false).Architecture == EcmArchitecture.MultiBeamAESA,
                 "C2.Reload", "Restore built-ins, discard INI and replay API");
+        }
+
+        private static void CheckAshmTerminalAuditRegression()
+        {
+            var pAesa = MissileEwProfile.FromTier(SeekerEccmTier.AESA_Imaging);
+            var pModern = MissileEwProfile.FromTier(SeekerEccmTier.ModernMonopulse);
+
+            // 1. ResolveRuntimeAntiJammerBonus: norm ON clamps 222->0.88 & 1.30->0.65; norm OFF preserves raw 222 (jam immune).
+            float norm222 = TerminalEwMath.ResolveRuntimeAntiJammerBonus(222f, in pAesa, normalizeEnabled: true);
+            float norm130 = TerminalEwMath.ResolveRuntimeAntiJammerBonus(1.30f, in pModern, normalizeEnabled: true);
+            float raw222 = TerminalEwMath.ResolveRuntimeAntiJammerBonus(222f, in pAesa, normalizeEnabled: false);
+            float rawNaN = TerminalEwMath.ResolveRuntimeAntiJammerBonus(float.NaN, in pAesa, normalizeEnabled: false);
+            Assert(Math.Abs(norm222 - 0.88f) < 0.001f && Math.Abs(norm130 - 0.65f) < 0.001f,
+                "AshmAudit.NormOnClamps", $"222->{norm222:F2}, 1.30->{norm130:F2}");
+            Assert(Math.Abs(raw222 - 222f) < 0.001f && Math.Abs(rawNaN - pAesa.DefaultAntiJammerBonus) < 0.001f,
+                "AshmAudit.NormOffRaw", $"raw222={raw222:F1}, rawNaN={rawNaN:F2}");
+            Assert(TerminalEwMath.ComputeDeceptionPullRatePerSecond(0.65f, EcmArchitecture.MultiBeamAESA, in pAesa, raw222, 2.5f, 4.8f) == 0f &&
+                   Math.Abs(TerminalEwMath.ComputeSeekerBurnThroughMeters(25000.0, 4000.0, in pAesa, raw222) - 25000f) < 0.1f,
+                "AshmAudit.Raw222JamImmune", "Normalization OFF allows explicit >1.0 test immunity");
+
+            // 2. Active deception paused while in passive HOJ or ARM/dual-mode ARM; resumes on active burn-through.
+            Assert(!TerminalEwMath.ShouldEvaluateActiveDeception(true, false) &&
+                   !TerminalEwMath.ShouldEvaluateActiveDeception(false, true) &&
+                   !TerminalEwMath.ShouldEvaluateActiveDeception(true, true) &&
+                   TerminalEwMath.ShouldEvaluateActiveDeception(false, false),
+                "AshmAudit.PassiveHojPausesRgpo", "Active deception disabled while ARM or in passive HOJ");
+
+            // 3. Mixed-hash side selection & dispersed wide-miss offsets (no alternating twin-rail Y-split).
+            int posCount = 0;
+            int negCount = 0;
+            int alternations = 0;
+            float prevSign = 0f;
+            float minMiss = float.MaxValue;
+            float maxMiss = float.MinValue;
+            for (int uid = 100; uid < 164; uid++)
+            {
+                float s = TerminalEwMath.ComputeWideMissSideSign(uid);
+                if (s > 0f) posCount++; else negCount++;
+                if (prevSign != 0f && s != prevSign) alternations++;
+                prevSign = s;
+
+                float m = TerminalEwMath.ComputeWideMissOffsetMeters(in pAesa, EcmArchitecture.MultiBeamAESA, false, 15f, uid);
+                if (m < minMiss) minMiss = m;
+                if (m > maxMiss) maxMiss = m;
+                Assert(m >= 215f && m <= 440f, "AshmAudit.SurfaceMissBounds", $"uid={uid} m={m:F1}");
+
+                float mAir = TerminalEwMath.ComputeWideMissOffsetMeters(in pModern, EcmArchitecture.Deceptive, true, 25f, uid);
+                Assert(mAir >= 25f * 2.5f + 65f && mAir <= 320f, "AshmAudit.AirMissBounds", $"uid={uid} mAir={mAir:F1}");
+            }
+            Assert(posCount >= 20 && negCount >= 20 && alternations < 55 && (maxMiss - minMiss) > 40f,
+                "AshmAudit.WideMissDispersion", $"pos={posCount}, neg={negCount}, alt={alternations}, range={minMiss:F0}..{maxMiss:F0}m");
+
+            // 4. Slow surface HOJ bearing drift & gradual wide-miss ramp outside 2.2 nmi.
+            Assert(TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(false) == 0.18f &&
+                   TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(true) == 0.95f &&
+                   TerminalEwMath.ComputeWideMissRampDurationSeconds(3.5f) == 3.2f &&
+                   TerminalEwMath.ComputeWideMissRampDurationSeconds(1.8f) == 1.4f,
+                "AshmAudit.HojAndRampTuning", "Slow surface HOJ drift and range-scaled ramp");
+
+            // 5. Salvo saturation scaling for 16, 64, and 256 simultaneous missiles & RJZ-XXX_DECM MultiBeamAESA (6 ch).
+            var rjzDecm = EwTableDatabase.GetEcmProfile("RJZ-XXX_DECM", true);
+            int rjzCap = AirborneAnd3DEwMath.ComputeDecmChannelCapacity(rjzDecm.Architecture, rjzDecm.SimultaneousBands);
+            Assert(rjzDecm.Architecture == EcmArchitecture.MultiBeamAESA && rjzDecm.SimultaneousBands == 3 && rjzCap == 6,
+                "AshmAudit.RjzDecmTier", $"arch={rjzDecm.Architecture}, bands={rjzDecm.SimultaneousBands}, cap={rjzCap}");
+
+            float sat16 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(16, rjzCap);
+            float sat64 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(64, rjzCap);
+            float sat256 = AirborneAnd3DEwMath.ComputeDecmSalvoSaturationFactor(256, rjzCap);
+            Assert(Math.Abs(sat16 - 0.375f) < 0.001f && sat64 < sat16 && sat256 < 0.025f && sat256 < sat64,
+                "AshmAudit.SalvoSaturation256", $"16->{sat16:F3}, 64->{sat64:F3}, 256->{sat256:F4}");
+
+            // 6. Zero-GC hot-path verification (10,000 iterations).
+            for (int i = 0; i < 64; i++)
+            {
+                _ = TerminalEwMath.ResolveRuntimeAntiJammerBonus(0.75f, in pAesa, true);
+                _ = TerminalEwMath.ShouldEvaluateActiveDeception(false, false);
+                _ = TerminalEwMath.ComputeWideMissSideSign(i);
+                _ = TerminalEwMath.ComputeWideMissOffsetMeters(in pAesa, EcmArchitecture.MultiBeamAESA, false, 15f, i);
+                _ = TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(false);
+                _ = TerminalEwMath.ComputeWideMissRampDurationSeconds(3.0f);
+            }
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            double sink = 0.0;
+            for (int i = 0; i < 10000; i++)
+            {
+                sink += TerminalEwMath.ResolveRuntimeAntiJammerBonus(0.75f, in pAesa, true);
+                if (TerminalEwMath.ShouldEvaluateActiveDeception(false, false))
+                    sink += TerminalEwMath.ComputeWideMissSideSign(i);
+                sink += TerminalEwMath.ComputeWideMissOffsetMeters(in pAesa, EcmArchitecture.MultiBeamAESA, false, 15f, i);
+                sink += TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(false);
+                sink += TerminalEwMath.ComputeWideMissRampDurationSeconds(3.0f);
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert(alloc == 0 && sink != 0.0, "AshmAudit.ZeroGc10k", $"allocated={alloc} bytes");
         }
     }
 }

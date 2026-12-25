@@ -190,6 +190,56 @@ namespace DynamicRcsMod.Patches
 
         [HarmonyPatch(
             typeof(ObjectBase),
+            nameof(ObjectBase.DropFueltanks),
+            new Type[] { typeof(bool) })]
+        internal static class DropFueltanksPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(ObjectBase __instance)
+            {
+                try
+                {
+                    bool isAir = __instance is Aircraft || __instance is Helicopter;
+                    if (__instance != null &&
+                        SPEAR.Core.SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAir, __instance._fuelTanksDropped))
+                    {
+                        DynamicRcsManager.RecomputeUnitProfile(__instance);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] DropFueltanksPatch error: {ex.Message}");
+                }
+            }
+        }
+
+        [HarmonyPatch(
+            typeof(ObjectBase),
+            "LoadDropTankState",
+            new Type[] { typeof(IniHandler), typeof(string) })]
+        internal static class LoadDropTankStatePatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(ObjectBase __instance)
+            {
+                try
+                {
+                    bool isAir = __instance is Aircraft || __instance is Helicopter;
+                    if (__instance != null &&
+                        SPEAR.Core.SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAir, __instance._fuelTanksDropped))
+                    {
+                        DynamicRcsManager.RecomputeUnitProfile(__instance);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] LoadDropTankStatePatch error: {ex.Message}");
+                }
+            }
+        }
+
+        [HarmonyPatch(
+            typeof(ObjectBase),
             nameof(ObjectBase.destroyObject),
             new Type[] { typeof(bool), typeof(bool), typeof(TacView.TCEvent) })]
         internal static class DestroyObjectPatch
