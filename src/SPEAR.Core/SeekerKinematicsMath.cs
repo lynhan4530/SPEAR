@@ -22,6 +22,40 @@ namespace SPEAR.Core
         private const float DegToRad = (float)(Math.PI / 180.0);
 
         /// <summary>
+        /// True when a destroyed surface vessel or surfaced submarine is still physically afloat
+        /// above the waterline and controlled in the world (not yet submerged or despawned).
+        /// Legacy non-ATR RF seekers continue receiving full skin RCS returns from floating wrecks.
+        /// </summary>
+        public static bool IsFloatingSurfaceWreck(bool isSurfaceHull, bool isDestroyed, bool hasControl, bool isSubmerged)
+        {
+            return isSurfaceHull && isDestroyed && hasControl && !isSubmerged;
+        }
+
+        /// <summary>
+        /// True when a contact remains physically trackable by an active RF seeker:
+        /// either intact, or a burning/floating surface wreck not yet submerged below the waterline.
+        /// </summary>
+        public static bool IsRadarTrackableTarget(bool isSurfaceHull, bool isDestroyed, bool hasControl, bool isSubmerged)
+        {
+            if (!isDestroyed)
+                return true;
+            return IsFloatingSurfaceWreck(isSurfaceHull, isDestroyed, hasControl, isSubmerged);
+        }
+
+        /// <summary>
+        /// True when an unlocked, non-coasting RF seeker's desired search vector lies outside its
+        /// physical gimbal limit or behind the 90 deg beam, so it must reset to boresight (0 deg)
+        /// rather than clamping sideways at +/-gimbal and blinding its forward beam.
+        /// </summary>
+        public static bool ShouldResetUnlockedLookToBoresight(float desiredAngleDeg, float effectiveGimbalHalfDeg)
+        {
+            if (float.IsNaN(desiredAngleDeg) || float.IsInfinity(desiredAngleDeg))
+                return true;
+            float gimbal = effectiveGimbalHalfDeg > 0f ? effectiveGimbalHalfDeg : 45f;
+            return desiredAngleDeg > gimbal || desiredAngleDeg >= 90f;
+        }
+
+        /// <summary>
         /// Physical hard off-boresight tracking limit: antenna gimbal stop plus narrow RF track
         /// half-beamwidth margin (capped at 6 deg). Vanilla Sea Power stores wide 60-120 deg search
         /// cones in SeekerFOV, which must never be added raw onto the mechanical gimbal stop.

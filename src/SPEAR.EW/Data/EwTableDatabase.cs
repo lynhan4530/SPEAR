@@ -695,13 +695,24 @@ namespace DynamicEwMod.Data
             "tc2a", "sea_eagle_arm", "sea_eagle_rd", "jsow_sead", "alarm"
         };
 
+        public static bool IsKnownArmOrDualModeName(string ammunitionFileName)
+        {
+            if (string.IsNullOrEmpty(ammunitionFileName))
+                return false;
+
+            return ContainsAnyArray(ammunitionFileName, _armGen3Patterns)
+                || ContainsAnyArray(ammunitionFileName, _armGen2Patterns)
+                || ContainsAnyArray(ammunitionFileName, _armGen1Patterns);
+        }
+
         public static ArmGeneration ClassifyArmGeneration(
             string ammunitionFileName,
             bool isAntiRadiation,
             bool hasFullSecondaryPassive = false,
             bool hasTargetMemory = false)
         {
-            if (!isAntiRadiation && !hasFullSecondaryPassive)
+            bool isTrueArm = isAntiRadiation || (hasFullSecondaryPassive && IsKnownArmOrDualModeName(ammunitionFileName));
+            if (!isTrueArm)
                 return ArmGeneration.None;
 
             if (hasFullSecondaryPassive)

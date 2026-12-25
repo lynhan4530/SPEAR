@@ -48,6 +48,8 @@ namespace DynamicEwMod.State
         internal bool HasCoastFrozenGeoPos;
         internal Vector3 PassedTargetDir;
         internal float HojPhaseRad;
+        internal TerminalSoftKillStage LastLoggedStage;
+        internal double LastAimOffsetLogTime;
 
         internal void Reset(int missileUid, string ammoName, SeekerEccmTier tier)
         {
@@ -80,6 +82,8 @@ namespace DynamicEwMod.State
             HasCoastFrozenGeoPos = false;
             PassedTargetDir = Vector3.zero;
             HojPhaseRad = ((missileUid * 1103515245 + 12345) & 0x7FFF) / 32767f * (Mathf.PI * 2f);
+            LastLoggedStage = TerminalSoftKillStage.None;
+            LastAimOffsetLogTime = -1000.0;
         }
     }
 
@@ -181,16 +185,20 @@ namespace DynamicEwMod.State
 
         /// <summary>
         /// True for dedicated passive ARMs (GuidanceType=AntiRadiationHoming, e.g. AGM-88A/B/C/G)
-        /// AND dual-mode active+ARM seekers (SecondaryPassiveRadarGuidanceType=Full, e.g. AGM-88E AARGM).
-        /// Used to exempt precision broadband ARM receivers from Sloppy HOJ wander and radar-jammed launch blocks.
+        /// AND verified dual-mode active+ARM seekers (e.g. AGM-88E AARGM, SiAW, Kh-31PD, LD-10).
+        /// Excludes ESM-cued AShMs and SAMs (e.g. SS-N-12/19/22, TASM, 3M55, YJ-62, AIM-120D, PL-15)
+        /// that set SecondaryPassiveRadarGuidanceType=Full without being broadband ARMs.
         /// </summary>
         internal static bool IsAntiRadiationOrDualModeArm(AmmunitionParameters ap)
         {
             if (ap == null)
                 return false;
 
-            return ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
-                   ap._secondaryPassiveRadarGuidanceType == AmmunitionParameters.SecondaryPassiveRadarGuidanceType.Full;
+            if (ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming)
+                return true;
+
+            return ap._secondaryPassiveRadarGuidanceType == AmmunitionParameters.SecondaryPassiveRadarGuidanceType.Full &&
+                   EwTableDatabase.IsKnownArmOrDualModeName(ap._ammunitionFileName);
         }
 
         internal static bool IsStrictRfMissile(Missile missile)

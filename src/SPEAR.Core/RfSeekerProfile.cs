@@ -639,7 +639,8 @@ namespace SPEAR.Core
             float iniWideFovDeg,
             bool hasExplicitInsDrift,
             float iniInsDriftDegPerMin,
-            bool isPureRadioCommand)
+            bool isPureRadioCommand,
+            float iniAntiChaffBonus = float.NaN)
         {
             SeekerProfileMetadata ext = default;
             SeekerProfileMetadata cat = default;
@@ -787,14 +788,26 @@ namespace SPEAR.Core
             if (imuDriftDegPerMin < 0f) imuDriftDegPerMin = 0f;
             else if (imuDriftDegPerMin > 1f) imuDriftDegPerMin = 1f;
 
-            float chaffRejectionScale = hasExt && ext.ChaffRejectionScale.HasValue
-                ? ext.ChaffRejectionScale.Value
-                : 1.0f;
+            RfSeekerProfile baseProfile = RfSeekerProfile.FromGeneration(gen, resolvedBand, iniWavelengthMeters);
+            float chaffRejectionScale;
+            if (hasExt && ext.ChaffRejectionScale.HasValue)
+            {
+                chaffRejectionScale = ext.ChaffRejectionScale.Value;
+            }
+            else if (float.IsFinite(iniAntiChaffBonus) && iniAntiChaffBonus < 0.999f)
+            {
+                float baseline = ChaffPhysicsMath.GetGateForProfile(in baseProfile).DefaultAntiChaffBaseline;
+                float clampedBonus = Math.Clamp(iniAntiChaffBonus, -0.20f, 0.95f);
+                chaffRejectionScale = Math.Clamp(1.0f + (clampedBonus - baseline) * 1.15f, 0.65f, 1.85f);
+            }
+            else
+            {
+                chaffRejectionScale = 1.0f;
+            }
 
             PostPitbullDatalinkKind postPitbullDl = ResolvePostPitbullDatalink(
                 id, gen, hasDatalinkMcc, isPureRadioCommand);
 
-            RfSeekerProfile baseProfile = RfSeekerProfile.FromGeneration(gen, resolvedBand, iniWavelengthMeters);
             return baseProfile.WithKinematics(
                 antenna,
                 gimbalHalfDeg,

@@ -260,9 +260,14 @@ namespace SPEAR.Game.Chaff
                 cloud._ap._defensiveEffectTime,
                 rawMaxRcs);
 
-            float launcherRefRcs = isAirborne ? 15f : 8000f;
+            float launcherRefRcs = isAirborne ? 15f : 2500f;
             if (launcher != null && launcher._sensorData != null && float.IsFinite(launcher._sensorData._maxRCS) && launcher._sensorData._maxRCS > 0.01f)
-                launcherRefRcs = launcher._sensorData._maxRCS;
+            {
+                float rawLauncherRcs = launcher._sensorData._maxRCS;
+                launcherRefRcs = isAirborne
+                    ? rawLauncherRcs
+                    : ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm(rawLauncherRcs, rawLauncherRcs);
+            }
 
             // Deterministic port/starboard off-beam direction so ship salvos bloom cleanly away from the hull.
             Vector3 rightDir = launcher != null ? launcher.transform.right : cloud.transform.right;

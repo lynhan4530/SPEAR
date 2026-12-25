@@ -243,6 +243,59 @@ namespace DynamicEwMod.Physics
             return rangeNmi > 1.5f;
         }
 
+        /// <summary>
+        /// Advances terminal EW stage decay whenever the target jammer is off, out of envelope,
+        /// in EMCON, or destroyed (e.g., burning floating wreck). Ensures LockBreakCoast always
+        /// expires cleanly and GateWalking tapers back to zero offset while preserving any
+        /// already-triggered SoftKilledWideMiss.
+        /// </summary>
+        public static void StepInactiveJammerTerminalDecay(
+            ref TerminalSoftKillStage stage,
+            ref float deceptionPullLevel,
+            ref float currentMissOffsetUnity,
+            ref bool hasCoastFrozenGeoPos,
+            double nowSeconds,
+            double lockBreakUntilSeconds,
+            float rangeNmi,
+            float dtSeconds)
+        {
+            if (dtSeconds <= 0f || stage == TerminalSoftKillStage.SoftKilledWideMiss)
+                return;
+
+            deceptionPullLevel -= 0.40f * dtSeconds;
+            if (deceptionPullLevel < 0f)
+                deceptionPullLevel = 0f;
+
+            if (stage == TerminalSoftKillStage.LockBreakCoast)
+            {
+                if (nowSeconds >= lockBreakUntilSeconds || rangeNmi <= 1.25f)
+                {
+                    hasCoastFrozenGeoPos = false;
+                    stage = deceptionPullLevel > 0.10f
+                        ? TerminalSoftKillStage.GateWalking
+                        : TerminalSoftKillStage.None;
+                    if (stage == TerminalSoftKillStage.None)
+                        currentMissOffsetUnity = 0f;
+                }
+            }
+            else if (stage == TerminalSoftKillStage.GateWalking)
+            {
+                currentMissOffsetUnity -= 0.50f * dtSeconds;
+                if (currentMissOffsetUnity < 0f)
+                    currentMissOffsetUnity = 0f;
+
+                if (deceptionPullLevel <= 0.05f)
+                {
+                    stage = TerminalSoftKillStage.None;
+                    currentMissOffsetUnity = 0f;
+                }
+            }
+            else
+            {
+                currentMissOffsetUnity = 0f;
+            }
+        }
+
         public static float ComputeGateWalkOffsetUnity(float deceptionPull, float rangeNmi, bool isAirborne)
         {
             if (deceptionPull <= 0f || rangeNmi <= 0.85f)

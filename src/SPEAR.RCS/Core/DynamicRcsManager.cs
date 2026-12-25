@@ -1206,7 +1206,7 @@ namespace DynamicRcsMod.Core
 
         private static void RecomputeVesselProfile(Vessel vessel)
         {
-            if (vessel == null || vessel.IsDestroyed)
+            if (vessel == null || (vessel.IsDestroyed && vessel.isSubmerged()))
                 return;
 
             ObjectBaseParameters obp = vessel._obp;
