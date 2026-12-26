@@ -45,6 +45,7 @@ internal static partial class Program
             {
                 Accounting();
                 Arrivals();
+                FireControlTests();
                 CheckInstructions();
                 using var child = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, "--detours")
                     { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
@@ -95,7 +96,7 @@ internal static partial class Program
         using var module = ModuleDefinition.ReadModule(path, new ReaderParameters { AssemblyResolver = resolver });
         // No game files are written. Keep every patch target intact. Omit native profiler, Burst
         // and engine-global initialization. Supply a running clock for the standalone mount fixture.
-        foreach (string type in new[] { "ObjectBase", "GameTime", "Globals" })
+        foreach (string type in new[] { "ObjectBase", "GameTime", "Globals", "WeaponSystemGun" })
         {
             var init = module.GetType("SeaPower." + type).Methods.Single(m => m.Name == ".cctor");
             init.Body = new Mono.Cecil.Cil.MethodBody(init);
@@ -108,12 +109,35 @@ internal static partial class Program
         while (store.Previous.OpCode != OpCodes.Newarr) initIni.Remove(store.Previous);
         // The blank vessel has no Unity instance ID. The base loader's null check would call
         // Unity's native Object initializer. Keep the WeaponSystem loader and all patch targets intact.
+        // Offline fixture has no DynamicSky Unity singleton.
+        var darkness = module.GetType("SeaPower.FireControl").Methods.Single(m => m.Name == "DarknessErrorFactor");
+        darkness.Body = new Mono.Cecil.Cil.MethodBody(darkness);
+        darkness.Body.Instructions.Add(Instruction.Create(OpCodes.Ldc_R4, 1f));
+        darkness.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
         var baseLoad = module.GetType("SeaPower.BaseSystem").Methods.Single(m => m.Name == "LoadStateFromFile");
         var nullCheck = baseLoad.Body.Instructions.Single(i => i.Operand is MethodReference m &&
             m.DeclaringType.FullName == "UnityEngine.Object" && m.Name == "op_Equality");
         Check(nullCheck.Previous.OpCode == OpCodes.Ldnull, "base loader checks against null");
         nullCheck.OpCode = OpCodes.Ceq;
         nullCheck.Operand = null;
+        // SensorSystem.get_CanProduceContacts checks `_baseObject != null` via Unity's operator.
+        // Replace with managed reference comparison so blank fixture objects do not run Unity's cctor.
+        var canProduce = module.GetType("SeaPower.SensorSystem").Methods.Single(m => m.Name == "get_CanProduceContacts");
+        foreach (var ins in canProduce.Body.Instructions)
+        {
+            if (ins.Operand is MethodReference mr && mr.DeclaringType.FullName == "UnityEngine.Object" &&
+                mr.Name == "op_Inequality" && ins.Previous.OpCode == OpCodes.Ldnull)
+            {
+                ins.OpCode = OpCodes.Cgt_Un;
+                ins.Operand = null;
+            }
+            else if (ins.Operand is MethodReference mr2 && mr2.DeclaringType.FullName == "UnityEngine.Object" &&
+                mr2.Name == "op_Equality" && ins.Previous.OpCode == OpCodes.Ldnull)
+            {
+                ins.OpCode = OpCodes.Ceq;
+                ins.Operand = null;
+            }
+        }
         var ammoLoad = module.GetType("SeaPower.WeaponSystem").Methods.Single(m => m.Name == "LoadAmmoCountFromFile");
         foreach (var call in ammoLoad.Body.Instructions)
         {

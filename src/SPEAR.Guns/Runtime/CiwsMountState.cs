@@ -273,6 +273,7 @@ namespace SPEAR.Guns
             bool overflow = state.Flight.Overflow;
             state.Flight.Track(target, GameTime.simulationTick, GameTime.simulationTime,
                 travel, state._grant, clock);
+            DirectorCoordinator.CopyBurstFcToFlight(gun, target, state.Flight);
             state.Flight.HeldDraw = Draw(gun);
             if (ReferenceEquals(Tracked(gun), target)) state.Flight.TrackStart = TrackStart(gun);
             if (!overflow && state.Flight.Overflow)

@@ -37,6 +37,9 @@ namespace SPEAR.QA
                 case "get_radar_report":
                     result = RadarProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
                     break;
+                case "get_guns_report":
+                    result = GunsProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
                 default:
                     return false;
             }
