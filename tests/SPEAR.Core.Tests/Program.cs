@@ -1091,58 +1091,86 @@ static void CheckRcsBandMath()
 
 static void CheckSubmodelTankRcsHelper()
 {
-    Expect(SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+    string[] positiveTanks = { "FuelTank_600", "FuelTanks_370", "Fuel_Tank", "Fuel_Tanks" };
+    foreach (string part in positiveTanks)
+    {
+        Expect(SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+            fuelTanksDropped: false, partName: part,
+            hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+            hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+            $"Active unhidden submodel-only tank '{part}' must be counted when extra loadout fuel is present.");
+    }
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: false, partName: "FuelTank_600",
         hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
-        hasHardpointFuelTank: false),
-        "Active unhidden submodel-only tank must be counted when tanks are not dropped and no hardpoint tank exists.");
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: false),
+        "Submodel tank must NOT be counted when hasExtraLoadoutFuel is false.");
+
+    string[] rejectedParts =
+    {
+        // Y-20A/B armored cargo tanks
+        "CargoTank1", "CargoTank1_Turret", "CargoTank1_Gun", "CargoTank1_Barrel", "CargoTank2",
+        // Buccaneer S.2B internal bomb-bay fuel tank
+        "Bay_tank", "Internal_Tank",
+        // F/A-18E/F, KF-21, FA-50 pylons and tiny hanging brackets
+        "fule_tank_point", "f18_fuletank_Hanging", "f-18_fuletank_Hanging",
+        // Pylons, racks, adapters
+        "Tank_Pylon_l", "Fueltanks_Pylons", "Tank_Rack", "Tank_Adapter",
+        // Tanker hardware & doors/probes
+        "Tanker_Pod", "Tanker_Boom", "Tanker_Hose", "Tank_Door", "Tank_Probe", "Tank_Hatch"
+    };
+    foreach (string part in rejectedParts)
+    {
+        Expect(SubmodelTankRcsHelper.IsNonDropTankSubmodelName(part),
+            $"Expected '{part}' to be rejected by IsNonDropTankSubmodelName.");
+        Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+            fuelTanksDropped: false, partName: part,
+            hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+            hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+            $"Workshop/non-drop-tank submodel '{part}' must NOT be counted even when extra loadout fuel is present.");
+    }
 
     Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: false, partName: "Drop_Tanks",
         hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
-        hasHardpointFuelTank: true),
+        hasHardpointFuelTank: true, hasExtraLoadoutFuel: true),
         "Submodel tank must NOT be counted when a hardpoint fuel tank already exists (prevents F-14A/F-4J double-counting).");
-
-    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
-        fuelTanksDropped: false, partName: "Fueltanks_Pylons",
-        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
-        hasHardpointFuelTank: false),
-        "Bare pylon submodels (e.g. Fueltanks_Pylons) must NOT be counted as full drop tanks.");
 
     Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: true, partName: "Fueltank_left",
         hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
-        hasHardpointFuelTank: false),
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
         "Submodel tank must NOT be counted after _fuelTanksDropped is true.");
 
     Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: false, partName: "Fueltank_left",
         hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: false, isHiddenByLoadout: false,
-        hasHardpointFuelTank: false),
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
         "Inactive submodel tank (e.g. after JettisonTankParts) must NOT be counted.");
 
     Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: false, partName: "Fueltank_left",
         hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: true,
-        hasHardpointFuelTank: false),
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
         "Loadout-hidden submodel tank must NOT be counted.");
 
     Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: false, partName: "Fueltank_left",
         hasDictionaryEntry: false, isObjectAlive: false, isActiveSelf: true, isHiddenByLoadout: false,
-        hasHardpointFuelTank: false),
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
         "Missing dictionary entry must NOT be counted.");
 
     Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: false, partName: "Fueltank_left",
         hasDictionaryEntry: true, isObjectAlive: false, isActiveSelf: true, isHiddenByLoadout: false,
-        hasHardpointFuelTank: false),
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
         "Destroyed/null submodel GameObject must NOT be counted.");
 
     Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
         fuelTanksDropped: false, partName: "   ",
         hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
-        hasHardpointFuelTank: false),
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
         "Whitespace part name must NOT be counted.");
 
     Expect(SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAirUnit: true, fuelTanksDropped: true),
@@ -1157,7 +1185,18 @@ static void CheckSubmodelTankRcsHelper()
            SubmodelTankRcsHelper.DefaultPylonCavityFloor == 0.20f,
         "Default submodel tank RCS constants must match RcsTables built-in Drop Tank rule.");
 
-    Console.WriteLine("PASS: submodel drop-tank RCS gating, anti-double-count, pylon guard, lifecycle hooks & constant parity");
+    // Warmup + zero-GC verification
+    int counted = 0;
+    for (int i = 0; i < 100; i++)
+        if (SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(false, "FuelTank_600", true, true, true, false, false, true)) counted++;
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    counted = 0;
+    for (int i = 0; i < 10_000; i++)
+        if (SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(false, "FuelTank_600", true, true, true, false, false, true)) counted++;
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(counted == 10_000 && bytes == 0, $"SubmodelTankRcsHelper allocated {bytes} bytes over 10k calls.");
+
+    Console.WriteLine($"PASS: submodel drop-tank RCS gating, Workshop guards, extra-fuel check, anti-double-count & zero-GC ({bytes} bytes)");
 }
 
 static void Expect(bool condition, string message)

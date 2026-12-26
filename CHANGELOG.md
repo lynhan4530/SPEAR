@@ -1,6 +1,6 @@
 # SPEAR changelog
 
-## 0.30.0.0 — Guns & CIWS Phase 2: Shared Fire-Control Director Ownership (`[stable]` Beta, Part of #25)
+## 0.30.0.0 — Guns & CIWS Phase 2: Shared Fire-Control Director Ownership (`[stable]` Beta, PR #69)
 
 - **Safe director release across all guns and CIWS** (`DirectorLease.cs`, `DirectorCoordinator.cs`, `DirectorReleasePatches.cs`):
   - Replaced unattributed `ClearGuiding()` and direct `_preLaunchTargetObject = null` writes from `WeaponSystem.EndEngageTask`, `ClearEngageTask`, `WeaponSystemCIWS.StopEngage`, `StopFire`, `OnFixedUpdate` (rest/empty/reload), and `WeaponSystemGun.FreeSensors` with ownership-checked release (`DirectorCoordinator.ReleaseDirector` / `ClearPreLaunchIfOwned`).
@@ -18,6 +18,14 @@
   - Automatically retries deferred gun director requests after capacity frees without spamming `Enable()` on busy radars.
 - **Offline & live in-game verification** (`tests/SPEAR.Guns.Tests/FireControlTests.cs`, `DirectorIntegrationTests.cs`, `tools/SPEAR.QA/GunsProbe.cs`): added unit, IL mutation-rejection, branch-target label-preservation, and isolated detour tests (`50,939` + `148` assertions, 0 B steady-state allocation), plus forensic fixes preserving Tick-1 same-target gun claims, gating CIWS director requests behind range/acquisition/arc checks, reconciling native state on deferred gun retries, fixing branch-target label stealing in `GunFixedUpdateDirectorPatch` / `GunRecordSplashPatch`, preserving dual-gun leases across single-channel radar auto-enable spin-up (`IsSensorUsableOrWarming`), isolating multi-channel secondary-target splashes, and guarding partial missile releases. Exhaustive live QA on Steam `[stable]` build `27444012` (119 mods via Keel `0.9.1`, 35/35 Guns hooks, 0 patch/Guns errors, `108.2 FPS`) passed all 14 radar/director combinations including moving air and fast-crossing surface targets (`D01`–`D05`, `B06`, `E01` Perry `SPG-60`, `E02a/b/c` Ticonderoga `Mk 45` **17/20 hits = 85%** & moving broadside `Udaloy`/`MPK-44`, Udaloy `AK-100` `Kite_Screech` OFF auto-enable & `A → B` switch, `E03a/b` Tarantul & Grisha III bidirectional Gun↔CIWS handovers); see [DIRECTOR_OWNERSHIP.md](docs/internal/Guns/DIRECTOR_OWNERSHIP.md).
 - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` remains frozen until promotion.
+
+## 0.29.1.0 — Submodel Drop-Tank Workshop Guards (`[stable]` Beta)
+
+- **Hardened `SPEAR.RCS` submodel-only drop-tank accounting against Workshop false positives** (`SubmodelTankRcsHelper.cs`, `DynamicRcsManager.cs`, `tests/SPEAR.Core.Tests/Program.cs`):
+  - Added `hasExtraLoadoutFuel` guard (`aircraftParams._maxFuel > aircraftParams._defaultMaxFuel + 0.5f`), matching vanilla `ObjectBase.UpdateEmptyDropTanks` so aircraft with no extra loadout tank fuel never count non-tank submodels.
+  - Added zero-allocation `IsNonDropTankSubmodelName` exclusions for `pylon`, `bay`, `internal`, `cargo`, `turret`, `barrel`, `gun`, `point`, `hanging`, `rack`, `adapter`, `door`, `hatch`, `probe`, `hose`, `boom`, and `tanker` — eliminating false positives found across 168 Workshop mods (`CargoTank1..2_*` on `plaaf_y-20a/b`, internal `Bay_tank` on `rn_buccaneer_s2b`, and pylon/bracket nodes `fule_tank_point` / `f18_fuletank_Hanging` on 21 F/A-18E/F-derived jets) while preserving genuine submodel-only drop tanks (`iaf_f-4e_kurnass`, `usaf_c-130`, `usn_s-3a`, Workshop `usn_s-3b`).
+  - Added offline regression tests covering all Workshop false positives, positive submodel-only tanks, `hasExtraLoadoutFuel: false`, and zero-GC hot-path allocation (0 bytes over 10,000 calls).
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` is not rebuilt for this change.
 
 ## 0.29.0.0 — Guns & CIWS Phase 1: Discharge Accounting, Readiness Guards & In-Flight Streams (`[stable]` Beta, PR #17)
 
