@@ -19,6 +19,9 @@ namespace SPEAR.QA
                 case "spear_cec":
                     result = (JsonConvert.DeserializeObject<CecProbe>(json, ProbeHelpers.JsonSettings) ?? new CecProbe()).Run();
                     break;
+                case "aegis_timeshare":
+                    result = (JsonConvert.DeserializeObject<AegisTimeShareProbe>(json, ProbeHelpers.JsonSettings) ?? new AegisTimeShareProbe()).Run();
+                    break;
                 case "spear_elint":
                     result = (JsonConvert.DeserializeObject<ElintProbe>(json, ProbeHelpers.JsonSettings) ?? new ElintProbe()).Run();
                     break;

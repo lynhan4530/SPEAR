@@ -1,5 +1,17 @@
 # SPEAR changelog
 
+## 0.31.0.0 — Native Own-Ship Aegis `SPY-1`/`SPY-6`/`SPY-7 → SPG-62` CW Time-Sharing (`[stable]` Beta, `Closes #27`)
+
+- **Native own-ship Aegis mid-course datalink & per-dish `SPG-62` X-band CW terminal time-sharing** (`src/SPEAR.CEC/AegisTimeShareMath.cs`, `AegisTimeShareManager.cs`, `Patches/AegisTimeSharePatch.cs`, `Patches/LaunchTimeCecPatch.cs`, `Patches/HandoffPatch.cs`, `CecCapability.cs`, `CecPlugin.cs`, `SPEAR.EW/State/EwWarningManager.cs`, `tests/SPEAR.CEC.Tests/Program.cs`):
+  - Launches qualifying SARH+Datalink missiles (`MidCourseCorrection=3`, e.g., `RIM-66C/G/H/K/M`, `RIM-67B/C`, `RIM-156A`, `RIM-162A–F`) on own-ship S-band phased-array mid-course uplink (`SPY-1`, `SPY-6`, `SPY-7`), short-circuiting `HasFreeGuidingSensors` / `hasFreeWeaponChannel` when the MFR is already active so `SPG-62` X-band CW dishes remain completely idle and silent during boost and mid-course.
+  - Schedules `SPG-62` terminal illumination per dish inside the closing-speed/range/slew terminal window using shortest-TTI-first priority, deterministic `TargetId` tie-breaking, minimum-slew idle dish selection, `1.5 s` preemption hysteresis, `1.5 s` final-seconds commit lock, and foreign-busy protection (Home-All-The-Way `SM-1` occupying an `SPG-62` dish is never preempted).
+  - Supports same-target salvo sharing on a single `SPG-62` beam while keeping trailing salvo missiles outside their terminal window cleanly on `SPY-1`/`SPY-6` mid-course without thrashing.
+  - Enforces strict X-band SARH seeker physics: blocks premature seeker activation (`SeekerBase.setActive`), seeker contact/search/HOJ lock (`createListOfPotentialContacts` / `searchForTarget`), proximity-fuze detonation (`CheckIntendedTargetProximity`), and unilluminated S-band intercept rolls (`TerminalApproach.ApproachTarget`, forcing a miss inside `275 m` if no settled CW beam arrives).
+  - Suppresses vanilla `Missile.IsGivingRWRWarning` during mid-course/wait/slew and gates `EwWarningManager` Launch warnings on settled `SPG-62` CW illumination (`IsActivelyIlluminating`) so targets receive X-band CW warnings only in the final seconds before impact.
+  - Yields to `HandoffPatch` Forward Pass when all own-ship dishes are destroyed or horizon-blind, preserves EMCON on launch (waking only `SPY-1` during mid-course and a single `SPG-62` in the terminal window), supports Workshop Aegis MFRs without the 0.9.3 `DatalinkGuidance` key, rediscovers active missiles after save/load, and remains dormant when legacy `EgBridge.IsActive` is true (zero new *ExtendedGuidance* dependency).
+  - Adds live HUD status tags (`Mid-Course`, `Wait CW`, `CW Slew`, `CW Illum`), offline regression tests (`SPEAR.CEC.Tests` 29/29), and live QA verification ([SPEAR-CEC-04-Aegis-TimeSharing.md](tests/manual/SPEAR-CEC-04-Aegis-TimeSharing.md) T1–T5 PASS + 16× `P-500 Bazalt` saturation raid [SPEAR-CEC-05-Aegis-Saturation.ini](tests/manual/SPEAR-CEC-05-Aegis-Saturation.ini)).
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` is not rebuilt for this feature.
+
 ## 0.30.0.0 — Guns & CIWS Phase 2: Shared Fire-Control Director Ownership (`[stable]` Beta, PR #69)
 
 - **Safe director release across all guns and CIWS** (`DirectorLease.cs`, `DirectorCoordinator.cs`, `DirectorReleasePatches.cs`):

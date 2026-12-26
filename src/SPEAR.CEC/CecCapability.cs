@@ -2758,6 +2758,8 @@ namespace SPEAR.CEC
 
             int mapId = Patches.DatalinkUiPatch.GetUnitContactId(guider);
             string idTag = mapId > 0 ? $"{mapId} " : "";
+            if (AegisTimeShareManager.TryGetStatusLabel(m, out string aegisLabel))
+                return $"{idTag}{guiderName} [{protocol} | {tierStr} | {aegisLabel}]";
             return $"{idTag}{guiderName} [{protocol} | {tierStr}]";
         }
     }

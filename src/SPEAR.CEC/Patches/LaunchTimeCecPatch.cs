@@ -37,6 +37,9 @@ namespace SPEAR.CEC.Patches
 
         internal static bool AllowEmconSyntheticDatalink => _allowEmconSyntheticDatalink;
 
+        internal static bool IsEmconProtected(ObjectBase unit) =>
+            unit != null && _emconProtectedUnit == unit;
+
         private static readonly AccessTools.FieldRef<WeaponSystem, float> HorizonRangeRef =
             AccessTools.FieldRefAccess<WeaponSystem, float>("_horizonRange");
 
@@ -819,6 +822,28 @@ namespace SPEAR.CEC.Patches
                 }
 
                 if (!__result
+                    && !EgBridge.IsActive
+                    && ap != null
+                    && __instance._baseObject != null
+                    && AegisTimeShareManager.TryFindOwnShipAegisPair(
+                        __instance._baseObject,
+                        __instance,
+                        ap,
+                        requireArrayOn: true,
+                        out SensorSystemRadar aegisArray,
+                        out _))
+                {
+                    CecCapability.EnsureMidCourseChannels(aegisArray);
+                    if (aegisArray.CanGuideAmmo(ap)
+                        && aegisArray.HasFreeTargetChannels(__instance._targetObject)
+                        && aegisArray.HasFreeWeaponChannels()
+                        && __instance.CheckTargetIsDetectableByRadar(aegisArray, __instance._targetObject, options))
+                    {
+                        __result = true;
+                    }
+                }
+
+                if (!__result
                     && ap != null
                     && __instance._baseObject != null
                     && CecCapability.CanPerformLaunchOnRemote(__instance._baseObject, ap, __instance._targetObject))
@@ -866,6 +891,14 @@ namespace SPEAR.CEC.Patches
 
                 SensorSystemRadar current = m._guidingRadarSystem;
                 ObjectBase launcher = m._launchPlatform;
+
+                // Preserve native own-ship Aegis SPY-1/SPY-6/SPY-7 mid-course launches managed by
+                // AegisTimeShareManager so we never steal them onto an SPG-62 dish on the launch frame.
+                // If the target is OTH (own-ship SPY array cannot see it), still allow remote consort
+                // Forward Pass binding while forbidding fallback onto own-ship SPG-62.
+                bool managedOwnShipAegisMidCourse = !EgBridge.IsActive && AegisTimeShareManager.IsManagedOnMidCourse(m);
+                if (managedOwnShipAegisMidCourse && CecCapability.RadarCanSee(current, target))
+                    return;
 
                 bool currentIsLocal = current != null && current._baseObject == launcher;
                 bool currentWasAutoEnabledFromEmcon = currentIsLocal
@@ -961,7 +994,7 @@ namespace SPEAR.CEC.Patches
                         continue;
                     if (target.isAirTarget() && CecCapability.IsNonAirSearchHelperSensor(candidate))
                         continue;
-                    if ((launcherInEmcon || localGuiderDisallowed) && candidate._baseObject == launcher)
+                    if ((launcherInEmcon || localGuiderDisallowed || managedOwnShipAegisMidCourse) && candidate._baseObject == launcher)
                         continue;
                     if (!CecCapability.CanRadarGuideWeapon(candidate, m._ap))
                         continue;
@@ -1008,6 +1041,9 @@ namespace SPEAR.CEC.Patches
                     bestRemote = CecCapability.FindHandoffRadar(m, requireTerminalIlluminator: isSarh && (!EgBridge.IsActive || !hasMccDatalink));
 
                 if (bestRemote == null)
+                    return;
+
+                if (managedOwnShipAegisMidCourse && bestRemote._baseObject == launcher)
                     return;
 
                 if (!bestRemote.IsOn.Value)

@@ -5,6 +5,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using SPEAR.Game;
+using UnityEngine.SceneManagement;
 
 namespace SPEAR.CEC
 {
@@ -45,8 +46,14 @@ namespace SPEAR.CEC
             }
 
             CecDebugOverlay.EnsureHostExists();
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
             IsLoaded = true;
             PillarHooks.ReportActive("CEC", _harmony, logger);
+        }
+
+        private static void OnSceneUnloaded(Scene scene)
+        {
+            AegisTimeShareManager.Reset();
         }
 
         internal static void Shutdown()
@@ -54,6 +61,8 @@ namespace SPEAR.CEC
             if (_harmony == null)
                 return;
 
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+            AegisTimeShareManager.Reset();
             CecModuleSimulation.Reset();
             EgBridge.Detach();
             _harmony.UnpatchSelf();

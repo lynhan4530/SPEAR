@@ -105,6 +105,7 @@ namespace CecMod.Tests
             Run("MidEraAndModernShipTierAudit", TestMidEraAndModernShipTierAudit);
             Run("VanillaPlatformDatalinkAccuracy", TestVanillaPlatformDatalinkAccuracy);
             Run("RadarRoleAltitudeAndHandoffPriority", TestRadarRoleAltitudeAndHandoffPriority);
+            Run("AegisTimeShareKinematicsAndScheduling", TestAegisTimeShareKinematicsAndScheduling);
             Run("LookupFastPathPerformance", TestLookupFastPathPerformance);
 
             Console.WriteLine();
@@ -1070,6 +1071,163 @@ RequiredSarhFamily = TaiwanSkyBow
             AssertEqual(false, CecDataTables.Radars["AN/APG-79(V)"].IsMfr, "AN/APG-79(V) IsMfr");
             AssertEqual(false, CecDataTables.Radars["SPS-49"].IsMfr, "SPS-49 IsMfr");
             AssertEqual(false, CecDataTables.Radars.ContainsKey("SPS-55"), "SPS-55 not elevated in CEC table");
+        }
+
+        private static void TestAegisTimeShareKinematicsAndScheduling()
+        {
+            // 1. Kinematics helpers
+            Assert(Math.Abs(AegisTimeShareMath.EstimateTimeToInterceptSeconds(100f, 10f, 8f) - 10f) < 1e-4f, "TTI closing");
+            Assert(Math.Abs(AegisTimeShareMath.EstimateTimeToInterceptSeconds(80f, -2f, 8f) - 10f) < 1e-4f, "TTI receding fallback");
+            AssertEqual(0f, AegisTimeShareMath.EstimateTimeToInterceptSeconds(0f, 10f, 8f), "TTI zero distance");
+            AssertEqual(300f, AegisTimeShareMath.EstimateTimeToInterceptSeconds(50f, float.NaN, 0f), "TTI NaN guard");
+
+            AssertEqual(0f, AegisTimeShareMath.ComputeSlewReadyDelaySeconds(1.5f, 360f), "Aligned dish zero delay");
+            Assert(Math.Abs(AegisTimeShareMath.ComputeSlewReadyDelaySeconds(90f, 360f) - 0.75f) < 1e-4f, "90 deg SPG-62 slew + settle");
+            Assert(Math.Abs(AegisTimeShareMath.ComputeSlewReadyDelaySeconds(180f, 360f) - 1.0f) < 1e-4f, "180 deg SPG-62 slew + settle");
+            AssertEqual(5.0f, AegisTimeShareMath.ComputeSlewReadyDelaySeconds(180f, 10f), "Slow dish clamped");
+
+            float wMach2 = AegisTimeShareMath.ComputeTerminalWindowSeconds(20000f, 700f, 45f, 360f);
+            float wMach4 = AegisTimeShareMath.ComputeTerminalWindowSeconds(20000f, 1400f, 45f, 360f);
+            float wShort = AegisTimeShareMath.ComputeTerminalWindowSeconds(2000f, 700f, 0f, 360f);
+            Assert(wMach4 > wMach2, "Faster closing target gets earlier terminal handoff");
+            Assert(wShort < wMach2 && wShort >= 4.75f, "Short range window stays bounded");
+
+            // Reusable zero-GC buffers
+            var jobs = new AegisJobInput[8];
+            var dishes = new AegisDishInput[4];
+            var slew = new float[8 * 4];
+            var sorted = new int[8];
+            var holder = new int[4];
+            var locked = new bool[4];
+            var assigned = new int[8];
+            var dishOut = new int[4];
+
+            // 2. 6 targets on 4 dishes -> 4 shortest-TTI lit, 2 waiting
+            for (int d = 0; d < 4; d++) dishes[d] = new AegisDishInput { IsOperable = true };
+            float[] ttis = { 7.0f, 2.5f, 6.0f, 3.0f, 8.5f, 4.0f };
+            for (int j = 0; j < 6; j++)
+                jobs[j] = new AegisJobInput { TargetId = 100 + j, MinTtiSeconds = ttis[j], EligibleDishMask = 0b1111u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(6, jobs, 4, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            Assert(assigned[1] >= 0 && assigned[3] >= 0 && assigned[5] >= 0 && assigned[2] >= 0, "4 shortest TTI targets lit");
+            AssertEqual(-1, assigned[0], "5th target waits");
+            AssertEqual(-1, assigned[4], "6th target waits");
+
+            // 3. Idle dish picks minimum slew angle
+            Array.Clear(slew, 0, slew.Length);
+            dishes[0] = new AegisDishInput { IsOperable = true };
+            dishes[1] = new AegisDishInput { IsOperable = true };
+            jobs[0] = new AegisJobInput { TargetId = 10, MinTtiSeconds = 4f, EligibleDishMask = 0b11u, CurrentDishIndex = -1 };
+            slew[0 * 2 + 0] = 120f;
+            slew[0 * 2 + 1] = 15f;
+            AegisTimeShareMath.AssignDishes(1, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(1, assigned[0], "Idle dish with smallest slew wins");
+
+            // 4. Hysteresis prevents thrashing when challenger is within PreemptionMarginSeconds
+            dishes[0] = new AegisDishInput { IsOperable = true, CurrentTargetId = 201 };
+            jobs[0] = new AegisJobInput { TargetId = 201, MinTtiSeconds = 5.0f, EligibleDishMask = 1u, CurrentDishIndex = 0 };
+            jobs[1] = new AegisJobInput { TargetId = 202, MinTtiSeconds = 4.0f, EligibleDishMask = 1u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(2, jobs, 1, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[0], "Held target resists <1.5s margin preemption");
+            AssertEqual(-1, assigned[1], "Challenger waits without thrashing");
+
+            // 5. Urgent challenger beating least-urgent soft holder by >1.5s DOES preempt
+            jobs[0] = new AegisJobInput { TargetId = 201, MinTtiSeconds = 5.0f, EligibleDishMask = 0b11u, CurrentDishIndex = 0 };
+            jobs[1] = new AegisJobInput { TargetId = 203, MinTtiSeconds = 7.5f, EligibleDishMask = 0b11u, CurrentDishIndex = 1 };
+            jobs[2] = new AegisJobInput { TargetId = 202, MinTtiSeconds = 2.0f, EligibleDishMask = 0b11u, CurrentDishIndex = -1 };
+            dishes[0] = new AegisDishInput { IsOperable = true, CurrentTargetId = 201 };
+            dishes[1] = new AegisDishInput { IsOperable = true, CurrentTargetId = 203 };
+            AegisTimeShareMath.AssignDishes(3, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[0], "Closer soft holder kept");
+            AssertEqual(-1, assigned[1], "Least-urgent holder preempted");
+            AssertEqual(1, assigned[2], "Urgent challenger takes preempted dish");
+
+            // 6. Committed final-seconds holder is NEVER preempted even by closer challenger
+            dishes[0] = new AegisDishInput { IsOperable = true, CurrentTargetId = 301 };
+            jobs[0] = new AegisJobInput { TargetId = 301, MinTtiSeconds = 1.4f, EligibleDishMask = 1u, CurrentDishIndex = 0 };
+            jobs[1] = new AegisJobInput { TargetId = 302, MinTtiSeconds = 1.0f, EligibleDishMask = 1u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(2, jobs, 1, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[0], "Committed <=1.5s holder keeps dish");
+            AssertEqual(-1, assigned[1], "Challenger cannot drop committed lock");
+
+            // 7. Urgent challenger takes idle dish instead of preempting soft holder
+            dishes[0] = new AegisDishInput { IsOperable = true, CurrentTargetId = 401 };
+            dishes[1] = new AegisDishInput { IsOperable = true, CurrentTargetId = 0 };
+            jobs[0] = new AegisJobInput { TargetId = 401, MinTtiSeconds = 6.0f, EligibleDishMask = 0b11u, CurrentDishIndex = 0 };
+            jobs[1] = new AegisJobInput { TargetId = 402, MinTtiSeconds = 2.0f, EligibleDishMask = 0b11u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(2, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[0], "Soft holder kept when idle dish exists");
+            AssertEqual(1, assigned[1], "Urgent target takes idle dish");
+
+            // 8. Foreign-busy dish (e.g. SM-1 HATW) & inoperable dish never preempted
+            dishes[0] = new AegisDishInput { IsOperable = true, IsBusyForeign = true, CurrentTargetId = 999 };
+            dishes[1] = new AegisDishInput { IsOperable = false, CurrentTargetId = 0 };
+            dishes[2] = new AegisDishInput { IsOperable = true, CurrentTargetId = 0 };
+            jobs[0] = new AegisJobInput { TargetId = 501, MinTtiSeconds = 1.0f, EligibleDishMask = 0b111u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(1, jobs, 3, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(999, dishOut[0], "Foreign-busy dish preserves its SM-1 target");
+            AssertEqual(0, dishOut[1], "Inoperable dish stays empty");
+            AssertEqual(2, assigned[0], "Job uses remaining operable dish");
+
+            // 9. Zero-eligible mask waits cleanly & zero-job call preserves foreign-busy dish
+            jobs[0] = new AegisJobInput { TargetId = 601, MinTtiSeconds = 2.0f, EligibleDishMask = 0u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(1, jobs, 3, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(-1, assigned[0], "Masked/horizon-blind target waits");
+            AegisTimeShareMath.AssignDishes(0, jobs, 3, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(999, dishOut[0], "Zero jobs preserves foreign-busy SM-1 dish target");
+            AssertEqual(0, dishOut[2], "Zero jobs clears idle dish");
+
+            AssertEqual(true, CecDataTables.Radars["SPG-62"].IsPureCwIlluminator, "SPG-62 pure CW");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, CecDataTables.Radars["SPG-62"].SarhIllumFamily, "SPG-62 US X-band CW");
+            AssertEqual(true, CecDataTables.Radars["eu_SPG-62"].IsPureCwIlluminator, "eu_SPG-62 pure CW");
+            AssertEqual(true, CecDataTables.Radars["eu_SPY-1D"].IsMfr, "eu_SPY-1D MFR");
+            AssertEqual(true, CecDataTables.Radars["eu_SPY-6(V1)"].IsMfr, "eu_SPY-6(V1) MFR");
+            AssertEqual(false, CecDataTables.Radars["eu_SPY-6(V1)"].IsPureCwIlluminator, "eu_SPY-6(V1) not pure CW");
+            AssertEqual(true, CecDataTables.Radars["eu_SPY-7(V1)"].IsMfr, "eu_SPY-7(V1) MFR");
+
+            // 10. Deterministic tie-break by lowest TargetId & zero-GC steady state
+            dishes[0] = new AegisDishInput { IsOperable = true };
+            jobs[0] = new AegisJobInput { TargetId = 702, MinTtiSeconds = 3.0f, EligibleDishMask = 1u, CurrentDishIndex = -1 };
+            jobs[1] = new AegisJobInput { TargetId = 701, MinTtiSeconds = 3.0f, EligibleDishMask = 1u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(2, jobs, 1, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(-1, assigned[0], "Higher TargetId loses tie");
+            AssertEqual(0, assigned[1], "Lower TargetId wins tie");
+
+            // 11. NaN slew angle guard still selects idle dish
+            Array.Clear(slew, 0, slew.Length);
+            dishes[0] = new AegisDishInput { IsOperable = true };
+            dishes[1] = new AegisDishInput { IsOperable = true };
+            jobs[0] = new AegisJobInput { TargetId = 801, MinTtiSeconds = 4.0f, EligibleDishMask = 0b11u, CurrentDishIndex = -1 };
+            slew[0 * 2 + 0] = float.NaN;
+            slew[0 * 2 + 1] = 45f;
+            AegisTimeShareMath.AssignDishes(1, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(1, assigned[0], "Finite slew beats NaN slew");
+            slew[0 * 2 + 1] = float.NaN;
+            AegisTimeShareMath.AssignDishes(1, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[0], "All-NaN slew still assigns an idle dish");
+
+            // 12. Asymmetric arc preemption cascades displaced soft holder to another idle dish in one pass
+            Array.Clear(slew, 0, slew.Length);
+            dishes[0] = new AegisDishInput { IsOperable = true, CurrentTargetId = 901 };
+            dishes[1] = new AegisDishInput { IsOperable = true, CurrentTargetId = 0 };
+            jobs[0] = new AegisJobInput { TargetId = 901, MinTtiSeconds = 7.0f, EligibleDishMask = 0b11u, CurrentDishIndex = 0 };
+            jobs[1] = new AegisJobInput { TargetId = 902, MinTtiSeconds = 2.0f, EligibleDishMask = 0b01u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(2, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[1], "Arc-restricted urgent target takes Dish 0");
+            AssertEqual(1, assigned[0], "Displaced longer-TTI target cascades to idle Dish 1");
+
+            // 13. Unilluminated commit-miss boundary (no free S-band kills without settled CW lock)
+            AssertEqual(false, AegisTimeShareMath.ShouldForceUnilluminatedMiss(500f, true), "Still outside commit-miss range");
+            AssertEqual(true, AegisTimeShareMath.ShouldForceUnilluminatedMiss(275f, true), "At commit-miss boundary forces miss");
+            AssertEqual(true, AegisTimeShareMath.ShouldForceUnilluminatedMiss(50f, true), "Inside commit-miss boundary forces miss");
+            AssertEqual(false, AegisTimeShareMath.ShouldForceUnilluminatedMiss(50f, false), "Settled CW illumination allows normal intercept");
+            AssertEqual(false, AegisTimeShareMath.ShouldForceUnilluminatedMiss(float.NaN, true), "NaN distance guard");
+
+            long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (int iter = 0; iter < 10000; iter++)
+            {
+                AegisTimeShareMath.AssignDishes(2, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            }
+            AssertEqual(0L, GC.GetAllocatedBytesForCurrentThread() - allocBefore, "AegisTimeShareMath.AssignDishes zero allocations");
         }
 
         private static void TestLookupFastPathPerformance()
