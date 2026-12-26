@@ -357,6 +357,8 @@ namespace DynamicEwMod.State
                     continue;
 
                 bool isTargeting = isTargetingList || r._type == SensorSystemRadar.RadarType.Targeting;
+                bool isDatalinkGuidance = r._isDatalinkGuidance
+                    || (!egActive && AegisTimeShareManager.IsActiveAegisMidCourseRadar(r));
                 CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(rp, isTargeting);
                 RadarEccmTier tier = meta != null ? meta.Profile.Tier : RadarEccmTier.Monopulse;
                 bool isLpi = meta != null &&
@@ -366,7 +368,7 @@ namespace DynamicEwMod.State
                 bool hasHatwSarh = false;
                 bool hasTerminalDatalinkSarh = false;
 
-                if (!r._isDatalinkGuidance && r._associatedWeapons != null)
+                if (!isDatalinkGuidance && r._associatedWeapons != null)
                 {
                     for (int w = 0; w < r._associatedWeapons.Count; w++)
                     {
@@ -390,9 +392,14 @@ namespace DynamicEwMod.State
                             else
                             {
                                 // Critical invariant: guard EgBridge.IsTerminalIlluminationDue with EgBridge.IsActive.
+                                // When native own-ship Aegis CW time-sharing owns this missile, fire LAUNCH warning
+                                // as soon as the SPG-62 dish settles onto the target (even before TerminalApproachDist)
+                                // and suppress it while still mid-course or slewing.
                                 bool terminalDue = egActive
                                     ? EgBridge.IsTerminalIlluminationDue(wm)
-                                    : wm.getFlightStage() == WeaponBase.FlightStage.TerminalApproach;
+                                    : (AegisTimeShareManager.IsManagedMissile(wm)
+                                        ? AegisTimeShareManager.IsActivelyIlluminating(wm)
+                                        : wm.getFlightStage() == WeaponBase.FlightStage.TerminalApproach);
                                 if (terminalDue)
                                     hasTerminalDatalinkSarh = true;
                             }
@@ -401,12 +408,10 @@ namespace DynamicEwMod.State
                 }
 
                 int targetCount = r._associatedTargets != null ? r._associatedTargets.Count : 0;
-                int weaponCount = r._associatedWeapons != null ? r._associatedWeapons.Count : 0;
                 bool useMountForward = isTargeting &&
                                        r._type == SensorSystemRadar.RadarType.Targeting &&
-                                       !r._isDatalinkGuidance &&
+                                       !isDatalinkGuidance &&
                                        targetCount <= 1 &&
-                                       weaponCount <= 1 &&
                                        r._mountObject != null;
                 bool mountIs3D = useMountForward && r._sensorObject != null;
                 Vector3 mountFwd = useMountForward
@@ -424,7 +429,7 @@ namespace DynamicEwMod.State
                     MaxRangeUnity = rp._maxRange,
                     Tier = tier,
                     IsLpi = isLpi,
-                    IsDatalinkGuidance = r._isDatalinkGuidance,
+                    IsDatalinkGuidance = isDatalinkGuidance,
                     IsTargeting = isTargeting,
                     IsGuiding = r._isGuiding,
                     HasAssociatedTargets = targetCount > 0,
@@ -832,7 +837,9 @@ namespace DynamicEwMod.State
                     {
                         bool terminalDue = egActive
                             ? EgBridge.IsTerminalIlluminationDue(wm)
-                            : wm.getFlightStage() == WeaponBase.FlightStage.TerminalApproach;
+                            : (AegisTimeShareManager.IsManagedMissile(wm)
+                                ? AegisTimeShareManager.IsActivelyIlluminating(wm)
+                                : wm.getFlightStage() == WeaponBase.FlightStage.TerminalApproach);
                         if (terminalDue)
                             inTerminalDlBeam = true;
                     }

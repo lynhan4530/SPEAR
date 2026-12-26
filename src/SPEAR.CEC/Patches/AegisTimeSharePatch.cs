@@ -27,9 +27,13 @@ namespace SPEAR.CEC.Patches
             WeaponSystem __instance,
             Ammunition ammo,
             ObjectBase targetObject,
+            bool canTurnOnSensor,
             ref bool __result)
         {
             if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance?._baseObject == null || ammo?._ap == null)
+                return true;
+
+            if (!__instance._baseObject.DoesEngageRequiresSensor(ammo._ap, targetObject))
                 return true;
 
             if (AegisTimeShareManager.TryFindOwnShipAegisPair(
@@ -41,16 +45,42 @@ namespace SPEAR.CEC.Patches
                 out _))
             {
                 CecCapability.EnsureMidCourseChannels(midCourseArray);
+                bool hasChannels = midCourseArray.CanGuideAmmo(ammo._ap)
+                    && (midCourseArray.HasFreeTargetChannels() || midCourseArray.IsAimedAtTarget(targetObject))
+                    && midCourseArray.HasFreeWeaponChannels();
+
                 // Short-circuit when SPY-1/SPY-6/SPY-7 is already ON with free channels so vanilla
                 // does not iterate SPG-62 #1..4 (listed ahead of SPY-1 in AssociatedSensors) and
                 // prematurely wake X-band CW dishes at launch.
-                if (midCourseArray.IsOn.Value
-                    && midCourseArray.CanGuideAmmo(ammo._ap)
-                    && (midCourseArray.HasFreeTargetChannels() || midCourseArray.IsAimedAtTarget(targetObject))
-                    && midCourseArray.HasFreeWeaponChannels())
+                if (midCourseArray.IsOn.Value && hasChannels)
                 {
                     __result = true;
                     return false;
+                }
+
+                // When SPY-1/6/7 starts OFF (e.g. ship waking from EMCON without Forward Pass),
+                // enable ONLY the mid-course phased array instead of letting vanilla wake all 4 SPG-62 dishes.
+                if (!midCourseArray.IsOn.Value)
+                {
+                    bool emconRemote = LaunchTimeCecPatch.IsEmconProtected(__instance._baseObject)
+                        || (targetObject != null
+                            && CecCapability.IsPlatformInAirRadarEmcon(__instance._baseObject)
+                            && CecCapability.HasForwardPassIlluminatorCoverage(__instance._baseObject, ammo._ap, targetObject));
+                    if (!emconRemote)
+                    {
+                        if (canTurnOnSensor && midCourseArray._allowTurnOn && hasChannels)
+                        {
+                            __result = true;
+                            return false;
+                        }
+                        if (!canTurnOnSensor && __instance._vwp._autoEnableSensor && midCourseArray._allowTurnOn)
+                        {
+                            if (!midCourseArray.isBusy())
+                                midCourseArray.Enable(allowMessage: false, turnOffAfterEngage: true);
+                            __result = false;
+                            return false;
+                        }
+                    }
                 }
             }
 
@@ -84,6 +114,20 @@ namespace SPEAR.CEC.Patches
                     __result = true;
                     return false;
                 }
+                if (!midCourseArray.IsOn.Value)
+                {
+                    bool emconRemote = LaunchTimeCecPatch.IsEmconProtected(__instance._baseObject)
+                        || (__instance._targetObject != null
+                            && CecCapability.IsPlatformInAirRadarEmcon(__instance._baseObject)
+                            && CecCapability.HasForwardPassIlluminatorCoverage(__instance._baseObject, ap, __instance._targetObject));
+                    if (!emconRemote && __instance._vwp._autoEnableSensor && midCourseArray._allowTurnOn)
+                    {
+                        if (!midCourseArray.isBusy())
+                            midCourseArray.Enable(allowMessage: false, turnOffAfterEngage: true);
+                        __result = false;
+                        return false;
+                    }
+                }
             }
 
             return true;
@@ -113,7 +157,9 @@ namespace SPEAR.CEC.Patches
             {
                 if (midCourseArray.IsOn.Value
                     && midCourseArray.CanGuideAmmo(ap)
-                    && midCourseArray.IsAimedAtTarget(targetObject))
+                    && (midCourseArray.IsAimedAtTarget(targetObject)
+                        || (midCourseArray.HasFreeTargetChannels(targetObject)
+                            && midCourseArray.HasFreeWeaponChannels())))
                 {
                     __result = true;
                 }
@@ -146,6 +192,20 @@ namespace SPEAR.CEC.Patches
                 {
                     __result = true;
                     return false;
+                }
+                if (!midCourseArray.IsOn.Value)
+                {
+                    bool emconRemote = LaunchTimeCecPatch.IsEmconProtected(__instance._baseObject)
+                        || (__instance._targetObject != null
+                            && CecCapability.IsPlatformInAirRadarEmcon(__instance._baseObject)
+                            && CecCapability.HasForwardPassIlluminatorCoverage(__instance._baseObject, ap, __instance._targetObject));
+                    if (!emconRemote && __instance._vwp._autoEnableSensor && midCourseArray._allowTurnOn)
+                    {
+                        if (!midCourseArray.isBusy())
+                            midCourseArray.Enable(allowMessage: false, turnOffAfterEngage: true);
+                        __result = false;
+                        return false;
+                    }
                 }
             }
 
@@ -343,6 +403,21 @@ namespace SPEAR.CEC.Patches
             __instance._contactsInRange.Clear();
             __instance._strongestSensorEcho = null;
             __instance._lockedOnTarget = null;
+            __instance._lockedOnCountermeasure = null;
+            return false;
+        }
+
+        [HarmonyPatch(typeof(Missile), nameof(Missile.IsGivingRWRWarning))]
+        [HarmonyPrefix]
+        private static bool SuppressRwrLaunchWarningWithoutCw(Missile __instance, ref bool __result)
+        {
+            if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance == null)
+                return true;
+
+            if (!AegisTimeShareManager.ShouldBlockSarhSeeker(__instance))
+                return true;
+
+            __result = false;
             return false;
         }
 

@@ -25,6 +25,18 @@ namespace SPEAR.CEC
         private static readonly AccessTools.FieldRef<SensorSystem, float> RestHorizontalAngleRef =
             AccessTools.FieldRefAccess<SensorSystem, float>("_restHorizontalAngle");
 
+        private static readonly AccessTools.FieldRef<SensorSystem, SensorSystem.State> SensorStateRef =
+            AccessTools.FieldRefAccess<SensorSystem, SensorSystem.State>("_state");
+
+        private static readonly AccessTools.FieldRef<SensorSystem, bool> RequestEnableRef =
+            AccessTools.FieldRefAccess<SensorSystem, bool>("_requestEnable");
+
+        private static readonly AccessTools.FieldRef<SensorSystem, bool> RequestDisableRef =
+            AccessTools.FieldRefAccess<SensorSystem, bool>("_requestDisable");
+
+        private static readonly AccessTools.FieldRef<SensorSystem, bool> ShutDownRequestRef =
+            AccessTools.FieldRefAccess<SensorSystem, bool>("_shutDownRequest");
+
         private struct MissileState
         {
             public AegisGuidanceMode Mode;
@@ -115,12 +127,35 @@ namespace SPEAR.CEC
                 return false;
             if (r._radar._rp._frequency == Globals.Frequency.X_Band)
                 return false;
-            if (!CecCapability.GetRadarProfile(r).IsMfr)
+            RadarProfile prof = CecCapability.GetRadarProfile(r);
+            if (!prof.IsMfr)
                 return false;
+            // Exclude non-US/NATO direct-illuminating MFRs (e.g. PLAN Type 346 / LJG-346 for HHQ-9 TVM).
+            if (prof.SarhIllumFamily != SarhIllumFamily.None
+                && prof.SarhIllumFamily != SarhIllumFamily.UsNatoXBandCw)
+            {
+                return false;
+            }
             // Accept both vanilla DatalinkGuidance=True arrays (SPY-1A) and Workshop S/C-band Aegis MFRs
             // (eu_SPY-1D, eu_SPY-6(V1), eu_SPY-7(V1)) that predate the 0.9.3 DatalinkGuidance flag;
             // pairing with an operable SPG-62 CW dish is still enforced by TryFindOwnShipAegisPair.
             return r._isDatalinkGuidance || !CecCapability.IsSyntheticDatalinkSensor(r);
+        }
+
+        /// <summary>
+        /// True when <paramref name="r"/> is currently acting as the mid-course phased-array uplink
+        /// for an active own-ship Aegis time-sharing host (safe for EwWarningManager without affecting
+        /// non-Aegis MFRs like Type 346, 5P20K Poliment, or SAMPSON).
+        /// </summary>
+        internal static bool IsActiveAegisMidCourseRadar(SensorSystemRadar r)
+        {
+            if (EgBridge.IsActive || r == null || r._baseObject == null || _hosts.Count == 0)
+                return false;
+
+            if (_hosts.TryGetValue(r._baseObject.GetInstanceID(), out HostState hs))
+                return ReferenceEquals(hs.MidCourseArray, r);
+
+            return false;
         }
 
         internal static bool IsAegisTerminalDish(SensorSystemRadar r, AmmunitionParameters ap, ObjectBase host)
@@ -231,6 +266,7 @@ namespace SPEAR.CEC
         /// <summary>
         /// Strict X-band SARH physics guard: an SM-2/ESSM SARH seeker cannot home on S-band
         /// SPY-1/SPY-6 mid-course uplink energy or on an SPG-62 dish that is still slewing/settling.
+        /// Never blocks non-Aegis MFRs (e.g., PLAN Type 346 / HHQ-9) or consort Forward Pass illuminators.
         /// </summary>
         internal static bool ShouldBlockSarhSeeker(Missile missile)
         {
@@ -241,11 +277,12 @@ namespace SPEAR.CEC
                 return false;
 
             SensorSystemRadar current = missile._guidingRadarSystem;
-            if (current != null && IsAegisMidCourseArray(current))
-                return true;
-
             if (_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
             {
+                // If a consort ship has already taken over via Forward Pass, never block the consort's illuminator.
+                if (current != null && current._baseObject != null && current._baseObject.GetInstanceID() != ms.HostId)
+                    return false;
+
                 if (ms.Mode == AegisGuidanceMode.MidCourse
                     || ms.Mode == AegisGuidanceMode.WaitingForIlluminator)
                 {
@@ -257,9 +294,13 @@ namespace SPEAR.CEC
                 {
                     return true;
                 }
+
+                return current != null && IsActiveAegisMidCourseRadar(current);
             }
 
-            return false;
+            // Fallback before 1s post-save/load rediscovery: only block explicit vanilla DatalinkGuidance=True
+            // S/C-band Aegis arrays (e.g. SPY-1A), never foreign direct-illuminating MFRs.
+            return current != null && current._isDatalinkGuidance && IsAegisMidCourseArray(current);
         }
 
         /// <summary>
@@ -285,18 +326,60 @@ namespace SPEAR.CEC
                 && current.IsOn.Value;
         }
 
+        /// <summary>
+        /// True when <paramref name="missile"/> is managed by own-ship Aegis time-sharing
+        /// and an SPG-62 X-band CW dish has settled onto its target (active CW illumination).
+        /// </summary>
+        internal static bool IsActivelyIlluminating(Missile missile)
+        {
+            if (EgBridge.IsActive || missile == null || missile.IsDestroyed)
+                return false;
+
+            if (!_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
+                return false;
+
+            SensorSystemRadar current = missile._guidingRadarSystem;
+            if (current != null && current._baseObject != null && current._baseObject.GetInstanceID() != ms.HostId)
+                return false;
+
+            if (ms.Mode == AegisGuidanceMode.Illuminating)
+                return true;
+
+            return ms.Mode == AegisGuidanceMode.SlewingToTarget
+                && GameTime.missionElapsedTime >= ms.SlewReadyTime;
+        }
+
+        internal static bool IsManagedMissile(Missile missile)
+        {
+            if (EgBridge.IsActive || missile == null || _missileStates.Count == 0)
+                return false;
+
+            if (!_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
+                return false;
+
+            SensorSystemRadar current = missile._guidingRadarSystem;
+            if (current != null && current._baseObject != null && current._baseObject.GetInstanceID() != ms.HostId)
+                return false;
+
+            return true;
+        }
+
         internal static bool IsMidCourseOrWaiting(Missile missile)
         {
             if (EgBridge.IsActive || missile == null || missile.IsDestroyed)
                 return false;
 
-            if (missile.ConnectionLost.Value || missile.ConnectionLostForever.Value)
+            if (missile.ConnectionLost.Value || missile.ConnectionLostForever.Value || missile._targetLost || missile._ignoreCollisions)
                 return false;
 
             if (missile.CurrentIntendedTargetObject == null || missile.CurrentIntendedTargetObject.IsDestroyed)
                 return false;
 
             if (!_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
+                return false;
+
+            SensorSystemRadar current = missile._guidingRadarSystem;
+            if (current != null && current._baseObject != null && current._baseObject.GetInstanceID() != ms.HostId)
                 return false;
 
             if (ms.Mode != AegisGuidanceMode.MidCourse
@@ -306,7 +389,6 @@ namespace SPEAR.CEC
                 return false;
             }
 
-            SensorSystemRadar current = missile._guidingRadarSystem;
             return current != null && !current.IsDestroyed && !current.Inoperable.Value && current.IsOn.Value;
         }
 
@@ -360,6 +442,10 @@ namespace SPEAR.CEC
                 return false;
 
             if (!_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
+                return false;
+
+            SensorSystemRadar current = missile._guidingRadarSystem;
+            if (current != null && current._baseObject != null && current._baseObject.GetInstanceID() != ms.HostId)
                 return false;
 
             switch (ms.Mode)
@@ -427,6 +513,14 @@ namespace SPEAR.CEC
                 int id = _deadHostIds[i];
                 if (_hosts.TryGetValue(id, out HostState dead))
                 {
+                    // Immediately purge missile states owned by a sunk/finished host so a consort
+                    // Forward Pass rescue is never blocked by a stale MidCourse/Wait entry.
+                    for (int mIdx = 0; mIdx < dead.Missiles.Count; mIdx++)
+                    {
+                        Missile dm = dead.Missiles[mIdx];
+                        if (dm != null)
+                            _missileStates.Remove(dm.GetInstanceID());
+                    }
                     ReleaseHostDishes(dead);
                     dead.Clear();
                     _hostPool.Push(dead);
@@ -434,8 +528,7 @@ namespace SPEAR.CEC
                 }
             }
 
-            // Prune stale missile state entries when table grows.
-            if (_missileStates.Count > 256)
+            if (_deadHostIds.Count > 0 && _missileStates.Count > 0)
             {
                 _deadMissileIds.Clear();
                 foreach (KeyValuePair<int, MissileState> kv in _missileStates)
@@ -458,7 +551,7 @@ namespace SPEAR.CEC
             {
                 if (!(all[i] is Missile m) || m == null || m.IsDestroyed || !m._requiresExternalGuidance)
                     continue;
-                if (m.ConnectionLostForever.Value || m.CurrentIntendedTargetObject == null || m.CurrentIntendedTargetObject.IsDestroyed)
+                if (m.ConnectionLostForever.Value || m._targetLost || m._ignoreCollisions || m.CurrentIntendedTargetObject == null || m.CurrentIntendedTargetObject.IsDestroyed)
                     continue;
                 if (!IsQualifyingMissile(m._ap))
                     continue;
@@ -533,6 +626,8 @@ namespace SPEAR.CEC
                     || m.IsDestroyed
                     || !m._requiresExternalGuidance
                     || m.ConnectionLostForever.Value
+                    || m._targetLost
+                    || m._ignoreCollisions
                     || m.getFlightStage() == WeaponBase.FlightStage.Debris
                     || m.getFlightStage() == WeaponBase.FlightStage.Terminated
                     || m.CurrentIntendedTargetObject == null
@@ -897,6 +992,37 @@ namespace SPEAR.CEC
                 missile._seeker.setActive(false);
             missile._seeker._strongestSensorEcho = null;
             missile._seeker._lockedOnTarget = null;
+            missile._seeker._lockedOnCountermeasure = null;
+            missile._seeker._potentialContacts?.Clear();
+            missile._seeker._contactsInRange?.Clear();
+        }
+
+        private static void EnsureTerminalDishActive(SensorSystemRadar dish)
+        {
+            if (dish == null || dish.IsDestroyed || dish.Inoperable.Value)
+                return;
+
+            if (!dish.IsOn.Value)
+                CecCapability.ForceEnableRadarSynchronous(dish);
+
+            // Cancel any pending Disable/WaitForCloseReadyness transition queued by ObjectBase._sensorsToTurnOff
+            // so SensorSystem.OnUpdate cannot shut the dish off mid-illumination on the next frame.
+            if (!dish._isSubmarineSensor && dish.IsOn.Value)
+            {
+                bool wasDisabling = RequestDisableRef(dish) || ShutDownRequestRef(dish);
+                RequestDisableRef(dish) = false;
+                RequestEnableRef(dish) = false;
+                ShutDownRequestRef(dish) = false;
+                dish._wasSetOn = true;
+                if (SensorStateRef(dish) != SensorSystem.State.Destroyed)
+                    SensorStateRef(dish) = SensorSystem.State.Run;
+                if (wasDisabling
+                    && dish._baseObject?._sensorsToTurnOff != null
+                    && !dish._baseObject._sensorsToTurnOff.Contains(dish))
+                {
+                    dish._baseObject._sensorsToTurnOff.Add(dish);
+                }
+            }
         }
 
         private static void AssignMissileToRadar(
@@ -910,8 +1036,8 @@ namespace SPEAR.CEC
                 return;
 
             SensorSystemRadar oldRadar = missile._guidingRadarSystem;
-            if (!newRadar.IsOn.Value && isTerminalDish)
-                CecCapability.ForceEnableRadarSynchronous(newRadar);
+            if (isTerminalDish)
+                EnsureTerminalDishActive(newRadar);
 
             if (!isTerminalDish)
                 CecCapability.EnsureMidCourseChannels(newRadar);
@@ -930,7 +1056,7 @@ namespace SPEAR.CEC
             newRadar._isGuiding = true;
             newRadar._restPositionReached = false;
             newRadar._preLaunchTargetObject = null;
-            newRadar.setTargetObject(target);
+            newRadar.setTargetObject((isTerminalDish || newRadar.getMode() == SensorSystemRadar.Mode.Illuminate) ? target : (ObjectBase)missile);
 
             missile._seeker?.setGuidingSystem(newRadar);
             missile._seeker?.setCurrentTarget(target);
