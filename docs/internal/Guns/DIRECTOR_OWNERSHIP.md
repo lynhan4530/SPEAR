@@ -31,7 +31,7 @@
 - `DirectorLease + GunSplashLedger, 10,000 cycles: 0 B, 1 ms`
 - `8 ledgers, 80,000 charges with warm report rows: 0 B, 15 ms`
 - `Guns isolated detours passed (145 assertions)` (all 35 Harmony hooks installed, rolled back on conflict, reinstalled, and exercised end-to-end across safe release, order-independent arbitration, fictional-director fallback, optical backup, launch-time FC snapshot isolation, Tick-1 same-target preservation, out-of-arc CIWS release, and gun target-change/disable/CleanData resets)
-- `Guns accounting and installed IL passed (50937 assertions)` (includes mutation-rejection checks for all 9 director transpilers)
+- `Guns accounting and installed IL passed (50939 assertions)` (includes mutation-rejection and branch-target label-preservation checks for all 9 director transpilers)
 
 ## Live In-Game QA (`0.30.0.0`, 2026-12-26)
 
@@ -43,7 +43,7 @@ Tested on Steam `[stable]` build `27444012` with 119 mods active via Keel `0.9.1
 | D02 · Split two targets (`SPEAR-Guns-00-10-Staggered.ini`) | `WS11` held sole lease on Bass Tilt `14` for `[59] Il-38` (`Director` FC `1.5`, fired `466` rounds `2000 → 1534`, `snapFcMode: "Director"`). `WS10` engaged distinct target `[60] Il-38`, was denied Bass Tilt `14`, fell back to **`Manual` FC (`0.45`)** (not fictional `Director`), fired `187` rounds (`2000 → 1813`, `snapFcMode: "Manual"`), and destroyed `[60]` with `associatedTargets: []`. Screenshot `035755_500.png`. | **PASS** |
 | D03 · Independent sides (`SPEAR-Guns-00-11-Udaloy-Beams.ini`) | Port Bass Tilt `14` leased `WS10`+`WS11 → [59] Il-38` (`authorizedWriterSection: "WeaponSystem10"`, `Director` `1.5`). Starboard Bass Tilt `15` simultaneously leased `WS12`+`WS13 → [60] Il-38` (`authorizedWriterSection: "WeaponSystem12"`, `Director` `1.5`). Zero cross-talk, `associatedTargets: []`. | **PASS** |
 | B06 · Self-contained Phalanx (`SPEAR-Guns-01-PhalanxSwitch.ini`) | `MK15` (`WS9`) stayed `snapFcMode: "ClosedLoop"` (`1.5`), fired `211` rounds (`1550 → 1339`). All 4 `SPG-62` illuminators untouched. | **PASS** |
-| E02 · Conventional gun claim & release (`SPEAR-Guns-00-14-Mk45.ini`) | `MK45` (`WS7`) claimed director cleanly (`executingEngageTask: true`, `targetName: "[12] Boris Chilikin"`, `sensorPreLaunchAligned: true`, `pendingSplashes: 2`, `resolvedDirectorSection: "SensorSystem10"`). After `order_cease_fire(clearAttackTasks=true)`, cleanly released (`executingEngageTask: false`, `sensorPreLaunchAligned: false`, `pendingSplashes: 0`). Screenshot `040219_268.png`. | **PASS** |
+| E02 · Conventional gun claim, solution & release (`SPEAR-Guns-00-14-Mk45.ini`) | `MK45` (`WS7`) claimed director cleanly (`executingEngageTask: true`, `sensorPreLaunchAligned: true`, `resolvedDirectorSection: "SensorSystem10"` / `SPQ-9` `solution: 1.0`). After fixing the `OnGunTargetChanged` / `RecordGunSplash` branch-target label bug, a full 20-round drum at 4 nm landed **17 / 20 hits (85%)** (`1200 → 1180 127mm`, `80.8 FPS`, 0 Guns/SPEAR errors). `order_cease_fire(clearAttackTasks=true)` released cleanly (`executingEngageTask: false`, `sensorPreLaunchAligned: false`, `pendingSplashes: 0`). Screenshots `040219_268.png`, `051716_488.png`. | **PASS** |
 
 ### Manual QA Focus
 

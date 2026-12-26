@@ -231,7 +231,7 @@ namespace SPEAR.QA
                         {
                             var splashField = typeof(WeaponSystemGun).GetField("_pendingSplashes", BindingFlags.Instance | BindingFlags.NonPublic);
                             int splashes = splashField?.GetValue(g) is ICollection col ? col.Count : 0;
-                            var solField = typeof(WeaponSystemGun).GetField("_solution", BindingFlags.Instance | BindingFlags.NonPublic);
+                            var solField = typeof(WeaponSystemGun).GetField("_solution", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                             float sol = solField?.GetValue(g) is float sf ? sf : 0f;
                             var resolved = resolveGunDir?.Invoke(null, new object[] { g }) as SensorSystem;
                             var roundTrack = resolveRoundTrack?.Invoke(null, new object[] { g }) as SensorSystem;

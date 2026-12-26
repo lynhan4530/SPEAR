@@ -114,6 +114,26 @@ internal static partial class Program
             (c, m, g) => GunFixedUpdateDirectorPatch.Transpiler(c, m, g), "RefreshGunNavalSolution");
         VerifyDirectorTranspiler(typeof(WeaponSystemGun), nameof(WeaponSystemGun.fire),
             (c, m, _) => GunRecordSplashPatch.Transpiler(c, m), "RecordGunSplash");
+
+        // Regression guard: OnGunTargetChanged and RecordGunSplash MUST stay inside their
+        // guarded branches (0 labels on the inserted ldarg.0/call; branch-out label remains on the following instruction).
+        {
+            var onUpdate = AccessTools.Method(typeof(WeaponSystemGun), nameof(WeaponSystemGun.OnUpdate));
+            var patchedUpdate = GunFixedUpdateDirectorPatch.Transpiler(
+                PatchProcessor.GetOriginalInstructions(onUpdate, out var ugen), onUpdate, ugen).ToList();
+            int onChange = patchedUpdate.FindIndex(i => i.operand is MethodInfo mi && mi.Name == "OnGunTargetChanged");
+            Check(onChange > 1 && patchedUpdate[onChange - 1].labels.Count == 0 &&
+                patchedUpdate[onChange].labels.Count == 0 && patchedUpdate[onChange + 1].labels.Count > 0,
+                "OnGunTargetChanged stays inside target-changed branch (does not steal brfalse label)");
+
+            var fireMethod = AccessTools.Method(typeof(WeaponSystemGun), nameof(WeaponSystemGun.fire));
+            var patchedFire = GunRecordSplashPatch.Transpiler(
+                PatchProcessor.GetOriginalInstructions(fireMethod, out _), fireMethod).ToList();
+            int recSplash = patchedFire.FindIndex(i => i.operand is MethodInfo mi && mi.Name == "RecordGunSplash");
+            Check(recSplash > 1 && patchedFire[recSplash - 1].labels.Count == 0 &&
+                patchedFire[recSplash].labels.Count == 0 && patchedFire[recSplash + 1].labels.Count > 0,
+                "RecordGunSplash stays inside Naval shooting-mode branch (does not steal skip label)");
+        }
     }
 
     private static void VerifyDirectorTranspiler(

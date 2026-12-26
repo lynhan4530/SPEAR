@@ -268,11 +268,16 @@ namespace SPEAR.Guns
                 new CodeInstruction(Call, refreshMethod)
             });
 
+            // Append AFTER stfld _targetAcquisitionStartTime WITHOUT moving labels from body[afterTargetChange]
+            // (which is the brfalse target when _targetObject == _previousTargetObject!).
             var targetChangedMethod = AccessTools.Method(typeof(DirectorCoordinator),
                 nameof(DirectorCoordinator.OnGunTargetChanged));
-            Before(body, afterTargetChange,
+            Require(Labels(body[afterTargetChange]).Count > 0 && body[afterTargetChange].blocks.Count == 0);
+            body.InsertRange(afterTargetChange, new[]
+            {
                 new CodeInstruction(Ldarg_0),
-                new CodeInstruction(Call, targetChangedMethod));
+                new CodeInstruction(Call, targetChangedMethod)
+            });
 
             var splashMethod = AccessTools.Method(typeof(DirectorCoordinator),
                 nameof(DirectorCoordinator.ProcessGunSplash));
@@ -300,9 +305,14 @@ namespace SPEAR.Guns
             Require(addIdx > 0 && addIdx < body.Count - 1);
             var recordMethod = AccessTools.Method(typeof(DirectorCoordinator),
                 nameof(DirectorCoordinator.RecordGunSplash));
-            Before(body, addIdx + 1,
+            // Append AFTER _pendingSplashes.Add(...) WITHOUT moving labels from body[addIdx + 1]
+            // (which is the branch target when _currentShootingMode != ShootingMode.Naval!).
+            Require(Labels(body[addIdx + 1]).Count > 0 && body[addIdx + 1].blocks.Count == 0);
+            body.InsertRange(addIdx + 1, new[]
+            {
                 new CodeInstruction(Ldarg_0),
-                new CodeInstruction(Call, recordMethod));
+                new CodeInstruction(Call, recordMethod)
+            });
             return body;
         }
     }
