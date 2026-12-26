@@ -1,5 +1,24 @@
 # SPEAR changelog
 
+## 0.30.0.0 — Guns & CIWS Phase 2: Shared Fire-Control Director Ownership (`[stable]` Beta, Part of #25)
+
+- **Safe director release across all guns and CIWS** (`DirectorLease.cs`, `DirectorCoordinator.cs`, `DirectorReleasePatches.cs`):
+  - Replaced unattributed `ClearGuiding()` and direct `_preLaunchTargetObject = null` writes from `WeaponSystem.EndEngageTask`, `ClearEngageTask`, `WeaponSystemCIWS.StopEngage`, `StopFire`, `OnFixedUpdate` (rest/empty/reload), and `WeaponSystemGun.FreeSensors` with ownership-checked release (`DirectorCoordinator.ReleaseDirector` / `ClearPreLaunchIfOwned`).
+  - Protects continuing sibling guns/CIWS, live guided missiles, active launcher pre-launch targets, and unattributed save-loaded `_associatedTargets` entries. Never suppresses authoritative launcher/hardpoint cancellation.
+  - Observes `SensorSystem.FreeChannels` and `DropTarget` so a surviving gun revalidates if a missile leaves first without recreating any departed missile state.
+- **Single-target exclusive director leasing & order-independent arbitration** (`DirectorLease.cs`, `DirectorCoordinator.cs`, `DirectorControlPatches.cs`):
+  - Applies exclusively to verified direct single-channel targeting radars (`RadarType.Targeting`, `_targetChannels == 1`, no delegated `_targetTrackingSystems`). Preserves native behavior for multi-channel radars, search/delegated radars, optical directors, and self-contained mounts (e.g., Phalanx Mk 15).
+  - Allows multiple mounts to share one valid target track while denying simultaneous claims on distinct targets; defers competing idle-director intents until end-of-tick so reversed update orders pick the exact same canonical winner (numeric `WeaponSystem<N>` order, then ordinal name).
+  - Preserves `HasAuthoredDirector` on the unfiltered `_associatedSensors` list so a busy director falls back to `Manual` (or an available optical backup), never a fictional integral director.
+  - Enforces a single authorized writer per physical director per simulation tick when slewing/guiding. Never writes CIWS leases into `_associatedTargets`, keeping Radar/EW track and warning state clean.
+  - Keeps all UI/forecast queries (`PredictCombinedKillChance`, `CurrentHoldFireTargetRangeUnity`, `DebugAirGunState`, `GetPressFireTargetRangeUnity`, `PredictEngagementExpectedHits`) strictly read-only.
+  - Snapshots launch-time `FireControlClass` onto both `CiwsFlight` and per-CIWS director state so delayed/detached arrivals never acquire a channel or borrow a newer target's radar.
+- **Conventional gun splash & solution isolation** (`GunSplashLedger.cs`, `DirectorCoordinator.cs`, `DirectorControlPatches.cs`):
+  - Tracks target/generation/director provenance for `WeaponSystemGun._pendingSplashes` in a fixed 64-slot ring buffer. Target switches (`A → B` and `A → B → A`) immediately invalidate `_solution` and withhold stale splash credit instead of spraying credit across all powered sensors.
+  - Automatically retries deferred gun director requests after capacity frees without spamming `Enable()` on busy radars.
+- **Offline verification** (`tests/SPEAR.Guns.Tests/FireControlTests.cs`, `DirectorIntegrationTests.cs`): added unit, IL mutation-rejection, and isolated detour tests covering canonical key ordering, join/leave, split & order independence, mixed gun+CIWS, missile/pre-launch protection, orphan native target preservation, preview purity, single-writer locking, launch-time FC snapshot isolation, splash ledger isolation, and 0 B steady-state allocation. All 35 Harmony hooks pass offline IL/detour checks (`50,937` + `139` assertions).
+- Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` remains frozen until promotion.
+
 ## 0.29.0.0 — Guns & CIWS Phase 1: Discharge Accounting, Readiness Guards & In-Flight Streams (`[stable]` Beta, PR #17)
 
 - **New `SPEAR.Guns` pillar (CIWS discharge accounting & readiness guards)** (`src/SPEAR.Guns/`, `tests/SPEAR.Guns.Tests/`, [verification sheet](tests/manual/SPEAR-Guns-01-Verification.md)):

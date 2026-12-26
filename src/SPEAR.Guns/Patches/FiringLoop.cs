@@ -54,7 +54,11 @@ namespace SPEAR.Guns
     [HarmonyPatch(typeof(WeaponSystemCIWS), nameof(WeaponSystemCIWS.OnFixedUpdate))]
     internal static class FiringLoop
     {
-        private static void Postfix(WeaponSystemCIWS __instance) => CiwsMountState.Settle(__instance);
+        private static void Postfix(WeaponSystemCIWS __instance)
+        {
+            CiwsMountState.Settle(__instance);
+            DirectorCoordinator.AfterCiwsUpdate(__instance);
+        }
 
         internal static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions,
             MethodBase original, ILGenerator generator)
@@ -97,6 +101,20 @@ namespace SPEAR.Guns
                 Labels(b[index]).Add(label);
                 return label;
             }
+            // Replace the three ClearGuiding calls (rest, empty, reload) in descending order
+            // relative to every anchor they precede or follow so indices remain exact.
+            int clearReload = Site(b, Callvirt, "ClearGuiding", 3, 2);
+            int clearEmpty = Site(b, Callvirt, "ClearGuiding", 3, 1);
+            int clearRest = Site(b, Callvirt, "ClearGuiding", 3, 0);
+            Require(damaged < clearRest && clearRest < select && arrival < clearEmpty && clearEmpty < clearReload);
+            var releaseMethod = AccessTools.Method(typeof(DirectorCoordinator), nameof(DirectorCoordinator.ReleaseDirector));
+            foreach (int idx in new[] { clearReload, clearEmpty })
+            {
+                Require(b[idx].blocks.Count == 0);
+                b[idx].opcode = Call;
+                b[idx].operand = releaseMethod;
+                b.Insert(idx, new CodeInstruction(Ldarg_0));
+            }
             var tail = Mark(arrival + 1);
             Before(b, arrival - 2, new(Ldarg_0), Hook(nameof(CiwsMountState.AllowArrival)), new(Brfalse, tail));
             var stopLabel = Mark(stop);
@@ -114,6 +132,10 @@ namespace SPEAR.Guns
             b.Insert(test + 1, Hook(nameof(CiwsMountState.Admit)));
             var decision = Mark(test - 1);
             Before(b, select - 1, new(Ldarg_0), Hook(nameof(CiwsMountState.CanProcess)), new(Brfalse, decision));
+            Require(b[clearRest].blocks.Count == 0);
+            b[clearRest].opcode = Call;
+            b[clearRest].operand = releaseMethod;
+            b.Insert(clearRest, new CodeInstruction(Ldarg_0));
             Before(b, damaged, new(Ldarg_0), Hook(nameof(CiwsMountState.AfterDamage)));
             var proceed = generator.DefineLabel();
             Before(b, start, new(Ldarg_0), Hook(nameof(CiwsMountState.Begin)), new(Brtrue, proceed), new(Ret));

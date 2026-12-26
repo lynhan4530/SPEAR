@@ -93,6 +93,49 @@ internal static partial class Program
             .Any(i => i.LoadsField(speed)), "magazine speed");
         Check(PatchProcessor.GetOriginalInstructions(AccessTools.Method(typeof(CIWS), "CtrateTraces"))
             .Any(i => i.LoadsField(AccessTools.Field(typeof(CIWS), "_muzzleVelocityInUnity"))), "collision tracer speed");
+
+        // Verify all new director release/control transpilers against installed IL and reject mutations.
+        VerifyDirectorTranspiler(typeof(WeaponSystem), nameof(WeaponSystem.EndEngageTask),
+            (c, m, _) => EndEngagePreLaunchGuard.Transpiler(c, m), "ClearPreLaunchIfOwned");
+        VerifyDirectorTranspiler(typeof(WeaponSystem), nameof(WeaponSystem.ClearEngageTask),
+            (c, m, _) => ClearEngageDirectorGuard.Transpiler(c, m), "ReleaseDirector");
+        VerifyDirectorTranspiler(typeof(WeaponSystemCIWS), "StopEngage",
+            (c, m, _) => CiwsStopEngageDirectorGuard.Transpiler(c, m), "ReleaseDirector");
+        VerifyDirectorTranspiler(typeof(WeaponSystemCIWS), nameof(WeaponSystemCIWS.StopFire),
+            (c, m, _) => CiwsStopFireDirectorGuard.Transpiler(c, m), "ReleaseDirector");
+        VerifyDirectorTranspiler(typeof(WeaponSystemGun), nameof(WeaponSystemGun.FreeSensors),
+            (c, m, _) => GunFreeSensorsDirectorGuard.Transpiler(c, m), "ReleaseDirector");
+        VerifyDirectorTranspiler(typeof(WeaponSystemCIWS), nameof(WeaponSystemCIWS.alignToTarget),
+            (c, m, g) => CiwsDirectorAlignPatch.Transpiler(c, m, g), "CanSteerDirector",
+            new[] { typeof(UnityEngine.Vector3), typeof(bool), typeof(int), typeof(bool) });
+        VerifyDirectorTranspiler(typeof(WeaponSystemGun), nameof(WeaponSystemGun.activatePreLaunchGuidance),
+            (c, m, _) => GunActivateDirectorsPatch.Transpiler(c, m), "ActivateGunDirectors");
+        VerifyDirectorTranspiler(typeof(WeaponSystemGun), nameof(WeaponSystemGun.OnUpdate),
+            (c, m, g) => GunFixedUpdateDirectorPatch.Transpiler(c, m, g), "RefreshGunNavalSolution");
+        VerifyDirectorTranspiler(typeof(WeaponSystemGun), nameof(WeaponSystemGun.fire),
+            (c, m, _) => GunRecordSplashPatch.Transpiler(c, m), "RecordGunSplash");
+    }
+
+    private static void VerifyDirectorTranspiler(
+        Type type,
+        string methodName,
+        Func<IEnumerable<CodeInstruction>, MethodBase, ILGenerator, IEnumerable<CodeInstruction>> transpiler,
+        string expectedHook,
+        Type[]? paramTypes = null)
+    {
+        var method = paramTypes == null ? AccessTools.Method(type, methodName) : AccessTools.Method(type, methodName, paramTypes);
+        Check(method != null, "found " + type.Name + "." + methodName);
+        var code = PatchProcessor.GetOriginalInstructions(method!, out var gen);
+        var patched = transpiler(code, method!, gen).ToList();
+        Check(patched.Any(i => i.operand is MethodInfo mi && mi.Name == expectedHook),
+            type.Name + "." + methodName + " calls " + expectedHook);
+
+        var mutated = PatchProcessor.GetOriginalInstructions(method, out var mgen);
+        mutated.RemoveAt(0);
+        bool rejected = false;
+        try { transpiler(mutated, method!, mgen).ToList(); }
+        catch (InvalidOperationException) { rejected = true; }
+        Check(rejected, type.Name + "." + methodName + " rejects modified body");
     }
 
     private static IEnumerable<CodeInstruction> Conflict(IEnumerable<CodeInstruction> instructions)
@@ -110,10 +153,11 @@ internal static partial class Program
         var errors = new List<string>();
         log.LogEvent += (_, e) => errors.Add(e.Data.ToString());
         Check(GunsPlugin.Initialize(log), string.Join("\n", errors));
-        Check(new Harmony(owner).GetPatchedMethods().Count() == 10, "all hooks present");
+        Check(new Harmony(owner).GetPatchedMethods().Count() == 35, "all hooks present");
         Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick"))
             .Transpilers.Single().owner == owner, "single guarded native resolver");
         MountFixture();
+        DirectorFixture();
         GunsPlugin.Shutdown();
         Check(!Harmony.HasAnyPatches(owner), "clean shutdown");
         var foreign = new Harmony("spear.tests.conflict");

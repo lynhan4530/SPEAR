@@ -53,6 +53,7 @@ namespace SPEAR.Guns
     {
         private static void Postfix(WeaponSystem __instance, IniHandler __0, string __1, bool __2)
         {
+            DirectorCoordinator.OnWeaponLoaded(__instance);
             if (!(__instance is WeaponSystemCIWS gun)) return;
             var state = CiwsMountState.Find(gun);
             if (state == null) return;
