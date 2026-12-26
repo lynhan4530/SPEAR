@@ -9,6 +9,7 @@ SPEAR uses a **4-digit per-merge version**: `MAJOR.MINOR.PATCH.COSMETIC`.
 
 ## Source of Truth
 - **Code constant:** `src/SPEAR.Game/SpearPlugin.cs` → `internal const string Version = "M.m.p.c";`
+  - Keep `src/SPEAR.Loader/SpearLoaderPlugin.cs` → `internal const string PluginVersion` synced to the exact same 4-digit version (see [game-branches.md](game-branches.md)).
   - BepInEx `[BepInPlugin]` requires numeric `System.Version` format (4 integers max; never add `-alpha`, `-beta`, or `-rc` suffixes).
 - **Release history:** `CHANGELOG.md` and `docs/internal/Shared/CHANGELOG_ARCHIVE.md`.
 - **Git tags:** `vM.m.p.c` on tagged release/milestone commits on `main`.
@@ -34,9 +35,11 @@ If a single PR mixes categories, **highest impact wins** (e.g., feature + docs =
    - Current `SpearPlugin.Version` (and latest tag, if any)
    - This PR's bump tier (`MAJOR` / `MINOR` / `PATCH` / `COSMETIC`) and reason
    - Exact target version (`M.m.p.c`)
-6. **When to edit `SpearPlugin.cs`:**
-   - **Code PRs (`MAJOR` / `MINOR` / `PATCH`):** Update `SpearPlugin.Version` directly in the PR (catching up any preceding unapplied `COSMETIC` bumps if needed, though note `MINOR`/`PATCH` resets `COSMETIC` to `0`).
-   - **Pure docs / cosmetic PRs (`COSMETIC`):** **Do not** touch `SpearPlugin.cs` (aligned with the Steam Workshop DLL rule so docs/branding PRs never force a DLL rebuild/re-upload). Track and report the `COSMETIC` increment in the PR summary/docs/tags and catch up `SpearPlugin.cs` on the next code PR or release.
+6. **When to edit `SpearPlugin.cs` (and `SpearLoaderPlugin.cs`):**
+   - **Code PRs (`MAJOR` / `MINOR` / `PATCH`):** Update `SpearPlugin.Version` and `SpearLoaderPlugin.PluginVersion` directly in the PR (catching up any preceding unapplied `COSMETIC` bumps if needed, though note `MINOR`/`PATCH` resets `COSMETIC` to `0`).
+   - **Pure docs / cosmetic PRs (`COSMETIC`):** **Do not** touch `SpearPlugin.cs` or `SpearLoaderPlugin.cs` (aligned with the Steam Workshop DLL rule so docs/branding PRs never force a DLL rebuild/re-upload). Track and report the `COSMETIC` increment in the PR summary/docs/tags and catch up on the next code PR or release.
+   - **Dual-branch bugfix policy:** Player-facing bugfixes must update **both** `main` (`SPEAR.stable.bin`) and `release/default-0.9.3` (`SPEAR.default.bin`) and be packaged via `.\scripts\build-package.ps1 -RebuildDefault` before publishing to Steam Workshop (see [game-branches.md](game-branches.md)).
+7. **Parallel PR merge race:** Whoever merges to the target branch (`main`, or `release/default-0.9.3` on backports) first keeps their version number. Any PR still open behind `origin/<branch>` must rebase/merge `origin/<branch>`, recalculate its bump on top of the new `SpearPlugin.Version` (and resolve `CHANGELOG.md`), sync `SpearLoaderPlugin.PluginVersion`, and push before merging.
 
 ## Baseline Reference
 - `6810ad5` (2026-12-12) = `0.3.0.0` (Stage 1 four-mod AIO baseline).

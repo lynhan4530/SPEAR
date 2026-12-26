@@ -88,7 +88,8 @@ namespace DynamicEwMod.Patches
             // Smooth low-frequency deterministic sinusoidal wander (zero-GC, no jitter-twitch spikes).
             float t = (float)now;
             float phase = rec.HojPhaseRad;
-            float lateralWave = Mathf.Sin(t * 0.95f + phase);
+            float latFreq = TerminalEwMath.ComputeHojWanderFrequencyRadPerSec(isAir);
+            float lateralWave = Mathf.Sin(t * latFreq + phase);
             float verticalWave = Mathf.Cos(t * 0.72f + phase * 1.37f);
 
             float offsetMag = distUnity * Mathf.Tan(errorDeg * Mathf.Deg2Rad);
@@ -166,8 +167,12 @@ namespace DynamicEwMod.Patches
             // Native orders and the EW panel both pass through setEMCON.
             EwDatalinkRelayManager.OnEmconChanged(__instance, emcon);
             EwCounterArmManager.OnEmconChanged(__instance, emcon);
-            if (emcon) EwAutoCrewManager.OnEmconEnabled(__instance);
-            if (!emcon)
+            if (emcon)
+            {
+                EwAutoCrewManager.OnEmconEnabled(__instance);
+                EwUnitStateManager.ClearManualSinglePodWake(__instance);
+            }
+            if (!emcon && !EwUnitStateManager.SuppressAutoWakeAllPods)
                 CarrierLaunchStandby.ClearForUnit(__instance);
 
             if (!EwConfig.EnableMod || !EwConfig.EnableStrictDefensiveEmcon || __instance == null)
@@ -180,7 +185,7 @@ namespace DynamicEwMod.Patches
 
             if (!emcon)
             {
-                if (!_restoringOffensivePods)
+                if (!_restoringOffensivePods && !EwUnitStateManager.SuppressAutoWakeAllPods)
                 {
                     List<SensorSystemECM> restoreEcms = __instance._obp?._ecmSystems;
                     if (restoreEcms != null)

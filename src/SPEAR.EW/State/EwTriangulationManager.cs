@@ -58,6 +58,20 @@ namespace DynamicEwMod.State
             EwConfig.EnableStrobeTriangulation && unit != null && host != null &&
             PlayerFixes.Contains((unit.UniqueID, host.UniqueID));
 
+        internal static bool TryGetPlayerFix(int hostId, out TriangulatedFixRecord fix)
+        {
+            for (int i = 0; i < _playerFixes.Count; i++)
+            {
+                if (_playerFixes[i].JamHostId == hostId)
+                {
+                    fix = _playerFixes[i];
+                    return true;
+                }
+            }
+            fix = default;
+            return false;
+        }
+
         internal static void AddRadarReport(ObjectBase host, ObjectBase unit, SensorSystemESM sensor)
         {
             if (host == null || host.IsDestroyed || host._taskforce == unit._taskforce) return;

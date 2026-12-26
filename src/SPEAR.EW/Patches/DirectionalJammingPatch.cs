@@ -101,7 +101,8 @@ namespace DynamicEwMod.Patches
         {
             typeof(ObjectBase),
             typeof(Ammunition),
-            typeof(ObjectBase.SensorRangeOptions)
+            typeof(ObjectBase.SensorRangeOptions),
+            typeof(bool)
         })]
         [HarmonyPrefix]
         private static void GetSensorRangePrefix(
@@ -118,7 +119,7 @@ namespace DynamicEwMod.Patches
                 g == AmmunitionParameters.GuidanceType.TVHoming ||
                 g == AmmunitionParameters.GuidanceType.LaserHoming ||
                 g == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
-                ammo._ap._secondaryPassiveRadarGuidanceType == AmmunitionParameters.SecondaryPassiveRadarGuidanceType.Full;
+                EwTerminalState.IsAntiRadiationOrDualModeArm(ammo._ap);
 
             if (isNonRadarOrArm && !ammo._ap._midCourseCorrection.AllowsLauncherGuidance)
             {
@@ -269,13 +270,15 @@ namespace DynamicEwMod.Patches
             typeof(SensorEcho),
             typeof(bool),
             typeof(ObjectBase.SensorRangeOptions),
-            typeof(SensorEcho)
+            typeof(SensorEcho),
+            typeof(float)
         }, new[]
         {
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Out,
+            ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal
@@ -299,13 +302,15 @@ namespace DynamicEwMod.Patches
             typeof(SensorEcho),
             typeof(bool),
             typeof(ObjectBase.SensorRangeOptions),
-            typeof(SensorEcho)
+            typeof(SensorEcho),
+            typeof(float)
         }, new[]
         {
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Out,
+            ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal
@@ -364,7 +369,9 @@ namespace DynamicEwMod.Patches
             typeof(bool),
             typeof(ObjectBase),
             typeof(bool),
-            typeof(SensorEcho)
+            typeof(SensorEcho),
+            typeof(RadarParameters),
+            typeof(float)
         }, new[]
         {
             ArgumentType.Normal,
@@ -376,6 +383,8 @@ namespace DynamicEwMod.Patches
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Out,
+            ArgumentType.Normal,
+            ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
@@ -416,7 +425,9 @@ namespace DynamicEwMod.Patches
             typeof(bool),
             typeof(ObjectBase),
             typeof(bool),
-            typeof(SensorEcho)
+            typeof(SensorEcho),
+            typeof(RadarParameters),
+            typeof(float)
         }, new[]
         {
             ArgumentType.Normal,
@@ -428,6 +439,8 @@ namespace DynamicEwMod.Patches
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Out,
+            ArgumentType.Normal,
+            ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
             ArgumentType.Normal,
@@ -452,7 +465,7 @@ namespace DynamicEwMod.Patches
             float gainFactor,
             List<SensorSystemECM> attackingJammers,
             Crew crew,
-            float jamResistance,
+            float jamResistanceDb,
             ObjectBase selfScreeningTarget,
             ObjectBase ignoreJammersOwnedBy,
             bool ignoreSupportJammers,
@@ -460,6 +473,8 @@ namespace DynamicEwMod.Patches
         {
             if (!EwConfig.EnableMod || !EwConfig.EnableDirectionalJamming)
                 return true;
+
+            float jamResistance = SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(jamResistanceDb);
 
             SensorSystemRadar radar = EwEvalContext.CurrentRadar;
             ObjectBase target = EwEvalContext.CurrentTarget ?? selfScreeningTarget;
@@ -524,7 +539,9 @@ namespace DynamicEwMod.Patches
                     CachedEcmMeta ecmMeta = EwUnitStateManager.GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                     EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                    float effResidual = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJamResistance, arch);
+                    float effResidual = EwPhysicsMath.ComputeEffectiveEccmResidual(
+                        SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb),
+                        effJamResistance, arch);
                     if (effResidual <= 0f)
                         continue;
 
@@ -646,7 +663,9 @@ namespace DynamicEwMod.Patches
                     CachedEcmMeta ecmMeta = EwUnitStateManager.GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                     EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                    float effResidual = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJamResistance, arch);
+                    float effResidual = EwPhysicsMath.ComputeEffectiveEccmResidual(
+                        SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb),
+                        effJamResistance, arch);
                     if (effResidual <= 0f)
                         continue;
 

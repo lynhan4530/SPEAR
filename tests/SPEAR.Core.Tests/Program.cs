@@ -18,6 +18,10 @@ CheckCicThreatAllocations();
 CheckCicStateCodec();
 CheckOverlayWindowGuard();
 CheckOverlayWindowGuardAllocations();
+CheckEwDbCompat();
+CheckUnitReferenceFormatting();
+CheckRcsBandMath();
+CheckSubmodelTankRcsHelper();
 
 static void CheckExternalProfiles()
 {
@@ -765,6 +769,434 @@ static void CheckOverlayWindowGuardAllocations()
     long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
     Expect(bytes == 0, $"OverlayPointerCaptureState hot path allocated {bytes} bytes.");
     Console.WriteLine($"PASS: overlay pointer capture 50k ticks ({bytes} bytes)");
+}
+
+static void CheckEwDbCompat()
+{
+    float[] legacyResist = { 0f, 0.25f, 0.5f, 0.74f, 0.9f, 0.99f };
+    foreach (float r in legacyResist)
+    {
+        float db = -10f * (float)Math.Log10(1.0 - r);
+        float back = EwDbCompat.JamResistanceDbToLegacy(db);
+        Expect(Math.Abs(back - r) < 1e-4f, $"JamResistanceDb round-trip failed for r={r}, db={db}, back={back}");
+    }
+    Expect(EwDbCompat.JamResistanceDbToLegacy(1000f) == 1.0f, "Immune sentinel 1000 dB must map to 1.0.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(30f) == 0.998f, "High finite resistance dB must clamp below 0.999 immunity sentinel.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(-5f) == 0f, "Negative resistance dB must clamp to 0.");
+    Expect(EwDbCompat.JamResistanceDbToLegacy(float.NaN) == 0f, "NaN resistance dB must return 0.");
+
+    float[] legacyEff = { 0.1f, 0.5f, 1.0f, 2.0f, 10.0f };
+    foreach (float e in legacyEff)
+    {
+        float db = 10f * (float)Math.Log10(e);
+        float back = EwDbCompat.JamEffectivenessDbToLegacy(db);
+        Expect(Math.Abs(back - e) < 1e-4f, $"JamEffectivenessDb round-trip failed for e={e}, db={db}, back={back}");
+    }
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(-1000f) == 0f, "Disabled effectiveness sentinel -1000 dB must map to 0.");
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(-200f) == 0f, "Cutoff effectiveness -200 dB must map to 0.");
+    Expect(EwDbCompat.JamEffectivenessDbToLegacy(float.NaN) == 0f, "NaN effectiveness dB must return 0.");
+    Console.WriteLine("PASS: EwDbCompat dB-to-legacy round-trip and sentinel checks");
+}
+
+static void CheckUnitReferenceFormatting()
+{
+    Expect(UnitReferenceFormat.EscapeXml("A & B <C> \"D\" 'E'") == "A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;",
+        "XML escaping must escape all 5 XML metacharacters for Noesis XAML.");
+
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.0005f) == "0.0005 m²", "Sub-0.001 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.005f) == "0.005 m²", "Sub-0.01 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(0.045f) == "0.05 m²", "Sub-0.1 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(2.5f) == "2.5 m²", "1-10 m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(2500f) == "2,500 m²", "Large vessel m² formatting failed.");
+    Expect(UnitReferenceFormat.FormatRcsSqm(float.NaN) == "—", "NaN RCS must format as em dash.");
+
+    string cleanAir = UnitReferenceFormat.FormatAircraftRcsValue(
+        cleanNoseSqm: 0.01f, cleanBeamSqm: 0.25f, isStealthAirframe: true,
+        activeLoadoutName: "Default", loadedStoreNoseDeltaSqm: 0f, loadedStoreBeamDeltaSqm: 0f,
+        externalStoreCount: 0, hasExternalStores: false);
+    Expect(cleanAir.Contains("Low-Observable") && cleanAir.Contains("(clean)"),
+        $"Unexpected clean stealth RCS label: {cleanAir}");
+
+    string loadedAir = UnitReferenceFormat.FormatAircraftRcsValue(
+        cleanNoseSqm: 1.5f, cleanBeamSqm: 4.0f, isStealthAirframe: false,
+        activeLoadoutName: "Strike", loadedStoreNoseDeltaSqm: 1.0f, loadedStoreBeamDeltaSqm: 2.0f,
+        externalStoreCount: 6, hasExternalStores: true);
+    Expect(loadedAir.Contains("2.5 m²") && loadedAir.Contains("6.0 m²") && loadedAir.Contains("+6 stores"),
+        $"Unexpected loaded aircraft RCS label: {loadedAir}");
+
+    string vesselRcs = UnitReferenceFormat.FormatVesselRcsValue("Reduced RCS", 120f, 1500f);
+    Expect(vesselRcs == "Reduced RCS · Bow ~120 m² / Beam ~1,500 m²", $"Unexpected vessel RCS: {vesselRcs}");
+
+    var facts = new System.Collections.Generic.List<UnitReferenceFact>
+    {
+        new UnitReferenceFact("Look-Down", "12 nm"),
+        new UnitReferenceFact("Band", "X-Band")
+    };
+    UnitReferenceFormat.RemoveFactByLabel(facts, "Look-Down");
+    Expect(facts.Count == 1 && facts[0].Label == "Band", "RemoveFactByLabel failed to drop misleading row.");
+    UnitReferenceFormat.UpsertFact(facts, "Band", "S-Band");
+    Expect(facts.Count == 1 && facts[0].Value == "S-Band", "UpsertFact must overwrite existing label in place.");
+    UnitReferenceFormat.UpsertFact(facts, "ECCM", "AESA (Very High ECCM)");
+    Expect(facts.Count == 2, "UpsertFact must append new labels.");
+    UnitReferenceFormat.UpsertFact(facts, "Empty", "   ");
+    Expect(facts.Count == 2, "UpsertFact must ignore blank values.");
+
+    var awacs = RadarProfile.Create(
+        RadarAntennaKind.Pesa, RadarSignalClass.ModernDigitalPd, RfBand.S,
+        is3D: true, isAwacs: true, maxElevationDeg: 25f);
+    Expect(UnitReferenceFormat.FormatRadarElevation(in awacs).Contains("±25°"),
+        "AWACS elevation must show zenith & nadir cone.");
+    Expect(UnitReferenceFormat.FormatRadarTraits(in awacs, false).Contains("AWACS") &&
+           UnitReferenceFormat.FormatRadarTraits(in awacs, false).Contains("Look-Down"),
+        "AWACS PD radar traits missing expected badges.");
+
+    string baseDesc = "Vanilla description & history.";
+    var lines = new System.Collections.Generic.List<UnitReferenceFact>
+    {
+        new UnitReferenceFact("Seeker", "AESA Digital · X-Band"),
+        new UnitReferenceFact("Gimbal", "±60°"),
+        new UnitReferenceFact("Notes", "A < B & C > D")
+    };
+    string annotated = UnitReferenceFormat.FormatWeaponDescriptionWithSpearBlock(baseDesc, lines);
+    Expect(annotated.StartsWith(baseDesc + "<LineBreak/><LineBreak/>"), "Weapon description must preserve vanilla text.");
+    Expect(annotated.Contains("A &lt; B &amp; C &gt; D"), "Appended weapon lines must be XML-escaped.");
+    string twice = UnitReferenceFormat.FormatWeaponDescriptionWithSpearBlock(annotated, lines);
+    Expect(twice == annotated, "Weapon description block must be idempotent.");
+
+    string sarh = UnitReferenceFormat.FormatSectionBlock(
+        "SM-2MR Block I",
+        UnitReferenceFormat.HeaderSarh,
+        new System.Collections.Generic.List<UnitReferenceFact>
+        {
+            new UnitReferenceFact("Guidance", "Midcourse Datalink + Terminal Illum."),
+            new UnitReferenceFact("Illuminator", "US/NATO X-Band CW")
+        });
+    Expect(sarh.Contains("Semi-Active Radar Homing") && !sarh.Contains("Post-Pitbull"),
+        "SARH template must never contain Post-Pitbull DL.");
+    Expect(UnitReferenceFormat.FormatSectionBlock(sarh, UnitReferenceFormat.HeaderSarh, lines) == sarh,
+        "FormatSectionBlock must be idempotent per domain header.");
+    string radarDesc = UnitReferenceFormat.FormatSectionBlock(
+        "AN/SPY-1",
+        UnitReferenceFormat.HeaderRadarSearch,
+        new System.Collections.Generic.List<UnitReferenceFact>
+        {
+            new UnitReferenceFact("Array", "4-Face Fixed (cant 45°)")
+        });
+    Expect(radarDesc.Contains("Radar Characteristics") && radarDesc.Contains("4-Face Fixed"),
+        "Sensor Reference Description block must render radar header and facts.");
+
+    Expect(UnitReferenceFormat.FormatPostPitbullDatalink(PostPitbullDatalinkKind.TwoWayNetwork).Contains("CEC"),
+        "Two-way post-pitbull DL label must mention CEC.");
+    Expect(UnitReferenceFormat.FormatCicRole(CicDatalinkRole.Cooperative, 5).Contains("Cooperative"),
+        "CIC Cooperative role label mismatch.");
+    Expect(UnitReferenceFormat.FormatCicRole(CicDatalinkRole.Offline, 0) == "Local CIC Only",
+        "CIC Offline role label mismatch.");
+    Expect(UnitReferenceFormat.FormatChaffResistanceLabel(2.8f).StartsWith("High"),
+        "High chaff rejection scale mismatch.");
+
+    Console.WriteLine("PASS: Unit Reference card formatting, XML escaping, idempotency & override helpers");
+}
+
+static void CheckRcsBandMath()
+{
+    // X / Ku / K / Ka / Unknown stay at baseline 1.0x for every shape class
+    foreach (StealthShapeClass shape in Enum.GetValues<StealthShapeClass>())
+    {
+        foreach (RfBand highBand in new[] { RfBand.Unknown, RfBand.X, RfBand.Ku, RfBand.K, RfBand.Ka })
+        {
+            Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(shape, highBand) - 1.0f) < 1e-6f,
+                $"Expected 1.0x baseline for {shape} in {highBand}.");
+        }
+    }
+
+    // Conventional airframes/ships/missiles stay 1.0x across every band
+    foreach (RfBand band in Enum.GetValues<RfBand>())
+    {
+        Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.None, band) - 1.0f) < 1e-6f,
+            $"Conventional shape must remain 1.0x in {band}.");
+    }
+
+    // Monotonic low-band increase & tailed vs tailless vs reduced-LO ordering
+    foreach (StealthShapeClass shape in new[] { StealthShapeClass.ReducedLo, StealthShapeClass.TaillessVlo, StealthShapeClass.TailedVlo })
+    {
+        float x = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.X);
+        float c = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.C);
+        float s = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.S);
+        float l = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.L);
+        float uhf = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.Uhf);
+        float vhf = RcsBandMath.GetAirframeBandMultiplier(shape, RfBand.Vhf);
+        Expect(x <= c && c <= s && s <= l && l <= uhf && uhf <= vhf,
+            $"Band multiplier must grow monotonically as wavelength increases for {shape}.");
+    }
+
+    // Fallback vessel stealth tiering regression (#52): Medium Cold War frigates (e.g., Alvand 100 m^2 / 1,540 t)
+    // must default to Conventional (0), not Stealth (2).
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(100f, 1540f) == 0,
+        "Alvand-class Medium frigate (100 m^2, 1,540 t) must classify as Conventional.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(1000f, 4100f) == 0,
+        "Perry-class SemiLarge frigate (1,000 m^2, 4,100 t) must classify as Conventional.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(50f, 1200f) == 2,
+        "Uncurated VLO corvette (50 m^2, 1,200 t) must classify as Stealth.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(100f, 6000f) == 1,
+        "Uncurated modern LO destroyer (100 m^2, 6,000 t) must classify as ReducedLO.");
+    Expect(RcsBandMath.ClassifyFallbackVesselStealthTier(float.NaN, 1540f) == 0,
+        "NaN RCS must safely fall back to Conventional.");
+
+    foreach (RfBand lowBand in new[] { RfBand.C, RfBand.S, RfBand.L, RfBand.Uhf, RfBand.Vhf })
+    {
+        float red = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.ReducedLo, lowBand);
+        float tailless = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TaillessVlo, lowBand);
+        float tailed = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, lowBand);
+        Expect(red < tailless && tailless < tailed,
+            $"Expected ReducedLo < TaillessVlo < TailedVlo in {lowBand} (got {red}, {tailless}, {tailed}).");
+    }
+
+    // Specific realism bounds (moderate L-band, stronger VHF/UHF resonance on tailed VLO)
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, RfBand.L) - 4.5f) < 1e-6f,
+        "Tailed VLO L-band multiplier mismatch.");
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TaillessVlo, RfBand.L) - 2.2f) < 1e-6f,
+        "Tailless VLO L-band multiplier mismatch.");
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, RfBand.Vhf) - 25.0f) < 1e-6f,
+        "Tailed VLO VHF multiplier mismatch.");
+    Expect(MathF.Abs(RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TaillessVlo, RfBand.Vhf) - 6.5f) < 1e-6f,
+        "Tailless VLO VHF multiplier mismatch.");
+
+    // Upstream BandRcsPatch yield guard (no double-multiplication)
+    float yielded = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 8.0f,
+        enableNativeBandScaling: true,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.Vhf,
+        out bool usedUpstream);
+    Expect(usedUpstream && MathF.Abs(yielded - 8.0f) < 1e-6f,
+        "Must yield to upstream BandRcsPatch multiplier instead of double-multiplying.");
+
+    float nativeApplied = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 1.0f,
+        enableNativeBandScaling: true,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.L,
+        out usedUpstream);
+    Expect(!usedUpstream && MathF.Abs(nativeApplied - 4.5f) < 1e-6f,
+        "Must apply native L-band factor when no upstream override is present.");
+
+    float disabled = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 1.0f,
+        enableNativeBandScaling: false,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.Vhf,
+        out usedUpstream);
+    Expect(!usedUpstream && MathF.Abs(disabled - 1.0f) < 1e-6f,
+        "Config toggle off must suppress native band multiplier.");
+
+    float disabledStillKeepsUpstream = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: 6.0f,
+        enableNativeBandScaling: false,
+        shape: StealthShapeClass.TailedVlo,
+        band: RfBand.Vhf,
+        out usedUpstream);
+    Expect(usedUpstream && MathF.Abs(disabledStillKeepsUpstream - 6.0f) < 1e-6f,
+        "Disabling native scaling must still preserve upstream BandRcsPatch scaling.");
+
+    // NaN/Infinity/non-positive safety
+    float badUpstream = RcsBandMath.ResolveEffectiveBandFactor(
+        upstreamBandFactor: float.NaN,
+        enableNativeBandScaling: true,
+        shape: StealthShapeClass.TaillessVlo,
+        band: RfBand.L,
+        out usedUpstream);
+    Expect(!usedUpstream && MathF.Abs(badUpstream - 2.2f) < 1e-6f,
+        "NaN upstream factor must fall back safely.");
+
+    // Clean-airframe-only application check: stores & weapon bays must never be scaled
+    float clean3D = 0.001f;
+    float extBase = 1.50f;
+    float bayBloom = 0.50f;
+    float vhfFactor = RcsBandMath.GetAirframeBandMultiplier(StealthShapeClass.TailedVlo, RfBand.Vhf);
+    float combined = clean3D * vhfFactor + extBase + bayBloom;
+    Expect(MathF.Abs(combined - 2.025f) < 1e-5f,
+        $"Expected clean-only scaling 2.025 m², got {combined}.");
+
+    // Legacy 8-column CSV fallback inference & string parser
+    Expect(RcsBandMath.TryParseStealthShape("TaillessVlo", out StealthShapeClass s1) && s1 == StealthShapeClass.TaillessVlo,
+        "Failed parsing TaillessVlo.");
+    Expect(RcsBandMath.TryParseStealthShape("flying-wing", out _) == false,
+        "Unexpected parse match.");
+    Expect(RcsBandMath.TryParseStealthShape("FlyingWing", out StealthShapeClass s2) && s2 == StealthShapeClass.TaillessVlo,
+        "Failed parsing FlyingWing alias.");
+    Expect(RcsBandMath.InferStealthShape("b-2", true, "bomber") == StealthShapeClass.TaillessVlo,
+        "Legacy fallback must infer b-2 as TaillessVlo.");
+    Expect(RcsBandMath.InferStealthShape("custom_uav", true, "tailless stealth drone") == StealthShapeClass.TaillessVlo,
+        "Legacy fallback must infer tailless note as TaillessVlo.");
+    Expect(RcsBandMath.InferStealthShape("f-35", true, "fighter") == StealthShapeClass.TailedVlo,
+        "Legacy fallback must infer f-35 as TailedVlo.");
+    Expect(RcsBandMath.InferStealthShape("rafale", false, "reduced-rcs") == StealthShapeClass.ReducedLo,
+        "Legacy fallback must infer reduced-rcs note as ReducedLo.");
+    Expect(RcsBandMath.InferStealthShape("f-15", false, "clean airframe") == StealthShapeClass.None,
+        "Legacy fallback must infer conventional fighter as None (must not match 'ram' inside 'airframe').");
+    Expect(RcsBandMath.InferStealthShape("fa-18e", false, "Super Hornet clean airframe (cant inlets + RAM)") == StealthShapeClass.ReducedLo,
+        "Legacy fallback must infer standalone RAM token as ReducedLo.");
+    Expect(RcsBandMath.InferStealthShape("f-16cm", false, "Have Glass V treated") == StealthShapeClass.ReducedLo,
+        "Legacy fallback must infer Have Glass note as ReducedLo.");
+
+    // Zero-allocation hot-path verification
+    float Acc()
+    {
+        float sum = 0f;
+        for (int i = 0; i < 100_000; i++)
+        {
+            sum += RcsBandMath.ResolveEffectiveBandFactor(1.0f, true, StealthShapeClass.TailedVlo, RfBand.L, out _);
+        }
+        return sum;
+    }
+    Acc();
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    float total = Acc();
+    long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(total > 0f && alloc == 0, $"RcsBandMath hot loop allocated {alloc} bytes.");
+
+    // Verify FormatBandLabel matches Radar UI labels
+    Expect(RcsBandMath.FormatBandLabel(RfBand.Vhf) == "VHF-Band" &&
+           RcsBandMath.FormatBandLabel(RfBand.Uhf) == "UHF-Band" &&
+           RcsBandMath.FormatBandLabel(RfBand.L) == "L-Band" &&
+           RcsBandMath.FormatBandLabel(RfBand.X) == "X-Band",
+        "Band label formatting mismatch.");
+
+    // Verify bundled aircraft_clean_baselines.csv parses cleanly & tags expected shapes
+    string csvPath = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "data", "rcs_tables", "aircraft_clean_baselines.csv"));
+    if (System.IO.File.Exists(csvPath))
+    {
+        int taillessCount = 0;
+        int tailedCount = 0;
+        int reducedCount = 0;
+        foreach (string raw in System.IO.File.ReadAllLines(csvPath))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#' || line.StartsWith("Pattern,", StringComparison.OrdinalIgnoreCase))
+                continue;
+            string[] cols = line.Split(',');
+            Expect(cols.Length >= 9, $"CSV row missing StealthShape column: {line}");
+            Expect(RcsBandMath.TryParseStealthShape(cols[8], out StealthShapeClass rowShape),
+                $"Invalid StealthShape '{cols[8]}' in row: {line}");
+            if (rowShape == StealthShapeClass.TaillessVlo) taillessCount++;
+            else if (rowShape == StealthShapeClass.TailedVlo) tailedCount++;
+            else if (rowShape == StealthShapeClass.ReducedLo) reducedCount++;
+        }
+        Expect(taillessCount == 4 && tailedCount == 6 && reducedCount == 10,
+            $"Unexpected CSV stealth shape counts: tailless={taillessCount}, tailed={tailedCount}, reduced={reducedCount}.");
+    }
+
+    Console.WriteLine("PASS: RCS frequency-band scaling, tailed/tailless differentiation, BandRcsPatch yield, CSV schema & zero-GC");
+}
+
+static void CheckSubmodelTankRcsHelper()
+{
+    string[] positiveTanks = { "FuelTank_600", "FuelTanks_370", "Fuel_Tank", "Fuel_Tanks" };
+    foreach (string part in positiveTanks)
+    {
+        Expect(SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+            fuelTanksDropped: false, partName: part,
+            hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+            hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+            $"Active unhidden submodel-only tank '{part}' must be counted when extra loadout fuel is present.");
+    }
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "FuelTank_600",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: false),
+        "Submodel tank must NOT be counted when hasExtraLoadoutFuel is false.");
+
+    string[] rejectedParts =
+    {
+        // Y-20A/B armored cargo tanks
+        "CargoTank1", "CargoTank1_Turret", "CargoTank1_Gun", "CargoTank1_Barrel", "CargoTank2",
+        // Buccaneer S.2B internal bomb-bay fuel tank
+        "Bay_tank", "Internal_Tank",
+        // F/A-18E/F, KF-21, FA-50 pylons and tiny hanging brackets
+        "fule_tank_point", "f18_fuletank_Hanging", "f-18_fuletank_Hanging",
+        // Pylons, racks, adapters
+        "Tank_Pylon_l", "Fueltanks_Pylons", "Tank_Rack", "Tank_Adapter",
+        // Tanker hardware & doors/probes
+        "Tanker_Pod", "Tanker_Boom", "Tanker_Hose", "Tank_Door", "Tank_Probe", "Tank_Hatch"
+    };
+    foreach (string part in rejectedParts)
+    {
+        Expect(SubmodelTankRcsHelper.IsNonDropTankSubmodelName(part),
+            $"Expected '{part}' to be rejected by IsNonDropTankSubmodelName.");
+        Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+            fuelTanksDropped: false, partName: part,
+            hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+            hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+            $"Workshop/non-drop-tank submodel '{part}' must NOT be counted even when extra loadout fuel is present.");
+    }
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Drop_Tanks",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+        hasHardpointFuelTank: true, hasExtraLoadoutFuel: true),
+        "Submodel tank must NOT be counted when a hardpoint fuel tank already exists (prevents F-14A/F-4J double-counting).");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: true, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+        "Submodel tank must NOT be counted after _fuelTanksDropped is true.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: false, isHiddenByLoadout: false,
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+        "Inactive submodel tank (e.g. after JettisonTankParts) must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: true,
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+        "Loadout-hidden submodel tank must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: false, isObjectAlive: false, isActiveSelf: true, isHiddenByLoadout: false,
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+        "Missing dictionary entry must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "Fueltank_left",
+        hasDictionaryEntry: true, isObjectAlive: false, isActiveSelf: true, isHiddenByLoadout: false,
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+        "Destroyed/null submodel GameObject must NOT be counted.");
+
+    Expect(!SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
+        fuelTanksDropped: false, partName: "   ",
+        hasDictionaryEntry: true, isObjectAlive: true, isActiveSelf: true, isHiddenByLoadout: false,
+        hasHardpointFuelTank: false, hasExtraLoadoutFuel: true),
+        "Whitespace part name must NOT be counted.");
+
+    Expect(SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAirUnit: true, fuelTanksDropped: true),
+        "Air unit with dropped tanks must trigger RCS recompute.");
+    Expect(!SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAirUnit: true, fuelTanksDropped: false),
+        "Early-returned DropFueltanks / un-dropped LoadDropTankState must NOT recompute.");
+    Expect(!SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAirUnit: false, fuelTanksDropped: true),
+        "Non-air unit must NOT trigger submodel drop-tank RCS recompute.");
+
+    Expect(SubmodelTankRcsHelper.DefaultNoseRcs == 0.35f &&
+           SubmodelTankRcsHelper.DefaultBroadsideRcs == 1.25f &&
+           SubmodelTankRcsHelper.DefaultPylonCavityFloor == 0.20f,
+        "Default submodel tank RCS constants must match RcsTables built-in Drop Tank rule.");
+
+    // Warmup + zero-GC verification
+    int counted = 0;
+    for (int i = 0; i < 100; i++)
+        if (SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(false, "FuelTank_600", true, true, true, false, false, true)) counted++;
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    counted = 0;
+    for (int i = 0; i < 10_000; i++)
+        if (SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(false, "FuelTank_600", true, true, true, false, false, true)) counted++;
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(counted == 10_000 && bytes == 0, $"SubmodelTankRcsHelper allocated {bytes} bytes over 10k calls.");
+
+    Console.WriteLine($"PASS: submodel drop-tank RCS gating, Workshop guards, extra-fuel check, anti-double-count & zero-GC ({bytes} bytes)");
 }
 
 static void Expect(bool condition, string message)

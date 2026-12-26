@@ -33,11 +33,21 @@ Verified directly against `.game-ref/Seapower-Scripts/Seapower/`:
 | Generation | Range Gate (±m) | Angle Cell (±°) | Doppler Sep Threshold (kt) | Passive Chaff Doppler Atten | Trailing Leading-Edge Factor | Active Repeater Factor | Missing `AntiCountermeasuresBonus` Baseline |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `ConicalScan` | 220 | 5.0 | 120 | 0.85 | 0.95 | 1.00 | 0.10 |
-| `EarlyMonopulsePd` | 120 | 3.0 | 45 | 0.28 | 0.72 | 0.95 | 0.25 |
-| `ModernMonopulsePd` | 65 | 1.8 | 30 | 0.10 | 0.38 | 0.80 | 0.45 |
-| `AesaDigital` | 35 | 1.2 | 22 | 0.04 | 0.18 | 0.62 | 0.65 |
+| `EarlyMonopulsePd` | 120 | 3.0 | 45 | 0.04 | 0.46 | 0.95 | 0.25 |
+| `ModernMonopulsePd` | 65 | 1.8 | 30 | 0.02 | 0.36 | 0.80 | 0.45 |
+| `AesaDigital` | 35 | 1.2 | 22 | 0.008 | 0.18 | 0.62 | 0.65 |
 
 ### 2.2 Physical World-Space Cloud Motion & 3-Class Taxonomy (`SPEAR.Core.RfCountermeasureCatalog`)
+> **Recalibration Invariant (`#52`, `0.27.1.0`):** Sea Power's `sensors.ini` compresses ship RCS logarithmically (`Meager=50`, `Medium=100` [Alvand], `SemiLarge=1,000` [Perry], `Large=10,000` [Spruance], `VeryLarge=100,000` [CVN]). Because `RadarChaffMath` calibrates clutter attenuation directly against `RfCountermeasureCatalog`'s physical `2,200–7,500 m²` passive ship chaff RCS, **do NOT shrink passive ship chaff `PeakRcsSqm`** — instead, map vessel RCS to physical X-band m² via `ChaffPhysicsMath.MapSeaPowerVesselRcsToPhysicalSqm` inside RF chaff competition and `ChaffCloudRegistry` Nulka host-RCS initialization.
+>
+> **Break-Lock & Multi-Tick Invariants (`#52` live QA):**
+> - **Per-missile glint hash** (`RfPropagationMath.Hash01(missileUid, 0x7A3D)`, `[0.72, 1.28]`): never hash by `(missileUid, cloudUid)`, which gives a 6-cloud SRBOC salvo 6 independent max-rerolls per missile.
+> - **Ship `rangeWeightRatio` clamp `[0.65, 1.05]`** (airborne `[0.50, 1.20]`): surface SRBOC blooms ~100–300 m off-hull must not dominate terminal `1/R^4` physics.
+> - **Passive ship break-lock hysteresis `+0.8 dB` (`1.20×`)**: separated passive chaff competing against a locked surface ship must exceed `1.20 × targetReturn` so transient `~1.01×` ticks across a 20–30 s terminal run do not permanently snap lock. Active RF repeaters (Nulka/Sealem) and airborne targets keep `1.00×`.
+> - **Pre-terminal co-band DECM floor** (`PhysicalChaffHelpers.QueryEwTerminalState`): `ConicalScan 0.22`, `EarlyMonopulsePd 0.16`, `ModernMonopulsePd 0.10`, `AesaDigital 0.05`.
+> - **EW stacking bounds (`0.27.3.0`):** `targetSnrFactor = max(0.50, (1 - 0.20*noise)*(1 - 0.20*pull))`, ahead/abeam passive ship chaff `×1.12`, discrimination lift `0.30 * pull`, `ewCaptureBoost = 1 + 0.10 * pull`. Vessel physical RCS mapping (`3600 * (base/100)^0.37`, `aspect^0.42` bow compression) keeps `Krivak`/`Alvand` (`Medium=100`) at `3,600 m²` broadside / `1,906 m²` bow while leaving `RfCountermeasureCatalog` (`2,200–7,500 m²`) untouched for `SPEAR.Radar` clutter.
+> - **High-peak passive ship chaff cell scaling (`#61`, `0.27.4.0`):** `ChaffPhysicsMath.ComputeEffectivePassiveShipChaffCellRcsSqm` leaves vanilla clouds `<= 3,800 m²` (`all_ship_chaff_early` `2,200 m²`, `all_ship_chaff` `3,800 m²`) unchanged and leaves `RfCountermeasureCatalog` peak RCS and `SPEAR.Radar` `RadarChaffMath` clutter untouched. Above `3,800 m²`, wide multi-spectral/high-peak passive clouds (`PK-10`/`Mk 214` `5,500 m²`, `726-4`/`SYLENA` `6,500 m²`, `MASS` `7,500 m²`) scale sublinearly inside the missile's tracking resolution gate as `3800 * (cloudRcs / 3800)^exp` (`ConicalScan` `0.85`, `EarlyMonopulsePd` `0.55`, `ModernMonopulsePd` `0.30`, `AesaDigital` `0.25`) so a single passive cloud does not create a `100%` spoof cliff on bow-on `Medium=100` Workshop frigates + ECM against `ModernMonopulsePd`. Active RF repeaters (`Nulka`/`Sealem`) bypass this helper as coherent point sources.
+
 Every active `ChaffCloud` is tracked in zero-GC state (`ChaffCloudManager`) and moved safely in world space (`RelocationHandler`-compatible, synced `GeoPosition`, clamped above sea surface):
 
 1. **Aircraft Passive Chaff (`PassiveAirChaff`):**
@@ -51,12 +61,12 @@ Every active `ChaffCloud` is tracked in zero-GC state (`ChaffCloudManager`) and 
 3. **Active Off-Board RF Repeaters (`ActiveRfRepeater`):**
    - Matches `usn_mk234_nulka*`, `fr_ngds_sealem_chaff`, `siren`, `c-gem`, `britecloud`, or any `IsAirDecoy=True` / `MatchLauncherRCS=True` / external override.
    - Launches off-beam (`~110 m` over `~2.0 s`), then sustains rocket-powered hovering flight matching `~0.90×` launcher forward velocity + `~5 kt` lateral walk-off — **preserving ship-like Doppler** to challenge Pulse-Doppler and AESA velocity filters.
-   - Electronic repeater RCS scales with launcher baseline (`1.85×` launcher RCS, floored at `12,000 m²`, capped at `45,000 m²` ERP ceiling `[Gameplay Estimate]`).
+   - Electronic repeater RCS scales with launcher baseline (`1.85×` launcher physical RCS, floored at `2,500–3,200 m²`, capped at `95,000–110,000 m²` ERP ceiling `[Gameplay Estimate]`).
 4. **Non-RF / Mislabeled Entries (`NonRf`):**
    - Entries with `RcsRaw=0` (e.g., `chaff_dircm`) return `0 m²` RF RCS without disturbing their `ChaffCloud` lifecycle or `SPEAR.IR` behavior.
 
 ### 2.3 Bistatic `SARH` & `RadioCommand` Chaff Competition
-- Suppresses vanilla's straight-line `Physics.Raycast` chaff capture in `CheckCountermeasureLock` and replaces it with bistatic illumination cell competition in `SarhAndCommandChaffPatch`:
+- Suppresses vanilla's straight-line `Physics.Raycast` chaff capture in `CheckCountermeasureLock` and replaces it with bistatic illumination cell competition in `SarhAndCommandChaffPatch` (`SarhPhysicalChaffCompetitionPatch` checks `SeekerKinematicsHelpers.IsRadarTrackableTarget(...)` so ASuW SARH missiles keep tracking burning floating hulls until submerged, matching ARH):
   - Evaluates all active `ChaffCloud`s inside the guiding radar's illumination cone (`±4.5°` around target bearing) and the seeker's FOV (`SARH`), using bistatic radial velocity ($v_{\text{illum}} + v_{\text{seeker}}$) and honoring `SPEAR.CEC` Forward-Pass illuminators (`missile._guidingRadarSystem`).
 
 ### 2.4 Unified `SPEAR.EW` Seduction & Honest HOJ (Single Owner)

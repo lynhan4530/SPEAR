@@ -19,7 +19,7 @@ namespace DynamicRcsMod.Patches
         [HarmonyPatch(
             typeof(WeaponSystemHardpoint),
             "LoadWeaponContainer",
-            new Type[] { typeof(IniHandler), typeof(Vector3), typeof(Vector3), typeof(GameObject), typeof(ObjectBaseParameters) })]
+            new Type[] { typeof(IniHandler), typeof(Vector3), typeof(Vector3), typeof(GameObject), typeof(ObjectBaseParameters), typeof(StoreCarriage) })]
         internal static class LoadWeaponContainerPatch
         {
             [HarmonyPostfix]
@@ -168,7 +168,7 @@ namespace DynamicRcsMod.Patches
         [HarmonyPatch(
             typeof(WeaponSystem),
             nameof(WeaponSystem.LoadAmmoCountFromFile),
-            new Type[] { typeof(IniHandler), typeof(string) })]
+            new Type[] { typeof(IniHandler), typeof(string), typeof(bool) })]
         internal static class LoadAmmoCountFromFilePatch
         {
             [HarmonyPostfix]
@@ -184,6 +184,56 @@ namespace DynamicRcsMod.Patches
                 catch (Exception ex)
                 {
                     DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] LoadAmmoCountFromFilePatch error: {ex.Message}");
+                }
+            }
+        }
+
+        [HarmonyPatch(
+            typeof(ObjectBase),
+            nameof(ObjectBase.DropFueltanks),
+            new Type[] { typeof(bool) })]
+        internal static class DropFueltanksPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(ObjectBase __instance)
+            {
+                try
+                {
+                    bool isAir = __instance is Aircraft || __instance is Helicopter;
+                    if (__instance != null &&
+                        SPEAR.Core.SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAir, __instance._fuelTanksDropped))
+                    {
+                        DynamicRcsManager.RecomputeUnitProfile(__instance);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] DropFueltanksPatch error: {ex.Message}");
+                }
+            }
+        }
+
+        [HarmonyPatch(
+            typeof(ObjectBase),
+            "LoadDropTankState",
+            new Type[] { typeof(IniHandler), typeof(string) })]
+        internal static class LoadDropTankStatePatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix(ObjectBase __instance)
+            {
+                try
+                {
+                    bool isAir = __instance is Aircraft || __instance is Helicopter;
+                    if (__instance != null &&
+                        SPEAR.Core.SubmodelTankRcsHelper.ShouldRecomputeAfterDropTankEvent(isAir, __instance._fuelTanksDropped))
+                    {
+                        DynamicRcsManager.RecomputeUnitProfile(__instance);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] LoadDropTankStatePatch error: {ex.Message}");
                 }
             }
         }

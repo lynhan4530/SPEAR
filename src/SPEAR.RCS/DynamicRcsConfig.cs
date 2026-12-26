@@ -25,6 +25,7 @@ namespace DynamicRcsMod
         public static ConfigEntry<float> BankGlintStartDegrees { get; private set; }
         public static ConfigEntry<float> TailAspectMultiplier { get; private set; }
         public static ConfigEntry<bool> EnableFcrAspectRealism { get; private set; }
+        public static ConfigEntry<bool> EnableFrequencyBandRcs { get; private set; }
         public static ConfigEntry<bool> EnableCuratedCleanBaselines { get; private set; }
         public static ConfigEntry<bool> EnableMissilePlumeRcs { get; private set; }
         public static ConfigEntry<float> MissilePlumeStrengthMultiplier { get; private set; }
@@ -116,6 +117,12 @@ namespace DynamicRcsMod
                 "EnableFcrAspectRealism",
                 true,
                 "Replace hardcoded broadside (_maxRCS / ignoreAspect) on FCR and multifunction launch checks with aspect-aware 3D RCS.");
+
+            EnableFrequencyBandRcs = settings.Bind(
+                "FrequencyBand",
+                "EnableFrequencyBandRcs",
+                true,
+                "Scale clean stealth/reduced-LO airframe RCS by detecting radar frequency band (moderate in L-band, stronger VHF/UHF resonance on tailed stealth fighters, gentler on tailless/flying-wing stealth). Automatically yields to upstream band multipliers (e.g., Pacific 2027 BandRcsPatch) so RCS is never double-multiplied.");
 
             EnableMissilePlumeRcs = settings.Bind(
                 "Missiles",

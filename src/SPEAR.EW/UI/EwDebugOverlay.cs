@@ -253,7 +253,7 @@ namespace DynamicEwMod.UI
             }
 
             GUILayout.Space(6f);
-            GUILayout.Label($"Unit Status Tab: {EwUnitStatusTabPatch.DiagnosticStatus}", EwGuiStyles.LabelMuted);
+            GUILayout.Label($"EW Drawer: {EwDrawerShell.DiagnosticStatus}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"Active Registry Jammers: {EwJammerRegistry.ActiveJammers.Count} | Macro Radar: {EwUnitStateManager.MacroRadarMode} | Macro Jam: {EwUnitStateManager.MacroJammerMode}", EwGuiStyles.LabelText);
             GUILayout.Label($"Racetrack AimClick={EwRacetrackManager.IsAwaitingAimPointClick} | TightEmiAlert={EwShotCallerManager.HasActivePlayerTightFormationEmi}", EwGuiStyles.LabelMuted);
             GUILayout.Label($"Counter-ARM: Shutoffs={EwCounterArmManager.TotalCounterArmShutoffs} | Blinks={EwCounterArmManager.TotalBlinkHandoffs} | TriageHolds={EwCounterArmManager.TotalTriageHolds} | Umbrella={EwCounterArmManager.TotalUmbrellaHolds} | Gen1Miss={EwCounterArmManager.TotalGen1LockLossMisses} | BlinkSeduce={EwCounterArmManager.TotalBlinkSeductions} | Gen3MMW={EwCounterArmManager.TotalGen3MmwAcquisitions}", EwGuiStyles.LabelMuted);
@@ -616,7 +616,7 @@ namespace DynamicEwMod.UI
 
             RadarParameters rp = r._radar._rp;
             CachedRadarMeta meta = EwUnitStateManager.GetOrCreateRadarMeta(rp, r._type == SensorSystemRadar.RadarType.Targeting);
-            RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, rp._jamResistance);
+            RadarEwProfile prof = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb));
             RadarEnergyMode mode = EwUnitStateManager.GetEffectiveRadarMode(unit, r, in prof);
             string steer = prof.CanElectronicSteer ? mode.ToString() : "FIXED";
             string beamGeom = prof.Is3DPencilBeam ? $"3D({prof.VerticalBeamWidthDeg:0.#}°)" : $"2D({prof.VerticalBeamWidthDeg:0}°)";

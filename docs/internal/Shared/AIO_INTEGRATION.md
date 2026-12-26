@@ -11,7 +11,9 @@ SPEAR packages RCS, IR, CEC, and EW in one game DLL. Each pillar retains its own
 
 ## Build and configure
 
-Run `scripts/build-package.ps1` to build the game DLL, check CEC generation and run the Core, IR, EW and CEC suites, and populate `dist/SPEAR`. Install that folder as one local Sea Power mod under BepInEx + Keel.
+Run `scripts/build-package.ps1` to build the game DLL, check CEC generation and run the Core, Radar, Seeker, IR, EW and CEC suites, and populate `dist/SPEAR` (dual payload: `SPEAR.Game.dll` loader + `SPEAR.stable.bin` + `SPEAR.default.bin`). Install that folder as one local Sea Power mod under BepInEx + Keel.
+
+- **Dual-branch version guard & `-RebuildDefault` (`#61`, `0.27.4.0`):** `scripts/build-package.ps1` fails fast if `SpearPlugin.Version`, `SpearLoaderPlugin.PluginVersion`, `SPEAR.stable.bin`, `SPEAR.default.bin`, or `SPEAR.Loader.dll` embed mismatched `[BepInPlugin]` versions. Pass `-RebuildDefault` to build `release/default-0.9.3` in a detached temp worktree using `<SeapowerScriptsDll>` pointing at `.game-ref/bins/default/Seapower-Scripts.dll` (zero Steam branch switching) before packaging both payloads. See [game-branches.md](../../../.agents/rules/game-branches.md).
 
 Open **SPEAR** in the F10 menu or press **Ctrl+Shift+F8** for pillar status, restart toggles, and links to the diagnostics for each active pillar. Settings are stored in `BepInEx/config/com.spear.seapower.cfg`. Each pillar's tuning settings take their initial values from the corresponding standalone configuration when present.
 

@@ -21,6 +21,8 @@ namespace SPEAR.Seeker.Patches
                 ChaffCloudManager.Remove(__instance.UniqueID);
             else if (__instance is Aircraft || __instance is Helicopter)
                 IrDircmManager.RemoveUnit(__instance.UniqueID);
+            else if (__instance is Vessel || __instance is Submarine)
+                SeekerStateManager.RemoveFloatingWreck(__instance);
         }
     }
 
@@ -36,6 +38,19 @@ namespace SPEAR.Seeker.Patches
                 ChaffCloudManager.Remove(__instance.UniqueID);
             else if (__instance is Aircraft || __instance is Helicopter)
                 IrDircmManager.RemoveUnit(__instance.UniqueID);
+            else if (__instance is Vessel || __instance is Submarine)
+                SeekerStateManager.RemoveFloatingWreck(__instance);
+        }
+    }
+
+    [HarmonyPatch(typeof(ObjectBase), nameof(ObjectBase.setDestroyedFlag))]
+    internal static class SeekerFloatingWreckRegisterPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(ObjectBase __instance)
+        {
+            if (__instance is Vessel || __instance is Submarine)
+                SeekerStateManager.RegisterFloatingWreck(__instance);
         }
     }
 

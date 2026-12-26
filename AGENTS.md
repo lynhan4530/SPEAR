@@ -53,6 +53,7 @@ Cross-pillar/AIO notes: [AIO_INTEGRATION.md](docs/internal/Shared/AIO_INTEGRATIO
 - **Always branch for new implementations:** Create a dedicated feature/fix branch off `main` before committing any new implementation (never commit or push new implementations directly to `main`).
 - **Always finish via Pull Request — wait for manual QA approval before merging:** Push the branch and open a GitHub pull request (`gh pr create`) with a concise summary and verification notes. Do **not** run `gh pr merge` or delete the branch unless the user confirms manual QA passed — only merge without manual QA if the user specifically says to.
 - **4-digit version check on PR merge:** Follow [.agents/rules/versioning.md](.agents/rules/versioning.md) (`MAJOR.MINOR.PATCH.COSMETIC`; canonical constant in `src/SPEAR.Game/SpearPlugin.cs`).
+- **GitHub Project / Issue / Milestone triage:** Follow [.agents/rules/project-management.md](.agents/rules/project-management.md) for intake, milestones, labels, Kanban transitions, and releases ([Project #4](https://github.com/users/lynhan4530/projects/4)).
 
 ## Build, Verify & Deploy
 

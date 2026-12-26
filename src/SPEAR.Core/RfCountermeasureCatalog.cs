@@ -204,7 +204,7 @@ namespace SPEAR.Core
                 float decay = Math.Max(4f, life - 1.5f - sustain);
                 return new RfCountermeasureProfile(
                     RfCountermeasureKind.ActiveRfRepeater,
-                    peakRcsSqm: isAdap ? 16000f : 12000f,
+                    peakRcsSqm: isAdap ? 3200f : 2500f,
                     bloomSec: 1.5f,
                     sustainSec: sustain,
                     decaySec: decay,
@@ -212,7 +212,7 @@ namespace SPEAR.Core
                     sinkSpeedMps: 0f,
                     launchOffsetMeters: 110f,
                     repeaterRcsMult: isAdap ? 2.10f : 1.85f,
-                    repeaterMaxRcsSqm: isAdap ? 55000f : 45000f,
+                    repeaterMaxRcsSqm: isAdap ? 110000f : 95000f,
                     dopplerMatchFactor: 0.88f,
                     provenance: provenance);
             }

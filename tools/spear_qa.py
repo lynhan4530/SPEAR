@@ -42,6 +42,37 @@ def plan(matrix, profile):
             if set(spec["requires"]) <= active and profile in spec.get("profiles", matrix["profiles"])}
 
 
+ALLOWED_ACTIONS = {
+    "wait_mission_seconds", "snapshot_suite_health", "snapshot_ew", "snapshot_events", "screenshot",
+    "order_jam", "order_fire_weapon", "set_sensor_state", "toggle_map_overlay", "set_radar_posture",
+    "order_move_waypoints", "order_set_course", "order_set_speed", "order_set_altitude",
+    "order_set_depth", "set_submarine_mast", "set_towed_sonar", "order_formation",
+    "order_designate_laser", "order_cease_fire", "order_clear_tasks", "order_drop_tanks",
+    "set_map_view", "set_realism_settings", "save_game", "load_save",
+    "snapshot_unit_state", "snapshot_contacts", "snapshot_cic",
+    "snapshot_warnings", "snapshot_seeker", "snapshot_radar",
+}
+
+ALLOWED_ASSERTIONS = {
+    "perf_and_logs", "suite_health", "ew_metric", "ew_compare", "combat_events",
+    "unit_state", "contact_state", "cic_state", "warning_state",
+    "seeker_state", "radar_state", "order_log",
+}
+
+EXPECTED_SNAPSHOT_ACTION = {
+    "suite_health": "snapshot_suite_health",
+    "ew_metric": "snapshot_ew",
+    "ew_compare": "snapshot_ew",
+    "combat_events": "snapshot_events",
+    "unit_state": "snapshot_unit_state",
+    "contact_state": "snapshot_contacts",
+    "cic_state": "snapshot_cic",
+    "warning_state": "snapshot_warnings",
+    "seeker_state": "snapshot_seeker",
+    "radar_state": "snapshot_radar",
+}
+
+
 def validate_case(case, name, spec, mission):
     require(case["id"] == name and case["missionPath"] == name + ".ini", f"{name}: fixture mismatch")
     require(case["phase"] == ("AIO" if spec else "Prototype"), f"{name}: wrong phase")
@@ -49,11 +80,11 @@ def validate_case(case, name, spec, mission):
     shots = set()
     for step in case["steps"]:
         action = step["action"]
-        require(action in {"wait_mission_seconds", "snapshot_suite_health", "snapshot_ew", "screenshot",
-                           "order_jam", "toggle_map_overlay", "set_radar_posture"},
-                f"{name}: unreviewed runner action {action}")
+        require(action in ALLOWED_ACTIONS, f"{name}: unreviewed runner action {action}")
         require(not step.get("continueOnError") and not step.get("allowPhysicsApprox")
                 and 0 < step.get("timeScale", 1) <= 10, f"{name}: unsafe step {step}")
+        if action == "save_game":
+            require(not step.get("allowOverwrite"), f"{name}: allowOverwrite is forbidden in QA fixtures")
         if action.startswith("snapshot_"):
             alias = step["alias"]
             require(alias and alias not in snapshots, f"{name}: duplicate snapshot {alias}")
@@ -69,8 +100,7 @@ def validate_case(case, name, spec, mission):
         require(key and key not in ids, f"{name}: duplicate assertion {key}")
         ids.add(key)
         kind = assertion["kind"]
-        require(kind in {"perf_and_logs", "suite_health", "ew_metric", "ew_compare"},
-                f"{name}: unreviewed assertion {kind}")
+        require(kind in ALLOWED_ASSERTIONS, f"{name}: unreviewed assertion {kind}")
         if kind == "ew_compare":
             require(assertion.get("leftSnapshot") and assertion.get("rightSnapshot"),
                     f"{name}: incomplete comparison {key}")
@@ -84,8 +114,8 @@ def validate_case(case, name, spec, mission):
             if field in assertion:
                 alias = assertion[field]
                 require(alias in snapshots, f"{name}: missing snapshot {alias}")
-                if kind in ("ew_metric", "ew_compare", "suite_health"):
-                    expected = "snapshot_suite_health" if kind == "suite_health" else "snapshot_ew"
+                if kind in EXPECTED_SNAPSHOT_ACTION:
+                    expected = EXPECTED_SNAPSHOT_ACTION[kind]
                     require(snapshots[alias] == expected, f"{name}: wrong snapshot type for {key}")
     require(health, f"{name}: missing performance and log assertion")
     if spec:
@@ -345,14 +375,22 @@ def bridge(command, **payload):
     return json.loads(response["dataJson"])
 
 
-def check_status(status, pid, mission):
+def check_status(status, pid, mission, allowed_saves=None):
     require(status["processId"] == pid, "Game process changed")
     if mission is None:
         require(status["sceneState"] == "MainMenu" and not status.get("currentMissionPath"),
                 "Start from a fresh main menu in a dedicated QA session")
     else:
+        current_name = Path(status["currentMissionPath"].replace("\\", "/")).name if status.get("currentMissionPath") else ""
+        allowed = {mission}
+        if allowed_saves:
+            allowed |= {
+                Path(s.replace("\\", "/")).name
+                for s in allowed_saves
+                if Path(s.replace("\\", "/")).name.startswith("qa_") and s.endswith(".sav")
+            }
         require(status["sceneState"] == "InMission" and status["isPaused"] is True
-                and status["unitCount"] > 0 and Path(status["currentMissionPath"]).name == mission,
+                and status["unitCount"] > 0 and current_name in allowed,
                 f"Expected paused {mission}, got {status}")
 
 

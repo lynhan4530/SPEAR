@@ -180,7 +180,7 @@ namespace DynamicEwMod.State
             string sysName = rp._systemName ?? string.Empty;
             var meta = new CachedRadarMeta
             {
-                Profile = EwTableDatabase.GetRadarProfile(sysName, rp._jamResistance, isTargetingRadar),
+                Profile = EwTableDatabase.GetRadarProfile(sysName, SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb), isTargetingRadar),
                 NameHash = StringComparer.OrdinalIgnoreCase.GetHashCode(sysName)
             };
             _radarMetaCache.Add(rp, meta);
@@ -292,6 +292,7 @@ namespace DynamicEwMod.State
             _airframeBusCache.Clear();
             _telemetryByUnitId.Clear();
             _liveJammerScratch.Clear();
+            _manualSinglePodWakeUnits.Clear();
         }
 
         internal static void ClearEaModes()
@@ -782,6 +783,34 @@ namespace DynamicEwMod.State
             return IsSensorEffectivelyOn(sensor);
         }
 
+        private static readonly HashSet<int> _manualSinglePodWakeUnits = new HashSet<int>();
+        internal static bool SuppressAutoWakeAllPods { get; private set; }
+
+        internal static bool HasManualSinglePodWake(ObjectBase unit) =>
+            unit != null && _manualSinglePodWakeUnits.Contains(unit.UniqueID);
+
+        internal static bool HasPendingSearchRadarEnable(ObjectBase unit)
+        {
+            var search = unit?._obp?._searchRadarSystems;
+            if (search == null || RequestEnableRef == null)
+                return false;
+            for (int i = 0; i < search.Count; i++)
+            {
+                var r = search[i];
+                if (r != null && !r.IsDestroyed && !IsPointDefenseRadar(unit, r) && RequestEnableRef(r))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static void ClearManualSinglePodWake(ObjectBase unit)
+        {
+            if (unit != null)
+                _manualSinglePodWakeUnits.Remove(unit.UniqueID);
+        }
+
+        internal static void ClearAllManualSinglePodWakes() => _manualSinglePodWakeUnits.Clear();
+
         internal static bool IsUnitEmconCommanded(ObjectBase unit)
         {
             if (unit == null || unit.IsDestroyed)
@@ -813,6 +842,31 @@ namespace DynamicEwMod.State
 
             if (anyCommandedOn)
                 return false;
+
+            if (_manualSinglePodWakeUnits.Contains(unit.UniqueID))
+            {
+                var mEcms = obp._ecmSystems;
+                bool anyManualPodOn = false;
+                if (mEcms != null)
+                {
+                    for (int i = 0; i < mEcms.Count; i++)
+                    {
+                        var ecm = mEcms[i];
+                        if (ecm != null && !ecm.IsDestroyed &&
+                            CarrierLaunchStandby.IsOffensiveCapable(ecm) &&
+                            !CarrierLaunchStandby.Contains(ecm) &&
+                            IsSensorCommandedOn(ecm))
+                        {
+                            anyManualPodOn = true;
+                            break;
+                        }
+                    }
+                }
+                if (anyManualPodOn)
+                    return false;
+                _manualSinglePodWakeUnits.Remove(unit.UniqueID);
+            }
+
             if (anySearch && anyPendingDisable)
                 return true;
 
@@ -1072,6 +1126,9 @@ namespace DynamicEwMod.State
                 EwDatalinkRelayManager.PreserveRelayAcrossRadarShutoff(unit);
             if (turnOn)
             {
+                bool isOffensivePod = sensor is SensorSystemECM wakeOff && CarrierLaunchStandby.IsOffensiveCapable(wakeOff);
+                if (isOffensivePod)
+                    _manualSinglePodWakeUnits.Add(unit.UniqueID);
                 if (unit.Emcon.Value)
                 {
                     unit.Emcon.Value = false;
@@ -1079,12 +1136,44 @@ namespace DynamicEwMod.State
                 }
                 if (sensor is SensorSystemECM wakeEcm)
                     CarrierLaunchStandby.Release(wakeEcm);
-                sensor.Enable();
+                SuppressAutoWakeAllPods = isOffensivePod;
+                try
+                {
+                    sensor.Enable();
+                }
+                finally
+                {
+                    SuppressAutoWakeAllPods = false;
+                }
                 if (wasEmcon)
                     EwDatalinkRelayManager.OnEmconChanged(unit, false);
             }
             else
             {
+                if (sensor is SensorSystemECM offEcm && CarrierLaunchStandby.IsOffensiveCapable(offEcm))
+                {
+                    CarrierLaunchStandby.Release(offEcm);
+                    // Re-check if any other offensive pod remains manually woken.
+                    bool anyOtherOn = false;
+                    var allEcms = unit._obp?._ecmSystems;
+                    if (allEcms != null)
+                    {
+                        for (int i = 0; i < allEcms.Count; i++)
+                        {
+                            var other = allEcms[i];
+                            if (other != null && other != offEcm && !other.IsDestroyed &&
+                                CarrierLaunchStandby.IsOffensiveCapable(other) &&
+                                !CarrierLaunchStandby.Contains(other) &&
+                                IsSensorCommandedOn(other))
+                            {
+                                anyOtherOn = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!anyOtherOn)
+                        _manualSinglePodWakeUnits.Remove(unit.UniqueID);
+                }
                 sensor.Disable();
             }
 
@@ -1310,7 +1399,7 @@ namespace DynamicEwMod.State
             }
 
             RadarParameters rp = radar?._radar?._rp;
-            float effJr = rp != null ? Math.Max(rp._jamResistance, profile.BaseJamResistance) : profile.BaseJamResistance;
+            float effJr = rp != null ? Math.Max(SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb), profile.BaseJamResistance) : profile.BaseJamResistance;
             float bw = (rp != null && rp._beamWidth > 0.1f) ? rp._beamWidth : 4.0f;
             double supportNoise = 0.0;
             double lookUnderNoise = 0.0;
@@ -1327,7 +1416,7 @@ namespace DynamicEwMod.State
                 CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                 EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                 EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                 if (effRes <= 0f)
                     continue;
 
@@ -1531,7 +1620,7 @@ namespace DynamicEwMod.State
                 _liveJammerScratch.Add(j);
             }
 
-            float effJr = rp != null ? Math.Max(rp._jamResistance, profile.BaseJamResistance) : profile.BaseJamResistance;
+            float effJr = rp != null ? Math.Max(SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb), profile.BaseJamResistance) : profile.BaseJamResistance;
             float bw = (rp != null && rp._beamWidth > 0.1f) ? rp._beamWidth : 4.0f;
 
             // Pass 1: collect up to into.Length strongest unique hostile jammer hosts
@@ -1549,7 +1638,7 @@ namespace DynamicEwMod.State
                 CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                 EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                 EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                 if (effRes <= 0f)
                     continue;
 
@@ -1675,7 +1764,7 @@ namespace DynamicEwMod.State
                     CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                     EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                     if (effRes <= 0f)
                         continue;
 
@@ -1845,8 +1934,9 @@ namespace DynamicEwMod.State
 
                 RadarParameters rp = r._radar._rp;
                 CachedRadarMeta meta = GetOrCreateRadarMeta(rp, isTargetingRadar: false);
-                RadarEwProfile profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, rp._jamResistance);
-                float effJr = Math.Max(rp._jamResistance, profile.BaseJamResistance);
+                float legacyJr = SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(rp._jamResistanceDb);
+                RadarEwProfile profile = meta != null ? meta.Profile : RadarEwProfile.FromTier(RadarEccmTier.Monopulse, legacyJr);
+                float effJr = Math.Max(legacyJr, profile.BaseJamResistance);
 
                 double totalEmiNoise = 0.0;
                 double bestSrcNoise = 0.0;
@@ -1874,7 +1964,7 @@ namespace DynamicEwMod.State
                     CachedEcmMeta ecmMeta = GetOrCreateEcmMeta(ep);
                     EcmArchitecture arch = ecmMeta != null ? ecmMeta.Profile.Architecture : EcmArchitecture.Barrage;
                     EcmEwProfile ecmProfile = ecmMeta != null ? ecmMeta.Profile : EcmEwProfile.FromArchitecture(arch, 1);
-                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(ep._jamEffectiveness, effJr, arch);
+                    float effRes = EwPhysicsMath.ComputeEffectiveEccmResidual(SPEAR.Core.EwDbCompat.JamEffectivenessDbToLegacy(ep._jamEffectivenessDb), effJr, arch);
                     if (effRes <= 0f)
                         continue;
 

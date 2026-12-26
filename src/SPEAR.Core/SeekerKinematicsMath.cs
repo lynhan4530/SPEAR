@@ -22,6 +22,97 @@ namespace SPEAR.Core
         private const float DegToRad = (float)(Math.PI / 180.0);
 
         /// <summary>
+        /// True when a destroyed surface vessel or surfaced submarine is still physically afloat
+        /// above the waterline and controlled in the world (not yet submerged or despawned).
+        /// Legacy non-ATR RF seekers continue receiving full skin RCS returns from floating wrecks.
+        /// </summary>
+        public static bool IsFloatingSurfaceWreck(bool isSurfaceHull, bool isDestroyed, bool hasControl, bool isSubmerged)
+        {
+            return isSurfaceHull && isDestroyed && hasControl && !isSubmerged;
+        }
+
+        /// <summary>
+        /// True when a contact remains physically trackable by an active RF seeker:
+        /// either intact, or a burning/floating surface wreck not yet submerged below the waterline.
+        /// </summary>
+        public static bool IsRadarTrackableTarget(bool isSurfaceHull, bool isDestroyed, bool hasControl, bool isSubmerged)
+        {
+            if (!isDestroyed)
+                return true;
+            return IsFloatingSurfaceWreck(isSurfaceHull, isDestroyed, hasControl, isSubmerged);
+        }
+
+        /// <summary>
+        /// True when a contact remains physically trackable by an IR/IIR seeker:
+        /// either intact, or a burning floating surface wreck not yet submerged or despawned
+        /// (a burning hull remains a strong thermal beacon until it sinks below the waterline).
+        /// </summary>
+        public static bool IsIrTrackableTarget(bool isSurfaceHull, bool isDestroyed, bool hasControl, bool isSubmerged)
+        {
+            return IsRadarTrackableTarget(isSurfaceHull, isDestroyed, hasControl, isSubmerged);
+        }
+
+        /// <summary>
+        /// True when an RF seeker attacking a surface/land target should evaluate antenna gimbal,
+        /// FOV, scan-loss, chaff CPA, and behind-beam checks in the horizontal XZ plane (matching
+        /// vanilla's pop-up and IgnoreHeightDifferenceForTargetDist projection). Never enabled for AAW.
+        /// </summary>
+        public static bool ShouldUseHorizontalSeekerGeometry(
+            bool isPoppingUpOrPoppedUp,
+            bool ignoreHeightDifferenceForTargetDist,
+            bool isTargetAirborne,
+            float missileAltMeters)
+        {
+            if (isTargetAirborne)
+                return false;
+
+            return isPoppingUpOrPoppedUp
+                || ignoreHeightDifferenceForTargetDist
+                || (float.IsFinite(missileAltMeters) && missileAltMeters >= 1500f);
+        }
+
+        /// <summary>
+        /// True when <paramref name="targetPosU"/> has passed behind the missile's 90 deg beam plane.
+        /// When <paramref name="horizontalOnly"/> is true, compares horizontal XZ projections only
+        /// (returning false when directly overhead so steep-diving ASBMs/HGVs never false-abort).
+        /// </summary>
+        public static bool IsTargetBehindBeam(
+            in Vec3 missilePosU,
+            in Vec3 missileFwdUnit,
+            in Vec3 targetPosU,
+            bool horizontalOnly)
+        {
+            Vec3 toTarget = targetPosU - missilePosU;
+            Vec3 fwd = missileFwdUnit;
+            if (horizontalOnly)
+            {
+                toTarget = new Vec3(toTarget.X, 0f, toTarget.Z);
+                fwd = new Vec3(fwd.X, 0f, fwd.Z);
+                if (toTarget.LengthSq < 1e-6f || fwd.LengthSq < 1e-6f)
+                    return false;
+            }
+            else if (toTarget.LengthSq < 1e-6f || fwd.LengthSq < 1e-6f)
+            {
+                return false;
+            }
+
+            return Vec3.Dot(toTarget, fwd) <= 0f;
+        }
+
+        /// <summary>
+        /// True when an unlocked, non-coasting RF seeker's desired search vector lies outside its
+        /// physical gimbal limit or behind the 90 deg beam, so it must reset to boresight (0 deg)
+        /// rather than clamping sideways at +/-gimbal and blinding its forward beam.
+        /// </summary>
+        public static bool ShouldResetUnlockedLookToBoresight(float desiredAngleDeg, float effectiveGimbalHalfDeg)
+        {
+            if (float.IsNaN(desiredAngleDeg) || float.IsInfinity(desiredAngleDeg))
+                return true;
+            float gimbal = effectiveGimbalHalfDeg > 0f ? effectiveGimbalHalfDeg : 45f;
+            return desiredAngleDeg > gimbal || desiredAngleDeg >= 90f;
+        }
+
+        /// <summary>
         /// Physical hard off-boresight tracking limit: antenna gimbal stop plus narrow RF track
         /// half-beamwidth margin (capped at 6 deg). Vanilla Sea Power stores wide 60-120 deg search
         /// cones in SeekerFOV, which must never be added raw onto the mechanical gimbal stop.

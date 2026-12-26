@@ -92,7 +92,7 @@ namespace SPEAR.Seeker.Patches
             {
                 Vector3 fwd = missile.transform.forward;
                 Vector3 toTarget = potentialContact.transform.position - sourcePosition;
-                if (missile._poppingUp || missile._hasPoppedUp)
+                if (SeekerKinematicsHelpers.UseHorizontalSeekerGeometry(missile))
                 {
                     fwd.y = 0f;
                     toTarget.y = 0f;

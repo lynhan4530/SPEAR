@@ -17,7 +17,7 @@ namespace SPEAR.Game
     {
         private const int SettingsWindowId = OverlayWindowIds.SpearSettings;
         private const float SettingsWidth = 440f;
-        private const float SettingsHeight = 335f;
+        private const float SettingsHeight = 365f;
 
         private readonly Dictionary<string, string> _pillarStatuses = new Dictionary<string, string>();
         private Harmony? _settingsHarmony;
@@ -41,9 +41,10 @@ namespace SPEAR.Game
             if (_instance == null)
                 return;
 
-            // Row 7 Col 4 in DM.MenuWindow (Col 0..3 vanilla: Missile Test, Light AI Log, Map Labels, Airbases).
+            // Row 3 Col 5 in DM.MenuWindow (Col 0..3 vanilla: TF Sensors, Contact Info, Local PTable, TMA).
+            // Avoids Row 7 Col 4, which collides with Map Loading on Sea Power stable.
             string label = _instance._settingsOpen ? "<color=lime>SPEAR</color>" : "SPEAR";
-            if (GUI.Button(new Rect(399f, 260f, 92f, 20f), label))
+            if (GUI.Button(new Rect(495f, 120f, 92f, 20f), label))
                 _instance.ToggleSettingsOpen();
         }
 
@@ -131,6 +132,11 @@ namespace SPEAR.Game
                 DrawPillar(_radarEnabled, RadarDebugOverlay.ToggleOpen);
                 DrawPillar(_seekerEnabled, SeekerDebugOverlay.ToggleOpen);
                 DrawPillarToggleOnly(_cicEnabled);
+                GUILayout.Space(4f);
+                bool urEnabled = UnitReference.UnitReferencePlugin.IsEnabled;
+                bool urNext = GUILayout.Toggle(urEnabled, "Unit Reference & Sensor Info cards");
+                if (urNext != urEnabled)
+                    UnitReference.UnitReferencePlugin.SetEnabled(urNext);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Close"))
                 {

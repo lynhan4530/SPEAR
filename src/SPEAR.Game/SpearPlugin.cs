@@ -14,6 +14,7 @@ using SeaPower;
 using SPEAR.Core;
 using SPEAR.CEC;
 using SPEAR.Game.Chaff;
+using SPEAR.Guns;
 using SPEAR.CIC;
 using SPEAR.Radar;
 using SPEAR.Seeker;
@@ -29,7 +30,7 @@ namespace SPEAR.Game
     public sealed partial class SpearPlugin : BaseUnityPlugin
     {
         internal const string Id = "com.spear.seapower";
-        internal const string Version = "0.26.0.0";
+        internal const string Version = "0.29.1.0";
 
         private static SpearPlugin? _instance;
         private SensorCatalog? _catalog;
@@ -56,6 +57,7 @@ namespace SPEAR.Game
             _radarEnabled = BindPillar("Radar");
             _seekerEnabled = BindPillar("Seeker");
             _cicEnabled = BindPillar("CIC");
+            UnitReference.UnitReferencePlugin.BindConfig(Config);
             SpearOverlayUi.Install(Id + ".overlayui");
             InstallSettingsMenu();
             StartCoroutine(StartPillarsAfterLoaders());
@@ -85,6 +87,20 @@ namespace SPEAR.Game
                 yield break;
             }
 
+            if (!IsCompatibleGameBuild())
+            {
+                const string reason = "Incompatible game build";
+                Logger.LogError("This SPEAR build targets Sea Power [stable] (0.9.3-261216b+ with JammingDb fields). Built-in pillars disabled.");
+                if (_rcsEnabled.Value) _pillarStatuses["RCS"] = reason;
+                if (_irEnabled.Value) _pillarStatuses["IR"] = reason;
+                if (_cecEnabled.Value) _pillarStatuses["CEC"] = reason;
+                if (_ewEnabled.Value) _pillarStatuses["EW"] = reason;
+                if (_radarEnabled.Value) _pillarStatuses["Radar"] = reason;
+                if (_seekerEnabled.Value) _pillarStatuses["Seeker"] = reason;
+                if (_cicEnabled.Value) _pillarStatuses["CIC"] = reason;
+                yield break;
+            }
+
             StartPillar(_rcsEnabled, DynamicRcsPlugin.StandaloneId, "DynamicRcsMod.dll",
                 DynamicRcsPlugin.InitializeCore, DynamicRcsPlugin.Shutdown);
             StartPillar(_irEnabled, DynamicIrPlugin.StandaloneId, "DynamicIrMod.dll",
@@ -104,11 +120,17 @@ namespace SPEAR.Game
                 RadarPlugin.InitializeCore, RadarPlugin.Shutdown);
             StartPillar(_seekerEnabled, "", "",
                 SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
+            _pillarStatuses["Guns"] = GunsPlugin.Initialize(Logger) ? "Built-in active" : "Initialization failed";
             StartPillar(_cicEnabled, "", "",
                 CicPlugin.InitializeCore, CicPlugin.Shutdown);
             if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
                 ChaffCloudRegistry.Initialize(Logger);
+            UnitReference.UnitReferencePlugin.Initialize(Logger, Config);
         }
+
+        private static bool IsCompatibleGameBuild() =>
+            AccessTools.Field(typeof(RadarParameters), "_jamResistanceDb") != null &&
+            AccessTools.Field(typeof(ECMParameters), "_jamEffectivenessDb") != null;
 
         private void StartPillar(ConfigEntry<bool> enabled, string standaloneId, string assemblyFile,
             Action<ManualLogSource, ConfigFile> initialize, Action shutdown)
@@ -192,7 +214,9 @@ namespace SPEAR.Game
             if (_harmony != null && _seekerLoadMethod != null)
                 _harmony.Unpatch(_seekerLoadMethod, HarmonyPatchType.Postfix, Id);
 
+            GunsPlugin.Shutdown();
             ChaffCloudRegistry.Shutdown();
+            UnitReference.UnitReferencePlugin.Shutdown();
             CicPlugin.Shutdown();
             SeekerPlugin.Shutdown();
             RadarPlugin.Shutdown();

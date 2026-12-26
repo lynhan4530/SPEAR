@@ -6,61 +6,63 @@ using SeaPower;
 
 namespace DynamicEwMod.Patches
 {
-    [HarmonyPatch(typeof(Aircraft), "UpdateFuelConsumption")]
+    [HarmonyPatch]
     internal static class AircraftFuelDragPatch
     {
+        private static readonly AccessTools.FieldRef<Aircraft, float> BurnFlowKgsRef =
+            AccessTools.FieldRefAccess<Aircraft, float>("_burnFlowKgs");
+        private static readonly AccessTools.FieldRef<Aircraft, float> BurnSpeedMpsRef =
+            AccessTools.FieldRefAccess<Aircraft, float>("_burnSpeedMps");
+
         internal static void RefreshAircraftFuelDisplayImmediate(ObjectBase unit)
         {
             if (unit is Aircraft ac && !ac.IsDestroyed && !ac._unlimitedFuel)
             {
-                ac.UpdateFuelConsumption(0f);
+                ac.UpdateFuelConsumption();
             }
         }
 
+        [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.BurnFuelAtRate))]
         [HarmonyPrefix]
-        private static void Prefix(Aircraft __instance, ref float deltaDistanceInMeters, out float __state)
+        private static void BurnFuelAtRatePrefix(Aircraft __instance, ref float kgPerSec)
         {
-            __state = 1.0f;
             if (!EwConfig.EnableMod || !EwConfig.EnableAirbornePowerManagement || __instance == null || __instance._unlimitedFuel)
                 return;
 
             float dragMult = EwMultiPodAndSurgeManager.GetUnitFuelDragMultiplier(__instance);
             if (dragMult > 1.001f)
             {
-                __state = dragMult;
-                deltaDistanceInMeters *= dragMult;
+                kgPerSec *= dragMult;
             }
         }
 
+        [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.UpdateFuelConsumption))]
         [HarmonyPostfix]
-        private static void Postfix(Aircraft __instance, float __state)
+        private static void UpdateFuelConsumptionPostfix(Aircraft __instance)
         {
-            if (__state <= 1.001f || __instance == null || __instance._unlimitedFuel)
+            if (!EwConfig.EnableMod || !EwConfig.EnableAirbornePowerManagement || __instance == null || __instance._unlimitedFuel)
                 return;
 
-            float coeff = __instance._consumptionCoefficient * __state;
+            // In flight, BurnFuelAtRate already scaled _burnFlowKgs so UpdateFuelConsumption's
+            // outputs already reflect dragMult. Avoid double-applying.
+            if (BurnFlowKgsRef != null && BurnSpeedMpsRef != null &&
+                BurnFlowKgsRef(__instance) > 0f && BurnSpeedMpsRef(__instance) > 1f)
+            {
+                return;
+            }
+
+            float dragMult = EwMultiPodAndSurgeManager.GetUnitFuelDragMultiplier(__instance);
+            if (dragMult <= 1.001f)
+                return;
+
+            float coeff = __instance._consumptionCoefficient * dragMult;
             if (coeff < 1f) coeff = 1f;
             __instance._consumptionCoefficient = coeff;
 
-            if (!__instance.VirtualRecovery.HasDestination)
-            {
-                __instance.ActualRangeInKm.Value = __instance.RangeInKm.Value / coeff;
-                __instance.RangeOnMap.Value = __instance.ActualRangeInKm.Value * 1000f * 0.0148809375f;
-            }
-            else
-            {
-                float loadFactor = 1f + __instance.Ap._loadoutMass / __instance.Ap._emptyMass;
-                float distKm = __instance.VirtualRecovery.DistanceKm;
-                __instance.ActualRangeInKm.Value = (__instance.RangeInKm.Value - distKm * loadFactor) / coeff;
-                float reserveKm = distKm * loadFactor;
-                float mapRangeKm = (__instance.RangeInKm.Value - reserveKm) / (loadFactor + coeff);
-                __instance.RangeOnMap.Value = mapRangeKm * 1000f * 0.0148809375f;
-            }
-
-            if (__instance.Motioncontroller != null && __instance.Motioncontroller.Velocity > 0.1f)
-            {
-                __instance.FlightTimeLeftInSec.Value = 1000f * __instance.ActualRangeInKm.Value / __instance.Motioncontroller.Velocity;
-            }
+            __instance.ActualRangeInKm.Value /= dragMult;
+            __instance.RangeOnMap.Value /= dragMult;
+            __instance.EnduranceInSec.Value /= dragMult;
+            __instance.FlightTimeLeftInSec.Value /= dragMult;
         }
     }
 }
