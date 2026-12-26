@@ -67,6 +67,39 @@ namespace SPEAR.QA
                 }
             }
 
+            var waveHazardRecords = new List<object>();
+            if (ProbeHelpers.GetStaticMember(mgr, "_waveHazardRecords") is IDictionary waveDict)
+            {
+                foreach (DictionaryEntry kv in waveDict)
+                {
+                    object r = kv.Value;
+                    if (r == null) continue;
+                    waveHazardRecords.Add(new
+                    {
+                        weaponUid = ProbeHelpers.GetInt(r, "MissileUid"),
+                        ammoName = ProbeHelpers.GetString(r, "AmmoName"),
+                        radaltTier = ProbeHelpers.GetString(r, "RadaltTier"),
+                        altMeters = ProbeHelpers.GetFloat(r, "LastAltMeters")
+                    });
+                }
+            }
+
+            var landNavRecords = new List<object>();
+            if (ProbeHelpers.GetStaticMember(mgr, "_landNavRecords") is IDictionary navDict)
+            {
+                foreach (DictionaryEntry kv in navDict)
+                {
+                    object r = kv.Value;
+                    if (r == null) continue;
+                    landNavRecords.Add(new
+                    {
+                        weaponUid = ProbeHelpers.GetInt(r, "MissileUid"),
+                        ammoName = ProbeHelpers.GetString(r, "AmmoName"),
+                        targetName = ProbeHelpers.GetString(r, "TargetName")
+                    });
+                }
+            }
+
             bool compact = req == null || req.Compact;
             return new
             {
@@ -84,8 +117,18 @@ namespace SPEAR.QA
                 opticalGimbalLimitEvents = ProbeHelpers.GetStaticInt(mgr, "OpticalGimbalLimitEvents"),
                 opticalCoastEvents = ProbeHelpers.GetStaticInt(mgr, "OpticalCoastEvents"),
                 opticalReacquireEvents = ProbeHelpers.GetStaticInt(mgr, "OpticalReacquireEvents"),
+                waveCrestRiskEvents = ProbeHelpers.GetStaticInt(mgr, "WaveCrestRiskEvents"),
+                waveCrestStrikeEvents = ProbeHelpers.GetStaticInt(mgr, "WaveCrestStrikeEvents"),
+                adaptiveRadaltLiftEvents = ProbeHelpers.GetStaticInt(mgr, "AdaptiveRadaltLiftEvents"),
+                gnssJammedEvents = ProbeHelpers.GetStaticInt(mgr, "GnssJammedEvents"),
+                tercomFixEvents = ProbeHelpers.GetStaticInt(mgr, "TercomFixEvents"),
+                tercomFlatDeniedEvents = ProbeHelpers.GetStaticInt(mgr, "TercomFlatDeniedEvents"),
+                dsmacLockEvents = ProbeHelpers.GetStaticInt(mgr, "DsmacLockEvents"),
+                dsmacWeatherDegradedEvents = ProbeHelpers.GetStaticInt(mgr, "DsmacWeatherDegradedEvents"),
                 rfRecords = (!compact || rfRecords.Count > 0) ? rfRecords : null,
-                opticalRecords = (!compact || opticalRecords.Count > 0) ? opticalRecords : null
+                opticalRecords = (!compact || opticalRecords.Count > 0) ? opticalRecords : null,
+                waveHazardRecords = (!compact || waveHazardRecords.Count > 0) ? waveHazardRecords : null,
+                landNavRecords = (!compact || landNavRecords.Count > 0) ? landNavRecords : null
             };
         }
 

@@ -222,6 +222,109 @@ namespace SPEAR.Seeker.State
         internal static readonly IrSeekerClassifier IrClassifier = new IrSeekerClassifier();
         internal static readonly IrDecoyCatalog IrDecoys = new IrDecoyCatalog();
         internal static readonly OpticalSeekerClassifier OpticalClassifier = new OpticalSeekerClassifier();
+        internal static readonly LandAttackNavClassifier LandNavClassifier = new LandAttackNavClassifier();
+
+        internal sealed class WaveHazardRecord
+        {
+            internal int MissileUid;
+            internal string AmmoName = string.Empty;
+            internal RadaltGuidanceTier RadaltTier;
+            internal WaveCrestRiskState State;
+            internal WaveCrestHazardEval LastEval;
+            internal double LastEvalTime = -1000.0;
+            internal float LastAltMeters;
+            internal bool PrevAtRisk;
+            internal bool PrevRadaltLift;
+
+            internal void Reset(int missileUid, string ammoName, RadaltGuidanceTier tier)
+            {
+                MissileUid = missileUid;
+                AmmoName = ammoName ?? string.Empty;
+                RadaltTier = tier;
+                State.Reset();
+                LastEval = default;
+                LastEvalTime = -1000.0;
+                LastAltMeters = 0f;
+                PrevAtRisk = false;
+                PrevRadaltLift = false;
+            }
+        }
+
+        internal sealed class LandAttackNavRecord
+        {
+            internal int MissileUid;
+            internal string AmmoName = string.Empty;
+            internal string TargetName = string.Empty;
+            internal LandAttackNavProfile Profile;
+            internal LandAttackNavState State;
+            internal double LastEvalTime = -1000.0;
+            internal double LastJamCheckTime = -1000.0;
+            internal double LastTerrainSampleTime = -1000.0;
+            internal float LastTerrainHeightMeters;
+            internal bool CachedGnssJammed;
+            internal float CachedGnssJamMarginDb = -99f;
+            internal bool PrevGnssJammed;
+            internal bool PrevTercomFix;
+            internal bool PrevTercomFlat;
+            internal bool PrevDsmacLock;
+            internal bool PrevDsmacWx;
+
+            internal void Reset(int missileUid, string ammoName, in LandAttackNavProfile profile)
+            {
+                MissileUid = missileUid;
+                AmmoName = ammoName ?? string.Empty;
+                TargetName = string.Empty;
+                Profile = profile;
+                State.Reset();
+                LastEvalTime = -1000.0;
+                LastJamCheckTime = -1000.0;
+                LastTerrainSampleTime = -1000.0;
+                LastTerrainHeightMeters = 0f;
+                CachedGnssJammed = false;
+                CachedGnssJamMarginDb = -99f;
+                PrevGnssJammed = false;
+                PrevTercomFix = false;
+                PrevTercomFlat = false;
+                PrevDsmacLock = false;
+                PrevDsmacWx = false;
+            }
+        }
+
+        private static readonly Dictionary<int, WaveHazardRecord> _waveHazardRecords =
+            new Dictionary<int, WaveHazardRecord>(64);
+
+        private static readonly Stack<WaveHazardRecord> _waveHazardPool =
+            new Stack<WaveHazardRecord>(64);
+
+        private static readonly Dictionary<int, LandAttackNavRecord> _landNavRecords =
+            new Dictionary<int, LandAttackNavRecord>(32);
+
+        private static readonly Stack<LandAttackNavRecord> _landNavPool =
+            new Stack<LandAttackNavRecord>(32);
+
+        private static System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, RadaltTierBox> _radaltTierCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, RadaltTierBox>();
+
+        private sealed class RadaltTierBox
+        {
+            public readonly RadaltGuidanceTier Tier;
+            public RadaltTierBox(RadaltGuidanceTier tier) => Tier = tier;
+        }
+
+        private static System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, LandNavProfileBox> _landNavProfileCache =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, LandNavProfileBox>();
+
+        private sealed class LandNavProfileBox
+        {
+            public readonly LandAttackNavProfile Profile;
+            public LandNavProfileBox(in LandAttackNavProfile profile) => Profile = profile;
+        }
+
+        internal static void ClearHazardAndLandNavCaches()
+        {
+            _radaltTierCache = new System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, RadaltTierBox>();
+            _landNavProfileCache = new System.Runtime.CompilerServices.ConditionalWeakTable<AmmunitionParameters, LandNavProfileBox>();
+        }
 
         internal static void RecordCountermeasureIniFlags(string id, bool isAirDecoy, bool matchLauncherRcs)
         {
@@ -558,9 +661,22 @@ namespace SPEAR.Seeker.State
         internal static int OpticalCoastEvents;
         internal static int OpticalReacquireEvents;
 
+        // Sea-skimmer wave-crest hazard & land-attack nav telemetry counters
+        internal static int WaveCrestRiskEvents;
+        internal static int WaveCrestStrikeEvents;
+        internal static int AdaptiveRadaltLiftEvents;
+        internal static int GnssJammedEvents;
+        internal static int TercomFixEvents;
+        internal static int TercomFlatDeniedEvents;
+        internal static int DsmacLockEvents;
+        internal static int DsmacWeatherDegradedEvents;
+        internal static int LandNavDriftAppliedEvents;
+
         internal static int ActiveTrackedCount => _records.Count;
         internal static int ActiveIrTrackedCount => _irRecords.Count;
         internal static int ActiveOpticalTrackedCount => _opticalRecords.Count;
+        internal static int ActiveWaveHazardCount => _waveHazardRecords.Count;
+        internal static int ActiveLandNavCount => _landNavRecords.Count;
         internal static EnvironmentSnapshot LastEnvironment => _cachedEnv;
 
         private const int MaxFloatingWrecks = 32;
@@ -659,6 +775,27 @@ namespace SPEAR.Seeker.State
             OpticalGimbalLimitEvents = 0;
             OpticalCoastEvents = 0;
             OpticalReacquireEvents = 0;
+            foreach (var kv in _waveHazardRecords)
+            {
+                if (_waveHazardPool.Count < 128)
+                    _waveHazardPool.Push(kv.Value);
+            }
+            _waveHazardRecords.Clear();
+            foreach (var kv in _landNavRecords)
+            {
+                if (_landNavPool.Count < 64)
+                    _landNavPool.Push(kv.Value);
+            }
+            _landNavRecords.Clear();
+            WaveCrestRiskEvents = 0;
+            WaveCrestStrikeEvents = 0;
+            AdaptiveRadaltLiftEvents = 0;
+            GnssJammedEvents = 0;
+            TercomFixEvents = 0;
+            TercomFlatDeniedEvents = 0;
+            DsmacLockEvents = 0;
+            DsmacWeatherDegradedEvents = 0;
+            LandNavDriftAppliedEvents = 0;
             SPEAR.Seeker.Patches.LaserSeekerHelpers.ClearFailureState();
             SPEAR.Seeker.Patches.TvSeekerHelpers.ClearFailureState();
         }
@@ -671,7 +808,123 @@ namespace SPEAR.Seeker.State
                 if (_opticalPool.Count < 64)
                     _opticalPool.Push(optRec);
             }
+            if (_waveHazardRecords.TryGetValue(weaponUid, out WaveHazardRecord waveRec))
+            {
+                _waveHazardRecords.Remove(weaponUid);
+                if (_waveHazardPool.Count < 128)
+                    _waveHazardPool.Push(waveRec);
+            }
+            if (_landNavRecords.TryGetValue(weaponUid, out LandAttackNavRecord navRec))
+            {
+                _landNavRecords.Remove(weaponUid);
+                if (_landNavPool.Count < 64)
+                    _landNavPool.Push(navRec);
+            }
             RemoveMissile(weaponUid);
+        }
+
+        internal static RadaltGuidanceTier ResolveRadaltTier(AmmunitionParameters ap)
+        {
+            if (ap == null)
+                return RadaltGuidanceTier.None;
+
+            if (_radaltTierCache.TryGetValue(ap, out RadaltTierBox box))
+                return box.Tier;
+
+            float seaSkimFt = ap._seaSkimmingAltFeet;
+            float termFt = ap._terminalAltUnity > 0f ? ap._terminalAltUnity * SpearUnits.MetersPerUnity * 3.28084f : -1f;
+            float finalFt = ap._finalFlightPhaseAltUnity > 0f ? ap._finalFlightPhaseAltUnity * SpearUnits.MetersPerUnity * 3.28084f : -1f;
+            bool isModern = false;
+            if (IsRfSeekerAmmo(ap))
+                isModern = ResolveProfile(ap).Generation >= RfSeekerGeneration.ModernMonopulsePd;
+            else if (IsIrSeekerAmmo(ap))
+                isModern = ResolveIrProfile(ap).Generation >= IrSeekerGeneration.ImagingIirAsuwLand;
+
+            RadaltGuidanceTier tier = SeaSkimmerHazardMath.ClassifyRadaltTier(
+                ap._ammunitionFileName, seaSkimFt, termFt, finalFt, ap._iocDate, isModern);
+            _radaltTierCache.Add(ap, new RadaltTierBox(tier));
+            return tier;
+        }
+
+        internal static LandAttackNavProfile ResolveLandAttackNavProfile(AmmunitionParameters ap)
+        {
+            if (ap == null)
+                return LandAttackNavProfile.None;
+
+            if (_landNavProfileCache.TryGetValue(ap, out LandNavProfileBox box))
+                return box.Profile;
+
+            bool isNone = ap._guidanceType == AmmunitionParameters.GuidanceType.None;
+            bool hasLandCap = ap._landAttack != null && ap._landAttack.Count > 0;
+            float maxRangeNm = ap._launchRangesInUnity.y * SpearUnits.NmiPerUnity;
+            LandAttackNavProfile profile = LandNavClassifier.Classify(
+                ap._ammunitionFileName, isNone, ap._terrainFollowFlight, hasLandCap, ap._iocDate, maxRangeNm);
+            _landNavProfileCache.Add(ap, new LandNavProfileBox(in profile));
+            return profile;
+        }
+
+        internal static WaveHazardRecord GetOrCreateWaveHazardRecord(Missile missile, RadaltGuidanceTier tier)
+        {
+            if (missile == null)
+                return null;
+            int uid = missile.UniqueID;
+            if (!_waveHazardRecords.TryGetValue(uid, out WaveHazardRecord rec))
+            {
+                rec = _waveHazardPool.Count > 0 ? _waveHazardPool.Pop() : new WaveHazardRecord();
+                string ammoName = missile._ap != null ? missile._ap._ammunitionFileName : missile.DisplayNameShort;
+                rec.Reset(uid, ammoName, tier);
+                _waveHazardRecords[uid] = rec;
+            }
+            return rec;
+        }
+
+        internal static bool TryGetWaveHazardRecord(int uid, out WaveHazardRecord rec)
+        {
+            return _waveHazardRecords.TryGetValue(uid, out rec);
+        }
+
+        internal static void CopyActiveWaveHazardRecords(List<WaveHazardRecord> dest)
+        {
+            dest.Clear();
+            double now = GameTime.missionElapsedTime;
+            foreach (var kv in _waveHazardRecords)
+            {
+                WaveHazardRecord rec = kv.Value;
+                if (now - rec.LastEvalTime <= 15.0 || rec.State.AdaptiveFloorApplied)
+                    dest.Add(rec);
+            }
+        }
+
+        internal static LandAttackNavRecord GetOrCreateLandNavRecord(Missile missile, in LandAttackNavProfile profile)
+        {
+            if (missile == null)
+                return null;
+            int uid = missile.UniqueID;
+            if (!_landNavRecords.TryGetValue(uid, out LandAttackNavRecord rec))
+            {
+                rec = _landNavPool.Count > 0 ? _landNavPool.Pop() : new LandAttackNavRecord();
+                string ammoName = missile._ap != null ? missile._ap._ammunitionFileName : missile.DisplayNameShort;
+                rec.Reset(uid, ammoName, in profile);
+                _landNavRecords[uid] = rec;
+            }
+            return rec;
+        }
+
+        internal static bool TryGetLandNavRecord(int uid, out LandAttackNavRecord rec)
+        {
+            return _landNavRecords.TryGetValue(uid, out rec);
+        }
+
+        internal static void CopyActiveLandNavRecords(List<LandAttackNavRecord> dest)
+        {
+            dest.Clear();
+            double now = GameTime.missionElapsedTime;
+            foreach (var kv in _landNavRecords)
+            {
+                LandAttackNavRecord rec = kv.Value;
+                if (now - rec.LastEvalTime <= 15.0)
+                    dest.Add(rec);
+            }
         }
 
         internal static OpticalSeekerProfile ResolveLaserProfile(AmmunitionParameters ap, WeaponBase weapon = null)

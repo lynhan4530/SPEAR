@@ -25,6 +25,7 @@
 - [Phase 4 Design Spec — Optical Seekers (`TV / EO Contrast` & `Laser` Atmospheric Extinction)](PHASE_4_OPTICAL_TV_LASER.md) — approved Option A (strict overcast + future `SPEAR.AI`), two-leg 1.064 µm laser extinction, daylight-only pod audit, `Starstreak` beam-rider flag, TV/EO contrast, and gimbal/coast plan.
 - [Phase 5 Design Spec — Zero-Dice Physical `IR / IIR` Seekers & Clean `SPEAR.IR` Split](PHASE_5_IR_SEEKERS_AND_SPLIT.md) — `SPEAR.IR` ↔ `SPEAR.Seeker` split map, zero-dice flare/ship-IR-decoy spectral competition, physical laser DIRCM & legacy IRCM, ASuW/Land IIR + complete mis-tagged exclusions, slew/coast/default-trap fixes, UI ownership (`Ctrl+Shift+F7` vs `Ctrl+Shift+F11`), and `IR-01`–`IR-15` invariants.
 - [Phase 5 Manual & Automated QA Test Table](PHASE_5_MANUAL_TEST.md) — base-game (`SPEAR-Seeker-05-IR.ini`) & era-tier (`SPEAR-Seeker-05-IR-EraTier.ini`) missions, 8-case checklist (`SK5-01`–`SK5-08`), and live QA verification record.
+- [Sea-Skimmer Wave-Crest Strike Risk & Land-Attack Navigation Degradation](SEA_SKIMMER_HAZARDS_AND_LAND_ATTACK_NAV.md) — Rayleigh/Forristall wave-crest hazard, adaptive digital RADALT floor, historical LACM nav matrix (`INS`/`GNSS`/`TERCOM`/`DSMAC`/`TerminalIir`), L-band GNSS jamming, and manual QA checklist (`SK6-01`–`SK6-06`).
 - [Player Guide — Physical Expanding Chaff & Active RF Decoys](https://github.com/lynhan4530/SPEAR/wiki/Seeker-Physical-Chaff) — human-readable player manual.
 - [Shared Radar and Seeker foundation](../Shared/RADAR_AND_SEEKER.md)
 

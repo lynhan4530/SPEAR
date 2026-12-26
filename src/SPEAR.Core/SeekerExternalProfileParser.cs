@@ -20,14 +20,14 @@ namespace SPEAR.Core
     public sealed class SeekerExternalLoadSummary
     {
         public bool Enabled, AllowOverrides;
-        public int ScannedModCount, LoadedModCount, LoadedFileCount, RfSeekerCount, IrSeekerCount, CountermeasureCount, IrDecoyCount;
+        public int ScannedModCount, LoadedModCount, LoadedFileCount, RfSeekerCount, IrSeekerCount, CountermeasureCount, IrDecoyCount, LandNavCount;
         public int ClampedCount, BlockedOverrideCount;
         internal readonly List<string> Messages = new();
         public IReadOnlyList<string> Warnings => Messages;
 
         public override string ToString() => !Enabled ? "External profiles disabled" :
             $"External profiles | Mods {LoadedModCount}/{ScannedModCount} | Files {LoadedFileCount} | " +
-            $"RF {RfSeekerCount} | IR {IrSeekerCount} | CM {CountermeasureCount} | IRD {IrDecoyCount} | Clamped {ClampedCount} | Blocked {BlockedOverrideCount} | Warnings {Warnings.Count}";
+            $"RF {RfSeekerCount} | IR {IrSeekerCount} | CM {CountermeasureCount} | IRD {IrDecoyCount} | NAV {LandNavCount} | Clamped {ClampedCount} | Blocked {BlockedOverrideCount} | Warnings {Warnings.Count}";
     }
 
     public static class SeekerExternalProfileParser
@@ -46,7 +46,8 @@ namespace SPEAR.Core
             IReadOnlyList<SeekerExternalIniSource> sources, bool allowOverrides, int scannedModCount = 0,
             RfCountermeasureCatalog? countermeasures = null,
             IrSeekerClassifier? irClassifier = null,
-            IrDecoyCatalog? irDecoys = null)
+            IrDecoyCatalog? irDecoys = null,
+            LandAttackNavClassifier? landNavClassifier = null)
         {
             var result = new SeekerExternalLoadSummary { Enabled = true, AllowOverrides = allowOverrides };
             var mods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -54,12 +55,13 @@ namespace SPEAR.Core
             countermeasures?.ResetExternalEntries();
             irClassifier?.ResetExternalEntries();
             irDecoys?.ResetExternalEntries();
+            landNavClassifier?.ResetExternalEntries();
             for (int i = 0; i < sources.Count; i++)
             {
                 var source = sources[i];
                 mods.Add(source.ModName);
                 result.LoadedFileCount++;
-                ParseFile(classifier, countermeasures, irClassifier, irDecoys, source, result);
+                ParseFile(classifier, countermeasures, irClassifier, irDecoys, landNavClassifier, source, result);
             }
             result.LoadedModCount = mods.Count;
             result.ScannedModCount = Math.Max(scannedModCount, mods.Count);
@@ -68,6 +70,7 @@ namespace SPEAR.Core
 
         private static void ParseFile(RfSeekerClassifier classifier, RfCountermeasureCatalog? countermeasures,
             IrSeekerClassifier? irClassifier, IrDecoyCatalog? irDecoys,
+            LandAttackNavClassifier? landNavClassifier,
             SeekerExternalIniSource source, SeekerExternalLoadSummary result)
         {
             using var reader = new StringReader(source.Content ?? "");
@@ -83,7 +86,7 @@ namespace SPEAR.Core
                 if (line[0] == '[')
                 {
                     if (id != null && sectionKind != null)
-                        ApplySection(classifier, countermeasures, irClassifier, irDecoys, source.FilePath, sectionKind, id, fields, result);
+                        ApplySection(classifier, countermeasures, irClassifier, irDecoys, landNavClassifier, source.FilePath, sectionKind, id, fields, result);
                     id = null;
                     sectionKind = null;
                     fields.Clear();
@@ -94,7 +97,8 @@ namespace SPEAR.Core
                     bool isRf = kind.Equals("RfSeeker", StringComparison.OrdinalIgnoreCase);
                     bool isIr = kind.Equals("IrSeeker", StringComparison.OrdinalIgnoreCase) || kind.Equals("Seeker", StringComparison.OrdinalIgnoreCase);
                     bool isCm = kind.Equals("Countermeasure", StringComparison.OrdinalIgnoreCase);
-                    if (!isRf && !isIr && !isCm)
+                    bool isNav = kind.Equals("LandAttackNav", StringComparison.OrdinalIgnoreCase);
+                    if (!isRf && !isIr && !isCm && !isNav)
                         continue;
                     if (line.EndsWith("]", StringComparison.Ordinal))
                         id = line.Substring(split + 1, line.Length - split - 2).Trim();
@@ -105,7 +109,7 @@ namespace SPEAR.Core
                     }
                     else
                     {
-                        sectionKind = isRf ? "RfSeeker" : (isIr ? "IrSeeker" : "Countermeasure");
+                        sectionKind = isRf ? "RfSeeker" : (isIr ? "IrSeeker" : (isCm ? "Countermeasure" : "LandAttackNav"));
                     }
                     continue;
                 }
@@ -115,11 +119,12 @@ namespace SPEAR.Core
                 else fields[line.Substring(0, equals).Trim()] = line.Substring(equals + 1).Trim();
             }
             if (id != null && sectionKind != null)
-                ApplySection(classifier, countermeasures, irClassifier, irDecoys, source.FilePath, sectionKind, id, fields, result);
+                ApplySection(classifier, countermeasures, irClassifier, irDecoys, landNavClassifier, source.FilePath, sectionKind, id, fields, result);
         }
 
         private static void ApplySection(RfSeekerClassifier classifier, RfCountermeasureCatalog? countermeasures,
             IrSeekerClassifier? irClassifier, IrDecoyCatalog? irDecoys,
+            LandAttackNavClassifier? landNavClassifier,
             string path, string sectionKind, string id, Dictionary<string, string> fields, SeekerExternalLoadSummary result)
         {
             if (sectionKind == "Countermeasure")
@@ -138,7 +143,74 @@ namespace SPEAR.Core
                 return;
             }
 
+            if (sectionKind == "LandAttackNav")
+            {
+                if (landNavClassifier != null)
+                    ApplyLandAttackNav(landNavClassifier, path, id, fields, result);
+                return;
+            }
+
             Apply(classifier, path, id, fields, result);
+        }
+
+        private static void ApplyLandAttackNav(LandAttackNavClassifier landNavClassifier, string path, string id,
+            Dictionary<string, string> fields, SeekerExternalLoadSummary result)
+        {
+            void Warn(string message) => result.Messages.Add($"{path} [LandAttackNav:{id}] {message}");
+
+            bool? Flag(string key)
+            {
+                if (!fields.TryGetValue(key, out var token)) return null;
+                if (bool.TryParse(token, out bool value)) return value;
+                Warn("Invalid " + key);
+                return null;
+            }
+
+            GnssAntiJamTier? Tier()
+            {
+                if (!fields.TryGetValue("GnssAntiJamTier", out var token)) return null;
+                if (TryName(token, out GnssAntiJamTier value)) return value;
+                Warn("Invalid GnssAntiJamTier");
+                return null;
+            }
+
+            float? Bounded(string key, float min, float max)
+            {
+                if (!fields.TryGetValue(key, out var token)) return null;
+                if (!TryNumber(token, out float value))
+                {
+                    Warn("Invalid " + key);
+                    return null;
+                }
+                if (value >= min && value <= max) return value;
+                result.ClampedCount++;
+                Warn(key + " clamped");
+                return Math.Clamp(value, min, max);
+            }
+
+            var ov = new LandAttackNavExternalOverride
+            {
+                HasGnss = Flag("HasGnss"),
+                HasTercom = Flag("HasTercom"),
+                HasDsmac = Flag("HasDsmac"),
+                HasTerminalIir = Flag("HasTerminalIir"),
+                GnssAntiJamTier = Tier(),
+                ImuDriftMetersPerSec = Bounded("ImuDriftMetersPerSec", 0.05f, 10.0f),
+                NominalCepMeters = Bounded("NominalCepMeters", 1.0f, 200.0f)
+            };
+            if (!ov.HasValues) return;
+            if (!result.AllowOverrides && landNavClassifier.HasBuiltInMatch(id))
+            {
+                result.BlockedOverrideCount++;
+                Warn("Built-in LandAttackNav override blocked");
+                return;
+            }
+            if (landNavClassifier.SetExternalOverride(id, in ov, result.AllowOverrides)) result.LandNavCount++;
+            else
+            {
+                result.BlockedOverrideCount++;
+                Warn("Built-in LandAttackNav override blocked");
+            }
         }
 
         private static void ApplyIrDecoy(IrDecoyCatalog irDecoys, string path, string id,

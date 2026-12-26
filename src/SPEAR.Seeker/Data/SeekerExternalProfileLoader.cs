@@ -21,8 +21,10 @@ namespace SPEAR.Seeker.Data
             SeekerStateManager.Countermeasures.ResetExternalEntries();
             SeekerStateManager.IrClassifier.ResetExternalEntries();
             SeekerStateManager.IrDecoys.ResetExternalEntries();
+            SeekerStateManager.LandNavClassifier.ResetExternalEntries();
             SeekerStateManager.Catalog.Clear();
             SeekerStateManager.ClearIrProfileCache();
+            SeekerStateManager.ClearHazardAndLandNavCaches();
             Summary = new SeekerExternalLoadSummary
             {
                 Enabled = SeekerConfig.EnableExternalProfiles,
@@ -82,7 +84,8 @@ namespace SPEAR.Seeker.Data
 
             Summary = SeekerExternalProfileParser.ParseAndApply(SeekerStateManager.Classifier, sources,
                 SeekerConfig.AllowExternalOverrides, scanned, SeekerStateManager.Countermeasures,
-                SeekerStateManager.IrClassifier, SeekerStateManager.IrDecoys);
+                SeekerStateManager.IrClassifier, SeekerStateManager.IrDecoys,
+                SeekerStateManager.LandNavClassifier);
             Summary.Messages.AddRange(warnings);
             Status = Summary.ToString();
             SeekerPlugin.Log?.LogInfo("[Seeker] " + Status);

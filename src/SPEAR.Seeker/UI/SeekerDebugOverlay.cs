@@ -52,6 +52,8 @@ namespace SPEAR.Seeker.UI
         private readonly List<SeekerTelemetryRecord> _activeBuffer = new List<SeekerTelemetryRecord>(32);
         private readonly List<SeekerStateManager.IrMissileRecord> _activeIrBuffer = new List<SeekerStateManager.IrMissileRecord>(32);
         private readonly List<SeekerStateManager.OpticalWeaponRecord> _activeOpticalBuffer = new List<SeekerStateManager.OpticalWeaponRecord>(32);
+        private readonly List<SeekerStateManager.WaveHazardRecord> _activeWaveBuffer = new List<SeekerStateManager.WaveHazardRecord>(32);
+        private readonly List<SeekerStateManager.LandAttackNavRecord> _activeLandNavBuffer = new List<SeekerStateManager.LandAttackNavRecord>(16);
 
         internal static void ToggleOpen() => IsOpen = !IsOpen;
 
@@ -164,6 +166,18 @@ namespace SPEAR.Seeker.UI
                 $"Gimbal: {SeekerStateManager.OpticalGimbalLimitEvents} | " +
                 $"Coast: {SeekerStateManager.OpticalCoastEvents} | " +
                 $"Reacq: {SeekerStateManager.OpticalReacquireEvents}");
+
+            GUILayout.Label(
+                $"Wave-Crest Risk — Active: {SeekerStateManager.ActiveWaveHazardCount} | " +
+                $"At Risk: {SeekerStateManager.WaveCrestRiskEvents} | " +
+                $"Strikes: {SeekerStateManager.WaveCrestStrikeEvents} | " +
+                $"RADALT Lifts: {SeekerStateManager.AdaptiveRadaltLiftEvents}");
+
+            GUILayout.Label(
+                $"Land-Attack Nav — Active: {SeekerStateManager.ActiveLandNavCount} | " +
+                $"GNSS Jam: {SeekerStateManager.GnssJammedEvents} | " +
+                $"TERCOM Fix: {SeekerStateManager.TercomFixEvents} (Flat: {SeekerStateManager.TercomFlatDeniedEvents}) | " +
+                $"DSMAC Lock: {SeekerStateManager.DsmacLockEvents} (Wx: {SeekerStateManager.DsmacWeatherDegradedEvents})");
 
             GUILayout.BeginHorizontal();
             GUILayout.Label(SeekerExternalProfileLoader.Status);
@@ -363,6 +377,38 @@ namespace SPEAR.Seeker.UI
                         $"{opt.AmmoName} ({OpticalSeekerProfile.ToShortBadge(in opt.Profile)}) | " +
                         $"Src: {opt.SourceName} -> {opt.TargetName} | " +
                         $"{opt.SlantRangeNm:F1}nm OffB {opt.OffBoresightDeg:F0}° | T={opt.Transmittance:F2}{sunInfo} | {state} {badge}");
+                }
+            }
+
+            SeekerStateManager.CopyActiveWaveHazardRecords(_activeWaveBuffer);
+            if (_activeWaveBuffer.Count > 0)
+            {
+                GUILayout.Space(4f);
+                GUILayout.Label($"Active Sea-Skimmers ({_activeWaveBuffer.Count}):");
+                for (int i = 0; i < _activeWaveBuffer.Count; i++)
+                {
+                    var w = _activeWaveBuffer[i];
+                    GUILayout.Label(
+                        $"{w.AmmoName} ({w.RadaltTier}) | Alt {w.LastAltMeters:F1}m | " +
+                        $"Hs {w.LastEval.SignificantWaveHeightMeters:F2}m | P10s={w.LastEval.TenSecStrikeProb * 100f:F1}% | " +
+                        $"Acc={w.State.HazardAccum:F2}/{w.State.SurvivalBudget:F2}" +
+                        (w.State.AdaptiveFloorApplied ? $" | Lift>={w.LastEval.AdaptiveFloorMeters:F1}m" : string.Empty));
+                }
+            }
+
+            SeekerStateManager.CopyActiveLandNavRecords(_activeLandNavBuffer);
+            if (_activeLandNavBuffer.Count > 0)
+            {
+                GUILayout.Space(4f);
+                GUILayout.Label($"Active Land-Attack Nav ({_activeLandNavBuffer.Count}):");
+                for (int i = 0; i < _activeLandNavBuffer.Count; i++)
+                {
+                    var n = _activeLandNavBuffer[i];
+                    string navBadge = LandAttackNavMath.FormatStatusBadge(n.State.Flags, n.State.PositionErrorMeters).Trim();
+                    GUILayout.Label(
+                        $"{n.AmmoName} ({LandAttackNavProfile.ToShortBadge(in n.Profile)}) -> {n.TargetName} | " +
+                        $"CEP={n.State.PositionErrorMeters:F0}m Off={n.State.AppliedOffsetMeters:F0}m | " +
+                        $"Relief={n.State.TercomReliefMeters:F0}m | DSMAC={n.State.DsmacQuality:F2} | {navBadge}");
                 }
             }
 
