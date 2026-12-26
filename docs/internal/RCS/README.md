@@ -25,8 +25,9 @@ Add RCS design notes, reference files, and test reports directly to this folder.
 - `StoreCatalogResolver.ResolveSubmodelTank(string)` resolves tank submodels under an isolated `submodel_tank:` cache key (respecting `RcsTables` CSV overrides first).
 - `DynamicRcsManager.RecomputeUnitProfile` counts active, unhidden parts from `AircraftParameters._shownTankParts` **only** when:
   - `!unit._fuelTanksDropped`
+  - `hasExtraLoadoutFuel` (`aircraftParams._maxFuel > aircraftParams._defaultMaxFuel + 0.5f`, matching vanilla `ObjectBase.UpdateEmptyDropTanks`)
   - `!hasHardpointFuelTank` (vanilla `StoreDrag.LoadoutParts` inserts tank nodes into `_shownTankParts` *before* checking `TankStoreMeshes`, so checking hardpoint tanks prevents double-counting aircraft like `usn_f-14a`, `usn_f-4j`, `usn_ea-6b`, `usn_a-6e`, and `usn_s-3a`)
-  - part name does not contain `"pylon"` (excludes bare pylon submodels like `Fueltanks_Pylons` from matching the `"fueltank"` rule)
+  - `!SubmodelTankRcsHelper.IsNonDropTankSubmodelName(partName)` (zero-allocation case-insensitive exclusion for `pylon`, `bay`, `internal`, `cargo`, `turret`, `barrel`, `gun`, `point`, `hanging`, `rack`, `adapter`, `door`, `hatch`, `probe`, `hose`, `boom`, and `tanker` — catches `CargoTank1..2_*`, `Bay_tank`, `fule_tank_point`, `f18_fuletank_Hanging`, `Tank_Pylon_l`/`r`, and `Fueltanks_Pylons` across Workshop mods)
 - `LifecycleAndStoresPatches` hooks `ObjectBase.DropFueltanks(bool)` and `ObjectBase.LoadDropTankState(IniHandler, string)` (the only two callers of `AircraftParameters.JettisonTankParts()` in `0.9.3-261216b`) to recompute and clear external-store RCS immediately on jettison or save reload.
 - Targets `[stable]` beta (`SPEAR.stable.bin`) only; `release/default-0.9.3` is not rebuilt for this beta-only feature.
 
