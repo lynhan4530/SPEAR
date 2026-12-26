@@ -1192,10 +1192,40 @@ RequiredSarhFamily = TaiwanSkyBow
             AssertEqual(-1, assigned[0], "Higher TargetId loses tie");
             AssertEqual(0, assigned[1], "Lower TargetId wins tie");
 
+            // 11. NaN slew angle guard still selects idle dish
+            Array.Clear(slew, 0, slew.Length);
+            dishes[0] = new AegisDishInput { IsOperable = true };
+            dishes[1] = new AegisDishInput { IsOperable = true };
+            jobs[0] = new AegisJobInput { TargetId = 801, MinTtiSeconds = 4.0f, EligibleDishMask = 0b11u, CurrentDishIndex = -1 };
+            slew[0 * 2 + 0] = float.NaN;
+            slew[0 * 2 + 1] = 45f;
+            AegisTimeShareMath.AssignDishes(1, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(1, assigned[0], "Finite slew beats NaN slew");
+            slew[0 * 2 + 1] = float.NaN;
+            AegisTimeShareMath.AssignDishes(1, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[0], "All-NaN slew still assigns an idle dish");
+
+            // 12. Asymmetric arc preemption cascades displaced soft holder to another idle dish in one pass
+            Array.Clear(slew, 0, slew.Length);
+            dishes[0] = new AegisDishInput { IsOperable = true, CurrentTargetId = 901 };
+            dishes[1] = new AegisDishInput { IsOperable = true, CurrentTargetId = 0 };
+            jobs[0] = new AegisJobInput { TargetId = 901, MinTtiSeconds = 7.0f, EligibleDishMask = 0b11u, CurrentDishIndex = 0 };
+            jobs[1] = new AegisJobInput { TargetId = 902, MinTtiSeconds = 2.0f, EligibleDishMask = 0b01u, CurrentDishIndex = -1 };
+            AegisTimeShareMath.AssignDishes(2, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
+            AssertEqual(0, assigned[1], "Arc-restricted urgent target takes Dish 0");
+            AssertEqual(1, assigned[0], "Displaced longer-TTI target cascades to idle Dish 1");
+
+            // 13. Unilluminated commit-miss boundary (no free S-band kills without settled CW lock)
+            AssertEqual(false, AegisTimeShareMath.ShouldForceUnilluminatedMiss(500f, true), "Still outside commit-miss range");
+            AssertEqual(true, AegisTimeShareMath.ShouldForceUnilluminatedMiss(275f, true), "At commit-miss boundary forces miss");
+            AssertEqual(true, AegisTimeShareMath.ShouldForceUnilluminatedMiss(50f, true), "Inside commit-miss boundary forces miss");
+            AssertEqual(false, AegisTimeShareMath.ShouldForceUnilluminatedMiss(50f, false), "Settled CW illumination allows normal intercept");
+            AssertEqual(false, AegisTimeShareMath.ShouldForceUnilluminatedMiss(float.NaN, true), "NaN distance guard");
+
             long allocBefore = GC.GetAllocatedBytesForCurrentThread();
             for (int iter = 0; iter < 10000; iter++)
             {
-                AegisTimeShareMath.AssignDishes(2, jobs, 1, dishes, slew, sorted, holder, locked, assigned, dishOut);
+                AegisTimeShareMath.AssignDishes(2, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
             }
             AssertEqual(0L, GC.GetAllocatedBytesForCurrentThread() - allocBefore, "AegisTimeShareMath.AssignDishes zero allocations");
         }

@@ -23,10 +23,14 @@ namespace SPEAR.CEC.Patches
         [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.HasFreeGuidingSensors),
             new[] { typeof(Ammunition), typeof(ObjectBase), typeof(bool) })]
         [HarmonyPrefix]
-        private static void EnsureAegisMidCourseChannels(WeaponSystem __instance, Ammunition ammo)
+        private static bool EnsureAegisMidCourseChannels(
+            WeaponSystem __instance,
+            Ammunition ammo,
+            ObjectBase targetObject,
+            ref bool __result)
         {
             if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance?._baseObject == null || ammo?._ap == null)
-                return;
+                return true;
 
             if (AegisTimeShareManager.TryFindOwnShipAegisPair(
                 __instance._baseObject,
@@ -37,7 +41,20 @@ namespace SPEAR.CEC.Patches
                 out _))
             {
                 CecCapability.EnsureMidCourseChannels(midCourseArray);
+                // Short-circuit when SPY-1/SPY-6/SPY-7 is already ON with free channels so vanilla
+                // does not iterate SPG-62 #1..4 (listed ahead of SPY-1 in AssociatedSensors) and
+                // prematurely wake X-band CW dishes at launch.
+                if (midCourseArray.IsOn.Value
+                    && midCourseArray.CanGuideAmmo(ammo._ap)
+                    && (midCourseArray.HasFreeTargetChannels() || midCourseArray.IsAimedAtTarget(targetObject))
+                    && midCourseArray.HasFreeWeaponChannels())
+                {
+                    __result = true;
+                    return false;
+                }
             }
+
+            return true;
         }
 
         [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.HasFreeWeaponChannels),
@@ -62,14 +79,14 @@ namespace SPEAR.CEC.Patches
 
         [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.hasFreeWeaponChannel))]
         [HarmonyPrefix]
-        private static void EnsureAegisMidCourseChannelsForActiveEngage(WeaponSystem __instance)
+        private static bool EnsureAegisMidCourseChannelsForActiveEngage(WeaponSystem __instance, ref bool __result)
         {
             if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance?._baseObject == null)
-                return;
+                return true;
 
             AmmunitionParameters ap = __instance._ammoForEngage?._ap;
             if (ap == null)
-                return;
+                return true;
 
             if (AegisTimeShareManager.TryFindOwnShipAegisPair(
                 __instance._baseObject,
@@ -80,7 +97,16 @@ namespace SPEAR.CEC.Patches
                 out _))
             {
                 CecCapability.EnsureMidCourseChannels(midCourseArray);
+                if (midCourseArray.IsOn.Value
+                    && midCourseArray.CanGuideAmmo(ap)
+                    && midCourseArray.HasFreeWeaponChannels())
+                {
+                    __result = true;
+                    return false;
+                }
             }
+
+            return true;
         }
 
         [HarmonyPatch(typeof(WeaponSystemLauncher), nameof(WeaponSystemLauncher.activatePreLaunchGuidance))]
@@ -127,11 +153,24 @@ namespace SPEAR.CEC.Patches
 
             if (array._mountObject != null)
             {
-                HorizonRangeRef(__instance) = RadarCalculator.getRadarHorizon(
+                float horizon = RadarCalculator.getRadarHorizon(
                     array._mountObject.transform.position.y,
                     ap.FcrTrackedAltitude(targetObject),
                     visual: false,
                     Utils.TerrainAltForHorizon(array._baseObject, targetObject));
+                HorizonRangeRef(__instance) = horizon;
+                if (__instance._baseObject._alignmentTasks != null)
+                {
+                    var tasks = __instance._baseObject._alignmentTasks;
+                    for (int i = 0; i < tasks.Count; i++)
+                    {
+                        if (tasks[i]._uid == __instance._alignmentUID)
+                        {
+                            tasks[i].ApplyHorizon(horizon);
+                            break;
+                        }
+                    }
+                }
             }
             return false;
         }
@@ -187,7 +226,9 @@ namespace SPEAR.CEC.Patches
             array._isGuiding = true;
             array._restPositionReached = false;
             array._preLaunchTargetObject = null;
-            array.setTargetObject(target);
+            array.setTargetObject(array.getMode() == SensorSystemRadar.Mode.Illuminate ? target : (ObjectBase)__instance);
+            __instance._seeker?.setGuidingSystem(array);
+            __instance._seeker?.setCurrentTarget(target);
 
             if (!array._requiresAlignment && host != null)
                 host.DelayedEndAlignment(__instance._alignmentUID, 0f, "AegisMidCourseLaunch");
@@ -209,6 +250,19 @@ namespace SPEAR.CEC.Patches
             AegisTimeShareManager.TickIfNeeded(GameTime.missionElapsedTime);
         }
 
+        [HarmonyPatch(typeof(SeekerBase), nameof(SeekerBase.setActive))]
+        [HarmonyPrefix]
+        private static bool BlockSarhSeekerActivationWithoutCw(SeekerBase __instance, bool active)
+        {
+            if (!active || !CecPlugin.IsLoaded || EgBridge.IsActive || !(__instance is SemiActiveRadarSeeker))
+                return true;
+
+            if (!(SeekerAmmoRef(__instance) is Missile missile))
+                return true;
+
+            return !AegisTimeShareManager.ShouldBlockSarhSeeker(missile);
+        }
+
         [HarmonyPatch(typeof(SemiActiveRadarSeeker), "createListOfPotentialContacts")]
         [HarmonyPrefix]
         private static bool BlockSarhLockWithoutCwIllumination(SemiActiveRadarSeeker __instance)
@@ -226,6 +280,119 @@ namespace SPEAR.CEC.Patches
             __instance._strongestSensorEcho = null;
             __instance._lockedOnTarget = null;
             return false;
+        }
+
+        [HarmonyPatch(typeof(SemiActiveRadarSeeker), "searchForTarget")]
+        [HarmonyPrefix]
+        [HarmonyPriority(Priority.High)]
+        private static bool BlockSarhSearchWithoutCwIllumination(SemiActiveRadarSeeker __instance)
+        {
+            if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance == null)
+                return true;
+
+            if (!(SeekerAmmoRef(__instance) is Missile missile))
+                return true;
+
+            if (!AegisTimeShareManager.ShouldBlockSarhSeeker(missile))
+                return true;
+
+            __instance._potentialContacts.Clear();
+            __instance._contactsInRange.Clear();
+            __instance._strongestSensorEcho = null;
+            __instance._lockedOnTarget = null;
+            return false;
+        }
+
+        [HarmonyPatch(typeof(Missile), "CheckIntendedTargetProximity")]
+        [HarmonyPrefix]
+        private static bool BlockUnilluminatedProximityDetonation(Missile __instance, ref bool __result)
+        {
+            if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance == null)
+                return true;
+
+            if (!AegisTimeShareManager.ShouldBlockSarhSeeker(__instance))
+                return true;
+
+            __result = false;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Prevents unilluminated Aegis SARH missiles (mid-course, waiting for SPG-62, or mid-slew)
+    /// from rolling a free hit on S-band mid-course updates inside 1 nmi: defers the vanilla
+    /// interception roll while a dish can still settle, and forces a miss if CPA is reached
+    /// without settled CW illumination.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class AegisUnilluminatedInterceptPatch
+    {
+        private const float MetersPerUnityUnit = 67.200066f;
+        private static FieldInfo _stateMissileField;
+
+        private struct DeferState
+        {
+            public Missile Missile;
+            public ObjectBase TempTarget;
+        }
+
+        [HarmonyTargetMethod]
+        private static MethodBase TargetMethod()
+        {
+            Type terminalType = AccessTools.Inner(typeof(Missile), "TerminalApproach");
+            if (terminalType == null)
+                return null;
+
+            _stateMissileField = AccessTools.Field(terminalType, "_missile");
+            return AccessTools.Method(terminalType, "ApproachTarget");
+        }
+
+        [HarmonyPrefix]
+        private static void Prefix(object __instance, out DeferState __state)
+        {
+            __state = default;
+            if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance == null || _stateMissileField == null)
+                return;
+
+            if (!(_stateMissileField.GetValue(__instance) is Missile missile) || !missile._isTargetAirborne)
+                return;
+
+            if (!AegisTimeShareManager.ShouldBlockSarhSeeker(missile))
+                return;
+
+            ObjectBase target = missile.CurrentTarget;
+            if (target == null || target.IsDestroyed || target._type == ObjectBase.ObjectType.Chaff)
+                return;
+
+            if (missile._interceptionData.ContainsKey(target))
+                return;
+
+            float distU = (target.transform.position - missile.transform.position).magnitude;
+            if (distU >= 28.0f)
+                return;
+
+            float distM = distU * MetersPerUnityUnit;
+            if (AegisTimeShareMath.ShouldForceUnilluminatedMiss(distM, isBlockedFromCwLock: true))
+            {
+                missile._interceptionData[target] = false;
+                missile._ignoreCollisions = true;
+            }
+            else
+            {
+                // Temporarily occupy _interceptionData[target] so vanilla skips CalculateInterceptionChance
+                // (zero DM log spam, zero premature RNG roll) until CW illumination settles.
+                missile._interceptionData[target] = true;
+                __state.Missile = missile;
+                __state.TempTarget = target;
+            }
+        }
+
+        [HarmonyFinalizer]
+        private static Exception Finalizer(DeferState __state, Exception __exception)
+        {
+            if (__state.Missile != null && __state.TempTarget != null)
+                __state.Missile._interceptionData.Remove(__state.TempTarget);
+            return __exception;
         }
     }
 

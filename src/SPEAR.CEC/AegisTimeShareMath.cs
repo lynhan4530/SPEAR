@@ -45,7 +45,17 @@ namespace SPEAR.CEC
         public const float MaxSlewReadyDelaySeconds = 5.0f;
         public const float CommitFinalSeconds = 1.5f;
         public const float PreemptionMarginSeconds = 1.5f;
+        public const float UnilluminatedCommitMissDistMeters = 275f;
         public const int MaxBitmaskDishes = 32;
+
+        /// <summary>
+        /// True when a SARH missile still lacks settled X-band CW illumination inside the
+        /// final commitment distance where acquisition/terminal steering is no longer possible.
+        /// </summary>
+        public static bool ShouldForceUnilluminatedMiss(float distanceMeters, bool isBlockedFromCwLock)
+        {
+            return isBlockedFromCwLock && !float.IsNaN(distanceMeters) && distanceMeters <= UnilluminatedCommitMissDistMeters;
+        }
 
         public static float EstimateTimeToInterceptSeconds(
             float distance,
@@ -239,7 +249,9 @@ namespace SPEAR.CEC
                         continue;
 
                     float slew = slewDegMatrix != null ? slewDegMatrix[j * dishCount + d] : 0f;
-                    if (slew < bestSlew)
+                    if (float.IsNaN(slew) || float.IsInfinity(slew))
+                        slew = 180f;
+                    if (bestIdleDish < 0 || slew < bestSlew)
                     {
                         bestSlew = slew;
                         bestIdleDish = d;

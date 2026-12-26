@@ -52,6 +52,7 @@ namespace SPEAR.CEC
             public readonly int[] DishTargetOut = new int[MaxDishesPerHost];
             public readonly HashSet<int> ManagedMissileIds = new HashSet<int>(32);
             public readonly HashSet<int> ActiveTargetIds = new HashSet<int>(32);
+            public readonly HashSet<int> TerminalWindowMissileIds = new HashSet<int>(32);
 
             public void Clear()
             {
@@ -65,6 +66,7 @@ namespace SPEAR.CEC
                 JobTargets.Clear();
                 ManagedMissileIds.Clear();
                 ActiveTargetIds.Clear();
+                TerminalWindowMissileIds.Clear();
             }
         }
 
@@ -105,13 +107,16 @@ namespace SPEAR.CEC
         {
             if (r == null || r.IsDestroyed || r.Inoperable.Value || r._radar?._rp == null)
                 return false;
-            if (!r._isDatalinkGuidance)
-                return false;
             if (r._radar._rp._role == RadarParameters.Role.Surface)
                 return false;
             if (r._radar._rp._frequency == Globals.Frequency.X_Band)
                 return false;
-            return CecCapability.GetRadarProfile(r).IsMfr;
+            if (!CecCapability.GetRadarProfile(r).IsMfr)
+                return false;
+            // Accept both vanilla DatalinkGuidance=True arrays (SPY-1A) and Workshop S/C-band Aegis MFRs
+            // (eu_SPY-1D, eu_SPY-6(V1), eu_SPY-7(V1)) that predate the 0.9.3 DatalinkGuidance flag;
+            // pairing with an operable SPG-62 CW dish is still enforced by TryFindOwnShipAegisPair.
+            return r._isDatalinkGuidance || !CecCapability.IsSyntheticDatalinkSensor(r);
         }
 
         internal static bool IsAegisTerminalDish(SensorSystemRadar r, AmmunitionParameters ap, ObjectBase host)
@@ -167,6 +172,28 @@ namespace SPEAR.CEC
                 else if (!hasOperableDish && IsAegisTerminalDish(r, ap, host) && (r.IsOn.Value || r._allowTurnOn) && r.CanGuideAmmo(ap))
                 {
                     hasOperableDish = true;
+                }
+            }
+
+            // Workshop Aegis vessels sometimes associate only SPG-62 dishes with the VLS while keeping
+            // SPY-1D / SPY-6 / SPY-7 on the hull sensor list. Fall back to host sensors when needed.
+            if (midCourseArray == null && hasOperableDish && ws?._vwp?._associatedSensors != null && host._obp?._sensorSystems != null)
+            {
+                var hostSensors = host._obp._sensorSystems;
+                for (int i = 0; i < hostSensors.Count; i++)
+                {
+                    if (!(hostSensors[i] is SensorSystemRadar r) || r._baseObject != host)
+                        continue;
+                    if (!IsAegisMidCourseArray(r) || !r.CanGuideAmmo(ap))
+                        continue;
+
+                    if (r.IsOn.Value)
+                    {
+                        midCourseArray = r;
+                        break;
+                    }
+                    if (!requireArrayOn && offFallbackArray == null)
+                        offFallbackArray = r;
                 }
             }
 
@@ -229,6 +256,29 @@ namespace SPEAR.CEC
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// True when <paramref name="missile"/> was just registered on its own-ship Aegis MFR
+        /// mid-course datalink and should not be immediately stolen onto an SPG-62 dish by
+        /// <see cref="Patches.LaunchTimeCecPatch"/>.
+        /// </summary>
+        internal static bool IsManagedOnMidCourse(Missile missile)
+        {
+            if (EgBridge.IsActive || missile == null || missile.IsDestroyed)
+                return false;
+
+            if (!_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
+                return false;
+
+            if (ms.Mode != AegisGuidanceMode.MidCourse)
+                return false;
+
+            SensorSystemRadar current = missile._guidingRadarSystem;
+            return current != null
+                && current._baseObject == missile._launchPlatform
+                && IsAegisMidCourseArray(current)
+                && current.IsOn.Value;
         }
 
         internal static bool IsMidCourseOrWaiting(Missile missile)
@@ -426,6 +476,7 @@ namespace SPEAR.CEC
 
                 if (TryFindOwnShipAegisPair(host, m._weaponSystem, m._ap, requireArrayOn: true, out SensorSystemRadar array, out _))
                 {
+                    CecCapability.EnsureMidCourseChannels(array);
                     HostState hs = GetOrCreateHost(host, host.GetInstanceID(), array);
                     if (!hs.Missiles.Contains(m))
                         hs.Missiles.Add(m);
@@ -524,9 +575,19 @@ namespace SPEAR.CEC
                         && m._guidingRadarSystem.IsOn.Value;
                     if (!onOperableDish)
                     {
-                        _missileStates.Remove(m.GetInstanceID());
+                        int mId = m.GetInstanceID();
+                        _missileStates.Remove(mId);
+                        hs.ManagedMissileIds.Remove(mId);
                         hs.Missiles.RemoveAt(i);
                     }
+                }
+
+                hs.ActiveTargetIds.Clear();
+                for (int i = 0; i < hs.Missiles.Count; i++)
+                {
+                    ObjectBase t = hs.Missiles[i]?.CurrentIntendedTargetObject;
+                    if (t != null)
+                        hs.ActiveTargetIds.Add(t.GetInstanceID());
                 }
 
                 if (hs.Missiles.Count == 0)
@@ -588,6 +649,7 @@ namespace SPEAR.CEC
             // Build terminal-window illumination jobs grouped by target.
             hs.TargetIdToJob.Clear();
             hs.JobTargets.Clear();
+            hs.TerminalWindowMissileIds.Clear();
             int jobCount = 0;
 
             for (int i = 0; i < hs.Missiles.Count; i++)
@@ -614,20 +676,18 @@ namespace SPEAR.CEC
                 // Keep a target inside the job pool once inside terminal window (with 1s exit hysteresis
                 // so slight TTI jitter near the boundary never flickers, while trailing salvo missiles far
                 // from intercept cleanly fall back to SPY-1/SPY-6 mid-course).
+                // When the mid-course array is down (!arrayAlive), missiles already riding an operable SPG-62
+                // have no mid-course array to return to and must remain in the terminal dish pool.
                 int tid = target.GetInstanceID();
                 bool alreadyLit = FindDishHoldingTarget(hs, dishCount, tid) >= 0;
                 float exitWindow = alreadyLit ? termWindow + ExitHysteresisSeconds : termWindow;
-                if (tti > exitWindow)
+                if (arrayAlive && tti > exitWindow)
                 {
                     // Mid-course phase: ensure missile stays on SPY-1/SPY-6, NOT an SPG-62 dish,
                     // and keep the X-band SARH seeker silent until terminal illumination begins.
-                    if (!arrayAlive)
-                        continue;
-
                     if (m._guidingRadarSystem != array)
                         AssignMissileToRadar(m, target, array, isTerminalDish: false, now);
-                    if (m._seeker != null && m._seeker.IsOn.Value)
-                        m._seeker.setActive(false);
+                    SilenceSarhSeeker(m);
 
                     _missileStates[m.GetInstanceID()] = new MissileState
                     {
@@ -639,6 +699,8 @@ namespace SPEAR.CEC
                     };
                     continue;
                 }
+
+                hs.TerminalWindowMissileIds.Add(m.GetInstanceID());
 
                 if (!hs.TargetIdToJob.TryGetValue(tid, out int jobIdx))
                 {
@@ -729,10 +791,14 @@ namespace SPEAR.CEC
                 }
             }
 
-            // Apply final per-missile assignments for terminal-window missiles.
+            // Apply final per-missile assignments for terminal-window missiles only
+            // (trailing salvo missiles still outside their terminal window remain on SPY-1/6 mid-course).
             for (int i = 0; i < hs.Missiles.Count; i++)
             {
                 Missile m = hs.Missiles[i];
+                if (!hs.TerminalWindowMissileIds.Contains(m.GetInstanceID()))
+                    continue;
+
                 ObjectBase target = m.CurrentIntendedTargetObject;
                 if (target == null)
                     continue;
@@ -749,8 +815,10 @@ namespace SPEAR.CEC
                     AssignMissileToRadar(m, target, dish, isTerminalDish: true, now);
 
                     bool settled = now >= readyTime;
-                    if (m._seeker != null && m._seeker.IsOn.Value != settled)
-                        m._seeker.setActive(settled);
+                    if (!settled)
+                        SilenceSarhSeeker(m);
+                    else if (m._seeker != null && !m._seeker.IsOn.Value)
+                        m._seeker.setActive(true);
 
                     _missileStates[m.GetInstanceID()] = new MissileState
                     {
@@ -775,8 +843,7 @@ namespace SPEAR.CEC
                     }
                     if (m._guidingRadarSystem != array)
                         AssignMissileToRadar(m, target, array, isTerminalDish: false, now);
-                    if (m._seeker != null && m._seeker.IsOn.Value)
-                        m._seeker.setActive(false);
+                    SilenceSarhSeeker(m);
 
                     _missileStates[m.GetInstanceID()] = new MissileState
                     {
@@ -788,6 +855,17 @@ namespace SPEAR.CEC
                     };
                 }
             }
+        }
+
+        private static void SilenceSarhSeeker(Missile missile)
+        {
+            if (missile?._seeker == null)
+                return;
+
+            if (missile._seeker.IsOn.Value)
+                missile._seeker.setActive(false);
+            missile._seeker._strongestSensorEcho = null;
+            missile._seeker._lockedOnTarget = null;
         }
 
         private static void AssignMissileToRadar(
@@ -958,20 +1036,32 @@ namespace SPEAR.CEC
 
         private static float FindMinSlewAngleForTarget(HostState hs, int dishCount, ObjectBase target)
         {
-            float best = 0f;
+            float bestIdle = 0f;
+            bool anyIdle = false;
+            float bestAny = 0f;
             bool any = false;
             for (int d = 0; d < dishCount; d++)
             {
                 if (hs.DishInputs[d].IsBusyForeign || !hs.DishInputs[d].IsOperable)
                     continue;
                 float angle = ComputeDishSlewAngleDeg(hs.Dishes[d], target);
-                if (!any || angle < best)
+                if (hs.DishInputs[d].CurrentTargetId == 0)
                 {
-                    best = angle;
+                    if (!anyIdle || angle < bestIdle)
+                    {
+                        bestIdle = angle;
+                        anyIdle = true;
+                    }
+                }
+                if (!any || angle < bestAny)
+                {
+                    bestAny = angle;
                     any = true;
                 }
             }
-            return any ? best : 0f;
+            if (anyIdle)
+                return bestIdle;
+            return any ? bestAny : 0f;
         }
 
         private static float ComputeDishSlewAngleDeg(SensorSystemRadar dish, ObjectBase target)
@@ -988,9 +1078,14 @@ namespace SPEAR.CEC
                 return 0f;
 
             Vector3 currentDir;
-            if (dish._mountObject != null && dish._radar?._rp != null && dish._radar._rp._mountRotatable)
+            if (dish._sensorObject != null && dish._radar?._rp != null && dish._radar._rp._radarRotatable)
             {
-                // Always measure from actual 3D dish boresight so mid-slew decisions use true pointing angle.
+                // True 3D dish boresight (azimuth + elevation) when the dish head rotates in elevation.
+                currentDir = dish._sensorObject.transform.forward;
+            }
+            else if (dish._mountObject != null && dish._radar?._rp != null && dish._radar._rp._mountRotatable)
+            {
+                // Azimuth mount boresight when only horizontal rotation is modeled.
                 currentDir = mount.forward;
             }
             else if (dish._targetObject != null && dish._targetObject.transform != null)
@@ -1030,6 +1125,9 @@ namespace SPEAR.CEC
 
             float targetAlt = Mathf.Max(0f, target.VisibleAltitude);
             if (rp._maxAltitude > 0f && targetAlt > rp._maxAltitude)
+                return false;
+
+            if (host?.transform != null && !dish.IsObjectInFOV(sensorPos, host.transform.forward, targetPos))
                 return false;
 
             float horizon = RadarCalculator.getRadarHorizon(

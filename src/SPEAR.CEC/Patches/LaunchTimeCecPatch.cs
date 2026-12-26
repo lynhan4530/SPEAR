@@ -870,6 +870,14 @@ namespace SPEAR.CEC.Patches
                 SensorSystemRadar current = m._guidingRadarSystem;
                 ObjectBase launcher = m._launchPlatform;
 
+                // Preserve native own-ship Aegis SPY-1/SPY-6/SPY-7 mid-course launches managed by
+                // AegisTimeShareManager so we never steal them onto an SPG-62 dish on the launch frame.
+                // If the target is OTH (own-ship SPY array cannot see it), still allow remote consort
+                // Forward Pass binding while forbidding fallback onto own-ship SPG-62.
+                bool managedOwnShipAegisMidCourse = !EgBridge.IsActive && AegisTimeShareManager.IsManagedOnMidCourse(m);
+                if (managedOwnShipAegisMidCourse && CecCapability.RadarCanSee(current, target))
+                    return;
+
                 bool currentIsLocal = current != null && current._baseObject == launcher;
                 bool currentWasAutoEnabledFromEmcon = currentIsLocal
                     && launcher?._sensorsToTurnOff != null
@@ -964,7 +972,7 @@ namespace SPEAR.CEC.Patches
                         continue;
                     if (target.isAirTarget() && CecCapability.IsNonAirSearchHelperSensor(candidate))
                         continue;
-                    if ((launcherInEmcon || localGuiderDisallowed) && candidate._baseObject == launcher)
+                    if ((launcherInEmcon || localGuiderDisallowed || managedOwnShipAegisMidCourse) && candidate._baseObject == launcher)
                         continue;
                     if (!CecCapability.CanRadarGuideWeapon(candidate, m._ap))
                         continue;
@@ -1011,6 +1019,9 @@ namespace SPEAR.CEC.Patches
                     bestRemote = CecCapability.FindHandoffRadar(m, requireTerminalIlluminator: isSarh && (!EgBridge.IsActive || !hasMccDatalink));
 
                 if (bestRemote == null)
+                    return;
+
+                if (managedOwnShipAegisMidCourse && bestRemote._baseObject == launcher)
                     return;
 
                 if (!bestRemote.IsOn.Value)
