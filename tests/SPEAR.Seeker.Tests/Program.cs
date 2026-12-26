@@ -39,6 +39,7 @@ CheckOpticalGimbalAndCoast();
 CheckFullMissileVsShipMatrix();
 CheckFloatingSurfaceWreckTrackingAndAtr();
 CheckSteepDiveHorizontalGeometryAndStealthCorvettes();
+WaveHazardAndLandNavTests.RunAll();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 

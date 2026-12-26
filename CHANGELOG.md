@@ -1,5 +1,19 @@
 # SPEAR changelog
 
+## 0.32.0.0 — Sea-Skimmer Wave-Crest Strike Risk & Land-Attack Navigation Degradation (`[stable]` Beta, `Closes #32`)
+
+- **Sea-skimmer wave-crest strike risk & adaptive digital RADALT** (`src/SPEAR.Core/SeaSkimmerHazardMath.cs`, `src/SPEAR.Seeker/Patches/SeaSkimmerWaveHazardPatch.cs`):
+  - Models Rayleigh/Forristall 2nd-order crest exceedance over WMO sea states (`Hs`, `Tp`) with supersonic pitch-lag scaling and a deterministic, time-step invariant inhomogeneous Cox survival accumulator (`SplitMix64`).
+  - Separates `LegacyAnalog` (Cold War fixed-altitude skimmers such as `MM38`, `AM39`, `RGM-84A/C/D`, `Sea Skua`, `P-270`) from `ModernDigital` adaptive radalt missiles (`MM40 B3`, `NSM`, `LRASM`, `RBS15 Mk3/4`, `Kh-35U`, `Oniks`, `YJ-18/83/12`, `Kalibr`, `Harpoon B2`), which automatically raise their minimum sea-state floor in `SeaState >= 4` (`0.85 * Hs + 1.5 m`).
+  - Applies strict zero-hazard guards over land, during launch/pop-up/steep dive, below `SS3`, and inside the final `220 m` hull-impact zone. Ditching spawns `SURFACE_SPLASH` cleanly with no phantom blastzone.
+- **GNSS / TERCOM / DSMAC land-attack navigation degradation** (`src/SPEAR.Core/LandAttackNavProfile.cs`, `LandAttackNavMath.cs`, `src/SPEAR.Seeker/Patches/LandAttackNavPatch.cs`, `SeekerExternalProfileParser.cs`):
+  - Classifies land-attack cruise missiles and GNSS/INS precision munitions into verified historical suites (e.g., `usn_rgm-109c` TLAM-C Block II with **no GPS**, Block III early GPS, Block IV/V CRPA/M-Code, `usaf_agm-86c` CALCM GPS+INS only, `Kh-55` INS+TERCOM, `Kh-101`/`Kalibr`/`CJ-10`, `SCALP-EG`/`KEPD-350`/`JASSM` yielding to `TerminalIir`, `JDAM`/`SDB`/`Shahed-136`). Strictly excludes ATGMs, SAMs, and pure ASuW missiles.
+  - Queries live hostile L-band / C2-attack jammers from `SPEAR.EW` (`EwJammerRegistry`) with LOS checks and anti-jam tier margins (`EarlyMilitaryOrCommercial` vs `ModernCrpaMCode`), evaluates rolling `~2.5 km` TERCOM terrain relief and DSMAC daylight/strobe/cloud/fog/snow/rain correlation, and smoothly slews INS fallback drift onto `Missile._currentKnownTargetPosition` clamped to terrain height.
+  - Adds optional `[LandAttackNav:<ammoId>]` external profile support in `seeker_profiles.ini` / `seeker/*.ini`.
+- **UI, diagnostics, tests & manual QA:**
+  - Adds native Seeker panel badges (`[WAVE RISK]`, `[RADALT LIFT]`, `[DSMAC LOCK]`, `[DSMAC WX ...]`, `[TERCOM FIX]`, `[TERCOM FLAT ...]`, `[GNSS JAM -> INS ...]`), `Ctrl+Shift+F7` debug overlay sections, `SeekerProbe` telemetry fields, zero-GC offline tests (`WaveHazardAndLandNavTests.cs`), design spec (`docs/internal/Seeker/SEA_SKIMMER_HAZARDS_AND_LAND_ATTACK_NAV.md`), and vanilla manual QA mission (`tests/manual/SPEAR-Seeker-06-WaveHazard-LandNav.ini`).
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` is not rebuilt for this feature.
+
 ## 0.31.0.0 — Native Own-Ship Aegis `SPY-1`/`SPY-6`/`SPY-7 → SPG-62` CW Time-Sharing (`[stable]` Beta, `Closes #27`)
 
 - **Native own-ship Aegis mid-course datalink & per-dish `SPG-62` X-band CW terminal time-sharing** (`src/SPEAR.CEC/AegisTimeShareMath.cs`, `AegisTimeShareManager.cs`, `Patches/AegisTimeSharePatch.cs`, `Patches/LaunchTimeCecPatch.cs`, `Patches/HandoffPatch.cs`, `CecCapability.cs`, `CecPlugin.cs`, `SPEAR.EW/State/EwWarningManager.cs`, `tests/SPEAR.CEC.Tests/Program.cs`):

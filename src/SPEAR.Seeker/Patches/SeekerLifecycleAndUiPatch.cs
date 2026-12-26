@@ -96,13 +96,27 @@ namespace SPEAR.Seeker.Patches
                     SetSeekerInfoText(__instance, __instance.SeekerInfoText + "  ·  " + OpticalSeekerProfile.ToShortBadge(in optProfile));
                 }
 
-                if (SetStateText != null && !string.IsNullOrEmpty(__instance.StateText) &&
-                    SeekerStateManager.TryGetOpticalRecord(wb.UniqueID, out var optRec) &&
-                    (GameTime.missionElapsedTime - optRec.LastEvalTime) <= 3.0)
+                if (SetStateText != null && !string.IsNullOrEmpty(__instance.StateText))
                 {
-                    string optTag = OpticalSeekerPhysicsMath.FormatStatusBadge(optRec.Flags);
-                    if (!string.IsNullOrEmpty(optTag))
-                        SetStateText(__instance, __instance.StateText + optTag);
+                    string combined = string.Empty;
+                    if (SeekerStateManager.TryGetOpticalRecord(wb.UniqueID, out var optRec) &&
+                        (GameTime.missionElapsedTime - optRec.LastEvalTime) <= 3.0)
+                    {
+                        string optTag = OpticalSeekerPhysicsMath.FormatStatusBadge(optRec.Flags);
+                        if (!string.IsNullOrEmpty(optTag))
+                            combined += optTag;
+                    }
+                    if (wb is Missile optMissile
+                        && SeekerStateManager.TryGetLandNavRecord(optMissile.UniqueID, out var optNavRec)
+                        && (GameTime.missionElapsedTime - optNavRec.LastEvalTime) <= 2.5
+                        && (optNavRec.State.Flags & LandAttackNavFlags.TerminalIirYielded) == 0)
+                    {
+                        string navTag = LandAttackNavMath.FormatStatusBadge(optNavRec.State.Flags, optNavRec.State.PositionErrorMeters);
+                        if (!string.IsNullOrEmpty(navTag))
+                            combined += navTag;
+                    }
+                    if (!string.IsNullOrEmpty(combined))
+                        SetStateText(__instance, __instance.StateText + combined);
                 }
                 return;
             }
@@ -110,11 +124,46 @@ namespace SPEAR.Seeker.Patches
             if (wb is not Missile missile)
                 return;
 
+            double nowUi = GameTime.missionElapsedTime;
+            string waveTag = null;
+            if (SeekerStateManager.TryGetWaveHazardRecord(missile.UniqueID, out var waveRec)
+                && (nowUi - waveRec.LastEvalTime) <= 2.5)
+            {
+                if (waveRec.LastEval.IsAtRisk)
+                    waveTag = " [WAVE RISK]";
+                else if (waveRec.State.AdaptiveFloorApplied)
+                    waveTag = " [RADALT LIFT]";
+            }
+
+            if (SeekerStateManager.TryGetLandNavRecord(missile.UniqueID, out var navRec)
+                && (nowUi - navRec.LastEvalTime) <= 2.5
+                && (navRec.State.Flags & LandAttackNavFlags.TerminalIirYielded) == 0)
+            {
+                if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
+                {
+                    string navBadge = LandAttackNavProfile.ToShortBadge(in navRec.Profile);
+                    if (!string.IsNullOrEmpty(navBadge))
+                        SetSeekerInfoText(__instance, __instance.SeekerInfoText + "  ·  " + navBadge);
+                }
+                if (SetStateText != null && !string.IsNullOrEmpty(__instance.StateText))
+                {
+                    string navTag = LandAttackNavMath.FormatStatusBadge(navRec.State.Flags, navRec.State.PositionErrorMeters);
+                    string combined = (navTag ?? string.Empty) + (waveTag ?? string.Empty);
+                    if (!string.IsNullOrEmpty(combined))
+                        SetStateText(__instance, __instance.StateText + combined);
+                }
+                return;
+            }
+
             if (SeekerStateManager.IsIrSeekerMissile(missile) && !SeekerPlugin.YieldIrHooks)
             {
                 IrSeekerProfile irProfile = SeekerStateManager.ResolveIrProfile(missile._ap);
                 if (irProfile.IsExcludedNonThermal)
+                {
+                    if (waveTag != null && SetStateText != null && !string.IsNullOrEmpty(__instance.StateText))
+                        SetStateText(__instance, __instance.StateText + waveTag);
                     return;
+                }
 
                 if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
                 {
@@ -126,7 +175,11 @@ namespace SPEAR.Seeker.Patches
                     return;
 
                 if (!SeekerStateManager.TryGetIrRecord(missile.UniqueID, out var irRec))
+                {
+                    if (waveTag != null)
+                        SetStateText(__instance, __instance.StateText + waveTag);
                     return;
+                }
 
                 double irNow = GameTime.missionElapsedTime;
                 string irTag = null;
@@ -147,13 +200,18 @@ namespace SPEAR.Seeker.Patches
                 else if (irNow - irRec.LastReacquireTime < 2.0)
                     irTag = " [REACQ]";
 
-                if (irTag != null)
-                    SetStateText(__instance, __instance.StateText + irTag);
+                string combinedIr = (irTag ?? string.Empty) + (waveTag ?? string.Empty);
+                if (!string.IsNullOrEmpty(combinedIr))
+                    SetStateText(__instance, __instance.StateText + combinedIr);
                 return;
             }
 
             if (!SeekerStateManager.IsRfSeekerMissile(missile))
+            {
+                if (waveTag != null && SetStateText != null && !string.IsNullOrEmpty(__instance.StateText))
+                    SetStateText(__instance, __instance.StateText + waveTag);
                 return;
+            }
 
             RfSeekerProfile profile = SeekerStateManager.ResolveProfile(missile._ap);
             if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
@@ -205,8 +263,9 @@ namespace SPEAR.Seeker.Patches
             else if (rec.BolGateApplied)
                 tag = rec.Profile.HasCollaborativeSwarm ? " [SWARM]" : " [BOL GATE]";
 
-            if (tag != null)
-                SetStateText(__instance, __instance.StateText + tag);
+            string combinedRf = (tag ?? string.Empty) + (waveTag ?? string.Empty);
+            if (!string.IsNullOrEmpty(combinedRf))
+                SetStateText(__instance, __instance.StateText + combinedRf);
         }
     }
 }

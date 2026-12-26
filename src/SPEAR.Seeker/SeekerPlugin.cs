@@ -65,6 +65,7 @@ namespace SPEAR.Seeker
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             SeekerStateManager.ClearAll();
             SeekerStateManager.ClearIrProfileCache();
+            SeekerStateManager.ClearHazardAndLandNavCaches();
             SeekerExternalProfileLoader.Reset();
             SeekerStateManager.ClearIniFlags();
             SeekerStateManager.Catalog.Clear();
@@ -72,6 +73,7 @@ namespace SPEAR.Seeker
             SeekerStateManager.IrClassifier.Clear();
             SeekerStateManager.IrDecoys.Clear();
             SeekerStateManager.OpticalClassifier.Clear();
+            SeekerStateManager.LandNavClassifier.Clear();
 
             if (_harmony != null)
             {
