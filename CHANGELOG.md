@@ -1,5 +1,13 @@
 # SPEAR changelog
 
+## 0.29.1.0 — Submodel Drop-Tank Workshop Guards (`[stable]` Beta)
+
+- **Hardened `SPEAR.RCS` submodel-only drop-tank accounting against Workshop false positives** (`SubmodelTankRcsHelper.cs`, `DynamicRcsManager.cs`, `tests/SPEAR.Core.Tests/Program.cs`):
+  - Added `hasExtraLoadoutFuel` guard (`aircraftParams._maxFuel > aircraftParams._defaultMaxFuel + 0.5f`), matching vanilla `ObjectBase.UpdateEmptyDropTanks` so aircraft with no extra loadout tank fuel never count non-tank submodels.
+  - Added zero-allocation `IsNonDropTankSubmodelName` exclusions for `pylon`, `bay`, `internal`, `cargo`, `turret`, `barrel`, `gun`, `point`, `hanging`, `rack`, `adapter`, `door`, `hatch`, `probe`, `hose`, `boom`, and `tanker` — eliminating false positives found across 168 Workshop mods (`CargoTank1..2_*` on `plaaf_y-20a/b`, internal `Bay_tank` on `rn_buccaneer_s2b`, and pylon/bracket nodes `fule_tank_point` / `f18_fuletank_Hanging` on 21 F/A-18E/F-derived jets) while preserving genuine submodel-only drop tanks (`iaf_f-4e_kurnass`, `usaf_c-130`, `usn_s-3a`, Workshop `usn_s-3b`).
+  - Added offline regression tests covering all Workshop false positives, positive submodel-only tanks, `hasExtraLoadoutFuel: false`, and zero-GC hot-path allocation (0 bytes over 10,000 calls).
+  - Beta-only (`[stable]` `0.9.3-261216b+`, `SPEAR.stable.bin`); `release/default-0.9.3` is not rebuilt for this change.
+
 ## 0.29.0.0 — Guns & CIWS Phase 1: Discharge Accounting, Readiness Guards & In-Flight Streams (`[stable]` Beta, PR #17)
 
 - **New `SPEAR.Guns` pillar (CIWS discharge accounting & readiness guards)** (`src/SPEAR.Guns/`, `tests/SPEAR.Guns.Tests/`, [verification sheet](tests/manual/SPEAR-Guns-01-Verification.md)):

@@ -303,6 +303,7 @@ namespace DynamicRcsMod.Core
                 aircraftParams._shownTankParts != null &&
                 aircraftParams._shownTankParts.Count > 0)
             {
+                bool hasExtraLoadoutFuel = aircraftParams._maxFuel > aircraftParams._defaultMaxFuel + 0.5f;
                 foreach (string partName in aircraftParams._shownTankParts)
                 {
                     GameObject tankGo = null;
@@ -316,7 +317,7 @@ namespace DynamicRcsMod.Core
                                     aircraftParams._subModelsToHide.Contains(tankGo);
 
                     if (!SPEAR.Core.SubmodelTankRcsHelper.ShouldCountSubmodelTankPart(
-                            unit._fuelTanksDropped, partName, hasEntry, isAlive, isActive, isHidden, hasHardpointFuelTank))
+                            unit._fuelTanksDropped, partName, hasEntry, isAlive, isActive, isHidden, hasHardpointFuelTank, hasExtraLoadoutFuel))
                     {
                         continue;
                     }
