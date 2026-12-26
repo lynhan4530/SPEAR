@@ -300,6 +300,35 @@ internal static partial class Program
             DirectorCoordinator.ActivateGunDirectors(gun, targetB);
             gun.CleanData();
             Check(gun.GetFireControlSensor() is null, "detoured CleanData releases lease");
+
+            // Auto-enable spin-up regression: gun1 claims while radar is warming up (_wasSetOn = true,
+            // IsOn = false); gun2 joining the same target during spin-up MUST NOT wipe gun1's lease,
+            // and radar._isGuiding / _targetObject MUST be set immediately on auto-enable.
+            var gun2 = MakeTestGun(ship, "WeaponSystem9", sensors);
+            ship._obp._systems.Add(gun2);
+            ship._obp._weaponSystems.Add(gun2);
+            radar._associatedTargets.Clear();
+            radar._isGuiding = false;
+            radar._targetObject = null;
+            radar.IsOn.Value = true;
+            gun._targetObject = targetA;
+            gun._executingEngageTask = true;
+            gun2._targetObject = targetA;
+            gun2._executingEngageTask = true;
+            DirectorCoordinator.ActivateGunDirectors(gun, targetA);
+            radar.IsOn.Value = false;
+            radar._wasSetOn = true;
+            DirectorCoordinator.BeginShipStep(ship);
+            DirectorCoordinator.EndShipStep(ship);
+            Check(gun.GetFireControlSensor() is null, "warming-up radar does not grant accuracy prematurely");
+            // Simulate gun2 activating on the same target while radar is still warming up.
+            radar.IsOn.Value = true; // bypass Unity Enable() cctor in offline fixture
+            radar._wasSetOn = true;
+            DirectorCoordinator.ActivateGunDirectors(gun2, targetA);
+            Check(ReferenceEquals(gun.GetFireControlSensor(), radar) && ReferenceEquals(gun2.GetFireControlSensor(), radar),
+                "both guns retain lease after radar finishes spin-up");
+            Check(radar._isGuiding && ReferenceEquals(radar._targetObject, targetA),
+                "auto-enabled radar sets _isGuiding and _targetObject cleanly");
         }
 
         DirectorCoordinator.Clear();

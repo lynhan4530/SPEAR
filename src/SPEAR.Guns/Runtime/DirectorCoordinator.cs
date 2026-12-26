@@ -159,6 +159,8 @@ namespace SPEAR.Guns
             AccessTools.FieldRefAccess<WeaponSystemGun, bool>("_firstCheckDone");
         private static readonly AccessTools.FieldRef<SensorSystem, bool> SensorFirstCheckDone =
             AccessTools.FieldRefAccess<SensorSystem, bool>("_firstCheckDone");
+        private static readonly AccessTools.FieldRef<SensorSystem, bool> SensorRequestDisable =
+            AccessTools.FieldRefAccess<SensorSystem, bool>("_requestDisable");
 
         internal static void VerifyBindings()
         {
@@ -171,6 +173,7 @@ namespace SPEAR.Guns
             _ = GunPrevSpeed;
             _ = GunFirstCheckDone;
             _ = SensorFirstCheckDone;
+            _ = SensorRequestDisable;
         }
 
         internal static void Clear()
@@ -260,6 +263,10 @@ namespace SPEAR.Guns
 
         private static bool IsSensorAliveAndOn(SensorSystem? sensor) =>
             sensor is not null && !sensor.Inoperable.Value && !sensor.IsDestroyed && sensor.IsOn.Value;
+
+        private static bool IsSensorUsableOrWarming(SensorSystem? sensor) =>
+            sensor is not null && !sensor.Inoperable.Value && !sensor.IsDestroyed &&
+            (sensor.IsOn.Value || sensor._wasSetOn) && !SensorRequestDisable(sensor);
 
         private static bool IsMountOperational(WeaponSystem? mount)
         {
@@ -422,6 +429,17 @@ namespace SPEAR.Guns
             return false;
         }
 
+        private static bool HasConventionalGunLease(DirectorRecord rec)
+        {
+            for (int i = 0; i < rec.Lease.ActiveCount; i++)
+            {
+                rec.Lease.GetLeaseSnapshot(i, out _, out _, out bool isGun);
+                if (isGun)
+                    return true;
+            }
+            return false;
+        }
+
         private static void ExpireStaleLeases(SensorSystem sensor, DirectorRecord rec)
         {
             for (int i = rec.Lease.ActiveCount - 1; i >= 0; i--)
@@ -542,8 +560,9 @@ namespace SPEAR.Guns
                 if (radar is null)
                     continue;
                 var rec = GetOrCreateDirector(radar);
+                bool usable = IsSensorUsable(radar) || (HasConventionalGunLease(rec) && IsSensorUsableOrWarming(radar));
                 rec.Lease.ReconcileNative(
-                    IsSensorUsable(radar),
+                    usable,
                     HasLiveNativeWeapons(radar),
                     radar._preLaunchTargetObject,
                     NativeTargetCount(radar),
@@ -846,7 +865,9 @@ namespace SPEAR.Guns
                 sensor.Enable(allowMessage: false, turnOffAfterEngage: true);
 
             bool wasPresent = ContainsRef(sensor._associatedTargets, target);
-            if (!sensor.TryToAddTarget(target))
+            bool added = (wasPresent && rec.IsSingleTargetManaged && (sensor.IsOn.Value || sensor._wasSetOn))
+                || sensor.TryToAddTarget(target);
+            if (!added)
             {
                 ApplyRelease(sensor, rec, gun, expectedGeneration: 0);
                 return false;
@@ -856,7 +877,7 @@ namespace SPEAR.Guns
             rec.Lease.MarkInsertedNativeTarget(gun, !wasPresent && nowPresent);
 
             if (!HasLiveNativeWeapons(sensor) &&
-                (!rec.IsSingleTargetManaged || rec.Lease.CanWriteDirector(gun, GameTime.simulationTick, IsSensorAliveAndOn(sensor))))
+                (!rec.IsSingleTargetManaged || rec.Lease.CanWriteDirector(gun, GameTime.simulationTick, IsSensorUsableOrWarming(sensor))))
             {
                 sensor._isGuiding = true;
                 sensor._restPositionReached = false;
@@ -887,8 +908,10 @@ namespace SPEAR.Guns
                 if (rec.IsSingleTargetManaged)
                 {
                     bool usable = !sensor.Inoperable.Value && !sensor.IsDestroyed;
+                    // Preserve an existing gun lease while the director is spinning up from auto-enable.
+                    bool reconcileUsable = IsSensorUsable(sensor) || (HasConventionalGunLease(rec) && IsSensorUsableOrWarming(sensor));
                     rec.Lease.ReconcileNative(
-                        IsSensorUsable(sensor),
+                        reconcileUsable,
                         HasLiveNativeWeapons(sensor),
                         sensor._preLaunchTargetObject,
                         NativeTargetCount(sensor),
@@ -973,8 +996,9 @@ namespace SPEAR.Guns
                 if (!IsManagedSingleTargetDirector(sensor))
                     continue;
                 var rec = GetOrCreateDirector(sensor);
+                bool reconcileUsable = IsSensorUsable(sensor) || (HasConventionalGunLease(rec) && IsSensorUsableOrWarming(sensor));
                 rec.Lease.ReconcileNative(
-                    IsSensorUsable(sensor),
+                    reconcileUsable,
                     HasLiveNativeWeapons(sensor),
                     sensor._preLaunchTargetObject,
                     NativeTargetCount(sensor),
@@ -1077,13 +1101,13 @@ namespace SPEAR.Guns
             float quality = GunFireControlModel.SpotQuality(splash.y * 67.200066f, roundTracking);
             float bonus = Utils.RandomFloat(0.1f, 0.15f) * quality;
 
-            if (directorStillValid && origDirector != null)
+            if (directorStillValid && origDirector is not null && ReferenceEquals(origDirector._targetObject, gun._targetObject))
             {
                 origDirector._solution += bonus;
                 if (origDirector._solution > 1f)
                     origDirector._solution = 1f;
             }
-            else if (canVisualObserve)
+            else if (directorStillValid || canVisualObserve)
             {
                 float sol = GunSolution(gun) + bonus;
                 GunSolution(gun) = sol > 1f ? 1f : sol;
@@ -1250,10 +1274,13 @@ namespace SPEAR.Guns
                 {
                     bool nowPresent = ContainsRef(sensor._associatedTargets, target);
                     rec.Lease.MarkInsertedNativeTarget(gun, !wasPresent && nowPresent);
-                    sensor._isGuiding = true;
-                    sensor._restPositionReached = false;
-                    sensor._targetObject = target;
-                    sensor._currentShootingMode = gun._currentShootingMode;
+                    if (!HasLiveNativeWeapons(sensor))
+                    {
+                        sensor._isGuiding = true;
+                        sensor._restPositionReached = false;
+                        sensor._targetObject = target;
+                        sensor._currentShootingMode = gun._currentShootingMode;
+                    }
                 }
             }
         }
