@@ -1,6 +1,6 @@
 # Shared fire-control director ownership
 
-**Stable candidate (`0.30.0.0`), manual QA pending.** [Implementation plan](PHASE_2_IMPLEMENTATION_PLAN.md) · [Source findings](SHARED_FIRE_CONTROL.md) · [Issue #25](https://github.com/lynhan4530/SPEAR/issues/25)
+**Shipped on `main` (`0.30.0.0`, `[stable]` beta).** [Implementation plan](PHASE_2_IMPLEMENTATION_PLAN.md) · [Source findings](SHARED_FIRE_CONTROL.md) · [Issue #25](https://github.com/lynhan4530/SPEAR/issues/25) · [PR #69](https://github.com/lynhan4530/SPEAR/pull/69)
 
 ## Architecture
 
@@ -52,14 +52,10 @@ Tested on Steam `[stable]` build `27444012` with 119 mods active via Keel `0.9.1
 | E01 · Mixed Gun + Missile Launcher on 1-ch `SPG-60` (`usn_ffg_oliver_hazard_perry`) | Fired 2 `RIM-66B`s (`MK92_FCS → [521]`, `SPG-60 SensorSystem5 → [534] / [366] Il-38`); `MK75` engaged `[362] Chilikin` on `SensorSystem8` (`solution: 1.0`). `order_cease_fire(clearAttackTasks=true)` cleared `MK75` + `SensorSystem8` while **`SPG-60` kept `isGuiding: true`, `[366] Il-38`, `[534] RIM-66B` 100% intact**. Screenshot `054103_071.png`. | **PASS** |
 | E02a · Multi-channel conventional guns (`SPEAR-Guns-00-14-Mk45.ini` & `00-01-Quiet.ini`) | Ticonderoga `WS7` single-gun 20-round burst at 4 nm landed **17 / 20 hits (85%)** (`SPQ-9` + `WS7` `solution: 1.0`, `051716_488.png`). Dual `WS7`+`WS8` simultaneously shared `SPY-1A` (16-ch) + `SPQ-9` (2-ch) on `[72] Chilikin` with both mounts at `solution: 1.0`. | **PASS** |
 | E02b · 1-ch conventional gun pair auto-enable from OFF + `A → B` switch (`wp_bpk_udaloy`) | Turned `Kite_Screech 13` OFF, ordered `WS8`+`WS9` AK-100 on `[70] Chilikin`: radar auto-enabled (`isOn: true, isGuiding: true, solution: 1.0`), BOTH `WS8`+`WS9` kept lease (`leaseActiveCount: 2`, writer `WS8`, `solution: 1.0`). Switched mid-flight (`pendingSplashes: 3` each) from `[70] → [71]`: `Kite_Screech` dropped `[70]`, reset `solution: 1.0 → 0.8`, both guns reset `1.0 → 0.0` rejecting stale splashes, then climbed cleanly back to `solution: 1.0` on `[71]`. Screenshot `055425_470.png`. | **PASS** |
+| E02c · Moving shooters vs. fast-crossing surface targets (`SPEAR-Guns-00-01-Quiet.ini`) | Moving `Ticonderoga` (`16–20 kts` maneuvering, `SPQ-9` + `SPY-1A`, `solution: 1.0`) vs. crossing enemy `Udaloy` (`24.3 kts`, `090°`, `~3.8 nm`): **21 direct 127mm hits** (`77.8%` damage, speed `24.3 → 10.0 kts`). Moving `Udaloy` (`20–22 kts`, 1-ch `Kite_Screech 13`, `leaseActiveCount: 2`, `solution: 1.0`) vs. crossing `MPK-44` corvette (`28.0 kts`, `090°`, `~3.6 nm`): **68 direct 100mm hits** + secondary explosion (`249.4%` damage, sinking). Screenshot `061053_050.png`. | **PASS** |
 | E03a · Mixed Gun + CIWS on 1-ch `Bass_Tilt 5` (`wp_ptg_tarantul`, Gun → CIWS) | `WS3` AK-176 held `Bass_Tilt 5` (`[343] Chilikin`, `solution: 1.0`); `WS4` AK-630 engaged `[364] Il-38` in `Manual 0.45`. On `order_cease_fire` for AK-176, `[343]` cleared and **`WS4` immediately recovered `Director 1.5`** on `[364]`. | **PASS** |
 | E03b · Mixed CIWS + Gun on 1-ch `Bass_Tilt 6` (`wp_mpk_grisha3`, CIWS → Gun) | `WS7` AK-630 held `Bass_Tilt 6` (`[43] Il-38`, `Director 1.5`); `WS6` AK-725 deferred cleanly (`resolvedDirectorSection: ""`). On kill of `[43]`, **`AK-725` automatically recovered `Bass_Tilt 6`** (`resolvedDirectorSection: "SensorSystem6"`, `solution: 0.895` / `0.8`) with no re-order. | **PASS** |
 
-### Manual QA Focus
+### Manual QA Sign-Off
 
-All 5 recommended scenarios above have been verified via automated live QA (`seapower-qa`) and remain ready for final human playtest sign-off before merging PR #69:
-1. Udaloy port AK-630 pair (`WS10`/`WS11`, Bass Tilt `14`) sharing one aircraft, then splitting or ending either mount first.
-2. Tarantul `WS4`/`WS5` on opposite beams (Bass Tilt `5`), confirming denied mount falls back cleanly and recovers after winner releases.
-3. Perry `Mk 75` + `Mk 13` on `SPG-60` (sensor `5`) during pre-launch, active guidance, and release in both orders.
-4. Grisha III `WS6` (AK-725) + `WS7` (AK-630) on Bass Tilt `6`.
-5. Udaloy `AK-100` pair (`WS8`/`WS9`, Kite Screech `13`) auto-enable from OFF and target switch `A → B` verifying no stale splash/solution carry-over.
+All 5 recommended scenarios above plus moving surface engagements have been verified live on Steam `[stable]` and approved for merge to `main` in PR #69.
