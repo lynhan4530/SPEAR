@@ -16,6 +16,9 @@ namespace SPEAR.Guns
         internal double Clock => _clock;
         internal double TrackStart, LastTracked;
         internal float Observed, HeldDraw;
+        internal bool HasLaunchFc;
+        internal int LaunchFcMode;
+        internal float LaunchFcGain, LaunchFcSpotFactor;
         internal bool Active => _count != 0 && !Overflow;
         internal bool Due(double now) => Active && now >= _bursts[_head].Due;
         internal bool Arrived(long tick) => _lastArrival == tick;
@@ -29,6 +32,9 @@ namespace SPEAR.Guns
             _clock = 0;
             TrackStart = LastTracked = 0;
             Observed = HeldDraw = 0;
+            HasLaunchFc = false;
+            LaunchFcMode = 0;
+            LaunchFcGain = LaunchFcSpotFactor = 0;
             _lastFire = _lastArrival = null;
             _head = _count = 0;
             Overflow = false;

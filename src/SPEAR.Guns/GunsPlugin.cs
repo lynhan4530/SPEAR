@@ -22,6 +22,7 @@ namespace SPEAR.Guns
                 if (typeof(WeaponSystemCIWS).Module.ModuleVersionId != new Guid("7da4c45c-2757-44ce-89cf-877006fe8545"))
                     throw new NotSupportedException("Unverified Sea Power assembly");
                 CiwsMountState.VerifyBindings();
+                DirectorCoordinator.VerifyBindings();
                 _hooks = PillarHooks.Install("Guns", Owner, typeof(GunsPlugin), log, new List<string>());
                 if (_hooks == null) return false;
                 PillarHooks.ReportActive("Guns", _hooks, log);
@@ -45,6 +46,7 @@ namespace SPEAR.Guns
             _hooks = null;
             if (hooks == null) return;
             CiwsMountState.Clear();
+            DirectorCoordinator.Clear();
             hooks.UnpatchSelf();
             Log = null;
         }
