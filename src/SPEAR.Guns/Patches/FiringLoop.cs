@@ -22,10 +22,17 @@ namespace SPEAR.Guns
             int reset = Site(body, Stfld, "_fireCycleStartTime") - 2;
             Require(reset > firing && body[reset - 1].opcode == Blt_Un && body[reset].opcode == Ldarg_0 &&
                 body[Destination(body, (Label)body[reset - 1].operand)].opcode == Ret);
+            // Request shared directors only after prep-margin, acquisition, and firing-arc checks pass
+            // (immediately before the reactionReadyTime branch and first alignToTarget / BeginEngagement).
+            int reaction = Site(body, Ldfld, "_reactionReadyTime") - 2;
+            Require(reaction > 0 && reaction < aligned && body[reaction].opcode == Call &&
+                body[reaction].operand is MethodInfo rmi && rmi.Name == "get_missionElapsedTime");
             Before(body, reset, new(Ldarg_0), Hook(nameof(CiwsMountState.CanResetRanging)),
                 new(Brfalse, body[reset - 1].operand));
             body[firing].opcode = Call;
             body[firing].operand = Hook(nameof(CiwsMountState.Aligned)).operand;
+            Before(body, reaction, new(Ldarg_0),
+                new(Call, AccessTools.Method(typeof(DirectorCoordinator), nameof(DirectorCoordinator.BeforeCiwsFireAtTarget))));
             return body;
         }
     }

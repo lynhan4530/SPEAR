@@ -29,9 +29,21 @@
 
 `dotnet run --project .\tests\SPEAR.Guns.Tests -c Release` passed:
 - `DirectorLease + GunSplashLedger, 10,000 cycles: 0 B, 1 ms`
-- `8 ledgers, 80,000 charges with warm report rows: 0 B, 11 ms`
-- `Guns isolated detours passed (139 assertions)` (all 35 Harmony hooks installed, rolled back on conflict, reinstalled, and exercised end-to-end across safe release, order-independent arbitration, fictional-director fallback, optical backup, launch-time FC snapshot isolation, and gun target-change/disable resets)
+- `8 ledgers, 80,000 charges with warm report rows: 0 B, 15 ms`
+- `Guns isolated detours passed (145 assertions)` (all 35 Harmony hooks installed, rolled back on conflict, reinstalled, and exercised end-to-end across safe release, order-independent arbitration, fictional-director fallback, optical backup, launch-time FC snapshot isolation, Tick-1 same-target preservation, out-of-arc CIWS release, and gun target-change/disable/CleanData resets)
 - `Guns accounting and installed IL passed (50937 assertions)` (includes mutation-rejection checks for all 9 director transpilers)
+
+## Live In-Game QA (`0.30.0.0`, 2026-12-26)
+
+Tested on Steam `[stable]` build `27444012` with 119 mods active via Keel `0.9.1` and the read-only QA-only probe `get_guns_report` (`tools/SPEAR.QA/GunsProbe.cs`). Startup verified `SPEAR 0.30.0.0`, `SPEAR.stable.bin` selected, `[Guns] Built-in active. Patch owner: com.spear.seapower.guns. Game methods patched: 35. Patch errors: 0.`, and **0 Guns/SPEAR errors** (only pre-existing EG inactive-bridge warning). Final FPS: `104.2 FPS` (`11.12 ms` avg / `37.91 ms` max).
+
+| Scenario | Evidence (`get_guns_report` / UI / Combat Events) | Status |
+| --- | --- | --- |
+| D01 · Shared port pair (`SPEAR-Guns-00-07-Shared.ini`) | `WS10` and `WS11` both leased Bass Tilt `14` on `[59] Il-38`, single writer `WeaponSystem10`, both `Director` FC (`1.5`), `associatedTargets: []`. Both fired `82` rounds (`2000 → 1918`, UI `7836 30mm`). After kill, clean release (`leaseActiveCount: 0`, `isGuiding: false`). Screenshot `035649_659.png`. | **PASS** |
+| D02 · Split two targets (`SPEAR-Guns-00-10-Staggered.ini`) | `WS11` held sole lease on Bass Tilt `14` for `[59] Il-38` (`Director` FC `1.5`, fired `466` rounds `2000 → 1534`, `snapFcMode: "Director"`). `WS10` engaged distinct target `[60] Il-38`, was denied Bass Tilt `14`, fell back to **`Manual` FC (`0.45`)** (not fictional `Director`), fired `187` rounds (`2000 → 1813`, `snapFcMode: "Manual"`), and destroyed `[60]` with `associatedTargets: []`. Screenshot `035755_500.png`. | **PASS** |
+| D03 · Independent sides (`SPEAR-Guns-00-11-Udaloy-Beams.ini`) | Port Bass Tilt `14` leased `WS10`+`WS11 → [59] Il-38` (`authorizedWriterSection: "WeaponSystem10"`, `Director` `1.5`). Starboard Bass Tilt `15` simultaneously leased `WS12`+`WS13 → [60] Il-38` (`authorizedWriterSection: "WeaponSystem12"`, `Director` `1.5`). Zero cross-talk, `associatedTargets: []`. | **PASS** |
+| B06 · Self-contained Phalanx (`SPEAR-Guns-01-PhalanxSwitch.ini`) | `MK15` (`WS9`) stayed `snapFcMode: "ClosedLoop"` (`1.5`), fired `211` rounds (`1550 → 1339`). All 4 `SPG-62` illuminators untouched. | **PASS** |
+| E02 · Conventional gun claim & release (`SPEAR-Guns-00-14-Mk45.ini`) | `MK45` (`WS7`) claimed director cleanly (`executingEngageTask: true`, `targetName: "[12] Boris Chilikin"`, `sensorPreLaunchAligned: true`, `pendingSplashes: 2`, `resolvedDirectorSection: "SensorSystem10"`). After `order_cease_fire(clearAttackTasks=true)`, cleanly released (`executingEngageTask: false`, `sensorPreLaunchAligned: false`, `pendingSplashes: 0`). Screenshot `040219_268.png`. | **PASS** |
 
 ### Manual QA Focus
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using SeaPower;
@@ -192,6 +193,18 @@ internal static partial class Program
                 DirectorCoordinator.AfterCiwsUpdate(ws5);
                 DirectorCoordinator.EndShipStep(ship);
                 Check(DirectorCoordinator.CanSteerDirector(radar, ws5), orderLabel + ": WS5 recovers after WS4 releases");
+
+                // Bug #2 regression: out-of-arc WS5 does NOT call BeforeCiwsFireAtTarget on tick 102 ->
+                // AfterCiwsUpdate releases WS5's lease immediately so WS4 can acquire.
+                ws4._currentClosestTarget = targetA;
+                AccessTools.Property(typeof(GameTime), "simulationTick").SetValue(null, 102L);
+                DirectorCoordinator.BeginShipStep(ship);
+                DirectorCoordinator.AfterCiwsUpdate(ws5);
+                DirectorCoordinator.BeforeCiwsFireAtTarget(ws4);
+                DirectorCoordinator.AfterCiwsUpdate(ws4);
+                DirectorCoordinator.EndShipStep(ship);
+                Check(DirectorCoordinator.CanSteerDirector(radar, ws4) && !DirectorCoordinator.CanSteerDirector(radar, ws5),
+                    orderLabel + ": out-of-arc CIWS releases lease so in-arc sibling acquires");
             }
 
             RunOrder(false);
@@ -251,9 +264,23 @@ internal static partial class Program
             ship._obp._systems.Add(gun);
             ship._obp._weaponSystems.Add(gun);
 
+            // Verify transpiled activatePreLaunchGuidance is installed and invoke real detoured GetFireControlSensor + CleanData.
+            Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(WeaponSystemGun), nameof(WeaponSystemGun.activatePreLaunchGuidance)))
+                .Transpilers.Any(t => t.owner == "com.spear.seapower.guns"),
+                "WeaponSystemGun.activatePreLaunchGuidance transpiler installed");
             DirectorCoordinator.ActivateGunDirectors(gun, targetA);
             gun._sensorPreLaunchAligned = true;
-            Check(ReferenceEquals(DirectorCoordinator.ResolveGunDirector(gun), radar), "gun resolves leased radar for target A");
+            Check(gun._sensorPreLaunchAligned && ReferenceEquals(gun.GetFireControlSensor(), radar),
+                "detoured GetFireControlSensor resolves leased radar for target A");
+
+            // Bug #1 regression: Tick-1 OnGunTargetChanged while _targetObject == targetA MUST keep
+            // the freshly claimed radar lease and _sensorPreLaunchAligned intact.
+            Set(gun, "_solution", 0.5f);
+            DirectorCoordinator.OnGunTargetChanged(gun);
+            Check(gun._sensorPreLaunchAligned && ReferenceEquals(gun.GetFireControlSensor(), radar),
+                "tick-1 OnGunTargetChanged preserves freshly acquired lease for same target");
+            Check((float)AccessTools.Field(typeof(WeaponSystemGun), "_solution").GetValue(gun) == 0f,
+                "tick-1 OnGunTargetChanged still resets stale solution");
 
             // Switching target releases old lease and clears _sensorPreLaunchAligned immediately.
             gun._targetObject = targetB;
@@ -261,12 +288,18 @@ internal static partial class Program
             DirectorCoordinator.OnGunTargetChanged(gun);
             Check(!gun._sensorPreLaunchAligned && (float)AccessTools.Field(typeof(WeaponSystemGun), "_solution").GetValue(gun) == 0f,
                 "gun target switch resets pre-launch alignment and stale solution");
-            Check(DirectorCoordinator.ResolveGunDirector(gun) is null, "old lease released on target change");
+            Check(gun.GetFireControlSensor() is null, "old lease released on target change");
 
             // Sensor disable clears leases cleanly.
             DirectorCoordinator.ActivateGunDirectors(gun, targetB);
             DirectorCoordinator.OnSensorDisabled(radar);
-            Check(DirectorCoordinator.ResolveGunDirector(gun) is null, "disabled sensor clears gun lease");
+            Check(gun.GetFireControlSensor() is null, "disabled sensor clears gun lease");
+
+            // Detoured CleanData releases and resets gun state cleanly.
+            radar._associatedTargets.Clear();
+            DirectorCoordinator.ActivateGunDirectors(gun, targetB);
+            gun.CleanData();
+            Check(gun.GetFireControlSensor() is null, "detoured CleanData releases lease");
         }
 
         DirectorCoordinator.Clear();

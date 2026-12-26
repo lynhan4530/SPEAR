@@ -17,12 +17,6 @@ namespace SPEAR.Guns
         private static void Postfix(ObjectBase __instance) => DirectorCoordinator.EndShipStep(__instance);
     }
 
-    [HarmonyPatch(typeof(WeaponSystemCIWS), "FireAtTarget")]
-    internal static class CiwsDirectorRequestPatch
-    {
-        private static void Prefix(WeaponSystemCIWS __instance) => DirectorCoordinator.BeforeCiwsFireAtTarget(__instance);
-    }
-
     [HarmonyPatch(typeof(WeaponSystemCIWS), nameof(WeaponSystemCIWS.alignToTarget),
         new[] { typeof(Vector3), typeof(bool), typeof(int), typeof(bool) })]
     internal static class CiwsDirectorAlignPatch

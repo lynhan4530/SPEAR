@@ -97,6 +97,7 @@ namespace SPEAR.Guns
         internal double SnapshotClock;
         internal bool HasSnapshot;
         internal FireControlClass SnapshotFc;
+        internal long LastRequestTick = -1;
 
         internal void ClearSnapshot()
         {
@@ -104,6 +105,7 @@ namespace SPEAR.Guns
             SnapshotClock = 0;
             HasSnapshot = false;
             SnapshotFc = default;
+            LastRequestTick = -1;
         }
     }
 
@@ -579,6 +581,12 @@ namespace SPEAR.Guns
         {
             if (ciws is null || ciws._vwp?._associatedSensors == null)
                 return;
+            if (!_ciwsStates.TryGetValue(ciws, out var ciwsState))
+            {
+                ciwsState = new CiwsDirectorState();
+                _ciwsStates.Add(ciws, ciwsState);
+            }
+            ciwsState.LastRequestTick = GameTime.simulationTick;
             var target = ciws._currentClosestTarget;
             var sensors = ciws._vwp._associatedSensors;
             var key = new DirectorConsumerKey(ciws._sectionName);
@@ -624,7 +632,9 @@ namespace SPEAR.Guns
             if (ciws is null)
                 return;
             MarkMountVisited(ciws);
-            if (ciws._currentClosestTarget is not null && IsMountOperational(ciws))
+            bool requestedThisTick = _ciwsStates.TryGetValue(ciws, out var ciwsState) &&
+                ciwsState.LastRequestTick == GameTime.simulationTick;
+            if (requestedThisTick && ciws._currentClosestTarget is not null && IsMountOperational(ciws))
                 return;
             var sensors = ciws._vwp?._associatedSensors;
             if (sensors == null)
@@ -963,6 +973,12 @@ namespace SPEAR.Guns
                 if (!IsManagedSingleTargetDirector(sensor))
                     continue;
                 var rec = GetOrCreateDirector(sensor);
+                rec.Lease.ReconcileNative(
+                    IsSensorUsable(sensor),
+                    HasLiveNativeWeapons(sensor),
+                    sensor._preLaunchTargetObject,
+                    NativeTargetCount(sensor),
+                    rec.NativeTargetAt);
                 if (rec.Lease.HasActiveGrant(gun, target, sensorUsable: true))
                     continue;
 
@@ -1000,18 +1016,27 @@ namespace SPEAR.Guns
             state.LastTrackedTarget = gun._targetObject;
             GunSolution(gun) = 0f;
             GunFirstCheckDone(gun) = false;
+            bool releasedStale = false;
             var sensors = gun._vwp?._associatedSensors;
             if (sensors != null)
             {
                 for (int i = 0; i < sensors.Count; i++)
                 {
                     var sensor = sensors[i];
-                    if (sensor != null && _directors.TryGetValue(sensor, out var rec) && rec.Lease.IsLeasedBy(gun))
+                    if (sensor != null && _directors.TryGetValue(sensor, out var rec) &&
+                        rec.Lease.TryGetLeaseTarget(gun, out var leasedTarget) &&
+                        !ReferenceEquals(leasedTarget, gun._targetObject))
+                    {
                         ApplyRelease(sensor, rec, gun, expectedGeneration: 0);
+                        releasedStale = true;
+                    }
                 }
             }
-            gun._sensorPreLaunchAligned = false;
-            state.HasDeferredDirectorRequest = false;
+            if (releasedStale)
+            {
+                gun._sensorPreLaunchAligned = false;
+                state.HasDeferredDirectorRequest = false;
+            }
         }
 
         internal static void RecordGunSplash(WeaponSystemGun gun)
