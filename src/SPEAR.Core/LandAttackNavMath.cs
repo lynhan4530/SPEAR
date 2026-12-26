@@ -51,8 +51,11 @@ namespace SPEAR.Core
         public float GnssJamMarginDb;
         public float TercomReliefMeters;
         public float DsmacQuality;
-        public float MinTerrainSampleM;
-        public float MaxTerrainSampleM;
+        public float CurBucketMinM;
+        public float CurBucketMaxM;
+        public float PrevBucketMinM;
+        public float PrevBucketMaxM;
+        public bool HasPrevBucket;
         public int TerrainSampleCount;
         public float TerrainWindowDistMeters;
         public LandAttackNavFlags Flags;
@@ -77,6 +80,11 @@ namespace SPEAR.Core
         private const float DsmacMinLockQuality = 0.45f;
         private const float OffsetSlewMetersPerSec = 60.0f;
 
+        // Free-space L1 (1.575 GHz) path loss at 1 nm = 101.74 dB, GPS signal = -158 dBW -> J/S = 10*log10(ERP_W / d_nm^2) + 56.26 dB.
+        private const float GpsL1JsOffsetDb = 56.26f;
+        private const float EarlyGnssJamThresholdDb = 58.0f;
+        private const float ModernMCodeJamThresholdDb = 72.0f;
+
         public static float EvaluateGnssJammingMarginDb(
             GnssAntiJamTier tier,
             ReadOnlySpan<GnssJammerSample> jammers,
@@ -90,8 +98,14 @@ namespace SPEAR.Core
             for (int i = 0; i < jammers.Length; i++)
             {
                 ref readonly GnssJammerSample j = ref jammers[i];
-                if (!j.HasLineOfSight || j.ErpWatts <= 0f)
+                if (!j.HasLineOfSight
+                    || !float.IsFinite(j.ErpWatts) || j.ErpWatts <= 0f
+                    || !float.IsFinite(j.DistanceNm)
+                    || !float.IsFinite(j.OffAxisDeg)
+                    || !float.IsFinite(j.HalfConeDeg))
+                {
                     continue;
+                }
 
                 float gainDb;
                 if (j.HalfConeDeg >= 175f || j.OffAxisDeg <= j.HalfConeDeg)
@@ -116,9 +130,11 @@ namespace SPEAR.Core
             if (totalLinear <= 1e-9f)
                 return -99f;
 
-            float jDb = 10f * MathF.Log10(totalLinear);
-            float thresholdDb = tier == GnssAntiJamTier.ModernCrpaMCode ? 24.0f : 12.0f;
-            float marginDb = jDb - thresholdDb;
+            float jsDb = 10f * MathF.Log10(totalLinear) + GpsL1JsOffsetDb;
+            float thresholdDb = tier == GnssAntiJamTier.ModernCrpaMCode
+                ? ModernMCodeJamThresholdDb
+                : EarlyGnssJamThresholdDb;
+            float marginDb = jsDb - thresholdDb;
             isJammed = marginDb > 0f;
             return marginDb;
         }
@@ -144,13 +160,14 @@ namespace SPEAR.Core
         public static float EvaluateDsmacQuality(
             in EnvironmentSnapshot env,
             float altAglMeters,
+            float altMslMeters,
             bool isOverLand,
             out bool weatherDegraded,
             out bool nightDegraded)
         {
             weatherDegraded = false;
             nightDegraded = false;
-            if (!isOverLand)
+            if (!isOverLand || !float.IsFinite(altAglMeters) || !float.IsFinite(altMslMeters))
                 return 0f;
 
             float q = 1.0f;
@@ -167,7 +184,7 @@ namespace SPEAR.Core
                 }
             }
 
-            if (env.Clouds >= CloudCoverKind.Broken && altAglMeters > env.CloudBaseMeters)
+            if (env.Clouds >= CloudCoverKind.Broken && altMslMeters > env.CloudBaseMeters)
             {
                 q *= 0.15f;
                 weatherDegraded = true;
@@ -212,7 +229,7 @@ namespace SPEAR.Core
             float distToTargetNm,
             bool gnssJammed,
             float gnssJamMarginDb,
-            bool terminalIirLocked,
+            bool terminalSeekerLocked,
             int missileUid)
         {
             if (!profile.IsLandAttackNavCapable)
@@ -227,58 +244,67 @@ namespace SPEAR.Core
                 InitializeSeed(ref state, in profile, missileUid);
             }
 
-            if (profile.HasTerminalIir && terminalIirLocked)
+            if (terminalSeekerLocked)
             {
                 state.Flags = LandAttackNavFlags.TerminalIirYielded;
                 state.AppliedOffsetMeters = 0f;
                 return;
             }
 
-            bool isOverLand = terrainHeightMeters > 0.5f;
-            float clampedDt = dtSec > 0f ? dtSec : 0f;
+            float clampedDt = float.IsFinite(dtSec) ? Math.Clamp(dtSec, 0f, 1.0f) : 0f;
+            float safeSpeedMps = float.IsFinite(speedMps) ? MathF.Max(0f, speedMps) : 0f;
+            float safeAltAglM = float.IsFinite(altAglMeters) ? MathF.Max(0f, altAglMeters) : 0f;
+            float safeTerrainM = float.IsFinite(terrainHeightMeters) ? terrainHeightMeters : 0f;
+            float safeDistNm = float.IsFinite(distToTargetNm) ? MathF.Max(0f, distToTargetNm) : 999f;
+            float safeMarginDb = float.IsFinite(gnssJamMarginDb) ? gnssJamMarginDb : -99f;
 
-            // Rolling TERCOM terrain-relief window (~2500 m track).
+            bool isOverLand = safeTerrainM > 0.1f;
+
+            // Exact two-bucket rolling TERCOM terrain-relief window (~2500 m per bucket).
             if (isOverLand)
             {
                 if (state.TerrainSampleCount == 0)
                 {
-                    state.MinTerrainSampleM = terrainHeightMeters;
-                    state.MaxTerrainSampleM = terrainHeightMeters;
+                    state.CurBucketMinM = safeTerrainM;
+                    state.CurBucketMaxM = safeTerrainM;
+                    state.PrevBucketMinM = safeTerrainM;
+                    state.PrevBucketMaxM = safeTerrainM;
+                    state.HasPrevBucket = false;
                     state.TerrainSampleCount = 1;
                     state.TerrainWindowDistMeters = 0f;
                 }
                 else
                 {
-                    if (terrainHeightMeters < state.MinTerrainSampleM) state.MinTerrainSampleM = terrainHeightMeters;
-                    if (terrainHeightMeters > state.MaxTerrainSampleM) state.MaxTerrainSampleM = terrainHeightMeters;
+                    if (safeTerrainM < state.CurBucketMinM) state.CurBucketMinM = safeTerrainM;
+                    if (safeTerrainM > state.CurBucketMaxM) state.CurBucketMaxM = safeTerrainM;
                     state.TerrainSampleCount++;
-                    state.TerrainWindowDistMeters += MathF.Max(0f, speedMps) * clampedDt;
+                    state.TerrainWindowDistMeters += safeSpeedMps * clampedDt;
 
                     if (state.TerrainWindowDistMeters >= TercomWindowMeters)
                     {
-                        float mid = 0.5f * (state.MinTerrainSampleM + state.MaxTerrainSampleM);
-                        // Smoothly decay relief window when leaving hills onto flat terrain.
-                        state.MinTerrainSampleM = Lerp(state.MinTerrainSampleM, terrainHeightMeters, 0.5f);
-                        state.MaxTerrainSampleM = Lerp(state.MaxTerrainSampleM, terrainHeightMeters, 0.5f);
-                        if (MathF.Abs(terrainHeightMeters - mid) < 4f)
-                        {
-                            state.MinTerrainSampleM = terrainHeightMeters;
-                            state.MaxTerrainSampleM = terrainHeightMeters;
-                        }
+                        state.PrevBucketMinM = state.CurBucketMinM;
+                        state.PrevBucketMaxM = state.CurBucketMaxM;
+                        state.HasPrevBucket = true;
+                        state.CurBucketMinM = safeTerrainM;
+                        state.CurBucketMaxM = safeTerrainM;
                         state.TerrainWindowDistMeters = 0f;
                     }
                 }
-                state.TercomReliefMeters = MathF.Max(0f, state.MaxTerrainSampleM - state.MinTerrainSampleM);
+
+                float minH = state.HasPrevBucket ? MathF.Min(state.CurBucketMinM, state.PrevBucketMinM) : state.CurBucketMinM;
+                float maxH = state.HasPrevBucket ? MathF.Max(state.CurBucketMaxM, state.PrevBucketMaxM) : state.CurBucketMaxM;
+                state.TercomReliefMeters = MathF.Max(0f, maxH - minH);
             }
             else
             {
                 state.TerrainSampleCount = 0;
                 state.TerrainWindowDistMeters = 0f;
+                state.HasPrevBucket = false;
                 state.TercomReliefMeters = 0f;
             }
 
             LandAttackNavFlags flags = LandAttackNavFlags.None;
-            state.GnssJamMarginDb = gnssJamMarginDb;
+            state.GnssJamMarginDb = safeMarginDb;
 
             bool gnssActive = false;
             if (profile.HasGnss)
@@ -309,7 +335,7 @@ namespace SPEAR.Core
                     {
                         flags |= LandAttackNavFlags.TercomDeniedFlat;
                     }
-                    else if (tercomQuality >= 0.25f && distToTargetNm > 0.3f)
+                    else if (tercomQuality >= 0.25f && safeDistNm > 0.3f)
                     {
                         tercomActive = true;
                         flags |= LandAttackNavFlags.TercomFixActive;
@@ -319,9 +345,10 @@ namespace SPEAR.Core
 
             bool dsmacActive = false;
             state.DsmacQuality = 0f;
-            if (profile.HasDsmac && distToTargetNm <= DsmacRangeNm)
+            if (profile.HasDsmac && safeDistNm <= DsmacRangeNm)
             {
-                float dsmacQ = EvaluateDsmacQuality(in env, altAglMeters, isOverLand, out bool wxDeg, out bool nightDeg);
+                float altMslM = safeAltAglM + MathF.Max(0f, safeTerrainM);
+                float dsmacQ = EvaluateDsmacQuality(in env, safeAltAglM, altMslM, isOverLand, out bool wxDeg, out bool nightDeg);
                 state.DsmacQuality = dsmacQ;
                 if (wxDeg) flags |= LandAttackNavFlags.DsmacDegradedWeather;
                 if (nightDeg) flags |= LandAttackNavFlags.DsmacDegradedNight;
@@ -334,7 +361,7 @@ namespace SPEAR.Core
 
             if (dsmacActive)
             {
-                float targetCep = Lerp(state.PositionErrorMeters, profile.DsmacCepMeters, state.DsmacQuality);
+                float targetCep = profile.DsmacCepMeters / MathF.Max(0.25f, state.DsmacQuality);
                 if (targetCep < state.PositionErrorMeters)
                 {
                     float alpha = 1f - MathF.Exp(-clampedDt / 4.0f);

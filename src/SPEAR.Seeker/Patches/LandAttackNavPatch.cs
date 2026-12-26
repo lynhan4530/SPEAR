@@ -32,7 +32,7 @@ namespace SPEAR.Seeker.Patches
             if (!profile.IsLandAttackNavCapable)
                 return false;
 
-            ObjectBase target = missile.CurrentTarget;
+            ObjectBase target = missile.CurrentTarget ?? missile.CurrentIntendedTargetObject;
             if (target is LandUnit)
                 return true;
 
@@ -82,12 +82,13 @@ namespace SPEAR.Seeker.Patches
             float altAglM = MathF.Max(0f, pos.y * SpearUnits.MetersPerUnity - MathF.Max(0f, terrainM));
             float speedMps = missile._velocityInKnots * SpearUnits.MpsPerKnot;
 
-            Vector3 targetPos = missile.AimPointGeoPosition.ToUnity();
+            ObjectBase target = missile.CurrentTarget ?? missile.CurrentIntendedTargetObject;
+            Vector3 targetPos = target != null ? target.transform.position : missile.AimPointGeoPosition.ToUnity();
             float dx = targetPos.x - pos.x;
             float dz = targetPos.z - pos.z;
             float distToTargetNm = MathF.Sqrt(dx * dx + dz * dz) * SpearUnits.NmiPerUnity;
 
-            bool terminalIirLocked = profile.HasTerminalIir
+            bool terminalOpticalLocked = (profile.HasTerminalIir || missile._seeker is TVSeeker)
                 && missile._seeker != null
                 && missile._seeker.isActive()
                 && missile._seeker._lockedOnTarget != null;
@@ -104,7 +105,7 @@ namespace SPEAR.Seeker.Patches
                 distToTargetNm,
                 rec.CachedGnssJammed,
                 rec.CachedGnssJamMarginDb,
-                terminalIirLocked,
+                terminalOpticalLocked,
                 missile.UniqueID);
 
             LandAttackNavFlags flags = rec.State.Flags;
@@ -168,10 +169,7 @@ namespace SPEAR.Seeker.Patches
                     continue;
 
                 bool hasLBand = ep._frequencies != null && ep._frequencies.Contains(Globals.Frequency.L_Band);
-                bool c2Capable = EwUnitStateManager.HasUnitC2AttackCapability(host)
-                    && EwUnitStateManager.GetEffectiveEaMode(host) != AirborneEaMode.RadarEa;
-
-                if (!hasLBand && !c2Capable)
+                if (!hasLBand)
                     continue;
 
                 Vector3 hPos = host.transform.position;
@@ -192,13 +190,38 @@ namespace SPEAR.Seeker.Patches
                         if (d.sqrMagnitude > 1e-4f)
                             aimDir = d.normalized;
                     }
+                    else if (ecm._geoPositionTargeted)
+                    {
+                        Vector3 d = ecm._associatedTargetPosition.ToUnity() - hPos;
+                        if (d.sqrMagnitude > 1e-4f)
+                            aimDir = d.normalized;
+                    }
                     if (toMissile.sqrMagnitude > 1e-4f)
                         offAxisDeg = Vector3.Angle(aimDir, toMissile);
                 }
 
-                float erpWatts = ep._peakPower > 1f
-                    ? ep._peakPower * MathF.Max(1f, ep._gain > 1f ? ep._gain : 1f)
-                    : MathF.Max(100f, ep.SelfScreenPower > 0f ? ep.SelfScreenPower * 100f : 1000f);
+                // Real ERP in watts: PeakPower is kW, _gainFactor is linear 10^(Gain_dB/10).
+                float peakKw = ep._peakPower > 0f ? ep._peakPower : ep.SelfScreenPower;
+                float gainLin = ep._gainFactor > 0.01f ? ep._gainFactor : 1f;
+                float rawErpWatts = MathF.Max(0f, peakKw * 1000f * gainLin);
+
+                int bandCount = ep._frequencies != null && ep._frequencies.Count > 0 ? ep._frequencies.Count : 1;
+                var eaMode = EwUnitStateManager.GetEffectiveEaMode(host);
+                var focusBand = EwUnitStateManager.GetEffectiveJammerFocusBand(host);
+                float bandScale;
+                if (eaMode == AirborneEaMode.C2Attack || focusBand == JammerFocusBand.AirSearch)
+                {
+                    bandScale = MathF.Min(1.0f, 2.5f / bandCount);
+                }
+                else if (focusBand == JammerFocusBand.FireControl || focusBand == JammerFocusBand.MissileSeekers)
+                {
+                    bandScale = 0.03f;
+                }
+                else
+                {
+                    bandScale = 1.0f / bandCount;
+                }
+                float erpWatts = rawErpWatts * bandScale;
 
                 bool hasLos = TerrainUtils.IsLineOfSightBetween(host, missile)._los;
                 samples[count++] = new GnssJammerSample(distNm, erpWatts, offAxisDeg, halfCone, hasLos);
@@ -235,7 +258,7 @@ namespace SPEAR.Seeker.Patches
             pos.z += rec.State.DriftDirZ * offsetU;
 
             float groundY = TerrainUtils.GetHeightAt(new GeoPosition(pos));
-            pos.y = MathF.Max(0f, groundY + 0.015f);
+            pos.y = groundY > 0.001f ? MathF.Max(0f, groundY - 0.03f) : 0f;
             __instance._currentKnownTargetPosition = pos;
             SeekerStateManager.LandNavDriftAppliedEvents++;
         }

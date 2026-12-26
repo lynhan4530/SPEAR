@@ -116,13 +116,16 @@ namespace SPEAR.Core
     {
         private static readonly string[] ExcludedPatterns =
         {
-            "fr_as11", "fr_as12", "usa_bgm-71", "wp_at-", "usn_agm-12b", "wp_as-7",
-            "rim-", "sa-n-", "sa-11", "sa-10", "seadart", "seacat", "hq-",
+            "fr_as11", "fr_as12", "gre_as11", "gre_as12", "ss12", "milan", "hj-73",
+            "usa_bgm-71", "bgm_71", "wp_at-", "usn_agm-12b", "wp_as-7",
+            "9m113", "9m114", "9m117", "9m119", "9m14",
+            "rim-", "rim_", "sa-n-", "sa_n_", "sa-11", "sa-10", "sa_20", "sa_21",
+            "seadart", "seacat", "hq-", "hq15", "hq16", "48n6", "9m311", "9m317",
             "mm-38", "am-39", "sm-39",
             "rgm-84a", "rgm-84b", "rgm-84c", "rgm-84d",
             "agm-84a", "agm-84b", "agm-84c", "agm-84d",
             "ugm-84a", "ugm-84b", "ugm-84c", "ugm-84d",
-            "rgm-109b", "ugm-109b",
+            "rgm-109b", "rgm_109b", "ugm-109b", "ugm_109b", "agm-109b", "agm_109b",
             "sea_skua", "penguin", "gabriel", "otomat", "asm-1",
             "ss-n-22", "ss-n-19", "ss-n-12", "ss-n-2", "ss-n-3", "ss-n-7", "ss-n-9",
             "hy-1", "hy-2", "hy-3", "hy-4", "sy-1"
@@ -153,7 +156,7 @@ namespace SPEAR.Core
 
         public bool HasBuiltInMatch(string? ammoId)
         {
-            return ClassifyBuiltIn(ammoId, false, false, false, 0, 0f).IsLandAttackNavCapable;
+            return ClassifyBuiltIn(ammoId, false, false, false, 0, 0f, false, false, false, false).IsLandAttackNavCapable;
         }
 
         public LandAttackNavProfile Classify(
@@ -162,10 +165,15 @@ namespace SPEAR.Core
             bool terrainFollowFlight,
             bool hasLandAttackCapability,
             int iocYear,
-            float maxLaunchRangeNm)
+            float maxLaunchRangeNm,
+            bool isAaw = false,
+            bool isRadioCommand = false,
+            bool isAntiRadiation = false,
+            bool isProjectile = false)
         {
             LandAttackNavProfile profile = ClassifyBuiltIn(
-                ammoId, isGuidanceNone, terrainFollowFlight, hasLandAttackCapability, iocYear, maxLaunchRangeNm);
+                ammoId, isGuidanceNone, terrainFollowFlight, hasLandAttackCapability, iocYear, maxLaunchRangeNm,
+                isAaw, isRadioCommand, isAntiRadiation, isProjectile);
 
             if (!string.IsNullOrEmpty(ammoId) && _external.TryGetValue(ammoId!, out var ov))
                 profile = ApplyOverride(in profile, in ov);
@@ -209,15 +217,19 @@ namespace SPEAR.Core
             bool terrainFollowFlight,
             bool hasLandAttackCapability,
             int iocYear,
-            float maxLaunchRangeNm)
+            float maxLaunchRangeNm,
+            bool isAaw,
+            bool isRadioCommand,
+            bool isAntiRadiation,
+            bool isProjectile)
         {
-            if (string.IsNullOrEmpty(ammoId))
+            if (isAaw || isRadioCommand || isAntiRadiation || isProjectile || string.IsNullOrEmpty(ammoId))
                 return LandAttackNavProfile.None;
 
             string id = ammoId!;
 
-            // Strict exclusions: ATGMs, SAMs, and pure ASuW missiles.
-            if (ContainsAny(id, ExcludedPatterns))
+            // Strict exclusions: ATGMs, SAMs, ARMs, and pure ASuW missiles.
+            if (ContainsAny(id, ExcludedPatterns) || Contains(id, "sead"))
                 return LandAttackNavProfile.None;
 
             // Tomahawk family — order most-specific first (Block IV/V -> Block III -> Block II).
@@ -253,13 +265,14 @@ namespace SPEAR.Core
                     0.85f, 12f, 0f, 0f, 650f);
             }
 
-            // Kh-101 / Kh-555 / Kalibr 3M-14 / CJ-10.
+            // Kh-101 / Kh-555 / Kalibr 3M-14 / CJ-10 / SSM-750K / YJ-18C / YJ-18B sub.
             if (Contains(id, "kh-101") || Contains(id, "kh101")
                 || Contains(id, "kh-555") || Contains(id, "kh555")
                 || Contains(id, "3m14") || Contains(id, "3m-14")
                 || Contains(id, "ss_n_30") || Contains(id, "ss-n-30")
                 || Contains(id, "kalibr")
-                || Contains(id, "cj_10") || Contains(id, "cj-10") || Contains(id, "dh-10"))
+                || Contains(id, "cj_10") || Contains(id, "cj-10") || Contains(id, "cj10") || Contains(id, "dh-10")
+                || Contains(id, "ssm-750k") || Contains(id, "yj-18c") || Contains(id, "yj-18_sub"))
             {
                 return new LandAttackNavProfile(
                     LandAttackNavModes.Ins | LandAttackNavModes.Gnss | LandAttackNavModes.Tercom | LandAttackNavModes.Dsmac,
@@ -298,13 +311,38 @@ namespace SPEAR.Core
                     0.45f, 8f, 0f, 0f, 500f);
             }
 
-            // SDB / PrSM / ATACMS.
+            // SDB / StormBreaker / AASM Hammer / PrSM / ATACMS.
+            if (Contains(id, "gbu-53") || Contains(id, "sbu-54"))
+            {
+                return new LandAttackNavProfile(
+                    LandAttackNavModes.Ins | LandAttackNavModes.Gnss | LandAttackNavModes.TerminalIir,
+                    GnssAntiJamTier.ModernCrpaMCode,
+                    0.55f, 6f, 0f, 0f, 450f);
+            }
             if (Contains(id, "gbu-39") || Contains(id, "prsm") || Contains(id, "atacms"))
             {
                 return new LandAttackNavProfile(
                     LandAttackNavModes.Ins | LandAttackNavModes.Gnss,
                     GnssAntiJamTier.ModernCrpaMCode,
                     0.65f, 6f, 0f, 0f, 450f);
+            }
+
+            // JDAM-LR / Harpoon Block II land-attack mode.
+            if (Contains(id, "gbu-75") || Contains(id, "rgm-84l") || Contains(id, "agm-84l") || Contains(id, "agm84l"))
+            {
+                return new LandAttackNavProfile(
+                    LandAttackNavModes.Ins | LandAttackNavModes.Gnss,
+                    GnssAntiJamTier.ModernCrpaMCode,
+                    0.60f, 8f, 0f, 0f, 500f);
+            }
+
+            // EO/TV stand-off land-attack missiles (yield to active TV seeker lock).
+            if (Contains(id, "kd-63") || Contains(id, "kd-88") || Contains(id, "popeye"))
+            {
+                return new LandAttackNavProfile(
+                    LandAttackNavModes.Ins | LandAttackNavModes.Gnss | LandAttackNavModes.TerminalIir,
+                    GnssAntiJamTier.EarlyMilitaryOrCommercial,
+                    0.65f, 10f, 0f, 0f, 500f);
             }
 
             // JDAM / JSOW-A.

@@ -96,13 +96,27 @@ namespace SPEAR.Seeker.Patches
                     SetSeekerInfoText(__instance, __instance.SeekerInfoText + "  ·  " + OpticalSeekerProfile.ToShortBadge(in optProfile));
                 }
 
-                if (SetStateText != null && !string.IsNullOrEmpty(__instance.StateText) &&
-                    SeekerStateManager.TryGetOpticalRecord(wb.UniqueID, out var optRec) &&
-                    (GameTime.missionElapsedTime - optRec.LastEvalTime) <= 3.0)
+                if (SetStateText != null && !string.IsNullOrEmpty(__instance.StateText))
                 {
-                    string optTag = OpticalSeekerPhysicsMath.FormatStatusBadge(optRec.Flags);
-                    if (!string.IsNullOrEmpty(optTag))
-                        SetStateText(__instance, __instance.StateText + optTag);
+                    string combined = string.Empty;
+                    if (SeekerStateManager.TryGetOpticalRecord(wb.UniqueID, out var optRec) &&
+                        (GameTime.missionElapsedTime - optRec.LastEvalTime) <= 3.0)
+                    {
+                        string optTag = OpticalSeekerPhysicsMath.FormatStatusBadge(optRec.Flags);
+                        if (!string.IsNullOrEmpty(optTag))
+                            combined += optTag;
+                    }
+                    if (wb is Missile optMissile
+                        && SeekerStateManager.TryGetLandNavRecord(optMissile.UniqueID, out var optNavRec)
+                        && (GameTime.missionElapsedTime - optNavRec.LastEvalTime) <= 2.5
+                        && (optNavRec.State.Flags & LandAttackNavFlags.TerminalIirYielded) == 0)
+                    {
+                        string navTag = LandAttackNavMath.FormatStatusBadge(optNavRec.State.Flags, optNavRec.State.PositionErrorMeters);
+                        if (!string.IsNullOrEmpty(navTag))
+                            combined += navTag;
+                    }
+                    if (!string.IsNullOrEmpty(combined))
+                        SetStateText(__instance, __instance.StateText + combined);
                 }
                 return;
             }
@@ -122,7 +136,8 @@ namespace SPEAR.Seeker.Patches
             }
 
             if (SeekerStateManager.TryGetLandNavRecord(missile.UniqueID, out var navRec)
-                && (nowUi - navRec.LastEvalTime) <= 2.5)
+                && (nowUi - navRec.LastEvalTime) <= 2.5
+                && (navRec.State.Flags & LandAttackNavFlags.TerminalIirYielded) == 0)
             {
                 if (SetSeekerInfoText != null && !string.IsNullOrEmpty(__instance.SeekerInfoText))
                 {

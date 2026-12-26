@@ -34,6 +34,13 @@ namespace SPEAR.Seeker.Patches
             if (stage == WeaponBase.FlightStage.None
                 || stage == WeaponBase.FlightStage.Launch
                 || stage == WeaponBase.FlightStage.GoToSurface
+                || stage == WeaponBase.FlightStage.SurfaceWaterEntry
+                || stage == WeaponBase.FlightStage.UnderwaterLaunch
+                || stage == WeaponBase.FlightStage.AboveWaterLaunch
+                || stage == WeaponBase.FlightStage.TorpedoAboveWaterPhase
+                || stage == WeaponBase.FlightStage.AircraftDropLaunch
+                || stage == WeaponBase.FlightStage.ASROCFlight
+                || stage == WeaponBase.FlightStage.ASROCSeparation
                 || stage == WeaponBase.FlightStage.DropFromAircraft
                 || stage == WeaponBase.FlightStage.Debris
                 || stage == WeaponBase.FlightStage.Terminated
@@ -50,12 +57,34 @@ namespace SPEAR.Seeker.Patches
 
             EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
             if (env.SeaState < 3)
+            {
+                if (SeekerStateManager.TryGetWaveHazardRecord(__instance.UniqueID, out var existingCalm))
+                {
+                    existingCalm.State.AdaptiveFloorApplied = false;
+                    existingCalm.PrevRadaltLift = false;
+                    existingCalm.PrevAtRisk = false;
+                    existingCalm.LastEval = default;
+                }
                 return;
+            }
 
-            float flightTimeSec = (float)(GameTime.missionElapsedTime - __instance._launchTime);
+            double now = GameTime.missionElapsedTime;
+            float flightTimeSec = (float)(now - __instance._launchTime);
             Vector3 pos = __instance.transform.position;
             float altMeters = pos.y * SpearUnits.MetersPerUnity;
-            bool isOverWater = TerrainUtils.GetHeightAt(__instance._geoPosition) <= 0.001f;
+
+            bool hasExistingRec = SeekerStateManager.TryGetWaveHazardRecord(__instance.UniqueID, out SeekerStateManager.WaveHazardRecord existingRec);
+            bool isOverWater;
+            bool sampledWater = false;
+            if (hasExistingRec && (now - existingRec.LastWaterCheckTime) < 0.25)
+            {
+                isOverWater = existingRec.LastIsOverWater;
+            }
+            else
+            {
+                isOverWater = TerrainUtils.GetHeightAt(__instance._geoPosition) <= 0.001f;
+                sampledWater = true;
+            }
 
             float horizDistMeters = -1f;
             ObjectBase target = __instance.CurrentTarget;
@@ -78,12 +107,20 @@ namespace SPEAR.Seeker.Patches
                 flightTimeSec,
                 __instance._poppingUp);
 
-            if (!eval.IsAtRisk && !eval.AdaptiveFloorActive && !SeekerStateManager.TryGetWaveHazardRecord(__instance.UniqueID, out _))
+            if (!eval.IsAtRisk && !eval.AdaptiveFloorActive && !hasExistingRec)
                 return;
 
-            SeekerStateManager.WaveHazardRecord rec = SeekerStateManager.GetOrCreateWaveHazardRecord(__instance, tier);
+            SeekerStateManager.WaveHazardRecord rec = hasExistingRec
+                ? existingRec
+                : SeekerStateManager.GetOrCreateWaveHazardRecord(__instance, tier);
             if (rec == null)
                 return;
+
+            if (sampledWater)
+            {
+                rec.LastWaterCheckTime = now;
+                rec.LastIsOverWater = isOverWater;
+            }
 
             rec.LastEval = eval;
             rec.LastEvalTime = GameTime.missionElapsedTime;
@@ -92,6 +129,11 @@ namespace SPEAR.Seeker.Patches
             if (eval.IsAtRisk && !rec.PrevAtRisk)
                 SeekerStateManager.WaveCrestRiskEvents++;
             rec.PrevAtRisk = eval.IsAtRisk;
+            if (env.SeaState < 4)
+            {
+                rec.State.AdaptiveFloorApplied = false;
+                rec.PrevRadaltLift = false;
+            }
 
             int launchBucket = (int)Math.Floor(__instance._launchTime);
             bool struck = SeaSkimmerHazardMath.StepHazardAccum(
@@ -122,6 +164,20 @@ namespace SPEAR.Seeker.Patches
             if (!SeekerPlugin.IsActive || __instance == null || __instance._ap == null || __instance._isTargetAirborne || __instance._poppingUp)
                 return;
 
+            WeaponBase.FlightStage stage = __instance._flightStage;
+            if (stage == WeaponBase.FlightStage.None
+                || stage == WeaponBase.FlightStage.Launch
+                || stage == WeaponBase.FlightStage.GoToSurface
+                || stage == WeaponBase.FlightStage.DropFromAircraft
+                || stage == WeaponBase.FlightStage.AircraftDropLaunch
+                || stage == WeaponBase.FlightStage.SurfaceWaterEntry
+                || stage == WeaponBase.FlightStage.UnderwaterLaunch
+                || stage == WeaponBase.FlightStage.AboveWaterLaunch
+                || stage == WeaponBase.FlightStage.Debris
+                || stage == WeaponBase.FlightStage.Terminated
+                || stage == WeaponBase.FlightStage.SelfDestruct)
+                return;
+
             EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
             if (env.SeaState < 4)
                 return;
@@ -130,11 +186,29 @@ namespace SPEAR.Seeker.Patches
             if (tier != RadaltGuidanceTier.ModernDigital)
                 return;
 
-            float flightTimeSec = (float)(GameTime.missionElapsedTime - __instance._launchTime);
+            double now = GameTime.missionElapsedTime;
+            float flightTimeSec = (float)(now - __instance._launchTime);
             if (flightTimeSec < 4.0f)
                 return;
 
-            if (TerrainUtils.GetHeightAt(__instance._geoPosition) > 0.001f)
+            bool hasRec = SeekerStateManager.TryGetWaveHazardRecord(__instance.UniqueID, out SeekerStateManager.WaveHazardRecord cachedRec);
+            bool isOverWater;
+            bool sampledWater = false;
+            if (hasRec && (now - cachedRec.LastWaterCheckTime) < 0.25)
+            {
+                isOverWater = cachedRec.LastIsOverWater;
+            }
+            else
+            {
+                isOverWater = TerrainUtils.GetHeightAt(__instance._geoPosition) <= 0.001f;
+                sampledWater = true;
+            }
+            if (hasRec && sampledWater)
+            {
+                cachedRec.LastWaterCheckTime = now;
+                cachedRec.LastIsOverWater = isOverWater;
+            }
+            if (!isOverWater)
                 return;
 
             ObjectBase target = __instance.CurrentTarget;
@@ -154,17 +228,17 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             bool lifted = false;
-            if (goalPosition.y > 0f && goalPosition.y < floorU)
+            if (goalPosition.y >= 0f && goalPosition.y < floorU)
             {
                 goalPosition.y = floorU;
                 lifted = true;
             }
-            if (futurePosition.y > 0f && futurePosition.y < floorU)
+            if (futurePosition.y >= 0f && futurePosition.y < floorU)
             {
                 futurePosition.y = floorU;
                 lifted = true;
             }
-            if (groupPos != Vector3.zero && groupPos.y > 0f && groupPos.y < floorU)
+            if (groupPos != Vector3.zero && groupPos.y >= 0f && groupPos.y < floorU)
             {
                 groupPos.y = floorU;
                 lifted = true;

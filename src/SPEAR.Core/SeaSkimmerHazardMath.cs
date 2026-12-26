@@ -66,14 +66,23 @@ namespace SPEAR.Core
 
         private static readonly string[] ModernDigitalRadaltPatterns =
         {
-            "mm-40_b3", "mm40_b3", "mm40b3",
-            "nsm", "jsm", "lrasm", "agm-158c",
-            "rbs15_mk3", "rbs15_mk4", "rbs-15_mk3", "rbs-15_mk4",
-            "kh-35u", "kh35u", "oniks", "brahmos", "p-800",
-            "yj-18", "yj-83", "yj-12",
-            "asm-2", "asm-3", "type12", "type_12",
-            "sea_venom", "marte_er", "kalibr", "3m-54", "3m54",
-            "harpoon_b2", "agm-84l", "rgm-84l", "ugm-84l"
+            // Exocet Block 3 & SM40 (NOT Block 1/2!)
+            "mm-40_b3", "mm40_b3", "mm40b3", "mm-40_block3", "mm40_block3", "sm40", "sm-40",
+            // NSM / JSM / LRASM / 3SM
+            "nsm", "jsm", "rgm_184", "rgm-184", "lrasm", "agm-158c", "rgm_158c", "rgm-158c", "3sm_tyrfing",
+            // RBS-15 Mk3/4, Marte ER, Sea Venom, MANSUP
+            "rbs15_mk3", "rbs15_mk4", "rbs-15_mk3", "rbs-15_mk4", "marte_er", "marte_mk2", "sea_venom", "mansup",
+            // Russian / Chinese / Asian modern digital skimmers
+            "kh-35", "kh35", "3m24", "oniks", "brahmos", "p-800",
+            "ss-n-26", "ss_n_26", "3m55", "ss-n-27", "ss_n_27",
+            "kalibr", "3m-54", "3m54", "ss_n_30", "ss-n-30", "r_360_neptune",
+            "yj-18", "yj_18", "yj-83", "yj83", "yj_82", "yj-12", "cj-10", "cj_10", "cj10",
+            "asm-2", "asm-3", "12ssm", "type12", "type_12", "type17", "type25",
+            "ssm-700k", "ssm-750k", "hf-2_blk2", "hf-3",
+            // Harpoon Block II & Tactical Tomahawk / Kh-555 & underscore/NATO Workshop variants
+            "harpoon_b2", "agm-84l", "agm84l", "rgm-84l", "ugm-84l",
+            "rgm-109e", "rgm_109e", "rgm-109m", "ugm-109e", "ugm_109e", "kh-555", "kh555",
+            "agm_158c", "jassm", "as-20", "as_20", "ss_n_25", "ss-n-25", "blk2_mod2", "antiship_2"
         };
 
         public static RadaltGuidanceTier ClassifyRadaltTier(
@@ -82,8 +91,12 @@ namespace SPEAR.Core
             float terminalAltFt,
             float finalAltFt,
             int iocYear,
-            bool isModernSeeker)
+            bool isModernSeeker,
+            bool isAswSubmunition = false)
         {
+            if (isAswSubmunition)
+                return RadaltGuidanceTier.None;
+
             float minPositiveFt = float.MaxValue;
             if (seaSkimAltFt > 0f && seaSkimAltFt < minPositiveFt) minPositiveFt = seaSkimAltFt;
             if (terminalAltFt > 0f && terminalAltFt < minPositiveFt) minPositiveFt = terminalAltFt;
@@ -102,7 +115,7 @@ namespace SPEAR.Core
                 }
             }
 
-            if (isModernSeeker && iocYear >= 1995)
+            if (isModernSeeker && iocYear >= 2000)
                 return RadaltGuidanceTier.ModernDigital;
 
             return RadaltGuidanceTier.LegacyAnalog;
@@ -136,13 +149,16 @@ namespace SPEAR.Core
             if (tier == RadaltGuidanceTier.None
                 || !isOverWater
                 || clampedSs < 3
-                || flightTimeSec < MinFlightTimeSec
                 || isPoppingUp
+                || !float.IsFinite(altMeters)
+                || !float.IsFinite(speedKnots)
+                || !float.IsFinite(pitchDeg)
+                || !float.IsFinite(flightTimeSec)
+                || !float.IsFinite(horizontalDistToTargetMeters)
+                || flightTimeSec < MinFlightTimeSec
                 || MathF.Abs(pitchDeg) > MaxPitchDeg
                 || (horizontalDistToTargetMeters >= 0f && horizontalDistToTargetMeters < HullImpactGuardMeters)
-                || altMeters <= 0f
-                || float.IsNaN(altMeters)
-                || float.IsInfinity(altMeters))
+                || altMeters <= 0f)
             {
                 return new WaveCrestHazardEval(0f, adaptiveFloor, hs, adaptiveFloorActive);
             }
@@ -199,8 +215,9 @@ namespace SPEAR.Core
             state.LastHazardRatePerSec = eval.HazardRatePerSec;
             state.LastTenSecStrikeProb = eval.TenSecStrikeProb;
 
-            if (dtSec > 0f && eval.HazardRatePerSec > 0f)
-                state.HazardAccum += eval.HazardRatePerSec * dtSec;
+            float safeDt = float.IsFinite(dtSec) ? Math.Clamp(dtSec, 0f, 1.0f) : 0f;
+            if (safeDt > 0f && eval.HazardRatePerSec > 0f)
+                state.HazardAccum += eval.HazardRatePerSec * safeDt;
 
             if (!state.StruckWave && state.HazardAccum >= state.SurvivalBudget)
             {

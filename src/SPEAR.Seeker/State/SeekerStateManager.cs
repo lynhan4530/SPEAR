@@ -232,6 +232,8 @@ namespace SPEAR.Seeker.State
             internal WaveCrestRiskState State;
             internal WaveCrestHazardEval LastEval;
             internal double LastEvalTime = -1000.0;
+            internal double LastWaterCheckTime = -1000.0;
+            internal bool LastIsOverWater = true;
             internal float LastAltMeters;
             internal bool PrevAtRisk;
             internal bool PrevRadaltLift;
@@ -244,6 +246,8 @@ namespace SPEAR.Seeker.State
                 State.Reset();
                 LastEval = default;
                 LastEvalTime = -1000.0;
+                LastWaterCheckTime = -1000.0;
+                LastIsOverWater = true;
                 LastAltMeters = 0f;
                 PrevAtRisk = false;
                 PrevRadaltLift = false;
@@ -840,8 +844,9 @@ namespace SPEAR.Seeker.State
             else if (IsIrSeekerAmmo(ap))
                 isModern = ResolveIrProfile(ap).Generation >= IrSeekerGeneration.ImagingIirAsuwLand;
 
+            bool isAswSubmunition = ap._targetType == Ammunition.Target.ASW || ap._submunitionType == Ammunition.Type.Torpedo;
             RadaltGuidanceTier tier = SeaSkimmerHazardMath.ClassifyRadaltTier(
-                ap._ammunitionFileName, seaSkimFt, termFt, finalFt, ap._iocDate, isModern);
+                ap._ammunitionFileName, seaSkimFt, termFt, finalFt, ap._iocDate, isModern, isAswSubmunition);
             _radaltTierCache.Add(ap, new RadaltTierBox(tier));
             return tier;
         }
@@ -857,8 +862,13 @@ namespace SPEAR.Seeker.State
             bool isNone = ap._guidanceType == AmmunitionParameters.GuidanceType.None;
             bool hasLandCap = ap._landAttack != null && ap._landAttack.Count > 0;
             float maxRangeNm = ap._launchRangesInUnity.y * SpearUnits.NmiPerUnity;
+            bool isAaw = ap._targetType == Ammunition.Target.AAW;
+            bool isRadioCommand = ap._midCourseCorrection != null && ap._midCourseCorrection.IsRadioCommand;
+            bool isAntiRadiation = ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming;
+            bool isProjectile = ap._type == Ammunition.Type.Projectile;
             LandAttackNavProfile profile = LandNavClassifier.Classify(
-                ap._ammunitionFileName, isNone, ap._terrainFollowFlight, hasLandCap, ap._iocDate, maxRangeNm);
+                ap._ammunitionFileName, isNone, ap._terrainFollowFlight, hasLandCap, ap._iocDate, maxRangeNm,
+                isAaw, isRadioCommand, isAntiRadiation, isProjectile);
             _landNavProfileCache.Add(ap, new LandNavProfileBox(in profile));
             return profile;
         }
