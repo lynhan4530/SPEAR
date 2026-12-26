@@ -60,10 +60,13 @@ namespace SPEAR.CEC.Patches
         [HarmonyPatch(typeof(WeaponSystem), nameof(WeaponSystem.HasFreeWeaponChannels),
             new[] { typeof(AmmunitionParameters) })]
         [HarmonyPrefix]
-        private static void EnsureAegisMidCourseChannelsForWeaponCheck(WeaponSystem __instance, AmmunitionParameters ap)
+        private static bool EnsureAegisMidCourseChannelsForWeaponCheck(
+            WeaponSystem __instance,
+            AmmunitionParameters ap,
+            ref bool __result)
         {
             if (!CecPlugin.IsLoaded || EgBridge.IsActive || __instance?._baseObject == null || ap == null)
-                return;
+                return true;
 
             if (AegisTimeShareManager.TryFindOwnShipAegisPair(
                 __instance._baseObject,
@@ -74,6 +77,46 @@ namespace SPEAR.CEC.Patches
                 out _))
             {
                 CecCapability.EnsureMidCourseChannels(midCourseArray);
+                if (midCourseArray.IsOn.Value
+                    && midCourseArray.CanGuideAmmo(ap)
+                    && midCourseArray.HasFreeWeaponChannels())
+                {
+                    __result = true;
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        [HarmonyPatch(typeof(WeaponSystem), "isAimedAtObject")]
+        [HarmonyPostfix]
+        private static void AllowOwnShipAegisArrayAimedCheck(
+            WeaponSystem __instance,
+            ObjectBase targetObject,
+            ref bool __result)
+        {
+            if (__result || !CecPlugin.IsLoaded || EgBridge.IsActive || __instance?._baseObject == null || targetObject == null)
+                return;
+
+            AmmunitionParameters ap = __instance._ammoForEngage?._ap;
+            if (ap == null || !AegisTimeShareManager.IsQualifyingMissile(ap))
+                return;
+
+            if (AegisTimeShareManager.TryFindOwnShipAegisPair(
+                __instance._baseObject,
+                __instance,
+                ap,
+                requireArrayOn: true,
+                out SensorSystemRadar midCourseArray,
+                out _))
+            {
+                if (midCourseArray.IsOn.Value
+                    && midCourseArray.CanGuideAmmo(ap)
+                    && midCourseArray.IsAimedAtTarget(targetObject))
+                {
+                    __result = true;
+                }
             }
         }
 
@@ -313,6 +356,9 @@ namespace SPEAR.CEC.Patches
             if (!AegisTimeShareManager.ShouldBlockSarhSeeker(__instance))
                 return true;
 
+            // Also guard against WeaponBase.CheckCollision's own 15 m proximity sphere-cast
+            // running immediately after CheckIntendedTargetProximity returns false.
+            AegisTimeShareManager.ApplyUnilluminatedCommitMissIfNeeded(__instance, __instance.CurrentIntendedTargetObject);
             __result = false;
             return false;
         }

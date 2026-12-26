@@ -822,6 +822,28 @@ namespace SPEAR.CEC.Patches
                 }
 
                 if (!__result
+                    && !EgBridge.IsActive
+                    && ap != null
+                    && __instance._baseObject != null
+                    && AegisTimeShareManager.TryFindOwnShipAegisPair(
+                        __instance._baseObject,
+                        __instance,
+                        ap,
+                        requireArrayOn: true,
+                        out SensorSystemRadar aegisArray,
+                        out _))
+                {
+                    CecCapability.EnsureMidCourseChannels(aegisArray);
+                    if (aegisArray.CanGuideAmmo(ap)
+                        && aegisArray.HasFreeTargetChannels(__instance._targetObject)
+                        && aegisArray.HasFreeWeaponChannels()
+                        && __instance.CheckTargetIsDetectableByRadar(aegisArray, __instance._targetObject, options))
+                    {
+                        __result = true;
+                    }
+                }
+
+                if (!__result
                     && ap != null
                     && __instance._baseObject != null
                     && CecCapability.CanPerformLaunchOnRemote(__instance._baseObject, ap, __instance._targetObject))

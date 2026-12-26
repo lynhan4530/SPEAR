@@ -1,6 +1,7 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using SeaPower;
 using UnityEngine;
 
@@ -20,6 +21,9 @@ namespace SPEAR.CEC
         private const int MaxJobsPerHost = 64;
 
         private const float ExitHysteresisSeconds = 1.0f;
+
+        private static readonly AccessTools.FieldRef<SensorSystem, float> RestHorizontalAngleRef =
+            AccessTools.FieldRefAccess<SensorSystem, float>("_restHorizontalAngle");
 
         private struct MissileState
         {
@@ -815,11 +819,8 @@ namespace SPEAR.CEC
                     AssignMissileToRadar(m, target, dish, isTerminalDish: true, now);
 
                     bool settled = now >= readyTime;
-                    if (!settled)
-                        SilenceSarhSeeker(m);
-                    else if (m._seeker != null && !m._seeker.IsOn.Value)
-                        m._seeker.setActive(true);
-
+                    // Update _missileStates BEFORE calling setActive(true) so
+                    // BlockSarhSeekerActivationWithoutCw sees Illuminating instead of stale MidCourse/Wait.
                     _missileStates[m.GetInstanceID()] = new MissileState
                     {
                         Mode = settled ? AegisGuidanceMode.Illuminating : AegisGuidanceMode.SlewingToTarget,
@@ -828,6 +829,16 @@ namespace SPEAR.CEC
                         SlewReadyTime = readyTime,
                         NeedsConsortFallback = false
                     };
+
+                    if (!settled)
+                    {
+                        SilenceSarhSeeker(m);
+                        ApplyUnilluminatedCommitMissIfNeeded(m, target);
+                    }
+                    else if (m._seeker != null && !m._seeker.IsOn.Value)
+                    {
+                        m._seeker.setActive(true);
+                    }
                 }
                 else
                 {
@@ -843,7 +854,6 @@ namespace SPEAR.CEC
                     }
                     if (m._guidingRadarSystem != array)
                         AssignMissileToRadar(m, target, array, isTerminalDish: false, now);
-                    SilenceSarhSeeker(m);
 
                     _missileStates[m.GetInstanceID()] = new MissileState
                     {
@@ -853,7 +863,28 @@ namespace SPEAR.CEC
                         SlewReadyTime = 0.0,
                         NeedsConsortFallback = noOwnDishEligible
                     };
+
+                    SilenceSarhSeeker(m);
+                    ApplyUnilluminatedCommitMissIfNeeded(m, target);
                 }
+            }
+        }
+
+        internal static void ApplyUnilluminatedCommitMissIfNeeded(Missile missile, ObjectBase target)
+        {
+            if (missile == null || target == null || target.IsDestroyed || missile.transform == null || target.transform == null)
+                return;
+
+            float distM = (target.transform.position - missile.transform.position).magnitude * MetersPerUnityUnit;
+            if (!AegisTimeShareMath.ShouldForceUnilluminatedMiss(distM, isBlockedFromCwLock: true))
+                return;
+
+            missile._ignoreCollisions = true;
+            if (missile._isTargetAirborne
+                && target._type != ObjectBase.ObjectType.Chaff
+                && !missile._interceptionData.ContainsKey(target))
+            {
+                missile._interceptionData[target] = false;
             }
         }
 
@@ -1127,8 +1158,15 @@ namespace SPEAR.CEC
             if (rp._maxAltitude > 0f && targetAlt > rp._maxAltitude)
                 return false;
 
-            if (host?.transform != null && !dish.IsObjectInFOV(sensorPos, host.transform.forward, targetPos))
-                return false;
+            if (host?.transform != null && dish._mountObject != null)
+            {
+                float restAngle = RestHorizontalAngleRef(dish);
+                Vector3 refForward = Mathf.Abs(restAngle) > 0.01f
+                    ? Quaternion.AngleAxis(restAngle, Vector3.up) * host.transform.forward
+                    : host.transform.forward;
+                if (!dish.IsObjectInFOV(sensorPos, refForward, targetPos))
+                    return false;
+            }
 
             float horizon = RadarCalculator.getRadarHorizon(
                 sensorPos.y,
