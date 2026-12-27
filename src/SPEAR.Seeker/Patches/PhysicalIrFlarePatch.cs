@@ -53,6 +53,12 @@ namespace SPEAR.Seeker.Patches
             if (RefSeekerAmmo(__instance) is not Missile missile || missile._ap == null)
                 return;
 
+            if (SeekerStateManager.IsTorpedoDeliveryShot(missile))
+            {
+                SeekerStateManager.StandDownIrSeekerForTorpedoDelivery(missile, __instance);
+                return;
+            }
+
             CoreIrSeekerProfile profile = SeekerStateManager.ResolveIrProfile(missile._ap);
             if (profile.IsExcludedNonThermal)
                 return;
@@ -212,6 +218,8 @@ namespace SPEAR.Seeker.Patches
                 ObjectBase target = strongest._objectBase;
                 rec.OriginalTarget = target;
                 rec.TargetName = target.DisplayNameShort ?? string.Empty;
+                rec.HadPriorIrLock = true;
+                rec.WasDecoyCaptured = false;
                 rec.BallisticCoastActive = false;
 
                 bool wasInsCoasting = rec.Coast.IsCoasting;
@@ -419,7 +427,8 @@ namespace SPEAR.Seeker.Patches
             seeker._strongestSensorEcho = BuildDecoyEcho(winner.Cloud, missile, winPos, winVel);
             seeker._lockedOnTarget = winner.Cloud;
             missile._wasSpoofed = true;
-            rec.Coast.CancelCoast(clearPriorLock: true);
+            rec.WasDecoyCaptured = true;
+            rec.Coast.CancelCoast(clearPriorLock: !profile.HasInsLoalMemory);
             rec.BallisticCoastActive = false;
 
             if (!rec.LoggedDecoyCapture)
@@ -451,7 +460,24 @@ namespace SPEAR.Seeker.Patches
             ObjectBase origTarget,
             double now)
         {
-            if (profile.HasInsLoalMemory && rec.Coast.HasPriorLock)
+            IrCoastMode coastMode = IrSeekerPhysicsMath.ResolveIrCoastMode(
+                isTorpedoDeliveryShot: SeekerStateManager.IsTorpedoDeliveryShot(missile),
+                hasActiveLauncherGuidance: SeekerStateManager.HasActiveIrLauncherGuidance(missile),
+                hasInsLoalMemory: profile.HasInsLoalMemory,
+                hasPriorIrLock: rec.Coast.HasPriorLock,
+                hadPriorIrLock: rec.HadPriorIrLock,
+                wasDecoyCaptured: rec.WasDecoyCaptured,
+                isDircmBroken: rec.IsDircmBroken && now < rec.DircmBreakEndTime);
+
+            if (coastMode == IrCoastMode.None)
+            {
+                rec.Coast.CancelCoast(clearPriorLock: false);
+                rec.HasCoastPredictedGeoPos = false;
+                rec.BallisticCoastActive = false;
+                return;
+            }
+
+            if (coastMode == IrCoastMode.InsCoast)
             {
                 if (rec.HasCoastFrozenGeoPos)
                     rec.Coast.FrozenPosU = SeekerStateManager.ToVec3(rec.CoastFrozenGeoPos.ToUnity());
@@ -536,6 +562,9 @@ namespace SPEAR.Seeker.Patches
             if (wb is not Missile missile || missile._ap == null)
                 return;
 
+            if (SeekerStateManager.IsTorpedoDeliveryShot(missile))
+                return;
+
             CoreIrSeekerProfile profile = SeekerStateManager.ResolveIrProfile(missile._ap);
             if (profile.IsExcludedNonThermal)
                 return;
@@ -600,6 +629,37 @@ namespace SPEAR.Seeker.Patches
                 return;
 
             seeker._potentialContacts.Add(wreck);
+        }
+    }
+
+    /// <summary>
+    /// Prevents vanilla Missile.Container_Launch from prematurely activating an anti-ship IR seeker
+    /// on torpedo-delivery ASW shots inside TerminalApproachDist (e.g. wp_ss-n-14b &lt; 17 nm).
+    /// Avoids the spurious 3% _seekerReliability malfunction kill and keeps WeaponBase.CurrentTarget
+    /// live for radio-command updates against moving submarines.
+    /// </summary>
+    [HarmonyPatch(typeof(SeekerBase), nameof(SeekerBase.setActive))]
+    internal static class TorpedoDeliveryIrSeekerActivationPatch
+    {
+        private static readonly AccessTools.FieldRef<SeekerBase, WeaponBase> RefSeekerAmmo =
+            AccessTools.FieldRefAccess<SeekerBase, WeaponBase>("_ammoObject");
+
+        [HarmonyPrefix]
+        private static bool Prefix(SeekerBase __instance, bool active)
+        {
+            if (!active || !SeekerPlugin.IsActive || SeekerPlugin.YieldIrHooks)
+                return true;
+
+            if (__instance is not IRSeeker || RefSeekerAmmo == null)
+                return true;
+
+            if (RefSeekerAmmo(__instance) is not Missile missile)
+                return true;
+
+            if (!SeekerStateManager.IsTorpedoDeliveryShot(missile))
+                return true;
+
+            return false;
         }
     }
 }

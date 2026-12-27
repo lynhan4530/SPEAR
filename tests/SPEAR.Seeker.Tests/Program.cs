@@ -30,6 +30,7 @@ CheckIrDecoyCatalogAndZeroIrGuarantees();
 CheckIrFlareCompetitionAndDircmPhysics();
 CheckIrExternalProfileOverrides();
 CheckIrSeekerSteadyStateZeroGc();
+CheckIrCoastModeAndTorpedoDelivery();
 CheckOpticalLaserCatalogAndAudit();
 CheckOpticalLaserWeatherAndCloudExtinction();
 CheckOpticalLaserZeroGc();
@@ -960,13 +961,17 @@ static void CheckChaffCellCompetitionAndEwSynergy()
     };
 
     // Bow-on destroyer/cruiser (2,000 m^2) firing 3,800 m^2 passive ship chaff (NO DECM):
-    // ConicalScan & Early PD are seduced; Modern PD & AESA reject pure passive chaff!
+    // ConicalScan breaks lock on trailing chaff; Early PD holds marginal trailing chaff (< +0.8 dB break-lock)
+    // but is seduced by smaller bow-on corvette/FAC (1,250 m^2) trailing chaff; Modern PD & AESA reject pure passive chaff.
     var shipCon = ChaffPhysicsMath.EvaluateCellCompetition(in conical, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
-    var shipEarly = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    var shipEarlyTrail2k = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
+    var shipEarly = ChaffPhysicsMath.EvaluateCellCompetition(in early, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 1250f, false, shipSep, 0f, 0f, false);
     var shipMod = ChaffPhysicsMath.EvaluateCellCompetition(in modern, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
     var shipAesa = ChaffPhysicsMath.EvaluateCellCompetition(in aesa, in ashmPos, null, in ashmVel, in shipPos, in shipVel, 2000f, false, shipSep, 0f, 0f, false);
     Expect(shipCon.Outcome == ChaffCompetitionOutcome.Countermeasure && shipEarly.Outcome == ChaffCompetitionOutcome.Countermeasure,
-        "Bow-on 2,000 m^2 warship with 3,800 m^2 passive chaff must seduce ConicalScan and Early PD.");
+        "Passive 3,800 m^2 chaff must seduce ConicalScan vs 2,000 m^2 warship and Early PD vs 1,250 m^2 bow-on FAC.");
+    Expect(shipEarlyTrail2k.Outcome == ChaffCompetitionOutcome.Target,
+        "Early PD must hold a 2,000 m^2 warship against bare trailing 3,800 m^2 chaff under +0.8 dB break-lock hysteresis.");
     Expect(shipMod.Outcome == ChaffCompetitionOutcome.Target && shipAesa.Outcome == ChaffCompetitionOutcome.Target,
         "Modern PD and AESA must reject pure 3,800 m^2 passive trailing chaff against a 2,000 m^2 bow-on warship.");
     Expect(shipCon.BestCloudEffectiveReturn > shipEarly.BestCloudEffectiveReturn &&
@@ -1139,10 +1144,62 @@ static void CheckIrSeekerCatalogAndExclusions()
         Expect(prof.IsExcludedNonThermal, $"Expected {id} to be ExcludedNonThermal.");
     }
 
-    // Verify wp_ss-n-14b stays genuine ThermalContrastAsuw.
-    var ssn14 = classifier.Classify("wp_ss-n-14b");
-    Expect(!ssn14.IsExcludedNonThermal && ssn14.Generation == IrSeekerGeneration.ThermalContrastAsuw,
-        $"wp_ss-n-14b must remain ThermalContrastAsuw, got {ssn14.Generation}/{ssn14.Role}.");
+    // Verify wp_ss-n-14b and Workshop Silex/Rastrub variants stay genuine ThermalContrastAsuw with INS/LOAL memory.
+    foreach (var silexId in new[] { "wp_ss-n-14b", "wp_ss_n_14b", "wp_ss_n_14c" })
+    {
+        var ssn14 = classifier.Classify(silexId);
+        Expect(!ssn14.IsExcludedNonThermal
+            && ssn14.Generation == IrSeekerGeneration.ThermalContrastAsuw
+            && ssn14.HasInsLoalMemory,
+            $"{silexId} must remain ThermalContrastAsuw with HasInsLoalMemory, got {ssn14.Generation}/{ssn14.Role}/ins={ssn14.HasInsLoalMemory}.");
+    }
+
+    // Synthetic underscore/display-name variants not present in CSV must still match ThermalContrastAsuw.
+    var silexSynth = classifier.Classify("mod_ss_n_14d", displayName: "URK-5", isAaw: false, isAsuwOrLand: true, hasMidCourse: true);
+    Expect(!silexSynth.IsExcludedNonThermal && silexSynth.Generation == IrSeekerGeneration.ThermalContrastAsuw,
+        $"Synthetic mod_ss_n_14d/URK-5 must classify as ThermalContrastAsuw, got {silexSynth.Generation}/{silexSynth.Role}.");
+    var silexDisp = classifier.Classify("mod_custom_asw_asm", displayName: "Silex-C", isAaw: false, isAsuwOrLand: true, hasMidCourse: true);
+    Expect(!silexDisp.IsExcludedNonThermal && silexDisp.Generation == IrSeekerGeneration.ThermalContrastAsuw,
+        $"Synthetic Silex-C display name must classify as ThermalContrastAsuw, got {silexDisp.Generation}/{silexDisp.Role}.");
+
+    // Full sweep: every ASW-capable row in 03_IR_IIR_Seekers.csv must be either ExcludedNonThermal
+    // or a dual-role ASuW/ASW ThermalContrastAsuw missile with radio-command/INS memory.
+    using (var sAsw = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)!)
+    using (var rAsw = new StreamReader(sAsw))
+    {
+        string hdr = rAsw.ReadLine()!;
+        string[] hCols = hdr.TrimStart('\uFEFF').Split(',');
+        int iFile = Array.IndexOf(hCols, "FileName");
+        int iTgt = Array.IndexOf(hCols, "TargetType");
+        int iSec = Array.IndexOf(hCols, "SecondaryTargetType");
+        int aswRows = 0;
+        string? aswLine;
+        while ((aswLine = rAsw.ReadLine()) != null)
+        {
+            if (string.IsNullOrWhiteSpace(aswLine)) continue;
+            string[] c = aswLine.Split(',');
+            if (c.Length <= Math.Max(iFile, Math.Max(iTgt, iSec))) continue;
+            string tgt = c[iTgt].Trim();
+            string sec = c[iSec].Trim();
+            if (!string.Equals(tgt, "ASW", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(sec, "ASW", StringComparison.OrdinalIgnoreCase))
+                continue;
+            aswRows++;
+            string id = c[iFile].Trim();
+            var prof = classifier.Classify(id);
+            if (string.Equals(tgt, "ASW", StringComparison.OrdinalIgnoreCase))
+            {
+                Expect(prof.IsExcludedNonThermal,
+                    $"Pure ASW booster {id} in 03_IR_IIR_Seekers.csv must be ExcludedNonThermal.");
+            }
+            else
+            {
+                Expect(!prof.IsExcludedNonThermal && prof.Generation == IrSeekerGeneration.ThermalContrastAsuw && prof.HasInsLoalMemory,
+                    $"Dual-role ASuW/ASW {id} must be ThermalContrastAsuw with HasInsLoalMemory.");
+            }
+        }
+        Expect(aswRows == 8, $"Expected 8 ASW/dual-ASW rows in 03_IR_IIR_Seekers.csv, got {aswRows}.");
+    }
 
     // Verify dual-mode passive RF + IIR flags.
     foreach (var dualId in new[] { "usn_rim-116a", "plan_hq-10", "b-2_lrasm_ER", "dts_agm-158c-3", "usn_agm-158c-3" })
@@ -1343,6 +1400,68 @@ static void CheckIrSeekerSteadyStateZeroGc()
         }
         return acc;
     }
+}
+
+static void CheckIrCoastModeAndTorpedoDelivery()
+{
+    // 1. Torpedo-delivery shots ALWAYS stand down regardless of lock, decoy, DIRCM, or launcher-guidance state.
+    foreach (bool activeLink in new[] { false, true })
+    foreach (bool hasIns in new[] { false, true })
+    foreach (bool hasPrior in new[] { false, true })
+    foreach (bool hadPrior in new[] { false, true })
+    foreach (bool decoy in new[] { false, true })
+    foreach (bool dircm in new[] { false, true })
+    {
+        Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(
+                isTorpedoDeliveryShot: true,
+                hasActiveLauncherGuidance: activeLink,
+                hasInsLoalMemory: hasIns,
+                hasPriorIrLock: hasPrior,
+                hadPriorIrLock: hadPrior,
+                wasDecoyCaptured: decoy,
+                isDircmBroken: dircm) == IrCoastMode.None,
+            $"Torpedo-delivery shot must never coast (link={activeLink}, ins={hasIns}, prior={hasPrior}, had={hadPrior}, decoy={decoy}, dircm={dircm}).");
+    }
+
+    // 2. Active radio-command / datalink / wire guidance pre-lock and after clean lock loss (clouds/fog) -> None.
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, true, true, false, false, false, false) == IrCoastMode.None,
+        "Pre-lock RadioCommand+IR (wp_ss-n-14b ASuW, MICA-IR, NSM) must not ballistic-coast.");
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, true, true, true, true, false, false) == IrCoastMode.None,
+        "Active launcher guidance after target obscured without decoy/DIRCM must defer to mid-course link.");
+    // Post-decoy burnout with INS memory -> InsCoast even if launcher link is still up.
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, true, true, true, true, true, false) == IrCoastMode.InsCoast,
+        "LOAL/INS missile after decoy burnout with preserved prior lock must enter InsCoast.");
+    // Post-DIRCM break on non-INS missile with active link -> BallisticCoast.
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, true, false, false, true, false, true) == IrCoastMode.BallisticCoast,
+        "DIRCM-broken non-INS missile must enter BallisticCoast.");
+
+    // 3. Autonomous ASuW IR missiles with HasInsLoalMemory=false (Penguin Mk2, P-15MT) pre-lock in fog -> None.
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, false, false, false, false, false) == IrCoastMode.None,
+        "Autonomous ASuW IR (Penguin/P-15MT) pre-lock in fog must never latch ballistic coast.");
+    // Post-decoy burnout on Penguin/P-15MT -> BallisticCoast.
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, false, false, true, true, false) == IrCoastMode.BallisticCoast,
+        "Autonomous ASuW IR after decoy burnout must enter BallisticCoast.");
+
+    // 4. LOAL/INS missile with link lost (or autonomous NSM) after lock or flare burnout -> InsCoast.
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, true, true, true, false, false) == IrCoastMode.InsCoast,
+        "LOAL/INS missile after real lock loss must enter InsCoast.");
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, true, true, true, true, false) == IrCoastMode.InsCoast,
+        "LOAL/INS missile after flare burnout (preserving HasPriorLock) must enter InsCoast.");
+    // Never-locked LOAL/INS missile with lost link -> None (never hijack unacquired seeker).
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, true, false, false, false, false) == IrCoastMode.None,
+        "Never-locked LOAL/INS missile with lost link must not latch ballistic coast.");
+
+    // 5. Pure LOBL IR AAMs (AIM-9M, R-73): retain BallisticCoast after gimbal exit, flare burnout, and DIRCM break.
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, false, true, true, false, false) == IrCoastMode.BallisticCoast,
+        "LOBL AAM after gimbal exit / target loss must retain BallisticCoast.");
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, false, false, true, true, false) == IrCoastMode.BallisticCoast,
+        "LOBL AAM after flare burnout (HasPriorLock cleared, HadPriorIrLock+WasDecoyCaptured set) must retain BallisticCoast.");
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, false, false, true, false, true) == IrCoastMode.BallisticCoast,
+        "LOBL AAM after DIRCM break-lock must retain BallisticCoast.");
+    Expect(IrSeekerPhysicsMath.ResolveIrCoastMode(false, false, false, false, false, false, true) == IrCoastMode.BallisticCoast,
+        "LOBL AAM under active DIRCM break must enter BallisticCoast.");
+
+    Console.WriteLine("[PASS] IrCoastMode & TorpedoDelivery: full decision matrix (ASW, ASuW RadioCommand, Penguin/P-15MT, LOAL/INS, LOBL AAM) verified");
 }
 
 static void CheckOpticalLaserCatalogAndAudit()

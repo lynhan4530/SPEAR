@@ -341,7 +341,7 @@ namespace SPEAR.Core
             if (!isAaw && isAsuwOrLand)
             {
                 bool isThermalContrastOnly = MatchesAny(file, disp,
-                    "penguin", "p-15", "ss-n-2", "ss-n-14", "styx", "termite", "rastrub");
+                    "penguin", "p-15", "ss-n-2", "ss-n-14", "ss_n_14", "styx", "termite", "rastrub", "urk-5", "silex");
 
                 if (isThermalContrastOnly)
                 {

@@ -1,5 +1,17 @@
 # SPEAR changelog
 
+## 0.34.2.0 — Fix IR Ballistic-Coast Hijack on `wp_ss-n-14b` & IR-Tagged ASW/LOAL Missiles (`Closes #79`)
+
+Backported onto the `release/default-0.9.3` (`0.28.0.0` feature baseline for Sea Power `default` `0.9.3-261116`) payload so both `default` and `[stable]` share the Issue #79 fix and payload version parity (`0.34.2.0`).
+
+- **Torpedo-delivery ASW IR stand-down** (`src/SPEAR.Seeker/State/SeekerStateManager.cs`, `Patches/PhysicalIrFlarePatch.cs`, `Patches/SeekerKinematicsPatch.cs`, `Patches/IrSunAndDircmPatch.cs`, `Patches/IrSeekerPropagationPatch.cs`, `Patches/PhysicalChaffPatch.cs`, `Patches/SeekerLifecycleAndUiPatch.cs`):
+  - Added `TorpedoDeliveryIrSeekerActivationPatch` (`SeekerBase.setActive` prefix) to suppress vanilla `Missile.Container_Launch`'s premature `IRSeeker.setActive(true)` on `< TerminalApproachDist` ASW torpedo-delivery shots (such as `wp_ss-n-14b` inside `17 nm`), preventing both the spurious `3%` seeker-reliability malfunction kill and vanilla's `CurrentTarget == null` moving-submarine guidance freeze while preserving `wp_ss-n-14b` ASuW mode and in-flight retargeting (`SetNewTarget`).
+  - Added `SeekerStateManager.IsTorpedoDeliveryShot(Missile)` (evaluating `_ap.IsTorpedoDeliveryShot(CurrentIntendedTargetObject)` so it covers the first `7.0 s` before `MaintainHeight` assigns `_usingSubmunition` and handles same-tick retargeting) and `StandDownIrSeekerForTorpedoDelivery` across all IR hooks (`PhysicalIrFlarePatch`, `IrSeekerFloatingWreckContactPatch`, `MissileEstimatedPositionCoastPatch`, `WeaponSeekerTargetLongLostPatch`, `IrSunAndDircmPatch`, `IrSeekerPropagationPatch`, `PhysicalChaffPatch` IR branches, and `SeekerStatusViewModelBadgePatch`).
+- **Pre-lock / mid-course / flare-burnout coast guard** (`src/SPEAR.Core/IrSeekerProfile.cs`, `IrSeekerPhysicsMath.cs`, `IrSeekerClassifier.cs`):
+  - Added `IrCoastMode` + `IrSeekerPhysicsMath.ResolveIrCoastMode(...)` so unacquired IR seekers (`!hadPriorIrLock && !wasDecoyCaptured && !isDircmBroken`) and missiles with active radio-command/datalink/wire mid-course guidance never latch `BallisticCoastActive` (protecting `wp_ss-n-14b` ASuW, `fr_mica-ir`, `knm_nsm_1a`, `knm_penguin_mk2`, `wp_ss-n-2c`, and VLS pitch-over in fog/rain/clutter).
+  - Tracked sticky `HadPriorIrLock` and `WasDecoyCaptured` on `IrMissileRecord` and stopped decoy hard-capture from wiping `Coast.HasPriorLock` on LOAL/INS missiles, keeping post-flare INS coast working for LOAL/INS missiles and ballistic coast working for pure LOBL IR AAMs (`AIM-9M`, `R-73`).
+  - Added `"ss_n_14"`, `"urk-5"`, and `"silex"` tokens to `IrSeekerClassifier`'s `ThermalContrastAsuw` rule and full ASW/dual-ASW catalog sweep tests in `tests/SPEAR.Seeker.Tests/Program.cs`.
+
 ## 0.28.0.0 — Dockable 4-Tab EW Drawer, Hybrid Console Layout & ELINT Track Integration
 
 - **Right-edge 4-tab dockable EW drawer (`EW · 3D · ELINT · ORBIT`)** (`EwDrawerShell.cs`, `EwDrawerState.cs`, `EwControlsView.cs`, `Ew3DProfileView.cs`, `EwElintView.cs`, `EwOrbitView.cs`):

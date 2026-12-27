@@ -1129,6 +1129,11 @@ namespace SPEAR.Seeker.Patches
             // Blind 3D INS coast (LOAL/INS) or straight-line ballistic coast (LOBL) for IR/IIR missiles.
             if (SeekerStateManager.IsIrSeekerMissile(__instance) && !SeekerPlugin.YieldIrHooks && DynamicIrMod.DynamicIrConfig.EnableDynamicIR)
             {
+                if (SeekerStateManager.IsTorpedoDeliveryShot(__instance))
+                {
+                    SeekerStateManager.StandDownIrSeekerForTorpedoDelivery(__instance);
+                    return;
+                }
                 if (SeekerStateManager.TryGetIrRecord(__instance.UniqueID, out var irRec) && !irRec.Profile.IsExcludedNonThermal)
                 {
                     if (irRec.Coast.IsCoasting && irRec.HasCoastPredictedGeoPos)
@@ -1378,6 +1383,7 @@ namespace SPEAR.Seeker.Patches
                 && rec.Coast.IsCoasting)
                 __result = false;
             else if (!SeekerPlugin.YieldIrHooks
+                && !SeekerStateManager.IsTorpedoDeliveryShot(missile)
                 && SeekerStateManager.TryGetIrRecord(missile.UniqueID, out var irRec)
                 && irRec.Profile.HasInsLoalMemory
                 && irRec.Coast.IsCoasting)

@@ -45,6 +45,9 @@ namespace SPEAR.Seeker.Patches
             if (missile._ap == null || missile._seeker == null || !missile._seeker.isActive())
                 return false;
 
+            if (SeekerStateManager.IsTorpedoDeliveryShot(missile))
+                return false;
+
             if (!SeekerStateManager.IsLoblAirIrMissile(missile._ap))
                 return false;
 
@@ -312,6 +315,12 @@ namespace SPEAR.Seeker.Patches
 
                 if (__instance._ap == null || __instance._seeker is not IRSeeker)
                     return true;
+
+                if (SeekerStateManager.IsTorpedoDeliveryShot(__instance))
+                {
+                    SeekerStateManager.StandDownIrSeekerForTorpedoDelivery(__instance);
+                    return true;
+                }
 
                 CoreIrSeekerProfile profile = SeekerStateManager.ResolveIrProfile(__instance._ap);
                 if (profile.IsExcludedNonThermal)

@@ -71,6 +71,13 @@ namespace SPEAR.Core
         DecoyCaptured = 2
     }
 
+    public enum IrCoastMode
+    {
+        None = 0,
+        InsCoast = 1,
+        BallisticCoast = 2
+    }
+
     public readonly struct IrSeekerProfile
     {
         public readonly IrSeekerGeneration Generation;

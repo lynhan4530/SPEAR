@@ -409,6 +409,8 @@ namespace SPEAR.Seeker.State
             internal double BallisticCoastStartTime = -1000.0;
             internal Vector3 BallisticCoastPosU;
             internal Vector3 BallisticCoastVelU;
+            internal bool HadPriorIrLock;
+            internal bool WasDecoyCaptured;
             internal bool UsingPassiveRfMode;
 
             internal void Reset(int uid, string ammoName, in IrSeekerProfile profile, float antiCmNorm)
@@ -457,6 +459,8 @@ namespace SPEAR.Seeker.State
                 BallisticCoastStartTime = -1000.0;
                 BallisticCoastPosU = Vector3.zero;
                 BallisticCoastVelU = Vector3.zero;
+                HadPriorIrLock = false;
+                WasDecoyCaptured = false;
                 UsingPassiveRfMode = false;
             }
         }
@@ -845,6 +849,72 @@ namespace SPEAR.Seeker.State
                 return false;
 
             return ap._guidanceType == AmmunitionParameters.GuidanceType.IRHoming;
+        }
+
+        internal static bool IsTorpedoDeliveryShot(Missile missile)
+        {
+            if (missile == null)
+                return false;
+
+            if (missile._ap != null)
+                return missile._ap.IsTorpedoDeliveryShot(missile.CurrentIntendedTargetObject);
+
+            return missile._usingSubmunition;
+        }
+
+        internal static bool HasActiveIrLauncherGuidance(Missile missile)
+        {
+            if (missile == null || missile.ConnectionLost.Value || missile.ConnectionLostForever.Value)
+                return false;
+
+            if (missile._onWire)
+                return true;
+
+            return missile._ap != null
+                && missile._ap._midCourseCorrection != null
+                && missile._ap._midCourseCorrection.AllowsLauncherGuidance;
+        }
+
+        internal static void StandDownIrSeekerForTorpedoDelivery(Missile missile, IRSeeker seeker = null)
+        {
+            if (missile == null)
+                return;
+
+            IRSeeker irSeeker = seeker ?? (missile._seeker as IRSeeker);
+            if (irSeeker != null)
+            {
+                if (irSeeker.IsOn != null && irSeeker.IsOn.Value)
+                    irSeeker.setActive(false);
+                irSeeker._strongestSensorEcho = null;
+                irSeeker._lockedOnTarget = null;
+                irSeeker._lockedOnCountermeasure = null;
+            }
+
+            if (_irRecords.TryGetValue(missile.UniqueID, out IrMissileRecord rec))
+            {
+                rec.Coast.CancelCoast(clearPriorLock: true);
+                rec.HasCoastFrozenGeoPos = false;
+                rec.HasCoastPredictedGeoPos = false;
+                rec.BallisticCoastActive = false;
+                rec.BallisticCoastStartTime = -1000.0;
+                rec.BallisticCoastPosU = Vector3.zero;
+                rec.BallisticCoastVelU = Vector3.zero;
+                rec.DecoyCaptured = false;
+                rec.LockedDecoyUid = 0;
+                rec.DecoyIsShip = false;
+                rec.LoggedDecoyCapture = false;
+                rec.CentroidActive = false;
+                rec.CentroidOffsetWorld = Vector3.zero;
+                rec.CentroidWeight = 0f;
+                rec.HadPriorIrLock = false;
+                rec.WasDecoyCaptured = false;
+                rec.IsChasingSun = false;
+                rec.SunLockProgress = 0f;
+                rec.IsDircmBroken = false;
+                rec.DircmProgress = 0f;
+                rec.GimbalLimited = false;
+                rec.OriginalTarget = null;
+            }
         }
 
         internal static bool IsIrSeekerMissile(Missile missile)

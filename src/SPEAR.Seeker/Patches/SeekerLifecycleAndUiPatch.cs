@@ -112,6 +112,9 @@ namespace SPEAR.Seeker.Patches
 
             if (SeekerStateManager.IsIrSeekerMissile(missile) && !SeekerPlugin.YieldIrHooks)
             {
+                if (SeekerStateManager.IsTorpedoDeliveryShot(missile))
+                    return;
+
                 IrSeekerProfile irProfile = SeekerStateManager.ResolveIrProfile(missile._ap);
                 if (irProfile.IsExcludedNonThermal)
                     return;

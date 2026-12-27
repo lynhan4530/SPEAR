@@ -482,6 +482,41 @@ namespace SPEAR.Core
             return Math.Clamp(clearRangeNM * weatherFactor, effectiveFloorNM, clearRangeNM);
         }
 
+        /// <summary>
+        /// Decides whether an IR/IIR missile with no live target echo should enter INS coast,
+        /// unguided LOBL ballistic coast, or stand down so mid-course / autopilot / torpedo-delivery
+        /// guidance keeps steering.
+        /// Never latches ballistic coast on a missile that has never acquired a real IR lock, been
+        /// decoy-captured, or been DIRCM-broken.
+        /// </summary>
+        public static IrCoastMode ResolveIrCoastMode(
+            bool isTorpedoDeliveryShot,
+            bool hasActiveLauncherGuidance,
+            bool hasInsLoalMemory,
+            bool hasPriorIrLock,
+            bool hadPriorIrLock,
+            bool wasDecoyCaptured,
+            bool isDircmBroken)
+        {
+            if (isTorpedoDeliveryShot)
+                return IrCoastMode.None;
+
+            // Active radio-command / datalink / wire guidance steers to the target until IR captures.
+            if (hasActiveLauncherGuidance && !isDircmBroken && !wasDecoyCaptured)
+                return IrCoastMode.None;
+
+            // LOAL/INS IR missiles coast on frozen target kinematics whenever they had a prior lock.
+            if (hasInsLoalMemory && hasPriorIrLock)
+                return IrCoastMode.InsCoast;
+
+            // Never latch ballistic coast before any real IR lock, decoy capture, or DIRCM break-lock.
+            // Prevents hijacking autonomous ASuW IR seekers (Penguin, P-15MT, SS-N-14B in fog) or VLS pitch-over.
+            if (!hadPriorIrLock && !wasDecoyCaptured && !isDircmBroken)
+                return IrCoastMode.None;
+
+            return IrCoastMode.BallisticCoast;
+        }
+
         private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
         private static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
     }

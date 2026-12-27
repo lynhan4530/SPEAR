@@ -38,6 +38,12 @@ namespace SPEAR.Seeker.Patches
                 if (SeekerPlugin.YieldIrHooks || !DynamicIrMod.DynamicIrConfig.EnableDynamicIR)
                     return true;
 
+                if (SeekerStateManager.IsTorpedoDeliveryShot(irMissile))
+                {
+                    __result = false;
+                    return false;
+                }
+
                 if (obj._type != ObjectBase.ObjectType.Chaff && obj._type != ObjectBase.ObjectType.Decoy)
                     return true;
 
@@ -144,6 +150,13 @@ namespace SPEAR.Seeker.Patches
             {
                 if (SeekerPlugin.YieldIrHooks || !DynamicIrMod.DynamicIrConfig.EnableDynamicIR)
                     return true;
+
+                if (SeekerStateManager.IsTorpedoDeliveryShot(irMissile))
+                {
+                    SeekerStateManager.StandDownIrSeekerForTorpedoDelivery(irMissile, __instance as IRSeeker);
+                    __result = false;
+                    return false;
+                }
 
                 if (__instance._lockedOnCountermeasure is not ChaffCloud irCloud)
                     return true;

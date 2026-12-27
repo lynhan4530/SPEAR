@@ -304,6 +304,12 @@ namespace SPEAR.Seeker.Patches
                 if (ammo == null)
                     return true;
 
+                if (ammo is Missile torpedoMissile && SeekerStateManager.IsTorpedoDeliveryShot(torpedoMissile))
+                {
+                    __result = false;
+                    return false;
+                }
+
                 CoreIrSeekerProfile profile = SeekerStateManager.ResolveIrProfile(__instance._ap);
                 if (profile.IsExcludedNonThermal)
                     return true;
