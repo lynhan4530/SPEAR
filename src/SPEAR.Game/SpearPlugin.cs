@@ -30,7 +30,7 @@ namespace SPEAR.Game
     public sealed partial class SpearPlugin : BaseUnityPlugin
     {
         internal const string Id = "com.spear.seapower";
-        internal const string Version = "0.34.2.0";
+        internal const string Version = "0.34.3.0";
 
         private static SpearPlugin? _instance;
         private SensorCatalog? _catalog;
@@ -123,6 +123,8 @@ namespace SPEAR.Game
                 RadarPlugin.InitializeCore, RadarPlugin.Shutdown);
             StartPillar(_seekerEnabled, "", "",
                 SeekerPlugin.InitializeCore, SeekerPlugin.Shutdown);
+            if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
+                EgBridge.WarnIfSeekerOrRadarConflict(Logger);
             if (!_gunsEnabled.Value)
             {
                 Logger.LogInfo("[Guns] Disabled. No hooks registered.");

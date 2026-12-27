@@ -29,6 +29,7 @@ namespace SPEAR.CEC
 
         private static bool _bound;
         private static bool _runtimeHooksApplied;
+        private static bool _egSeekerRadarConflictWarned;
         private static Type _runtimeType;
 
         private static AccessTools.FieldRef<bool> _activeFieldRef;
@@ -60,6 +61,47 @@ namespace SPEAR.CEC
         {
             AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
             _harmony = null;
+            _egSeekerRadarConflictWarned = false;
+        }
+
+        /// <summary>
+        /// Emits a single clear runtime warning if Anchor Chain's legacy <c>ExtendedGuidance</c>
+        /// submod is actively patching alongside SPEAR's built-in Radar/Seeker engine.
+        /// Safe to call from both <see cref="ApplyRuntimeHooks"/> (late dynamic load) and
+        /// <c>SpearPlugin</c> startup (after Radar/Seeker initialize).
+        /// </summary>
+        internal static void WarnIfSeekerOrRadarConflict(BepInEx.Logging.ManualLogSource fallbackLog = null)
+        {
+            if (_egSeekerRadarConflictWarned)
+                return;
+
+            if (!IsActive)
+                return;
+
+            EmitSeekerOrRadarConflictWarningIfNeeded(fallbackLog);
+        }
+
+        private static void EmitSeekerOrRadarConflictWarningIfNeeded(BepInEx.Logging.ManualLogSource fallbackLog = null)
+        {
+            if (_egSeekerRadarConflictWarned)
+                return;
+
+            bool radarActive = SPEAR.Radar.RadarPlugin.IsActive;
+            bool seekerActive = SPEAR.Seeker.SeekerPlugin.IsActive;
+            if (!radarActive && !seekerActive)
+                return;
+
+            var log = CecPlugin.Log ?? fallbackLog;
+            if (log == null)
+                return;
+
+            _egSeekerRadarConflictWarned = true;
+            log.LogWarning(
+                "[SPEAR] Active Anchor Chain submod 'ExtendedGuidance' (euromod.extended-guidance) detected alongside " +
+                "SPEAR's built-in Radar/Seeker/Aegis engine. SPEAR provides its own native Aegis CW time-sharing, radar, " +
+                "and seeker simulation and does not support ExtendedGuidance in Radar/Seeker; overlapping missile guidance " +
+                "hooks may cause SARH illumination stalls or misfires. Disable 'euromod.extended-guidance' in AC Pack " +
+                "(submods.ini) when running SPEAR.");
         }
 
         private static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args)
@@ -105,6 +147,11 @@ namespace SPEAR.CEC
                 if (active && !_runtimeHooksApplied)
                 {
                     ApplyRuntimeHooks();
+                }
+
+                if (active && !_egSeekerRadarConflictWarned)
+                {
+                    EmitSeekerOrRadarConflictWarningIfNeeded();
                 }
 
                 return active;

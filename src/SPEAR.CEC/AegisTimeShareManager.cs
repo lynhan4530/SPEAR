@@ -395,7 +395,10 @@ namespace SPEAR.CEC
         /// <summary>
         /// Prevents HandoffPatch from stealing a missile onto a consort ship while own-ship
         /// Aegis mid-course array or SPG-62 dish scheduling is actively managing it.
-        /// Yields immediately when no own-ship dish is operable or has LOS (NeedsConsortFallback).
+        /// Yields immediately when no own-ship dish is operable or has LOS (NeedsConsortFallback),
+        /// when the guiding radar is off/inoperable/destroyed or host is in EMCON, or when
+        /// guidance is lost forever; tolerates brief transient EW/chaff flickers up to
+        /// <see cref="AegisTimeShareMath.TransientLossHoldGraceSeconds"/> before yielding.
         /// </summary>
         internal static bool ShouldSuppressConsortHandoff(Missile missile)
         {
@@ -405,34 +408,39 @@ namespace SPEAR.CEC
             if (!_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
                 return false;
 
-            if (ms.NeedsConsortFallback)
-                return false;
-
             if (!_hosts.TryGetValue(ms.HostId, out HostState hostState) || hostState.Host == null || hostState.Host.IsDestroyed)
                 return false;
 
-            SensorSystemRadar array = hostState.MidCourseArray;
-            if (array == null || array.IsDestroyed || array.Inoperable.Value || !array.IsOn.Value)
-                return false;
-
-            if (missile._guidingRadarSystem == array && !missile.ConnectionLost.Value)
-                return true;
-
+            SensorSystemRadar current = missile._guidingRadarSystem;
+            bool guidingRadarHealthy = false;
             if (ms.Mode == AegisGuidanceMode.Illuminating || ms.Mode == AegisGuidanceMode.SlewingToTarget)
             {
-                SensorSystemRadar current = missile._guidingRadarSystem;
-                if (current != null
+                guidingRadarHealthy = current != null
                     && current._baseObject == hostState.Host
                     && !current.IsDestroyed
                     && !current.Inoperable.Value
-                    && current.IsOn.Value
-                    && !missile.ConnectionLost.Value)
-                {
-                    return true;
-                }
+                    && current.IsOn.Value;
+            }
+            else
+            {
+                SensorSystemRadar array = hostState.MidCourseArray;
+                guidingRadarHealthy = array != null
+                    && !array.IsDestroyed
+                    && !array.Inoperable.Value
+                    && array.IsOn.Value
+                    && current == array;
             }
 
-            return false;
+            bool hostInAirRadarEmcon = CecCapability.IsPlatformInAirRadarEmcon(hostState.Host);
+
+            return AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                guidingRadarHealthy,
+                hostInAirRadarEmcon,
+                ms.NeedsConsortFallback,
+                missile.ConnectionLost.Value,
+                missile.ConnectionLostForever.Value,
+                GameTime.missionElapsedTime,
+                missile._lostGuidanceTime);
         }
 
         internal static bool TryGetStatusLabel(Missile missile, out string label)

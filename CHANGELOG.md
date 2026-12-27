@@ -1,5 +1,21 @@
 # SPEAR changelog
 
+## 0.34.3.0 — Red Storm Arsenal Aegis Radar Coverage, Own-Ship CW Hold & `HandoffPatch` Finalizer Fix (`Refs #82`)
+
+- **Aegis radar catalog coverage** (`data/cec_tables/05_Radars.csv`, `tools/generate_cec_tables.py`, `src/SPEAR.CEC/CecDataTables.g.cs`):
+  - Added all 13 missing Red Storm Arsenal (`3413868677`) Aegis phased-array radars and fire-control computer nodes (`AN/SPY-1B`, `AN/SPY-1B(V)`, `AN/SPY-1B(BMD)`, `AN/SPY-1D`, `AN/SPY-1D(V)`, `AN/SPY-1D(BMD)`, `AN/SPY-6(V)1`, `AN/SPY-6(V)3`, `AN/SPY-3`, `AN/SPY-4`, `UYK-43`, `UYK-44`, `UYK-44B`) so RSA *Arleigh Burke* and *Ticonderoga* variants qualify for native `SPY-1`/`SPY-6` → `SPG-62` CW time-sharing.
+  - Fixed JMSDF *Kongo* `KG_R2_SPY1D` (`Tier 1`, `MFR: True`).
+- **Own-ship Aegis CW transient-loss hold** (`src/SPEAR.CEC/AegisTimeShareMath.cs`, `src/SPEAR.CEC/AegisTimeShareManager.cs`):
+  - Added `AegisTimeShareMath.ShouldHoldOwnShipGuidance(...)` (`TransientLossHoldGraceSeconds = 2.0 s`) so brief EW/chaff `ConnectionLost` flickers do not prematurely yank healthy own-ship Aegis engagements onto a consort ship's `SPG-62`, while still yielding immediately (`0 s` grace) when own-ship dishes are horizon-masked/unavailable (`NeedsConsortFallback`), damaged/off, in air-radar EMCON, or `ConnectionLostForever`.
+  - Allowed missiles already in terminal `SlewingToTarget` / `Illuminating` on an operable own-ship `SPG-62` to finish illumination even if the mid-course array is subsequently knocked out.
+- **`HandoffPatch` finalizer & null-safety hardening** (`src/SPEAR.CEC/Patches/HandoffPatch.cs`, `src/SPEAR.CEC/CecCapability.cs`):
+  - Guarded `OnUpdateEveryFrame_Finalizer` with `_frameAliasPending` so it no longer overwrites `_launchPlatform` on normal return after `OnUpdateEveryFrame_Postfix` reassigns a destroyed launcher.
+  - Added capped one-shot pre-rethrow diagnostic logging in `OnUpdateEveryFrame_Finalizer` (capturing the full inner stack trace before Harmony's finalizer rethrow erases it) and null-guarded `_associatedTargets`, `_associatedWeapons`, `_baseObject`, and `_mountObject` during handoff.
+- **Active `ExtendedGuidance` conflict warning** (`src/SPEAR.CEC/EgBridge.cs`, `src/SPEAR.Game/SpearPlugin.cs`):
+  - Emits a single clear runtime warning if Anchor Chain's `ExtendedGuidance` (`euromod.extended-guidance`) is actively patching alongside SPEAR's built-in Radar/Seeker/Aegis engine (silent when disabled in AC Pack `submods.ini`).
+- **Regression tests** (`tests/SPEAR.CEC.Tests/Program.cs`):
+  - Added `TestAegisRadarCatalogFullSweep` (full 570-radar catalog invariant sweep) and `TestAegisTransientLossHoldPolicy` (grace boundary, immediate failover, NaN/Infinity/clock-rewind, and `0 B` allocation checks).
+
 ## 0.34.2.0 — Fix IR Ballistic-Coast Hijack on `wp_ss-n-14b` & IR-Tagged ASW/LOAL Missiles (`Closes #79`)
 
 - **Torpedo-delivery ASW IR stand-down** (`src/SPEAR.Seeker/State/SeekerStateManager.cs`, `Patches/PhysicalIrFlarePatch.cs`, `Patches/SeekerKinematicsPatch.cs`, `Patches/IrSunAndDircmPatch.cs`, `Patches/IrSeekerPropagationPatch.cs`, `Patches/PhysicalChaffPatch.cs`, `Patches/SeekerLifecycleAndUiPatch.cs`):

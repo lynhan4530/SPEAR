@@ -46,7 +46,45 @@ namespace SPEAR.CEC
         public const float CommitFinalSeconds = 1.5f;
         public const float PreemptionMarginSeconds = 1.5f;
         public const float UnilluminatedCommitMissDistMeters = 275f;
+        public const float TransientLossHoldGraceSeconds = 2.0f;
         public const int MaxBitmaskDishes = 32;
+
+        /// <summary>
+        /// True while own-ship Aegis guidance (SPY-1/6/7 mid-course array or SPG-62 CW dish)
+        /// should keep ownership of a managed missile and suppress consort CEC handoff.
+        /// Yields immediately when the guiding radar is inoperable/off, the host is in air-radar
+        /// EMCON, no own-ship dish can illuminate (<paramref name="needsConsortFallback"/>), or
+        /// guidance is lost forever; holds across brief transient EW/chaff connection flickers up
+        /// to <see cref="TransientLossHoldGraceSeconds"/> so consorts do not prematurely steal
+        /// healthy own-ship engagements.
+        /// </summary>
+        public static bool ShouldHoldOwnShipGuidance(
+            bool guidingRadarHealthy,
+            bool hostInAirRadarEmcon,
+            bool needsConsortFallback,
+            bool connectionLost,
+            bool connectionLostForever,
+            double nowSeconds,
+            double lostGuidanceTimeSeconds)
+        {
+            if (!guidingRadarHealthy || hostInAirRadarEmcon || needsConsortFallback || connectionLostForever)
+                return false;
+
+            if (!connectionLost)
+                return true;
+
+            if (double.IsNaN(nowSeconds) || double.IsInfinity(nowSeconds)
+                || double.IsNaN(lostGuidanceTimeSeconds) || double.IsInfinity(lostGuidanceTimeSeconds))
+            {
+                return false;
+            }
+
+            double elapsedLoss = nowSeconds - lostGuidanceTimeSeconds;
+            if (elapsedLoss < 0.0)
+                return false;
+
+            return elapsedLoss < TransientLossHoldGraceSeconds;
+        }
 
         /// <summary>
         /// True when a SARH missile still lacks settled X-band CW illumination inside the

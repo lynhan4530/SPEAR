@@ -106,6 +106,8 @@ namespace CecMod.Tests
             Run("VanillaPlatformDatalinkAccuracy", TestVanillaPlatformDatalinkAccuracy);
             Run("RadarRoleAltitudeAndHandoffPriority", TestRadarRoleAltitudeAndHandoffPriority);
             Run("AegisTimeShareKinematicsAndScheduling", TestAegisTimeShareKinematicsAndScheduling);
+            Run("AegisRadarCatalogFullSweep", TestAegisRadarCatalogFullSweep);
+            Run("AegisTransientLossHoldPolicy", TestAegisTransientLossHoldPolicy);
             Run("LookupFastPathPerformance", TestLookupFastPathPerformance);
 
             Console.WriteLine();
@@ -1228,6 +1230,149 @@ RequiredSarhFamily = TaiwanSkyBow
                 AegisTimeShareMath.AssignDishes(2, jobs, 2, dishes, slew, sorted, holder, locked, assigned, dishOut);
             }
             AssertEqual(0L, GC.GetAllocatedBytesForCurrentThread() - allocBefore, "AegisTimeShareMath.AssignDishes zero allocations");
+        }
+
+        private static void TestAegisRadarCatalogFullSweep()
+        {
+            string[] rsaAegisSbandArrays =
+            {
+                "AN/SPY-1B", "AN/SPY-1B(V)", "AN/SPY-1B(BMD)",
+                "AN/SPY-1D", "AN/SPY-1D(V)", "AN/SPY-1D(BMD)",
+                "AN/SPY-6(V)1", "AN/SPY-6(V)3", "AN/SPY-4", "KG_R2_SPY1D"
+            };
+            foreach (string id in rsaAegisSbandArrays)
+            {
+                Assert(CecDataTables.Radars.TryGetValue(id, out RadarProfile r), $"Missing Aegis array '{id}'");
+                AssertEqual(true, r.IsMfr, $"{id}.IsMfr");
+                AssertEqual(CecTier.Tier1, r.CecTier, $"{id}.CecTier");
+                AssertEqual(false, r.IsSyntheticDatalink, $"{id}.IsSyntheticDatalink");
+                AssertEqual(false, r.IsPureCwIlluminator, $"{id}.IsPureCwIlluminator");
+                AssertEqual(SarhIllumFamily.None, r.SarhIllumFamily, $"{id}.SarhIllumFamily");
+            }
+
+            Assert(CecDataTables.Radars.TryGetValue("AN/SPY-3", out RadarProfile spy3), "Missing AN/SPY-3");
+            AssertEqual(true, spy3.IsMfr, "AN/SPY-3.IsMfr");
+            AssertEqual(CecTier.Tier1, spy3.CecTier, "AN/SPY-3.CecTier");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, spy3.SarhIllumFamily, "AN/SPY-3.SarhIllumFamily");
+            AssertEqual(false, spy3.IsSyntheticDatalink, "AN/SPY-3.IsSyntheticDatalink");
+            AssertEqual(false, spy3.IsPureCwIlluminator, "AN/SPY-3.IsPureCwIlluminator");
+
+            foreach (string id in new[] { "UYK-43", "UYK-44", "UYK-44B" })
+            {
+                Assert(CecDataTables.Radars.TryGetValue(id, out RadarProfile uyk), $"Missing synthetic node '{id}'");
+                AssertEqual(true, uyk.IsSyntheticDatalink, $"{id}.IsSyntheticDatalink");
+                AssertEqual(false, uyk.IsMfr, $"{id}.IsMfr");
+                AssertEqual(false, uyk.IsPureCwIlluminator, $"{id}.IsPureCwIlluminator");
+            }
+
+            // Full-catalog invariant sweep across every generated radar entry.
+            int spyCount = 0;
+            int uykAegisSynthCount = 0;
+            int spg62Count = 0;
+            foreach (var kv in CecDataTables.Radars)
+            {
+                string key = kv.Key;
+                RadarProfile prof = kv.Value;
+
+                if (key.IndexOf("SPY-1", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-3", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-4", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-5", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-6", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-7", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY1D", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    spyCount++;
+                    AssertEqual(true, prof.IsMfr, $"Catalog SPY radar '{key}' must be MFR");
+                    AssertEqual(false, prof.IsSyntheticDatalink, $"Catalog SPY radar '{key}' must not be synthetic");
+                    AssertEqual(false, prof.IsPureCwIlluminator, $"Catalog SPY radar '{key}' must not be pure CW");
+                }
+
+                if (key.IndexOf("UYK-", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("AEGIS_", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    uykAegisSynthCount++;
+                    AssertEqual(true, prof.IsSyntheticDatalink, $"Catalog UYK/AEGIS node '{key}' must be synthetic");
+                    AssertEqual(false, prof.IsMfr, $"Catalog UYK/AEGIS node '{key}' must not be MFR");
+                    AssertEqual(false, prof.IsPureCwIlluminator, $"Catalog UYK/AEGIS node '{key}' must not be pure CW");
+                }
+
+                if (key.IndexOf("SPG-62", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    spg62Count++;
+                    AssertEqual(true, prof.IsPureCwIlluminator, $"Catalog SPG-62 '{key}' must be pure CW");
+                    AssertEqual(SarhIllumFamily.UsNatoXBandCw, prof.SarhIllumFamily, $"Catalog SPG-62 '{key}' family");
+                    AssertEqual(false, prof.IsMfr, $"Catalog SPG-62 '{key}' must not be MFR");
+                }
+            }
+
+            Assert(spyCount >= 30, $"Expected >= 30 SPY catalog entries swept, got {spyCount}");
+            Assert(uykAegisSynthCount >= 9, $"Expected >= 9 UYK/AEGIS synthetic entries swept, got {uykAegisSynthCount}");
+            Assert(spg62Count >= 2, $"Expected >= 2 SPG-62 entries swept, got {spg62Count}");
+        }
+
+        private static void TestAegisTransientLossHoldPolicy()
+        {
+            // Healthy own-ship guidance holds ownership.
+            AssertEqual(true, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                guidingRadarHealthy: true, hostInAirRadarEmcon: false, needsConsortFallback: false,
+                connectionLost: false, connectionLostForever: false, nowSeconds: 100.0, lostGuidanceTimeSeconds: 100.0),
+                "Healthy own-ship holds");
+
+            // Transient EW/chaff flicker holds inside TransientLossHoldGraceSeconds.
+            AssertEqual(true, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, connectionLost: true, false, nowSeconds: 100.0, lostGuidanceTimeSeconds: 100.0),
+                "0s transient loss holds");
+            AssertEqual(true, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, connectionLost: true, false, nowSeconds: 101.999, lostGuidanceTimeSeconds: 100.0),
+                "1.999s transient loss holds");
+
+            // Sustained loss at or past grace yields immediately to consort rescue.
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, connectionLost: true, false, nowSeconds: 102.0, lostGuidanceTimeSeconds: 100.0),
+                "2.0s exact boundary yields");
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, connectionLost: true, false, nowSeconds: 105.0, lostGuidanceTimeSeconds: 100.0),
+                "5.0s sustained loss yields");
+
+            // Immediate 0s yield on dead/off radar, EMCON, horizon-masked fallback, or ConnectionLostForever.
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                guidingRadarHealthy: false, false, false, false, false, 100.0, 100.0),
+                "Unhealthy guiding radar yields immediately");
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, hostInAirRadarEmcon: true, false, false, false, 100.0, 100.0),
+                "Air-radar EMCON yields immediately");
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, needsConsortFallback: true, false, false, 100.0, 100.0),
+                "NeedsConsortFallback yields immediately");
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, true, connectionLostForever: true, 100.0, 100.0),
+                "ConnectionLostForever yields immediately");
+
+            // NaN / Infinity / clock-rewind guards yield rather than locking out failover.
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, true, false, double.NaN, 100.0),
+                "NaN now yields");
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, true, false, 100.0, double.NaN),
+                "NaN lostGuidanceTime yields");
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, true, false, double.PositiveInfinity, 100.0),
+                "Infinity now yields");
+            AssertEqual(false, AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                true, false, false, true, false, 99.0, 100.0),
+                "Clock rewind yields");
+
+            // Zero-GC steady state check.
+            long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            bool acc = false;
+            for (int i = 0; i < 10000; i++)
+            {
+                acc ^= AegisTimeShareMath.ShouldHoldOwnShipGuidance(
+                    true, false, false, (i & 1) == 0, false, 100.5, 100.0);
+            }
+            AssertEqual(0L, GC.GetAllocatedBytesForCurrentThread() - allocBefore, "ShouldHoldOwnShipGuidance zero allocations");
+            Assert(acc || !acc, "Use accumulator");
         }
 
         private static void TestLookupFastPathPerformance()
