@@ -35,7 +35,10 @@ namespace SPEAR.CEC.Patches
         internal static bool IsCheckingRadioConnection { get; private set; }
 
         private static readonly Dictionary<int, double> _lastAttemptByMissile = new Dictionary<int, double>();
+        private static readonly HashSet<int> _loggedFrameExceptionMissiles = new HashSet<int>();
+        private const int MaxLoggedFrameExceptions = 32;
         private static double _lastPruneTime;
+        private static bool _frameAliasPending;
 
         private static double _lastBatchFixedTime = double.NaN;
         private static readonly List<(Missile Missile, ObjectBase OriginalLauncher)> _fixedUpdateAliases =
@@ -166,6 +169,7 @@ namespace SPEAR.CEC.Patches
         private static void OnUpdateEveryFrame_Prefix(Missile __instance, out ObjectBase __state)
         {
             __state = __instance != null ? __instance._launchPlatform : null;
+            _frameAliasPending = false;
             IsCheckingRadioConnection = true;
 
             try
@@ -181,6 +185,7 @@ namespace SPEAR.CEC.Patches
                     && !ShouldSkipLaunchPlatformAlias(__instance, guiderRadar))
                 {
                     __instance._launchPlatform = guiderPlatform;
+                    _frameAliasPending = true;
                 }
             }
             catch (Exception ex)
@@ -202,13 +207,14 @@ namespace SPEAR.CEC.Patches
         [HarmonyPostfix]
         private static void OnUpdateEveryFrame_Postfix(Missile __instance, ObjectBase __state)
         {
-            if (__instance != null)
+            if (_frameAliasPending && __instance != null)
             {
                 if (__state != null && !__state.IsDestroyed)
                     __instance._launchPlatform = __state;
                 else if (__instance._guidingRadarSystem?._baseObject != null && !__instance._guidingRadarSystem._baseObject.IsDestroyed)
                     __instance._launchPlatform = __instance._guidingRadarSystem._baseObject;
             }
+            _frameAliasPending = false;
             IsCheckingRadioConnection = false;
 
             try
@@ -357,12 +363,12 @@ namespace SPEAR.CEC.Patches
                     CecCapability.ForceEnableRadarSynchronous(newRadar);
                 }
 
-                if (!newRadar._associatedTargets.Contains(target))
+                if (newRadar._associatedTargets != null && !newRadar._associatedTargets.Contains(target))
                 {
                     newRadar.setTargetObject(target);
                     newRadar._associatedTargets.Add(target);
                 }
-                if (!newRadar._associatedWeapons.Contains(__instance))
+                if (newRadar._associatedWeapons != null && !newRadar._associatedWeapons.Contains(__instance))
                 {
                     newRadar._associatedWeapons.Add(__instance);
                 }
@@ -394,15 +400,16 @@ namespace SPEAR.CEC.Patches
                     return;
                 }
 
-                if (launcher == null || launcher.IsDestroyed)
+                if ((launcher == null || launcher.IsDestroyed) && newRadar._baseObject != null && !newRadar._baseObject.IsDestroyed)
                 {
                     __instance._launchPlatform = newRadar._baseObject;
                 }
 
+                string newOwner = newRadar._baseObject?.getName() ?? "<none>";
                 string reasonTag = requireIllum ? "Terminal-Illum Handoff" : "Handoff";
                 CecPlugin.Log.LogInfo(
                     $"[CEC] {reasonTag}: missile '{__instance.getObjectIniName()}' (#{id}) re-linked from " +
-                    $"'{oldOwner}' ({oldRadarName}) -> '{newRadar._baseObject.getName()}' ({newRadar._systemName}).");
+                    $"'{oldOwner}' ({oldRadarName}) -> '{newOwner}' ({newRadar._systemName}).");
             }
             catch (Exception ex)
             {
@@ -443,10 +450,44 @@ namespace SPEAR.CEC.Patches
         [HarmonyFinalizer]
         private static Exception OnUpdateEveryFrame_Finalizer(Missile __instance, ObjectBase __state, Exception __exception)
         {
-            if (__instance != null)
-                __instance._launchPlatform = __state;
+            if (_frameAliasPending && __instance != null)
+            {
+                if (__state != null && !__state.IsDestroyed)
+                    __instance._launchPlatform = __state;
+                else if (__instance._guidingRadarSystem?._baseObject != null && !__instance._guidingRadarSystem._baseObject.IsDestroyed)
+                    __instance._launchPlatform = __instance._guidingRadarSystem._baseObject;
+            }
+            _frameAliasPending = false;
             IsCheckingRadioConnection = false;
+
+            if (__exception != null)
+            {
+                LogOnUpdateEveryFrameExceptionOnce(__instance, __exception);
+            }
             return __exception;
+        }
+
+        private static void LogOnUpdateEveryFrameExceptionOnce(Missile missile, Exception ex)
+        {
+            int key = missile != null ? missile.UniqueID : -1;
+            if (_loggedFrameExceptionMissiles.Count >= MaxLoggedFrameExceptions || !_loggedFrameExceptionMissiles.Add(key))
+                return;
+
+            try
+            {
+                string ini = missile != null ? (missile._ap?._ammunitionFileName ?? missile.getObjectIniName() ?? "<unknown>") : "<null>";
+                string launcher = missile?._launchPlatform != null ? missile._launchPlatform.getName() : "<null>";
+                string radar = missile?._guidingRadarSystem != null ? missile._guidingRadarSystem._systemName : "<null>";
+                string radarHost = missile?._guidingRadarSystem?._baseObject != null ? missile._guidingRadarSystem._baseObject.getName() : "<null>";
+                string target = missile?.CurrentIntendedTargetObject != null ? missile.CurrentIntendedTargetObject.getName() : "<null>";
+                CecPlugin.Log.LogError(
+                    $"[CEC] Missile.OnUpdateEveryFrame exception captured before Harmony rethrow " +
+                    $"(missile='{ini}' #{key}, launcher='{launcher}', radar='{radar}' on '{radarHost}', target='{target}'): {ex}");
+            }
+            catch
+            {
+                // Never throw from a finalizer diagnostic path.
+            }
         }
 
         /// <summary>

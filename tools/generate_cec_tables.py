@@ -44,6 +44,7 @@ SYNTHETIC_KNOWN = {
     "SYR-1", "SYR-1_NTU", "SYS-1", "SYS-2", "SPW-2",
     "eu_AEGIS_BL5", "eu_AEGIS_BL9", "eu_AEGIS_BL10",
     "eu_2T_Datalink", "eu_UYK-43", "eu_UYK-44", "eu_UYK-44B",
+    "UYK-43", "UYK-44", "UYK-44B",
     "eu_tacticalpcgen1", "eu_tacticalpcgen2", "eu_tacticalpcgen3",
     "eu_JUWL", "eu_aster_datalink",
     "eu_EMPAR_2", "eu_KRONOS_guidance", "eu_MFRA_guidance", "eu_SAMPSON_guidance", "EMPAR_2", "eu_ELM-2248_guidance",

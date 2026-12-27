@@ -1574,6 +1574,9 @@ namespace SPEAR.CEC
                     if (!CanPerformMidCourseHandoff(missile, r))
                         continue;
 
+                    if (r._mountObject == null)
+                        continue;
+
                     var rProf = GetRadarProfile(r);
                     int priority = GetHandoffRadarPriority(
                         r._type,

@@ -1,5 +1,13 @@
 # SPEAR changelog
 
+## 0.34.3.0 — Red Storm Arsenal Aegis Radar Coverage, `HandoffPatch` Finalizer Fix & EG Conflict Warning (`Refs #82`)
+
+Backported onto `release/default-0.9.3` (Sea Power `default` `0.9.3-261116`) for payload version parity (`0.34.3.0`). Note: own-ship Aegis CW transient-loss hold (`AegisTimeShareManager`) is `[stable]`-only.
+
+- **Aegis radar catalog coverage** (`data/cec_tables/05_Radars.csv`, `tools/generate_cec_tables.py`, `src/SPEAR.CEC/CecDataTables.g.cs`): Added all 13 missing Red Storm Arsenal (`3413868677`) Aegis radars & synthetic fire-control nodes (`AN/SPY-1B/1B(V)/1B(BMD)/1D/1D(V)/1D(BMD)/6(V)1/6(V)3/3/4`, `UYK-43/44/44B`) and fixed `KG_R2_SPY1D` (`Tier 1`, `MFR: True`).
+- **`HandoffPatch` finalizer & null-safety hardening** (`src/SPEAR.CEC/Patches/HandoffPatch.cs`, `src/SPEAR.CEC/CecCapability.cs`): Guarded `OnUpdateEveryFrame_Finalizer` with `_frameAliasPending` so it no longer overwrites `_launchPlatform` on normal return, added capped one-shot pre-rethrow exception diagnostics, and null-guarded `_associatedTargets`, `_associatedWeapons`, `_baseObject`, and `_mountObject` during handoff.
+- **Active `ExtendedGuidance` conflict warning** (`src/SPEAR.CEC/EgBridge.cs`, `src/SPEAR.Game/SpearPlugin.cs`): Emits a single clear runtime warning if `euromod.extended-guidance` is actively patching alongside SPEAR's built-in Radar/Seeker engine.
+
 ## 0.34.2.0 — Fix IR Ballistic-Coast Hijack on `wp_ss-n-14b` & IR-Tagged ASW/LOAL Missiles (`Closes #79`)
 
 Backported onto the `release/default-0.9.3` (`0.28.0.0` feature baseline for Sea Power `default` `0.9.3-261116`) payload so both `default` and `[stable]` share the Issue #79 fix and payload version parity (`0.34.2.0`).

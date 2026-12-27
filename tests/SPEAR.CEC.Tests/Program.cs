@@ -105,6 +105,7 @@ namespace CecMod.Tests
             Run("MidEraAndModernShipTierAudit", TestMidEraAndModernShipTierAudit);
             Run("VanillaPlatformDatalinkAccuracy", TestVanillaPlatformDatalinkAccuracy);
             Run("RadarRoleAltitudeAndHandoffPriority", TestRadarRoleAltitudeAndHandoffPriority);
+            Run("AegisRadarCatalogFullSweep", TestAegisRadarCatalogFullSweep);
             Run("LookupFastPathPerformance", TestLookupFastPathPerformance);
 
             Console.WriteLine();
@@ -1070,6 +1071,84 @@ RequiredSarhFamily = TaiwanSkyBow
             AssertEqual(false, CecDataTables.Radars["AN/APG-79(V)"].IsMfr, "AN/APG-79(V) IsMfr");
             AssertEqual(false, CecDataTables.Radars["SPS-49"].IsMfr, "SPS-49 IsMfr");
             AssertEqual(false, CecDataTables.Radars.ContainsKey("SPS-55"), "SPS-55 not elevated in CEC table");
+        }
+
+        private static void TestAegisRadarCatalogFullSweep()
+        {
+            string[] rsaAegisSbandArrays =
+            {
+                "AN/SPY-1B", "AN/SPY-1B(V)", "AN/SPY-1B(BMD)",
+                "AN/SPY-1D", "AN/SPY-1D(V)", "AN/SPY-1D(BMD)",
+                "AN/SPY-6(V)1", "AN/SPY-6(V)3", "AN/SPY-4", "KG_R2_SPY1D"
+            };
+            foreach (string id in rsaAegisSbandArrays)
+            {
+                Assert(CecDataTables.Radars.TryGetValue(id, out RadarProfile r), $"Missing Aegis array '{id}'");
+                AssertEqual(true, r.IsMfr, $"{id}.IsMfr");
+                AssertEqual(CecTier.Tier1, r.CecTier, $"{id}.CecTier");
+                AssertEqual(false, r.IsSyntheticDatalink, $"{id}.IsSyntheticDatalink");
+                AssertEqual(false, r.IsPureCwIlluminator, $"{id}.IsPureCwIlluminator");
+                AssertEqual(SarhIllumFamily.None, r.SarhIllumFamily, $"{id}.SarhIllumFamily");
+            }
+
+            Assert(CecDataTables.Radars.TryGetValue("AN/SPY-3", out RadarProfile spy3), "Missing AN/SPY-3");
+            AssertEqual(true, spy3.IsMfr, "AN/SPY-3.IsMfr");
+            AssertEqual(CecTier.Tier1, spy3.CecTier, "AN/SPY-3.CecTier");
+            AssertEqual(SarhIllumFamily.UsNatoXBandCw, spy3.SarhIllumFamily, "AN/SPY-3.SarhIllumFamily");
+            AssertEqual(false, spy3.IsSyntheticDatalink, "AN/SPY-3.IsSyntheticDatalink");
+            AssertEqual(false, spy3.IsPureCwIlluminator, "AN/SPY-3.IsPureCwIlluminator");
+
+            foreach (string id in new[] { "UYK-43", "UYK-44", "UYK-44B" })
+            {
+                Assert(CecDataTables.Radars.TryGetValue(id, out RadarProfile uyk), $"Missing synthetic node '{id}'");
+                AssertEqual(true, uyk.IsSyntheticDatalink, $"{id}.IsSyntheticDatalink");
+                AssertEqual(false, uyk.IsMfr, $"{id}.IsMfr");
+                AssertEqual(false, uyk.IsPureCwIlluminator, $"{id}.IsPureCwIlluminator");
+            }
+
+            int spyCount = 0;
+            int uykAegisSynthCount = 0;
+            int spg62Count = 0;
+            foreach (var kv in CecDataTables.Radars)
+            {
+                string key = kv.Key;
+                RadarProfile prof = kv.Value;
+
+                if (key.IndexOf("SPY-1", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-3", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-4", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-5", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-6", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY-7", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("SPY1D", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    spyCount++;
+                    AssertEqual(true, prof.IsMfr, $"Catalog SPY radar '{key}' must be MFR");
+                    AssertEqual(false, prof.IsSyntheticDatalink, $"Catalog SPY radar '{key}' must not be synthetic");
+                    AssertEqual(false, prof.IsPureCwIlluminator, $"Catalog SPY radar '{key}' must not be pure CW");
+                }
+
+                if (key.IndexOf("UYK-", StringComparison.OrdinalIgnoreCase) >= 0
+                    || key.IndexOf("AEGIS_", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    uykAegisSynthCount++;
+                    AssertEqual(true, prof.IsSyntheticDatalink, $"Catalog UYK/AEGIS node '{key}' must be synthetic");
+                    AssertEqual(false, prof.IsMfr, $"Catalog UYK/AEGIS node '{key}' must not be MFR");
+                    AssertEqual(false, prof.IsPureCwIlluminator, $"Catalog UYK/AEGIS node '{key}' must not be pure CW");
+                }
+
+                if (key.IndexOf("SPG-62", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    spg62Count++;
+                    AssertEqual(true, prof.IsPureCwIlluminator, $"Catalog SPG-62 '{key}' must be pure CW");
+                    AssertEqual(SarhIllumFamily.UsNatoXBandCw, prof.SarhIllumFamily, $"Catalog SPG-62 '{key}' family");
+                    AssertEqual(false, prof.IsMfr, $"Catalog SPG-62 '{key}' must not be MFR");
+                }
+            }
+
+            Assert(spyCount >= 30, $"Expected >= 30 SPY catalog entries swept, got {spyCount}");
+            Assert(uykAegisSynthCount >= 9, $"Expected >= 9 UYK/AEGIS synthetic entries swept, got {uykAegisSynthCount}");
+            Assert(spg62Count >= 2, $"Expected >= 2 SPG-62 entries swept, got {spg62Count}");
         }
 
         private static void TestLookupFastPathPerformance()
