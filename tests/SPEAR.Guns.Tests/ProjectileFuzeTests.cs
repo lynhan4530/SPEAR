@@ -298,5 +298,139 @@ internal static partial class Program
             Check(buf.CopyRecent(snap) == ProjectileTelemetryBuffer.DefaultCapacity, "U18 telemetry ring full");
             Console.WriteLine($"ProjectileFuzeModel + ProjectileTelemetryBuffer, 10,000 cycles: {alloc} B");
         }
+
+        // W01: Full 57 stock Type=Projectile catalog sweep across 1x (60Hz), 30Hz, and 20x TC
+        {
+            var stockCatalog = new (string Name, FuzeModeKind Mode, float ProxM, float GateS, float MvMs)[]
+            {
+                ("fin_cal_100mm_d10_tk", FuzeModeKind.Impact, 0f, -1f, 880f),
+                ("firedecal_testing", FuzeModeKind.Impact, 0f, -1f, 823f),
+                ("fr_cal_100mm", FuzeModeKind.GatedProximity, 3f, 0.25f, 860f),
+                ("fr_cal_30mm", FuzeModeKind.Impact, 0f, -1f, 815f),
+                ("it_cal_40mm_apfsds", FuzeModeKind.Impact, 0f, -1f, 1350f),
+                ("it_cal_40mm_pfhe", FuzeModeKind.GatedProximity, 1f, 1.0f, 1025f),
+                ("nv_cal_100mm", FuzeModeKind.Proximity, 15f, -1f, 880f),
+                ("nv_cal_40mm", FuzeModeKind.Impact, 0f, -1f, 860f),
+                ("nv_cal_57mm", FuzeModeKind.Timed, 0.5f, 0.02f, 1020f),
+                ("plan_cal_130mm", FuzeModeKind.GatedProximity, 1f, 0.2f, 950f),
+                ("plan_cal_85mm_lt", FuzeModeKind.Impact, 0f, -1f, 792f),
+                ("rn_cal_113mm", FuzeModeKind.GatedProximity, 2f, 0.25f, 746f),
+                ("rn_cal_114mm", FuzeModeKind.GatedProximity, 3f, 0.25f, 869f),
+                ("rn_cal_30mm", FuzeModeKind.Impact, 0f, -1f, 795f),
+                ("rn_cal_30mm_gcm", FuzeModeKind.Impact, 0f, -1f, 1080f),
+                ("swe_cal_120mm_ersta", FuzeModeKind.Impact, 0f, -1f, 880f),
+                ("usn_cal_05in", FuzeModeKind.Impact, 0f, -1f, 920f),
+                ("usn_cal_105mm", FuzeModeKind.Impact, 0f, -1f, 1500f),
+                ("usn_cal_105mm_howitzer", FuzeModeKind.Impact, 0f, -1f, 416f),
+                ("usn_cal_127mm", FuzeModeKind.GatedProximity, 3f, 0.25f, 808f),
+                ("usn_cal_152mm", FuzeModeKind.Impact, 0f, -1f, 812f),
+                ("usn_cal_155mm", FuzeModeKind.Impact, 0f, -1f, 684f),
+                ("usn_cal_203mm", FuzeModeKind.Impact, 0f, -1f, 684f),
+                ("usn_cal_203mm_clgp", FuzeModeKind.Impact, 0f, -1f, 950f),
+                ("usn_cal_203mm_rap", FuzeModeKind.GatedProximity, 4f, 0.25f, 900f),
+                ("usn_cal_20mm", FuzeModeKind.Impact, 0f, -1f, 1112f),
+                ("usn_cal_20mm_apds", FuzeModeKind.Impact, 0f, -1f, 1113f),
+                ("usn_cal_25mm_m2", FuzeModeKind.Impact, 0f, -1f, 900f),
+                ("usn_cal_35mm", FuzeModeKind.Timed, 0f, 0.02f, 1175f),
+                ("usn_cal_3in50", FuzeModeKind.GatedProximity, 2f, 0.25f, 823f),
+                ("usn_cal_406mm", FuzeModeKind.Impact, 0f, -1f, 820f),
+                ("usn_cal_406mm_ap", FuzeModeKind.Impact, 0f, -1f, 755f),
+                ("usn_cal_406mm_icm", FuzeModeKind.Impact, 0f, -1f, 820f),
+                ("usn_cal_40mm", FuzeModeKind.Timed, 0f, 0.02f, 860f),
+                ("usn_cal_5in25", FuzeModeKind.Timed, 1f, 0.02f, 640f),
+                ("usn_cal_5in38", FuzeModeKind.GatedProximity, 1f, 0.25f, 762f),
+                ("usn_cal_75mm", FuzeModeKind.Proximity, 10f, -1f, 854f),
+                ("usn_cal_76mm", FuzeModeKind.GatedProximity, 2f, 0.2f, 915f),
+                ("wp_152mm_2a33", FuzeModeKind.Impact, 0f, -1f, 655f),
+                ("wp_cal_05in", FuzeModeKind.Impact, 0f, -1f, 850f),
+                ("wp_cal_100mm", FuzeModeKind.GatedProximity, 2f, 0.25f, 880f),
+                ("wp_cal_100mm_cm5", FuzeModeKind.Timed, 3f, 0.02f, 1000f),
+                ("wp_cal_100mm_d10", FuzeModeKind.Impact, 0f, -1f, 900f),
+                ("wp_cal_125mm", FuzeModeKind.Impact, 0f, -1f, 1800f),
+                ("wp_cal_130mm", FuzeModeKind.GatedProximity, 2f, 0.3f, 850f),
+                ("wp_cal_130mm_ss", FuzeModeKind.Impact, 0f, -1f, 850f),
+                ("wp_cal_14mm", FuzeModeKind.Impact, 0f, -1f, 800f),
+                ("wp_cal_152mm", FuzeModeKind.Impact, 0f, -1f, 800f),
+                ("wp_cal_23mm", FuzeModeKind.Impact, 0f, -1f, 700f),
+                ("wp_cal_25mm", FuzeModeKind.Impact, 0f, -1f, 900f),
+                ("wp_cal_30mm", FuzeModeKind.Impact, 0f, -1f, 900f),
+                ("wp_cal_30mm_ak230", FuzeModeKind.Impact, 0f, -1f, 1050f),
+                ("wp_cal_37mm", FuzeModeKind.Impact, 0f, -1f, 800f),
+                ("wp_cal_57mm", FuzeModeKind.Timed, 0f, 0.02f, 1020f),
+                ("wp_cal_57mm_zsu", FuzeModeKind.Proximity, 10f, -1f, 1000f),
+                ("wp_cal_76mm", FuzeModeKind.GatedProximity, 1f, 0.2f, 915f),
+                ("wp_cal_76mm_d56", FuzeModeKind.Impact, 0f, -1f, 680f)
+            };
+            Check(stockCatalog.Length == 57, "W01 all 57 stock projectiles present");
+            foreach (var entry in stockCatalog)
+            {
+                float proxU = entry.ProxM * ProjectileFuzeModel.UnityPerMeter;
+                bool isAir = entry.Mode != FuzeModeKind.Impact;
+                foreach (float dt in new[] { 0.0166667f, 0.0333333f, 0.0666667f })
+                {
+                    float stepLen = entry.MvMs * ProjectileFuzeModel.UnityPerMeter * dt;
+                    var plan = ProjectileFuzeModel.PlanFlightSweep(
+                        entry.Mode, isAir, gateActive: isAir, aimJustReached: entry.Mode == FuzeModeKind.GatedProximity,
+                        stepLen, dt, elapsedS: 4.01f, toTargetTime: 4.0, fuzeTimingError: 0f, fuzeProximityDistanceUnity: proxU);
+                    Check(plan.BackMarginUnity > 0f && !float.IsNaN(plan.BackMarginUnity), $"W01 backMargin {entry.Name}");
+                    Check(plan.MaxDistanceUnity > 0f && !float.IsNaN(plan.MaxDistanceUnity), $"W01 maxDist {entry.Name}");
+
+                    if (entry.Mode == FuzeModeKind.Timed)
+                    {
+                        if (entry.ProxM <= 0f)
+                            Check(!plan.UseSphereCast, $"W01 contact-timed no spherecast {entry.Name}");
+                        else
+                            Check(plan.UseSphereCast && plan.MaxDistanceUnity < 0.25f, $"W01 burst-timed bounded {entry.Name}");
+                    }
+                    else if (entry.Mode == FuzeModeKind.GatedProximity)
+                    {
+                        NearF(plan.MaxDistanceUnity, plan.BackMarginUnity + stepLen, 1e-4f, $"W01 gated full reach {entry.Name}");
+                        Check(plan.BypassCollisionGate && plan.UseSphereCast, $"W01 gated final tick {entry.Name}");
+                    }
+                }
+                if (entry.Mode == FuzeModeKind.Timed)
+                {
+                    foreach (double tof in new[] { 1.5, 4.0, 12.0 })
+                    {
+                        int triggers = 0;
+                        double elapsed = 0.0;
+                        for (int s = 1; s <= 900; s++)
+                        {
+                            elapsed += 0.0166667;
+                            if (ProjectileFuzeModel.IsInsideFuzeGate(entry.Mode, entry.GateS, elapsed, 0.0166667f, tof, 0f))
+                                triggers++;
+                        }
+                        Check(triggers == 1, $"W01 timed exact single trigger {entry.Name} tof={tof}");
+                    }
+                }
+            }
+        }
+
+        // W02: Workshop projectile edge archetypes (224 audited Workshop INIs)
+        {
+            var workshopEdges = new (string Name, FuzeModeKind Mode, float ProxM, float GateS, float MvMs)[]
+            {
+                ("ws_timed_contact_0", FuzeModeKind.Timed, 0f, 0.02f, 1100f),
+                ("ws_timed_burst_4m", FuzeModeKind.Timed, 4f, 0.05f, 950f),
+                ("ws_ungated_prox_15m", FuzeModeKind.Proximity, 15f, -1f, 880f),
+                ("ws_gated_wide_1s", FuzeModeKind.GatedProximity, 3f, 1.0f, 1025f),
+                ("ws_hypervelocity_1800", FuzeModeKind.Impact, 0f, -1f, 1800f),
+                ("ws_howitzer_416", FuzeModeKind.Impact, 0f, -1f, 416f)
+            };
+            foreach (var w in workshopEdges)
+            {
+                float proxU = w.ProxM * ProjectileFuzeModel.UnityPerMeter;
+                float stepLen = w.MvMs * ProjectileFuzeModel.UnityPerMeter * 0.0666667f;
+                var plan = ProjectileFuzeModel.PlanFlightSweep(
+                    w.Mode, isAirTarget: w.Mode != FuzeModeKind.Impact, gateActive: w.Mode != FuzeModeKind.Impact,
+                    aimJustReached: w.Mode == FuzeModeKind.GatedProximity,
+                    stepLen, 0.0666667f, 5.01f, 5.0, 0f, proxU);
+                Check(!float.IsNaN(plan.MaxDistanceUnity) && plan.MaxDistanceUnity > 0f, $"W02 finite {w.Name}");
+                if (w.Mode == FuzeModeKind.Timed && w.ProxM > 0f)
+                    Check(plan.MaxDistanceUnity < 1.0f, $"W02 timed never 67.2m tube {w.Name}");
+                if (w.Mode == FuzeModeKind.Timed && w.ProxM <= 0f)
+                    Check(!plan.UseSphereCast, $"W02 contact timed no sphere {w.Name}");
+            }
+        }
     }
 }
