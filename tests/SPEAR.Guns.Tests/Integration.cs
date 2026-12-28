@@ -20,6 +20,7 @@ internal static partial class Program
         Check(typeof(WeaponSystemCIWS).Assembly.Location.Length > 0, "unaltered installed reference");
         CiwsMountState.VerifyBindings();
         CiwsTrackCoordinator.VerifyBindings();
+        ProjectileCoordinator.VerifyBindings();
         var stock = new Dictionary<string, string> { ["FireRate"] = "5000", ["Effect"] = "tracer" };
         var resolved = new Dictionary<string, string>(stock);
         Check(StockMount.SameSection(stock, resolved), "unrelated virtual sections do not affect a stock gun");
@@ -203,18 +204,31 @@ internal static partial class Program
     private static void Detours()
     {
         Check(typeof(WeaponSystemCIWS).Assembly.Location.Length == 0, "in-memory only");
+        // H01: Projectile.MoveProjectile IL guard + mutation rejection (runs on fixture where IEnvironment loads on net48; MoveProjectile IL is 100% unaltered).
+        VerifyDirectorTranspiler(typeof(Projectile), nameof(Projectile.MoveProjectile),
+            (c, m, _) => ProjectileMoveCollisionPatch.Transpiler(c, m), "ResolveFlightCollisionStep");
+        {
+            var moveProj = AccessTools.Method(typeof(Projectile), nameof(Projectile.MoveProjectile));
+            var patchedProj = ProjectileMoveCollisionPatch.Transpiler(
+                PatchProcessor.GetOriginalInstructions(moveProj, out _), moveProj).ToList();
+            Check(!patchedProj.Any(i => i.operand is MethodInfo mi && (mi.Name == "SphereCastNonAlloc" || mi.Name == "RaycastNonAlloc")),
+                "H01 Projectile.MoveProjectile routes all collision sweeps through ResolveFlightCollisionStep");
+            Check(patchedProj.Count(i => i.operand is MethodInfo mi && mi.Name == "ResolveFlightCollisionStep") == 1,
+                "H01 Projectile.MoveProjectile calls ResolveFlightCollisionStep exactly once");
+        }
         const string owner = "com.spear.seapower.guns";
         var log = new ManualLogSource("Guns offline");
         var errors = new List<string>();
         log.LogEvent += (_, e) => errors.Add(e.Data.ToString());
         Check(GunsPlugin.Initialize(log), string.Join("\n", errors));
-        Check(new Harmony(owner).GetPatchedMethods().Count() == 44, "all hooks present");
+        Check(new Harmony(owner).GetPatchedMethods().Count() == 48, "all hooks present");
         Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(WeaponSystemCIWS), "ResolveFireTick"))
             .Transpilers.Single().owner == owner, "single guarded native resolver");
         MountFixture();
         DirectorFixture();
         TrackAndCueDetours();
         ObservationAndFeedFixture();
+        ProjectileFuzeFixture();
         GunsPlugin.Shutdown();
         Check(!Harmony.HasAnyPatches(owner), "clean shutdown");
         var foreign = new Harmony("spear.tests.conflict");

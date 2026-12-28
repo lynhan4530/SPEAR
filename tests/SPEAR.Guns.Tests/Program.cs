@@ -99,7 +99,7 @@ internal static partial class Program
         using var module = ModuleDefinition.ReadModule(path, new ReaderParameters { AssemblyResolver = resolver });
         // No game files are written. Keep every patch target intact. Omit native profiler, Burst
         // and engine-global initialization. Supply a running clock for the standalone mount fixture.
-        foreach (string type in new[] { "ObjectBase", "GameTime", "Globals", "WeaponSystem", "WeaponSystemGun", "SensorSystem" })
+        foreach (string type in new[] { "ObjectBase", "GameTime", "Globals", "WeaponSystem", "WeaponSystemGun", "SensorSystem", "WeaponCollisionGate" })
         {
             var init = module.GetType("SeaPower." + type).Methods.Single(m => m.Name == ".cctor");
             init.Body = new Mono.Cecil.Cil.MethodBody(init);
@@ -181,6 +181,17 @@ internal static partial class Program
         pause.Body = new Mono.Cecil.Cil.MethodBody(pause);
         pause.Body.Instructions.Add(Instruction.Create(OpCodes.Ldc_I4_0));
         pause.Body.Instructions.Add(Instruction.Create(OpCodes.Ret));
+        // C# 8 empty default interface method on IEnvironment is valid on Unity Mono but rejected by net48 CLR.
+        // Removing that default method from IEnvironment leaves Projectile.MoveProjectile IL 100% unaltered.
+        var iEnv = module.GetType("SeaPower.IEnvironment");
+        if (iEnv != null)
+        {
+            for (int i = iEnv.Methods.Count - 1; i >= 0; i--)
+            {
+                if (!iEnv.Methods[i].IsAbstract && iEnv.Methods[i].HasBody)
+                    iEnv.Methods.RemoveAt(i);
+            }
+        }
         using var stream = new MemoryStream();
         module.Write(stream);
         return Assembly.Load(stream.ToArray());
