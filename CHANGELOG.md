@@ -1,5 +1,19 @@
 # SPEAR changelog
 
+## 0.35.0.0 — Guns Shell Sweep Integrity, Timed/Gated Fuze Fixes & Late CIWS Wreck Validation (`Closes #72`)
+
+- **Projectile collision sweep & waterline tunneling fixes** (`src/SPEAR.Guns/FireControl/ProjectileFuzeModel.cs`, `Runtime/ProjectileCoordinator.cs`, `Patches/ProjectileFuzePatches.cs`):
+  - Fixed vanilla `Projectile.MoveProjectile`'s `1.0 u` (`67.2 m`) backward sweep lag (`maxDistance = Max(stepLen, 1f)` stopping at `_currentPos` instead of `_newPos`), eliminating both the `15–30 m` aim-point blind zone on `GatedProximity` AA shells (`usn_cal_127mm`, `usn_cal_76mm`, `wp_cal_76mm`, etc.) and final-step waterline hull tunneling on low-freeboard surface targets.
+  - Clamped proximity CPA to the current step (`u ∈ [0, 1]`) while evaluating `ClosestPoint(newPos)` on extended `40–50 m` airframe colliders, preventing retroactive detonations on trailing aircraft while preserving valid hits on large bombers/patrol aircraft.
+  - Fixed pooled `Projectile` reuse leaving stale `_collisionGate` requests across shots and replaced unsorted PhysX `RaycastNonAlloc`/`SphereCastNonAlloc` first-hit breaks with closest valid hit selection.
+- **Timed fuze & terminal-resolution integrity**:
+  - Enforced exact single-tick straddle timing (`prevDt < T* && elapsedS >= T*`) and immediate missed-burst finalization for `FuzeType.Timed` shells across `1×`, `30 Hz`, and `20×` time compression.
+  - Fixed contact-timed AA shells (`wp_cal_57mm`, `usn_cal_40mm`, `usn_cal_35mm`, `FuzeProximityDistance = 0`) running a degenerate zero-radius `SphereCast`, bounded airburst-timed shells (`wp_cal_100mm_cm5`, `usn_cal_5in25`, `nv_cal_57mm`) to `0.5 * r` instead of a `67.2 m` forward tube, and ensured direct physical raycast impacts record `0 m` miss at the actual impact point.
+  - Cleared `_createBlastzone = false` on armor-blocked air-unit impacts (preventing a second `Blastzone` explosion on the next tick) and skipped already-notified (`_externalDestructionNotified`) air units and missiles to prevent same-tick duplicate kill credit, score, and alerts.
+- **Validation, QA telemetry & tests** (`tools/SPEAR.QA/GunsProbe.cs`, `tests/SPEAR.Guns.Tests/`, `tests/manual/SPEAR-Guns-05-FuzeAndWreck.ini`):
+  - Retained and validated native trajectory interpolation, sea-return (`FuzeType.Proximity`), and late CIWS wreck transitions (`0.4 s` / `0.2 s` / `1.5×` shred / `0.5×` blast factor + `DetachedArrival` parity).
+  - Added read-only `projectiles` and `incomingWeapons` telemetry to `GunsProbe`, manual QA mission `SPEAR-Guns-05-FuzeAndWreck.ini`, and `U01–U18`, `H01–H13`, and `W01–W02` (all 57 stock + Workshop projectile archetypes, `0 B` steady-state allocations).
+
 ## 0.34.4.0 — External Radar ECCM Overrides in `ew_profiles.ini` (`Closes #84`)
 
 - **External `[RADAR:<sensorSystemName>]` ECCM overrides** (`src/SPEAR.EW/Data/EwTableDatabase.cs`, `EwExternalProfileParser.cs`, `EwCapabilityBridge.cs`):
