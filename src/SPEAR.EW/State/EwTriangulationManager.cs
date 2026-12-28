@@ -22,12 +22,16 @@ namespace DynamicEwMod.State
         internal float Gdop;
         internal int ReceiverCount;
         internal double Timestamp;
+        internal UI.TriangulationSourceKind SourceKind;
     }
 
     internal struct TriangulationStrobeLine
     {
+        internal int HostId;
+        internal int ReceiverId;
         internal GeoPosition ReceiverGeo;
         internal GeoPosition FixGeo;
+        internal UI.TriangulationSourceKind SourceKind;
     }
 
     internal static class EwTriangulationManager
@@ -443,6 +447,12 @@ namespace DynamicEwMod.State
                     new Vector3((float)(sol.FixX / EwPhysicsMath.UnityToMeters), 0f, (float)(sol.FixZ / EwPhysicsMath.UnityToMeters)),
                     Globals._currentCenterTile);
 
+                UI.TriangulationSourceKind sourceKind = relay
+                    ? UI.TriangulationSourceKind.DatalinkRelay
+                    : jammerLabel
+                        ? UI.TriangulationSourceKind.Jammer
+                        : UI.TriangulationSourceKind.RadarEsm;
+
                 _playerFixes.Add(new TriangulatedFixRecord
                 {
                     JamHostId = jamHost.UniqueID,
@@ -455,15 +465,19 @@ namespace DynamicEwMod.State
                     MaxCrossAngleDeg = sol.MaxCrossAngleDeg,
                     Gdop = sol.Gdop,
                     ReceiverCount = obsCount,
-                    Timestamp = missionTime
+                    Timestamp = missionTime,
+                    SourceKind = sourceKind
                 });
 
                 for (int r = 0; r < obsCount; r++)
                 {
                     _playerStrobes.Add(new TriangulationStrobeLine
                     {
+                        HostId = jamHost.UniqueID,
+                        ReceiverId = _clusterRx[r].UniqueID,
                         ReceiverGeo = _clusterRx[r].Position.Value,
-                        FixGeo = fixGeo
+                        FixGeo = fixGeo,
+                        SourceKind = sourceKind
                     });
                 }
             }
