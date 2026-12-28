@@ -377,7 +377,7 @@ namespace SPEAR.QA
             {
                 try
                 {
-                    Array arr = Array.CreateInstance(projRecType, 32);
+                    Array arr = Array.CreateInstance(projRecType, 64);
                     int n = copyRecentRes.Invoke(null, new object[] { arr }) is int cnt ? cnt : 0;
                     FieldInfo fId = projRecType.GetField("ProjectileId");
                     FieldInfo fAmmo = projRecType.GetField("AmmoName");
@@ -414,12 +414,18 @@ namespace SPEAR.QA
             {
                 if (unit is WeaponBase wb)
                 {
+                    if (!wb._isLaunched && wb._ciwsDamageTaken <= 0f && !wb._isCiwsWreck)
+                        continue;
+                    float damageFraction = 0f;
+                    try { damageFraction = wb.CiwsDamageFraction(); } catch { }
+                    string wName = "";
+                    try { wName = wb.getName() ?? wb._ap?._ammunitionFileName ?? ""; } catch { }
                     incomingWeaponsOut.Add(new
                     {
                         id = wb.UniqueID,
-                        name = wb.getName() ?? wb._ap?._ammunitionFileName ?? "",
+                        name = wName,
                         ciwsDamageTaken = wb._ciwsDamageTaken,
-                        ciwsDamageFraction = wb.CiwsDamageFraction(),
+                        ciwsDamageFraction = damageFraction,
                         ciwsHitsTaken = wb._ciwsHitsTaken,
                         isCiwsWreck = wb._isCiwsWreck,
                         isDestroyed = wb.IsDestroyed,
