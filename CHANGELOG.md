@@ -1,5 +1,14 @@
 # SPEAR changelog
 
+## 0.36.1.0 — Aegis Consort Terminal Rescue & CW Mask Status Distinction
+
+- **Native Aegis consort Forward Pass rescue** (`src/SPEAR.CEC/Patches/HandoffPatch.cs`, `src/SPEAR.CEC/AegisTimeShareManager.cs`, `src/SPEAR.CEC/CecCapability.cs`):
+  - Fixed `HandoffPatch` blocking consort Forward Pass terminal illumination rescue when `EgBridge` is inactive and own-ship Aegis marks a missile `NeedsConsortFallback = true` (all own-ship `SPG-62` dishes destroyed, inoperable, foreign-busy, FOV-limited, or horizon-masked while `SPY-1`/`SPY-6`/`SPY-7` remains alive).
+  - Added optional `excludeHost` guard to `CecCapability.FindHandoffRadar(...)` so rescued missiles cannot ping-pong back onto an own-ship dish rejected by `AegisTimeShareManager` (e.g., FOV mismatch vs `RadarCanSee`), and re-enabled the silenced passive SARH seeker once handed to a live consort CW illuminator.
+  - Strict real-world physics preserved: consorts must still satisfy datalink reach, compatible CW family (`UsNatoXBandCw`), free channels, and real local radar horizon/LOS.
+- **Explicit CW wait reason status labels** (`src/SPEAR.CEC/AegisTimeShareMath.cs`, `src/SPEAR.CEC/AegisTimeShareManager.cs`):
+  - Distinguished `Wait CW` (own-ship `SPG-62` dishes busy with higher-priority or HATW targets) from `No CW LOS` (operable dish exists, target is horizon/terrain-masked or out of FOV/range/alt) and `No CW Dish` (no operable own-ship dish remains), with zero-allocation helpers and unit tests.
+
 ## 0.35.0.0 — Guns Shell Sweep Integrity, Timed/Gated Fuze Fixes & Late CIWS Wreck Validation (`Closes #72`)
 
 - **Projectile collision sweep & waterline tunneling fixes** (`src/SPEAR.Guns/FireControl/ProjectileFuzeModel.cs`, `Runtime/ProjectileCoordinator.cs`, `Patches/ProjectileFuzePatches.cs`):

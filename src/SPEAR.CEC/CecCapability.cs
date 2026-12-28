@@ -1648,7 +1648,7 @@ namespace SPEAR.CEC
             return true;
         }
 
-        public static SensorSystemRadar FindHandoffRadar(Missile missile, bool requireTerminalIlluminator = false)
+        public static SensorSystemRadar FindHandoffRadar(Missile missile, bool requireTerminalIlluminator = false, ObjectBase excludeHost = null)
         {
             if (missile == null || missile.IsDestroyed || missile._ap == null)
                 return null;
@@ -1691,7 +1691,7 @@ namespace SPEAR.CEC
 
             void CheckCooperator(ObjectBase cooperator)
             {
-                if (cooperator == null || cooperator.IsDestroyed) return;
+                if (cooperator == null || cooperator.IsDestroyed || (excludeHost != null && cooperator == excludeHost)) return;
                 var systems = cooperator._obp?._sensorSystems;
                 if (systems == null) return;
 

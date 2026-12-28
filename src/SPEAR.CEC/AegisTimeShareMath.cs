@@ -12,6 +12,14 @@ namespace SPEAR.CEC
         Illuminating = 4
     }
 
+    public enum AegisWaitReason : byte
+    {
+        None = 0,
+        DishesBusy = 1,
+        TargetMasked = 2,
+        NoOperableDish = 3
+    }
+
     public struct AegisJobInput
     {
         public int TargetId;
@@ -84,6 +92,36 @@ namespace SPEAR.CEC
                 return false;
 
             return elapsedLoss < TransientLossHoldGraceSeconds;
+        }
+
+        /// <summary>
+        /// Classifies why a terminal-window Aegis missile could not be assigned an own-ship CW dish.
+        /// </summary>
+        public static AegisWaitReason ClassifyWaitReason(
+            bool hasEligibleDish,
+            bool hasAnyOperableDish,
+            bool hasAnyOperableNonForeignDish)
+        {
+            if (hasEligibleDish)
+                return AegisWaitReason.DishesBusy;
+            if (!hasAnyOperableDish)
+                return AegisWaitReason.NoOperableDish;
+            if (!hasAnyOperableNonForeignDish)
+                return AegisWaitReason.DishesBusy;
+            return AegisWaitReason.TargetMasked;
+        }
+
+        public static string FormatWaitLabel(AegisWaitReason reason)
+        {
+            switch (reason)
+            {
+                case AegisWaitReason.NoOperableDish:
+                    return "No CW Dish";
+                case AegisWaitReason.TargetMasked:
+                    return "No CW LOS";
+                default:
+                    return "Wait CW";
+            }
         }
 
         /// <summary>

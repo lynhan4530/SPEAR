@@ -108,6 +108,7 @@ namespace CecMod.Tests
             Run("AegisTimeShareKinematicsAndScheduling", TestAegisTimeShareKinematicsAndScheduling);
             Run("AegisRadarCatalogFullSweep", TestAegisRadarCatalogFullSweep);
             Run("AegisTransientLossHoldPolicy", TestAegisTransientLossHoldPolicy);
+            Run("AegisWaitReasonClassificationAndLabels", TestAegisWaitReasonClassificationAndLabels);
             Run("LookupFastPathPerformance", TestLookupFastPathPerformance);
 
             Console.WriteLine();
@@ -1373,6 +1374,48 @@ RequiredSarhFamily = TaiwanSkyBow
             }
             AssertEqual(0L, GC.GetAllocatedBytesForCurrentThread() - allocBefore, "ShouldHoldOwnShipGuidance zero allocations");
             Assert(acc || !acc, "Use accumulator");
+        }
+
+        private static void TestAegisWaitReasonClassificationAndLabels()
+        {
+            // Eligible dish exists, just queued behind higher-priority targets -> Wait CW.
+            AssertEqual(
+                AegisWaitReason.DishesBusy,
+                AegisTimeShareMath.ClassifyWaitReason(hasEligibleDish: true, hasAnyOperableDish: true, hasAnyOperableNonForeignDish: true),
+                "Eligible dish queued -> DishesBusy");
+            AssertEqual("Wait CW", AegisTimeShareMath.FormatWaitLabel(AegisWaitReason.DishesBusy), "DishesBusy label");
+            AssertEqual("Wait CW", AegisTimeShareMath.FormatWaitLabel(AegisWaitReason.None), "None fallback label");
+
+            // All operable dishes are busy with foreign HATW weapons (e.g. SM-1) -> still Wait CW (not masked).
+            AssertEqual(
+                AegisWaitReason.DishesBusy,
+                AegisTimeShareMath.ClassifyWaitReason(hasEligibleDish: false, hasAnyOperableDish: true, hasAnyOperableNonForeignDish: false),
+                "All operable dishes foreign-busy -> DishesBusy");
+
+            // Operable free dish exists, but none can illuminate (horizon/terrain mask, range, alt, FOV) -> No CW LOS.
+            AssertEqual(
+                AegisWaitReason.TargetMasked,
+                AegisTimeShareMath.ClassifyWaitReason(hasEligibleDish: false, hasAnyOperableDish: true, hasAnyOperableNonForeignDish: true),
+                "Operable free dish cannot illuminate -> TargetMasked");
+            AssertEqual("No CW LOS", AegisTimeShareMath.FormatWaitLabel(AegisWaitReason.TargetMasked), "TargetMasked label");
+
+            // No operable dish remains on host -> No CW Dish.
+            AssertEqual(
+                AegisWaitReason.NoOperableDish,
+                AegisTimeShareMath.ClassifyWaitReason(hasEligibleDish: false, hasAnyOperableDish: false, hasAnyOperableNonForeignDish: false),
+                "No operable dish -> NoOperableDish");
+            AssertEqual("No CW Dish", AegisTimeShareMath.FormatWaitLabel(AegisWaitReason.NoOperableDish), "NoOperableDish label");
+
+            // Zero-GC check on wait classification + label formatting.
+            long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            int len = 0;
+            for (int i = 0; i < 1000; i++)
+            {
+                AegisWaitReason r = AegisTimeShareMath.ClassifyWaitReason((i & 1) == 0, (i & 2) == 0, (i & 4) == 0);
+                len += AegisTimeShareMath.FormatWaitLabel(r).Length;
+            }
+            AssertEqual(0L, GC.GetAllocatedBytesForCurrentThread() - allocBefore, "ClassifyWaitReason + FormatWaitLabel zero allocations");
+            Assert(len > 0, "Label length > 0");
         }
 
         private static void TestLookupFastPathPerformance()

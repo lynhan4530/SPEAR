@@ -369,6 +369,12 @@ namespace SPEAR.CEC.Patches
                                               && EgBridge.GetActiveEgIlluminator(__instance) == null
                                               && !HasOwnShipIlluminatorForTarget(__instance, target);
 
+                bool needsAegisConsortRescue = !EgBridge.IsActive
+                                               && isSarh
+                                               && !currentRadarDead
+                                               && !__instance.ConnectionLost.Value
+                                               && AegisTimeShareManager.NeedsConsortFallback(__instance);
+
                 bool linkBroken = __instance.ConnectionLost.Value
                                   || __instance.ConnectionLostForever.Value
                                   || currentRadarDead
@@ -376,7 +382,7 @@ namespace SPEAR.CEC.Patches
                                   || guiderDead
                                   || egStale;
 
-                if (!linkBroken && !needsTerminalPromotion)
+                if (!linkBroken && !needsTerminalPromotion && !needsAegisConsortRescue)
                     return;
 
                 if (_lastAttemptByMissile.TryGetValue(id, out double last) && now >= last && now - last < RetryCooldownSeconds)
@@ -390,10 +396,12 @@ namespace SPEAR.CEC.Patches
                     _lastHealthyCheckByMissile.Clear();
                 }
 
-                bool requireIllum = needsTerminalPromotion || (isSarh && isTerminalWindow);
+                bool requireIllum = needsTerminalPromotion || needsAegisConsortRescue || (isSarh && isTerminalWindow);
+                ObjectBase excludeHost = needsAegisConsortRescue ? currentRadar?._baseObject : null;
                 SensorSystemRadar newRadar = CecCapability.FindHandoffRadar(
                     __instance,
-                    requireTerminalIlluminator: requireIllum);
+                    requireTerminalIlluminator: requireIllum,
+                    excludeHost: excludeHost);
                 if (newRadar == null)
                     return;
 
@@ -443,6 +451,10 @@ namespace SPEAR.CEC.Patches
                 newRadar.setTargetObject(target);
                 __instance._seeker?.setGuidingSystem(newRadar);
                 __instance._seeker?.setCurrentTarget(target);
+                if (needsAegisConsortRescue && __instance._seeker != null && !__instance._seeker.IsOn.Value)
+                {
+                    __instance._seeker.setActive(true);
+                }
 
                 EgBridge.SetActiveEgIlluminator(__instance, newRadar);
 

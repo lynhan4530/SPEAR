@@ -40,6 +40,7 @@ namespace SPEAR.CEC
         private struct MissileState
         {
             public AegisGuidanceMode Mode;
+            public AegisWaitReason WaitReason;
             public int HostId;
             public int TargetId;
             public double SlewReadyTime;
@@ -443,6 +444,21 @@ namespace SPEAR.CEC
                 missile._lostGuidanceTime);
         }
 
+        internal static bool NeedsConsortFallback(Missile missile)
+        {
+            if (EgBridge.IsActive || missile == null || missile.IsDestroyed)
+                return false;
+
+            if (!_missileStates.TryGetValue(missile.GetInstanceID(), out MissileState ms))
+                return false;
+
+            SensorSystemRadar current = missile._guidingRadarSystem;
+            if (current != null && current._baseObject != null && current._baseObject.GetInstanceID() != ms.HostId)
+                return false;
+
+            return ms.Mode == AegisGuidanceMode.WaitingForIlluminator && ms.NeedsConsortFallback;
+        }
+
         internal static bool TryGetStatusLabel(Missile missile, out string label)
         {
             label = null;
@@ -462,7 +478,7 @@ namespace SPEAR.CEC
                     label = "Mid-Course";
                     return true;
                 case AegisGuidanceMode.WaitingForIlluminator:
-                    label = "Wait CW";
+                    label = AegisTimeShareMath.FormatWaitLabel(ms.WaitReason);
                     return true;
                 case AegisGuidanceMode.SlewingToTarget:
                     label = GameTime.missionElapsedTime < ms.SlewReadyTime ? "CW Slew" : "CW Illum";
@@ -949,6 +965,24 @@ namespace SPEAR.CEC
                     // If no own-ship dish is operable or has LOS/horizon to the target, allow HandoffPatch
                     // to try a forward CEC consort ship (Forward Pass).
                     bool noOwnDishEligible = dishCount == 0 || hs.Jobs[jobIdx].EligibleDishMask == 0u;
+                    AegisWaitReason waitReason = AegisWaitReason.DishesBusy;
+                    if (noOwnDishEligible)
+                    {
+                        bool anyOperable = false;
+                        bool anyOperableNonForeign = false;
+                        for (int d = 0; d < dishCount; d++)
+                        {
+                            if (!hs.DishInputs[d].IsOperable)
+                                continue;
+                            anyOperable = true;
+                            if (!hs.DishInputs[d].IsBusyForeign)
+                                anyOperableNonForeign = true;
+                        }
+                        waitReason = AegisTimeShareMath.ClassifyWaitReason(
+                            hasEligibleDish: false,
+                            hasAnyOperableDish: anyOperable,
+                            hasAnyOperableNonForeignDish: anyOperableNonForeign);
+                    }
                     if (!arrayAlive)
                     {
                         // Mid-course array is down and no own-ship dish is available: hand back to HandoffPatch.
@@ -961,6 +995,7 @@ namespace SPEAR.CEC
                     _missileStates[m.GetInstanceID()] = new MissileState
                     {
                         Mode = AegisGuidanceMode.WaitingForIlluminator,
+                        WaitReason = waitReason,
                         HostId = hostId,
                         TargetId = tid,
                         SlewReadyTime = 0.0,
