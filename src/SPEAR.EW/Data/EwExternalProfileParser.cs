@@ -20,12 +20,12 @@ namespace DynamicEwMod.Data
     public sealed class EwExternalLoadSummary
     {
         public bool Enabled, AllowOverrides;
-        public int ScannedModCount, LoadedModCount, LoadedFileCount, EcmCount, EsmCount, AirframeCount;
+        public int ScannedModCount, LoadedModCount, LoadedFileCount, EcmCount, EsmCount, AirframeCount, RadarCount;
         public int ClampedCount, BlockedOverrideCount;
         internal readonly List<string> Messages = new();
         public IReadOnlyList<string> Warnings => Messages;
 
-        public override string ToString() => $"External EW profiles {(Enabled ? "enabled" : "disabled")} · mods {LoadedModCount}/{ScannedModCount}, files {LoadedFileCount}, ECM {EcmCount}, ESM {EsmCount}, airframes {AirframeCount}, clamped {ClampedCount}, blocked {BlockedOverrideCount}";
+        public override string ToString() => $"External EW profiles {(Enabled ? "enabled" : "disabled")} · mods {LoadedModCount}/{ScannedModCount}, files {LoadedFileCount}, ECM {EcmCount}, ESM {EsmCount}, radars {RadarCount}, airframes {AirframeCount}, clamped {ClampedCount}, blocked {BlockedOverrideCount}";
     }
 
     public static class EwExternalProfileParser
@@ -114,12 +114,69 @@ namespace DynamicEwMod.Data
             int split = section.IndexOf(':');
             string kind = section.Substring(0, split).Trim().ToUpperInvariant();
             string id = section.Substring(split + 1).Trim();
-            if (id.Length == 0 || (kind != "ECM" && kind != "ESM" && kind != "AIRFRAME"))
+            if (id.Length == 0 || (kind != "ECM" && kind != "ESM" && kind != "AIRFRAME" && kind != "RADAR"))
             {
                 Warn("Invalid section");
                 return;
             }
-            if (kind == "ESM")
+            if (kind == "RADAR")
+            {
+                bool hasCopy = fields.TryGetValue("CopyFrom", out string copy);
+                EwTableDatabase.RadarTableEntry parent = default;
+                if (hasCopy && !EwTableDatabase.TryGetRawRadarEntry(copy, out parent))
+                {
+                    Warn("Unknown CopyFrom " + copy);
+                    return;
+                }
+
+                RadarEccmTier tier;
+                if (fields.TryGetValue("Tier", out string tierText))
+                {
+                    if (!TryEnum(tierText, out tier))
+                    {
+                        Warn("Invalid Tier");
+                        return;
+                    }
+                }
+                else if (hasCopy)
+                {
+                    tier = parent.Tier;
+                }
+                else
+                {
+                    Warn("Missing Tier");
+                    return;
+                }
+
+                bool is3D = hasCopy ? parent.Is3D : tier >= RadarEccmTier.PESA;
+                bool is3DExplicit = false;
+                if (fields.TryGetValue("Is3D", out string is3DText))
+                {
+                    if (bool.TryParse(is3DText, out bool parsed3D))
+                    {
+                        is3D = parsed3D;
+                        is3DExplicit = true;
+                    }
+                    else
+                    {
+                        Warn("Invalid Is3D");
+                    }
+                }
+
+                float defaultVbw = hasCopy && (!is3DExplicit || is3D == parent.Is3D) && parent.VerticalBeamWidthDeg > 0.1f
+                    ? parent.VerticalBeamWidthDeg
+                    : EwTableDatabase.DefaultRadarVerticalBeamWidth(tier, is3D);
+                float vbw = Bounded("VerticalBeamWidthDeg", defaultVbw, 0.5f, 90f);
+                float jamRes = Bounded("JamResistance", hasCopy ? parent.IniJamResistance : 0f, 0f, 0.95f);
+
+                var entry = new EwTableDatabase.RadarTableEntry(tier, hasCopy ? parent.NormalizedBand : string.Empty, jamRes, is3D, vbw);
+                if (EwTableDatabase.RegisterExternalRadar(id, entry, result.AllowOverrides))
+                {
+                    result.RadarCount++;
+                    return;
+                }
+            }
+            else if (kind == "ESM")
             {
                 if (!fields.TryGetValue("Tier", out string text) || !TryEnum(text, out ReceiverTier tier))
                 {

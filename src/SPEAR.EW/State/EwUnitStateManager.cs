@@ -13,6 +13,7 @@ namespace DynamicEwMod.State
 {
     internal sealed class CachedRadarMeta
     {
+        internal int Generation;
         internal RadarEwProfile Profile;
         internal int NameHash;
     }
@@ -174,16 +175,22 @@ namespace DynamicEwMod.State
             if (rp == null)
                 return null;
 
-            if (_radarMetaCache.TryGetValue(rp, out CachedRadarMeta existing))
-                return existing;
-
+            EwExternalProfileLoader.EnsureLoaded();
             string sysName = rp._systemName ?? string.Empty;
-            var meta = new CachedRadarMeta
+            if (!_radarMetaCache.TryGetValue(rp, out CachedRadarMeta meta))
             {
-                Profile = EwTableDatabase.GetRadarProfile(sysName, rp._jamResistance, isTargetingRadar),
-                NameHash = StringComparer.OrdinalIgnoreCase.GetHashCode(sysName)
-            };
-            _radarMetaCache.Add(rp, meta);
+                meta = new CachedRadarMeta
+                {
+                    NameHash = StringComparer.OrdinalIgnoreCase.GetHashCode(sysName)
+                };
+                _radarMetaCache.Add(rp, meta);
+            }
+
+            if (meta.Generation != _profileCacheGen)
+            {
+                meta.Profile = EwTableDatabase.GetRadarProfile(sysName, rp._jamResistance, isTargetingRadar);
+                meta.Generation = _profileCacheGen;
+            }
             return meta;
         }
 

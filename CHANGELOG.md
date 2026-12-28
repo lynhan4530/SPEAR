@@ -1,5 +1,13 @@
 # SPEAR changelog
 
+## 0.34.4.0 — External Radar ECCM Overrides in `ew_profiles.ini` (`Closes #84`)
+
+Backported onto `release/default-0.9.3` (Sea Power `default` `0.9.3-261116`) for payload version parity (`0.34.4.0`). Note: Sensor Info ECCM line and Unit Reference cards are `[stable]`-only.
+
+- **External `[RADAR:<sensorSystemName>]` ECCM overrides** (`src/SPEAR.EW/Data/EwTableDatabase.cs`, `EwExternalProfileParser.cs`, `EwCapabilityBridge.cs`): Added `[RADAR:...]` section support to `ew_profiles.ini` and `ew/*.ini` (`Tier`, `CopyFrom`, `Is3D`, `VerticalBeamWidthDeg`, `JamResistance` floor), protected built-ins unless `AllowExternalEwOverrides = true`, tracked `RadarCount` in F10 EW Diagnostics, and added `EwCapabilityBridge.RegisterRadarProfile(...)` / `TryGetRadarEccmTier(...)` with reload persistence.
+- **Live-reload radar cache refresh** (`src/SPEAR.EW/State/EwUnitStateManager.cs`): Added `_profileCacheGen` generation tracking and `EwExternalProfileLoader.EnsureLoaded()` to `CachedRadarMeta` / `GetOrCreateRadarMeta` (using default's `rp._jamResistance`).
+- **Template & regression tests** (`workshop/ew_profiles.template.ini`, `tests/SPEAR.EW.Tests/Program.cs`): Updated `ew_profiles.template.ini` with F-35 `AN/APG-81` walkthrough and 5-tier table, and added `CheckExternalRadarEccmOverrides`.
+
 ## 0.34.3.0 — Red Storm Arsenal Aegis Radar Coverage, `HandoffPatch` Finalizer Fix & EG Conflict Warning (`Refs #82`)
 
 Backported onto `release/default-0.9.3` (Sea Power `default` `0.9.3-261116`) for payload version parity (`0.34.3.0`). Note: own-ship Aegis CW transient-loss hold (`AegisTimeShareManager`) is `[stable]`-only.
