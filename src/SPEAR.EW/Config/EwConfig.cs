@@ -2,6 +2,7 @@
 using BepInEx.Configuration;
 using DynamicEwMod.Data;
 using DynamicEwMod.Physics;
+using DynamicEwMod.UI;
 
 namespace DynamicEwMod.Config
 {
@@ -46,6 +47,9 @@ namespace DynamicEwMod.Config
         private static ConfigEntry<bool> _mapShowJammerBeams;
         private static ConfigEntry<EwMapScope> _mapOverlayScope;
         private static ConfigEntry<bool> _showMapToggleShortcut;
+        private static ConfigEntry<EwRailDockEdge> _railDockEdge;
+        private static ConfigEntry<float> _railPosX;
+        private static ConfigEntry<float> _railPosY;
         private static ConfigEntry<bool> _enableMissileBonusNormalization;
         private static ConfigEntry<bool> _enableTerminalMissileOverhaul;
         private static ConfigEntry<bool> _enableChaffJammerSynergy;
@@ -104,6 +108,9 @@ namespace DynamicEwMod.Config
         private static bool _fallbackMapShowJammerBeams = true;
         private static EwMapScope _fallbackMapOverlayScope = EwMapScope.Ship;
         private static bool _fallbackShowMapToggleShortcut = true;
+        private static EwRailDockEdge _fallbackRailDockEdge = EwRailDockEdge.Right;
+        private static float _fallbackRailPosX = -1f;
+        private static float _fallbackRailPosY = EwDrawerState.DefaultRailTopY;
         private static bool _fallbackMissileBonusNorm = true;
         private static bool _fallbackTerminalOverhaul = true;
         private static bool _fallbackChaffSynergy = true;
@@ -243,6 +250,59 @@ namespace DynamicEwMod.Config
         {
             get => _showMapToggleShortcut != null ? _showMapToggleShortcut.Value : _fallbackShowMapToggleShortcut;
             set { if (_showMapToggleShortcut != null) _showMapToggleShortcut.Value = value; else _fallbackShowMapToggleShortcut = value; }
+        }
+
+        internal static EwRailDockEdge RailDockEdge
+        {
+            get
+            {
+                EwRailDockEdge edge = _railDockEdge != null ? _railDockEdge.Value : _fallbackRailDockEdge;
+                return (edge == EwRailDockEdge.Right || edge == EwRailDockEdge.Left || edge == EwRailDockEdge.Floating)
+                    ? edge
+                    : EwRailDockEdge.Right;
+            }
+            set
+            {
+                EwRailDockEdge safe = (value == EwRailDockEdge.Right || value == EwRailDockEdge.Left || value == EwRailDockEdge.Floating)
+                    ? value
+                    : EwRailDockEdge.Right;
+                if (_railDockEdge != null) _railDockEdge.Value = safe;
+                else _fallbackRailDockEdge = safe;
+            }
+        }
+
+        internal static float RailPosX
+        {
+            get
+            {
+                float v = _railPosX != null ? _railPosX.Value : _fallbackRailPosX;
+                return (float.IsNaN(v) || float.IsInfinity(v) || v < 0f) ? -1f : v;
+            }
+            set
+            {
+                float safe = (float.IsNaN(value) || float.IsInfinity(value) || value < 0f) ? -1f : value;
+                if (_railPosX != null) _railPosX.Value = safe;
+                else _fallbackRailPosX = safe;
+            }
+        }
+
+        internal static float RailPosY
+        {
+            get
+            {
+                float v = _railPosY != null ? _railPosY.Value : _fallbackRailPosY;
+                if (float.IsNaN(v) || float.IsInfinity(v))
+                    return EwDrawerState.DefaultRailTopY;
+                return v < 0f ? 0f : v;
+            }
+            set
+            {
+                float safe = (float.IsNaN(value) || float.IsInfinity(value))
+                    ? EwDrawerState.DefaultRailTopY
+                    : (value < 0f ? 0f : value);
+                if (_railPosY != null) _railPosY.Value = safe;
+                else _fallbackRailPosY = safe;
+            }
         }
 
         internal static bool EnableMissileBonusNormalization
@@ -502,6 +562,9 @@ namespace DynamicEwMod.Config
             _mapShowTriangulationStrobes = settings.Bind("UI", "MapShowTriangulationStrobes", true, "Draw filtered EW triangulation CEP rings, bearing ticks, and selected-unit cross-fix lines (restyles vanilla uncertainty ellipses when active).");
             _mapOverlayScope = settings.Bind("UI", "MapOverlayScope", EwMapScope.Ship, "Which friendly units render on the EW tactical map overlay: Ship, Group (Task Group), or Fleet.");
             _showMapToggleShortcut = settings.Bind("UI", "ShowMapToggleShortcut", true, "Show the docked EW map toggle button in Sea Power's bottom-right icon bar (Alt+E).");
+            _railDockEdge = settings.Bind("UI", "RailDockEdge", EwRailDockEdge.Right, "EW side rail dock state: Right, Left, or Floating. Drag the grip strip at the top of the rail to move, detach, or snap to either screen edge.");
+            _railPosX = settings.Bind("UI", "RailPosX", -1f, "Saved logical X position of the floating EW side rail (-1 when docked to Left or Right edge).");
+            _railPosY = settings.Bind("UI", "RailPosY", EwDrawerState.DefaultRailTopY, "Saved logical Y position of the EW side rail (defaults to 80 to clear the top clock bar and mid-screen popups).");
             _enableEgBridge = settings.Bind("Compatibility", "EnableEgBridge", true, "Synchronize ExtendedGuidance noise emitters with SP_DynamicEW rules.");
             _yieldJammerControlToDcm = settings.Bind("Compatibility", "YieldJammerControlToDcm", true, "Yield jammer positioning, racetrack orbit, and ON/OFF control on Dynamic Campaign Mod (DCM / Pacific 2027 / Ninesix) managed jammers while keeping SPEAR EW physics and band tuning active.");
             _enableRacetrackOrbit = settings.Bind("Racetrack", "EnableRacetrackOrbit", true, "Enable configurable last-waypoint Racetrack Orbits (EwRacetrackOrbit) for Player & AI aircraft.");

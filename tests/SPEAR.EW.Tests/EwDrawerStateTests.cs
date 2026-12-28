@@ -20,6 +20,7 @@ namespace EwCalibrationTest
             CheckPinnedSizesAndMissionReset();
             CheckZeroGc();
             CheckElintSummary();
+            CheckRailDragAndLayout();
         }
 
         private static void CheckInitialState()
@@ -335,6 +336,98 @@ namespace EwCalibrationTest
                 !EwElintSummary.ShouldShowRow(false, false, all, true) &&
                 !EwElintSummary.ShouldShowRow(true, true, 99, false),
                 "ElintSummary.ShouldShowRow", "Live/History/All + alertsOnly filtering accurate");
+        }
+
+        private static void CheckRailDragAndLayout()
+        {
+            const float railW = 34f;
+            const float railH = EwDrawerState.DefaultRailHeight;
+            const float vw = 1920f;
+            const float vh = 1080f;
+            const float maxX = vw - railW; // 1886
+
+            // Default upper-right position clears clock bar (0..80) and mid-screen popup zone.
+            EwRailLayout def = EwDrawerState.ComputeRailAndDrawerLayout(
+                EwRailDockEdge.Right, -1f, EwDrawerState.DefaultRailTopY,
+                railW, railH, 412f, 540f, vw, vh, 80f, 44f, 220f);
+            Program.Assert(
+                def.DockEdge == EwRailDockEdge.Right &&
+                def.RailX == maxX &&
+                def.RailY == 80f &&
+                def.DrawerOpensLeft &&
+                def.DrawerX == maxX - 412f &&
+                def.DrawerY == 80f,
+                "Rail.DefaultUpperRight", $"edge={def.DockEdge} rail=({def.RailX},{def.RailY}) drawer=({def.DrawerX},{def.DrawerY})");
+
+            // Hysteresis: Right stays docked within detach threshold (36px), pops free past 36px.
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Right, maxX - 30f, 200f, railW, railH, vw, vh, out var e1, out var x1, out var y1);
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Right, maxX - 40f, 200f, railW, railH, vw, vh, out var e2, out var x2, out var y2);
+            Program.Assert(
+                e1 == EwRailDockEdge.Right && x1 == maxX && y1 == 200f &&
+                e2 == EwRailDockEdge.Floating && x2 == maxX - 40f && y2 == 200f,
+                "Rail.DetachHysteresisRight", $"hold={e1}@{x1}, detach={e2}@{x2}");
+
+            // Floating snaps magnetically to Left (<= 28) and Right (>= maxX - 28), stays free in between.
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Floating, 25f, 300f, railW, railH, vw, vh, out var eL, out var xL, out _);
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Floating, maxX - 25f, 300f, railW, railH, vw, vh, out var eR, out var xR, out _);
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Floating, 900f, 300f, railW, railH, vw, vh, out var eF, out var xF, out _);
+            Program.Assert(
+                eL == EwRailDockEdge.Left && xL == 0f &&
+                eR == EwRailDockEdge.Right && xR == maxX &&
+                eF == EwRailDockEdge.Floating && xF == 900f,
+                "Rail.MagneticSnap", $"left={eL}@{xL} right={eR}@{xR} float={eF}@{xF}");
+
+            // Left stays docked within detach threshold (36px), pops free past 36px.
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Left, 30f, 150f, railW, railH, vw, vh, out var eLH, out var xLH, out _);
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Left, 45f, 150f, railW, railH, vw, vh, out var eLD, out var xLD, out _);
+            Program.Assert(
+                eLH == EwRailDockEdge.Left && xLH == 0f &&
+                eLD == EwRailDockEdge.Floating && xLD == 45f,
+                "Rail.DetachHysteresisLeft", $"hold={eLH}@{xLH}, detach={eLD}@{xLD}");
+
+            // Vertical clamp and NaN safety.
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Right, float.NaN, -500f, railW, railH, vw, vh, out var eTop, out var xTop, out var yTop);
+            EwDrawerState.StepRailDrag(EwRailDockEdge.Right, maxX, 5000f, railW, railH, vw, vh, out _, out _, out var yBot);
+            Program.Assert(
+                eTop == EwRailDockEdge.Right && xTop == maxX && yTop == EwDrawerState.RailVerticalClampMargin &&
+                yBot == vh - railH - EwDrawerState.RailVerticalClampMargin,
+                "Rail.VerticalClampAndNaN", $"top=({eTop},{xTop},{yTop}) botY={yBot}");
+
+            // Floating drawer flips side across screen midpoint and clamps target width to available room.
+            EwRailLayout leftFloat = EwDrawerState.ComputeRailAndDrawerLayout(
+                EwRailDockEdge.Floating, 400f, 120f, railW, railH, 412f, 540f, vw, vh, 80f, 44f, 220f);
+            EwRailLayout rightFloat = EwDrawerState.ComputeRailAndDrawerLayout(
+                EwRailDockEdge.Floating, 1400f, 120f, railW, railH, 412f, 540f, vw, vh, 80f, 44f, 220f);
+            Program.Assert(
+                !leftFloat.DrawerOpensLeft && leftFloat.DrawerX == 400f + railW &&
+                rightFloat.DrawerOpensLeft && rightFloat.DrawerX == 1400f - 412f,
+                "Rail.FloatingDrawerSideFlip", $"leftOpensLeft={leftFloat.DrawerOpensLeft} rightOpensLeft={rightFloat.DrawerOpensLeft}");
+
+            var state = new EwDrawerState();
+            state.ClickRailTab(EwDrawerTab.Elint, tabEnabled: true);
+            float narrowLeft = state.GetTargetDrawerWidth(1280f, railW, 16f, 650f, drawerOpensLeft: true);
+            float narrowRight = state.GetTargetDrawerWidth(1280f, railW, 16f, 600f, drawerOpensLeft: false);
+            Program.Assert(
+                narrowLeft == 634f && narrowRight == 630f,
+                "Rail.FloatingDrawerWidthClamp", $"narrowLeft={narrowLeft} narrowRight={narrowRight}");
+
+            // Drawer stays below clock bar when rail dragged to top edge, and nudges up when rail is at bottom.
+            EwRailLayout nearTop = EwDrawerState.ComputeRailAndDrawerLayout(
+                EwRailDockEdge.Left, -1f, 10f, railW, railH, 412f, 540f, vw, vh, 80f, 44f, 220f);
+            EwRailLayout nearBottom = EwDrawerState.ComputeRailAndDrawerLayout(
+                EwRailDockEdge.Right, -1f, vh - railH, railW, railH, 412f, 540f, vw, vh, 80f, 44f, 220f);
+            Program.Assert(
+                nearTop.RailY == 10f && nearTop.DrawerY == 80f &&
+                nearBottom.DrawerY == vh - 44f - 540f && nearBottom.DrawerMaxHeight == 540f,
+                "Rail.DrawerVerticalBounds", $"topDrawerY={nearTop.DrawerY} botDrawerY={nearBottom.DrawerY} maxH={nearBottom.DrawerMaxHeight}");
+
+            // Resolution shrink: saved 1080p floating coords clamp inside 1280x720.
+            EwRailLayout shrunk = EwDrawerState.ComputeRailAndDrawerLayout(
+                EwRailDockEdge.Floating, 1850f, 900f, railW, railH, 0f, 460f, 1280f, 720f, 80f, 44f, 220f);
+            Program.Assert(
+                shrunk.RailX == 1280f - railW &&
+                shrunk.RailY == 720f - railH - EwDrawerState.RailVerticalClampMargin,
+                "Rail.ResolutionShrinkClamp", $"shrunk=({shrunk.RailX},{shrunk.RailY})");
         }
     }
 }

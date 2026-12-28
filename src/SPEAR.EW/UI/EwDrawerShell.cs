@@ -83,6 +83,11 @@ namespace DynamicEwMod.UI
         private static TextBlock _drawerHeaderTitle;
         private static ContentControl _drawerExtraHost;
         private static Border _railBorder;
+        private static Border _railGrip;
+        private static Border _railDockBar;
+        private static Border[] _railGripDots;
+        private static Border _dockSnapGuideLeft;
+        private static Border _dockSnapGuideRight;
         private static ContentControl _drawerContentHost;
 
         // Shared header Map Overlay Layers popover
@@ -105,6 +110,25 @@ namespace DynamicEwMod.UI
         private static EwDrawerTab? _mountedDockedTab;
         private static float _currentDrawerWidth;
         private static float _lastTargetDrawerWidth;
+        private static EwRailDockEdge _railDockEdge = EwRailDockEdge.Right;
+        private static float _railPosX = -1f;
+        private static float _railPosY = EwDrawerState.DefaultRailTopY;
+        private static bool _railStateLoaded;
+        private static bool _isDraggingRail;
+        private static bool _railGripHovered;
+        private static Point _dragStartPointer;
+        private static float _dragStartRawX;
+        private static float _dragStartRawY;
+        private static bool _layoutCacheValid;
+        private static EwRailDockEdge _lastAppliedDockEdge = EwRailDockEdge.Right;
+        private static bool _lastDrawerOpensLeft = true;
+        private static bool _lastDraggingVisual;
+        private static float _lastAppliedRailX;
+        private static float _lastAppliedRailY;
+        private static float _lastAppliedDrawerX;
+        private static float _lastAppliedDrawerY;
+        private static float _lastAppliedDrawerMaxH;
+        private static EwRailLayout _currentLayout;
         private static float _refreshAccumulator;
         private static ObjectBase _lastSelectedUnit;
         private static int _lastSelectedUnitId;
@@ -119,6 +143,9 @@ namespace DynamicEwMod.UI
         private static int _diagPinnedMask;
         private static bool _diagHidden;
         private static bool _diagAttached;
+        private static EwRailDockEdge _diagRailEdge;
+        private static int _diagRailX;
+        private static int _diagRailY;
         private static string _diagnosticStatus = "Not attached";
 
         internal static string DiagnosticStatus => _diagnosticStatus;
@@ -260,6 +287,8 @@ namespace DynamicEwMod.UI
 
             if (shouldHide)
             {
+                if (_isDraggingRail)
+                    EndRailDrag(commit: true);
                 if (!_wasHidden)
                 {
                     _drawerRoot.Visibility = Visibility.Collapsed;
@@ -305,7 +334,13 @@ namespace DynamicEwMod.UI
 
             SyncDockedMount();
 
-            float targetWidth = _state.GetTargetDrawerWidth(viewportWidth, RailWidth, SafetyMargin);
+            EwRailLayout preLayout = ComputeCurrentRailLayout(_currentDrawerWidth);
+            float targetWidth = _state.GetTargetDrawerWidth(
+                viewportWidth,
+                RailWidth,
+                SafetyMargin,
+                preLayout.RailX,
+                preLayout.DrawerOpensLeft);
             _lastTargetDrawerWidth = targetWidth;
             float nextWidth = _state.StepAnimation(_currentDrawerWidth, targetWidth, unscaledDeltaSeconds, AnimationDurationSeconds);
             ApplyDrawerWidth(nextWidth, targetWidth);
@@ -359,7 +394,13 @@ namespace DynamicEwMod.UI
             MountDockedTab(tab, forceRefresh: true);
             if (IsAlive(_drawerRoot))
             {
-                float target = _state.GetTargetDrawerWidth(_lastViewportWidth, RailWidth, SafetyMargin);
+                EwRailLayout preLayout = ComputeCurrentRailLayout(_currentDrawerWidth);
+                float target = _state.GetTargetDrawerWidth(
+                    _lastViewportWidth,
+                    RailWidth,
+                    SafetyMargin,
+                    preLayout.RailX,
+                    preLayout.DrawerOpensLeft);
                 _lastTargetDrawerWidth = target;
                 ApplyDrawerWidth(_currentDrawerWidth, target);
             }
@@ -516,7 +557,13 @@ namespace DynamicEwMod.UI
                 if (!NoesisTeardown.InProgress)
                 {
                     SyncRailVisuals(unit);
-                    float target = _state.GetTargetDrawerWidth(_lastViewportWidth, RailWidth, SafetyMargin);
+                    EwRailLayout preLayout = ComputeCurrentRailLayout(_currentDrawerWidth);
+                    float target = _state.GetTargetDrawerWidth(
+                        _lastViewportWidth,
+                        RailWidth,
+                        SafetyMargin,
+                        preLayout.RailX,
+                        preLayout.DrawerOpensLeft);
                     _lastTargetDrawerWidth = target;
                     ApplyDrawerWidth(_currentDrawerWidth, target);
                 }
@@ -531,6 +578,9 @@ namespace DynamicEwMod.UI
 
         internal static void ResetMission()
         {
+            if (_isDraggingRail)
+                EndRailDrag(commit: true);
+
             for (int i = 0; i < TabCount; i++)
             {
                 TabSlot slot = _slots[i];
@@ -577,7 +627,38 @@ namespace DynamicEwMod.UI
             _hasSelectionSnapshot = false;
             _wasHidden = false;
             _wasInMission = false;
+            _isDraggingRail = false;
+            _railGripHovered = false;
+            _layoutCacheValid = false;
             ClearOverlayRefs();
+            UpdateDiagnosticStatus(force: true);
+        }
+
+        internal static void ResetRailPosition()
+        {
+            if (_isDraggingRail)
+                EndRailDrag(commit: false);
+
+            _railDockEdge = EwRailDockEdge.Right;
+            _railPosX = -1f;
+            _railPosY = EwDrawerState.DefaultRailTopY;
+            _railStateLoaded = true;
+            SaveRailPositionToConfig();
+            _layoutCacheValid = false;
+
+            if (IsAlive(_drawerRoot))
+            {
+                EwRailLayout preLayout = ComputeCurrentRailLayout(_currentDrawerWidth);
+                float target = _state.GetTargetDrawerWidth(
+                    _lastViewportWidth,
+                    RailWidth,
+                    SafetyMargin,
+                    preLayout.RailX,
+                    preLayout.DrawerOpensLeft);
+                _lastTargetDrawerWidth = target;
+                ApplyDrawerWidth(_currentDrawerWidth, target);
+            }
+            UpdateSnapGuides();
             UpdateDiagnosticStatus(force: true);
         }
 
@@ -635,6 +716,7 @@ namespace DynamicEwMod.UI
             }
 
             ClearOverlayRefs();
+            EnsureRailStateLoaded();
             BuildVisualTree();
 
             if (_drawerRoot == null)
@@ -654,6 +736,11 @@ namespace DynamicEwMod.UI
                 _currentDrawerWidth = 0f;
                 _lastTargetDrawerWidth = 0f;
                 _wasHidden = false;
+                _layoutCacheValid = false;
+                ReadViewportSize(overlay, out float vw, out float vh);
+                _lastViewportWidth = vw;
+                _lastViewportHeight = vh;
+                ApplyRailAndDrawerLayout(0f, force: true);
                 SyncDockedMount();
                 SyncRailVisuals(GetSelectedUnit());
                 UpdateDiagnosticStatus(force: true);
@@ -669,31 +756,55 @@ namespace DynamicEwMod.UI
         {
             EwTheme.EnsureInitialized();
 
+            // Full-viewport pass-through host (Background = null keeps empty space click-through in Noesis).
             _drawerRoot = new Grid
             {
                 Name = DrawerRootName,
                 Background = null,
-                HorizontalAlignment = HorizontalAlignment.Right,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Stretch,
                 ClipToBounds = false
             };
-            _drawerRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            _drawerRoot.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RailWidth, GridUnitType.Pixel) });
 
-            // Column 0: Animated slide-out drawer
+            // Full-height magnetic snap guides shown only while dragging near Left/Right viewport edges.
+            _dockSnapGuideLeft = new Border
+            {
+                Width = 2f,
+                Background = EwTheme.SandActive,
+                Opacity = 0.8f,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            _drawerRoot.Children.Add(_dockSnapGuideLeft);
+
+            _dockSnapGuideRight = new Border
+            {
+                Width = 2f,
+                Background = EwTheme.SandActive,
+                Opacity = 0.8f,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                IsHitTestVisible = false,
+                Visibility = Visibility.Collapsed
+            };
+            _drawerRoot.Children.Add(_dockSnapGuideRight);
+
+            // Animated slide-out drawer positioned dynamically next to the rail.
             _drawerBorder = new Border
             {
                 Background = EwTheme.PanelBg,
                 BorderBrush = EwTheme.BorderPrimary,
                 BorderThickness = new Thickness(1f, 1f, 0f, 1f),
                 CornerRadius = new CornerRadius(0f),
-                Margin = new Thickness(0f, DrawerTopMargin, 0f, DrawerBottomMargin),
+                Margin = new Thickness(0f, DrawerTopMargin, 0f, 0f),
                 Width = 0f,
                 ClipToBounds = true,
                 Visibility = Visibility.Collapsed,
                 IsHitTestVisible = false,
                 VerticalAlignment = VerticalAlignment.Top,
-                HorizontalAlignment = HorizontalAlignment.Right
+                HorizontalAlignment = HorizontalAlignment.Left
             };
 
             _drawerContentGrid = new Grid
@@ -725,14 +836,21 @@ namespace DynamicEwMod.UI
             _drawerContentGrid.Children.Add(_drawerContentHost);
 
             _drawerBorder.Child = _drawerContentGrid;
-            Grid.SetColumn(_drawerBorder, 0);
             _drawerRoot.Children.Add(_drawerBorder);
 
-            // Column 1: Vertical 4-tab right-edge rail
+            // Dockable / detachable 4-tab vertical rail with top grip handle.
             var railStack = new StackPanel
             {
                 Orientation = Orientation.Vertical
             };
+
+            _railGrip = BuildRailGrip();
+            railStack.Children.Add(_railGrip);
+            railStack.Children.Add(new Border
+            {
+                Height = 1f,
+                Background = EwTheme.BorderDim
+            });
 
             for (int i = 0; i < TabCount; i++)
             {
@@ -747,19 +865,100 @@ namespace DynamicEwMod.UI
                 railStack.Children.Add(BuildRailButton(_slots[i]));
             }
 
+            var railOuterGrid = new Grid
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch
+            };
+            railOuterGrid.Children.Add(railStack);
+
+            _railDockBar = new Border
+            {
+                Width = 2f,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                Background = EwTheme.SandBorder,
+                Opacity = 0.5f,
+                IsHitTestVisible = false
+            };
+            railOuterGrid.Children.Add(_railDockBar);
+
             _railBorder = new Border
             {
+                Width = RailWidth,
                 Background = EwTheme.HeaderBg,
                 BorderBrush = EwTheme.BorderPrimary,
                 BorderThickness = new Thickness(1f, 1f, 0f, 1f),
                 CornerRadius = new CornerRadius(0f),
+                VerticalAlignment = VerticalAlignment.Top,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                IsHitTestVisible = true,
+                Child = railOuterGrid
+            };
+            _drawerRoot.Children.Add(_railBorder);
+        }
+
+        private static Border BuildRailGrip()
+        {
+            var dotsGrid = new Grid
+            {
+                Width = 14f,
+                Height = 8f,
+                HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            };
+            dotsGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1f, GridUnitType.Star) });
+            dotsGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1f, GridUnitType.Star) });
+            dotsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            dotsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+            dotsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1f, GridUnitType.Star) });
+
+            _railGripDots = new Border[6];
+            int idx = 0;
+            for (int r = 0; r < 2; r++)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    var dot = new Border
+                    {
+                        Width = 2f,
+                        Height = 2f,
+                        CornerRadius = new CornerRadius(1f),
+                        Background = EwTheme.TextDim,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        IsHitTestVisible = false
+                    };
+                    Grid.SetRow(dot, r);
+                    Grid.SetColumn(dot, c);
+                    dotsGrid.Children.Add(dot);
+                    _railGripDots[idx++] = dot;
+                }
+            }
+
+            // Use EwTheme.Transparent (never null) so Noesis hit-tests the full grip surface.
+            var grip = new Border
+            {
+                Height = EwDrawerState.RailGripHeight,
+                Background = EwTheme.Transparent,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 IsHitTestVisible = true,
-                Child = railStack
+                Child = dotsGrid
             };
-            Grid.SetColumn(_railBorder, 1);
-            _drawerRoot.Children.Add(_railBorder);
+            grip.MouseLeftButtonDown += OnRailGripMouseDown;
+            grip.MouseMove += OnRailGripMouseMove;
+            grip.MouseLeftButtonUp += OnRailGripMouseUp;
+            grip.LostMouseCapture += OnRailGripLostCapture;
+            grip.MouseEnter += OnRailGripMouseEnter;
+            grip.MouseLeave += OnRailGripMouseLeave;
+
+            EwUiPrimitives.AttachTooltip(
+                grip,
+                "EW Rail Handle",
+                "Drag vertically along the edge or pull away to float anywhere.\nDrag near the Left/Right edge to snap back.\nDouble-click to reset to default.");
+
+            return grip;
         }
 
         private static Border BuildDrawerHeader()
@@ -1067,7 +1266,7 @@ namespace DynamicEwMod.UI
         {
             var outerGrid = new Grid
             {
-                Width = RailWidth - 1f,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 Height = 76f
             };
 
@@ -1126,7 +1325,7 @@ namespace DynamicEwMod.UI
                 BorderThickness = new Thickness(0f),
                 Padding = new Thickness(0f),
                 Focusable = false,
-                HorizontalContentAlignment = HorizontalAlignment.Center,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Center
             };
 
@@ -1189,8 +1388,15 @@ namespace DynamicEwMod.UI
                 win.BorderThickness = new Thickness(1f);
             }
 
-            float x = vw - RailWidth - width - 20f - ((int)slot.Tab * 24f);
+            float x = _currentLayout.DockEdge == EwRailDockEdge.Left
+                ? RailWidth + 20f + ((int)slot.Tab * 24f)
+                : vw - RailWidth - width - 20f - ((int)slot.Tab * 24f);
             float y = 72f + ((int)slot.Tab * 24f);
+            float maxX = vw - width - 12f;
+            if (maxX < 12f)
+                maxX = 12f;
+            if (x > maxX)
+                x = maxX;
             if (x < 12f)
                 x = 12f;
             float maxY = vh - height - 12f;
@@ -1438,7 +1644,10 @@ namespace DynamicEwMod.UI
         {
             _currentDrawerWidth = width;
             if (!IsAlive(_drawerBorder))
+            {
+                ApplyRailAndDrawerLayout(0f, force: false);
                 return;
+            }
 
             if (width <= 0.5f && targetWidth <= 0.5f)
             {
@@ -1447,6 +1656,7 @@ namespace DynamicEwMod.UI
                 if (_drawerBorder.Visibility != Visibility.Collapsed)
                     _drawerBorder.Visibility = Visibility.Collapsed;
                 _drawerBorder.IsHitTestVisible = false;
+                ApplyRailAndDrawerLayout(0f, force: false);
                 return;
             }
 
@@ -1455,8 +1665,8 @@ namespace DynamicEwMod.UI
             _drawerBorder.IsHitTestVisible = true;
             _drawerBorder.Width = width;
 
-            float maxAvail = Math.Max(220f, _lastViewportHeight - DrawerTopMargin - DrawerBottomMargin);
-            _drawerBorder.MaxHeight = maxAvail;
+            EwRailLayout layout = ApplyRailAndDrawerLayout(width, force: false);
+            float maxAvail = layout.DrawerMaxHeight;
             EwDrawerTab? dockedTab = _state.DockedTab;
             if (dockedTab == EwDrawerTab.Elint)
             {
@@ -1478,6 +1688,315 @@ namespace DynamicEwMod.UI
             float layoutWidth = targetWidth > 0.5f ? targetWidth : width;
             if (IsAlive(_drawerContentGrid) && (float.IsNaN(_drawerContentGrid.Width) || Math.Abs(_drawerContentGrid.Width - layoutWidth) > 0.5f))
                 _drawerContentGrid.Width = layoutWidth;
+        }
+
+        private static void EnsureRailStateLoaded()
+        {
+            if (_railStateLoaded)
+                return;
+            _railStateLoaded = true;
+            _railDockEdge = EwConfig.RailDockEdge;
+            _railPosX = EwConfig.RailPosX;
+            _railPosY = EwConfig.RailPosY;
+        }
+
+        private static void SaveRailPositionToConfig()
+        {
+            EwConfig.RailDockEdge = _railDockEdge;
+            EwConfig.RailPosX = _railDockEdge == EwRailDockEdge.Floating ? _railPosX : -1f;
+            EwConfig.RailPosY = _railPosY;
+        }
+
+        private static float GetMeasuredRailHeight()
+        {
+            if (IsAlive(_railBorder) && _railBorder.ActualHeight > 1f)
+                return _railBorder.ActualHeight;
+            return EwDrawerState.DefaultRailHeight;
+        }
+
+        private static float GetTargetDrawerHeightHint()
+        {
+            EwDrawerTab? dockedTab = _state.DockedTab;
+            if (!dockedTab.HasValue)
+                return DockedElintHeight;
+            if (dockedTab.Value == EwDrawerTab.Elint)
+                return DockedElintHeight;
+            return _state.GetDefaultHeight(dockedTab.Value);
+        }
+
+        private static EwRailLayout ComputeCurrentRailLayout(float drawerWidth)
+        {
+            EnsureRailStateLoaded();
+            return EwDrawerState.ComputeRailAndDrawerLayout(
+                _railDockEdge,
+                _railPosX,
+                _railPosY,
+                RailWidth,
+                GetMeasuredRailHeight(),
+                drawerWidth,
+                GetTargetDrawerHeightHint(),
+                _lastViewportWidth,
+                _lastViewportHeight,
+                DrawerTopMargin,
+                DrawerBottomMargin,
+                220f);
+        }
+
+        private static EwRailLayout ApplyRailAndDrawerLayout(float drawerWidth, bool force)
+        {
+            EwRailLayout layout = ComputeCurrentRailLayout(drawerWidth);
+            _currentLayout = layout;
+
+            bool edgeChanged = force || !_layoutCacheValid || _lastAppliedDockEdge != layout.DockEdge || _lastDraggingVisual != _isDraggingRail;
+            bool sideChanged = force || !_layoutCacheValid || _lastDrawerOpensLeft != layout.DrawerOpensLeft;
+            bool railPosChanged = force || !_layoutCacheValid ||
+                                  Math.Abs(_lastAppliedRailX - layout.RailX) > 0.25f ||
+                                  Math.Abs(_lastAppliedRailY - layout.RailY) > 0.25f;
+            bool drawerPosChanged = force || !_layoutCacheValid ||
+                                    Math.Abs(_lastAppliedDrawerX - layout.DrawerX) > 0.25f ||
+                                    Math.Abs(_lastAppliedDrawerY - layout.DrawerY) > 0.25f;
+            bool drawerMaxHChanged = force || !_layoutCacheValid ||
+                                     Math.Abs(_lastAppliedDrawerMaxH - layout.DrawerMaxHeight) > 0.25f;
+
+            if (IsAlive(_railBorder))
+            {
+                if (railPosChanged)
+                    _railBorder.Margin = new Thickness(layout.RailX, layout.RailY, 0f, 0f);
+
+                if (edgeChanged)
+                {
+                    if (layout.DockEdge == EwRailDockEdge.Right)
+                    {
+                        _railBorder.BorderThickness = new Thickness(1f, 1f, 0f, 1f);
+                        _railBorder.BorderBrush = _isDraggingRail ? EwTheme.SandBorder : EwTheme.BorderPrimary;
+                    }
+                    else if (layout.DockEdge == EwRailDockEdge.Left)
+                    {
+                        _railBorder.BorderThickness = new Thickness(0f, 1f, 1f, 1f);
+                        _railBorder.BorderBrush = _isDraggingRail ? EwTheme.SandBorder : EwTheme.BorderPrimary;
+                    }
+                    else
+                    {
+                        _railBorder.BorderThickness = new Thickness(1f, 1f, 1f, 1f);
+                        _railBorder.BorderBrush = _isDraggingRail ? EwTheme.SandActive : EwTheme.BorderPrimary;
+                    }
+
+                    if (IsAlive(_railDockBar))
+                    {
+                        if (layout.DockEdge == EwRailDockEdge.Floating)
+                        {
+                            _railDockBar.Visibility = Visibility.Collapsed;
+                        }
+                        else
+                        {
+                            _railDockBar.Visibility = Visibility.Visible;
+                            _railDockBar.HorizontalAlignment = layout.DockEdge == EwRailDockEdge.Right
+                                ? HorizontalAlignment.Right
+                                : HorizontalAlignment.Left;
+                            _railDockBar.Background = _isDraggingRail ? EwTheme.SandActive : EwTheme.SandBorder;
+                            _railDockBar.Opacity = _isDraggingRail ? 1f : 0.5f;
+                        }
+                    }
+                }
+            }
+
+            if (IsAlive(_drawerBorder))
+            {
+                if (drawerPosChanged)
+                    _drawerBorder.Margin = new Thickness(layout.DrawerX, layout.DrawerY, 0f, 0f);
+                if (drawerMaxHChanged)
+                    _drawerBorder.MaxHeight = layout.DrawerMaxHeight;
+                if (sideChanged)
+                {
+                    _drawerBorder.BorderThickness = layout.DrawerOpensLeft
+                        ? new Thickness(1f, 1f, 0f, 1f)
+                        : new Thickness(0f, 1f, 1f, 1f);
+                    if (IsAlive(_drawerContentGrid))
+                    {
+                        _drawerContentGrid.HorizontalAlignment = layout.DrawerOpensLeft
+                            ? HorizontalAlignment.Right
+                            : HorizontalAlignment.Left;
+                    }
+                    HorizontalAlignment accentSide = layout.DrawerOpensLeft
+                        ? HorizontalAlignment.Left
+                        : HorizontalAlignment.Right;
+                    for (int i = 0; i < TabCount; i++)
+                    {
+                        if (IsAlive(_slots[i].RailAccent))
+                            _slots[i].RailAccent.HorizontalAlignment = accentSide;
+                    }
+                }
+            }
+
+            _layoutCacheValid = true;
+            _lastAppliedDockEdge = layout.DockEdge;
+            _lastDrawerOpensLeft = layout.DrawerOpensLeft;
+            _lastDraggingVisual = _isDraggingRail;
+            _lastAppliedRailX = layout.RailX;
+            _lastAppliedRailY = layout.RailY;
+            _lastAppliedDrawerX = layout.DrawerX;
+            _lastAppliedDrawerY = layout.DrawerY;
+            _lastAppliedDrawerMaxH = layout.DrawerMaxHeight;
+            return layout;
+        }
+
+        private static void UpdateSnapGuides()
+        {
+            bool showLeft = _isDraggingRail && _railDockEdge == EwRailDockEdge.Left;
+            bool showRight = _isDraggingRail && _railDockEdge == EwRailDockEdge.Right;
+            if (IsAlive(_dockSnapGuideLeft))
+                _dockSnapGuideLeft.Visibility = showLeft ? Visibility.Visible : Visibility.Collapsed;
+            if (IsAlive(_dockSnapGuideRight))
+                _dockSnapGuideRight.Visibility = showRight ? Visibility.Visible : Visibility.Collapsed;
+            UpdateGripVisual();
+        }
+
+        private static void UpdateGripVisual()
+        {
+            bool active = _isDraggingRail || _railGripHovered;
+            if (IsAlive(_railGrip))
+                _railGrip.Background = active ? EwTheme.BtnHover : EwTheme.Transparent;
+            if (_railGripDots != null)
+            {
+                Brush dotBrush = _isDraggingRail ? EwTheme.SandActive : (_railGripHovered ? EwTheme.SandBorder : EwTheme.TextDim);
+                for (int i = 0; i < _railGripDots.Length; i++)
+                {
+                    if (IsAlive(_railGripDots[i]))
+                        _railGripDots[i].Background = dotBrush;
+                }
+            }
+            if (_lastDraggingVisual != _isDraggingRail)
+                _layoutCacheValid = false;
+        }
+
+        private static void OnRailGripMouseEnter(object sender, MouseEventArgs e)
+        {
+            _railGripHovered = true;
+            UpdateGripVisual();
+        }
+
+        private static void OnRailGripMouseLeave(object sender, MouseEventArgs e)
+        {
+            _railGripHovered = false;
+            UpdateGripVisual();
+        }
+
+        private static void OnRailGripMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (NoesisTeardown.InProgress || !IsAlive(_railGrip) || !IsAlive(_drawerRoot))
+                return;
+
+            if (e.ClickCount >= 2)
+            {
+                ResetRailPosition();
+                e.Handled = true;
+                return;
+            }
+
+            Point pt = e.GetPosition(_drawerRoot);
+            if (!IsFinite(pt.X) || !IsFinite(pt.Y))
+                return;
+
+            EnsureRailStateLoaded();
+            EwRailLayout current = ComputeCurrentRailLayout(_currentDrawerWidth);
+            _dragStartPointer = pt;
+            _dragStartRawX = current.RailX;
+            _dragStartRawY = current.RailY;
+            _isDraggingRail = true;
+            _railGrip.CaptureMouse();
+            UpdateSnapGuides();
+            ApplyRailAndDrawerLayout(_currentDrawerWidth, force: false);
+            e.Handled = true;
+        }
+
+        private static void OnRailGripMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_isDraggingRail || NoesisTeardown.InProgress || !IsAlive(_drawerRoot))
+                return;
+
+            Point pt = e.GetPosition(_drawerRoot);
+            if (!IsFinite(pt.X) || !IsFinite(pt.Y))
+                return;
+
+            float rawX = _dragStartRawX + (pt.X - _dragStartPointer.X);
+            float rawY = _dragStartRawY + (pt.Y - _dragStartPointer.Y);
+            EwDrawerState.StepRailDrag(
+                _railDockEdge,
+                rawX,
+                rawY,
+                RailWidth,
+                GetMeasuredRailHeight(),
+                _lastViewportWidth,
+                _lastViewportHeight,
+                out EwRailDockEdge nextEdge,
+                out float nextX,
+                out float nextY);
+
+            _railDockEdge = nextEdge;
+            _railPosX = nextEdge == EwRailDockEdge.Floating ? nextX : -1f;
+            _railPosY = nextY;
+
+            // Keep target width clamped if rail flipped sides or moved near an edge while open.
+            EwRailLayout preLayout = ComputeCurrentRailLayout(_currentDrawerWidth);
+            float target = _state.GetTargetDrawerWidth(
+                _lastViewportWidth,
+                RailWidth,
+                SafetyMargin,
+                preLayout.RailX,
+                preLayout.DrawerOpensLeft);
+            _lastTargetDrawerWidth = target;
+            if (_currentDrawerWidth > target)
+                _currentDrawerWidth = target;
+
+            UpdateSnapGuides();
+            ApplyDrawerWidth(_currentDrawerWidth, target);
+            e.Handled = true;
+        }
+
+        private static void OnRailGripMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_isDraggingRail)
+                return;
+
+            EndRailDrag(commit: true);
+            e.Handled = true;
+        }
+
+        private static void OnRailGripLostCapture(object sender, MouseEventArgs e)
+        {
+            if (!_isDraggingRail)
+                return;
+
+            EndRailDrag(commit: true);
+        }
+
+        private static void EndRailDrag(bool commit)
+        {
+            _isDraggingRail = false;
+            if (!NoesisTeardown.InProgress && IsAlive(_railGrip) && _railGrip.IsMouseCaptured)
+            {
+                try
+                {
+                    _railGrip.ReleaseMouseCapture();
+                }
+                catch
+                {
+                    // Ignore capture release errors during teardown.
+                }
+            }
+
+            if (commit)
+                SaveRailPositionToConfig();
+
+            UpdateSnapGuides();
+            if (IsAlive(_drawerRoot))
+                ApplyRailAndDrawerLayout(_currentDrawerWidth, force: true);
+            UpdateDiagnosticStatus(force: true);
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private static void RefreshOpenViewsAndDots(ObjectBase unit, bool force)
@@ -1701,7 +2220,13 @@ namespace DynamicEwMod.UI
 
             _state.ClickRailTab(tab, IsTabEnabled(tab, unit));
             SyncDockedMount();
-            float target = _state.GetTargetDrawerWidth(_lastViewportWidth, RailWidth, SafetyMargin);
+            EwRailLayout preLayout = ComputeCurrentRailLayout(_currentDrawerWidth);
+            float target = _state.GetTargetDrawerWidth(
+                _lastViewportWidth,
+                RailWidth,
+                SafetyMargin,
+                preLayout.RailX,
+                preLayout.DrawerOpensLeft);
             _lastTargetDrawerWidth = target;
             ApplyDrawerWidth(_currentDrawerWidth, target);
             _refreshAccumulator = 0f;
@@ -1839,7 +2364,13 @@ namespace DynamicEwMod.UI
             _drawerHeaderTitle = null;
             _drawerExtraHost = null;
             _railBorder = null;
+            _railGrip = null;
+            _railDockBar = null;
+            _railGripDots = null;
+            _dockSnapGuideLeft = null;
+            _dockSnapGuideRight = null;
             _drawerContentHost = null;
+            _layoutCacheValid = false;
             _layersBtn = null;
             _layersBtnLabel = null;
             _layersBtnIcon = null;
@@ -1882,12 +2413,19 @@ namespace DynamicEwMod.UI
                     pinnedMask |= 1 << i;
             }
 
+            int railX = (int)Math.Round(_currentLayout.RailX);
+            int railY = (int)Math.Round(_currentLayout.RailY);
+            EwRailDockEdge railEdge = _currentLayout.DockEdge;
+
             if (!force &&
                 _diagInitialized &&
                 attached == _diagAttached &&
                 docked == _diagDocked &&
                 pinnedMask == _diagPinnedMask &&
-                _wasHidden == _diagHidden)
+                _wasHidden == _diagHidden &&
+                railEdge == _diagRailEdge &&
+                railX == _diagRailX &&
+                railY == _diagRailY)
             {
                 return;
             }
@@ -1897,6 +2435,9 @@ namespace DynamicEwMod.UI
             _diagDocked = docked;
             _diagPinnedMask = pinnedMask;
             _diagHidden = _wasHidden;
+            _diagRailEdge = railEdge;
+            _diagRailX = railX;
+            _diagRailY = railY;
 
             string dockedLabel = docked.HasValue ? docked.Value.ToString() : "None";
             int pinnedCount = 0;
@@ -1907,8 +2448,8 @@ namespace DynamicEwMod.UI
             }
 
             _diagnosticStatus = attached
-                ? $"Drawer attached (Dock={dockedLabel}, Pinned={pinnedCount}, Hidden={_wasHidden})"
-                : $"Drawer detached (Pinned={pinnedCount})";
+                ? $"Drawer attached (Dock={dockedLabel}, Pinned={pinnedCount}, Hidden={_wasHidden}, Rail={railEdge}@{railX},{railY})"
+                : $"Drawer detached (Pinned={pinnedCount}, Rail={railEdge}@{railX},{railY})";
         }
 
         private static string DefaultTitle(EwDrawerTab tab)
