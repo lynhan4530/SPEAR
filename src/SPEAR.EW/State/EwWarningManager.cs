@@ -1281,7 +1281,7 @@ namespace DynamicEwMod.State
                     continue;
 
                 bool ignores = CallIgnoresMissile != null && CallIgnoresMissile(unit, m);
-                int rank = (m.CurrentTarget != unit || m._targetLost || ignores) ? 1 : 0;
+                int rank = ignores ? 1 : 0;
                 float distSq = (unitPos - m.transform.position).sqrMagnitude;
 
                 if (best == null || rank < bestRank || (rank == bestRank && distSq < bestDistSq))
@@ -1465,7 +1465,15 @@ namespace DynamicEwMod.State
 
         internal static WarningThreatState GetHighestSelectedUnitState(ObjectBase unit)
         {
-            if (unit == null || unit.IsDestroyed || !unit.IsPlayerObject || !_unitStates.TryGetValue(unit, out UnitWarningState state))
+            if (unit == null || unit.IsDestroyed || !unit.IsPlayerObject)
+                return WarningThreatState.None;
+
+            return GetHighestThreatState(unit);
+        }
+
+        internal static WarningThreatState GetHighestThreatState(ObjectBase unit)
+        {
+            if (unit == null || unit.IsDestroyed || !_unitStates.TryGetValue(unit, out UnitWarningState state))
                 return WarningThreatState.None;
 
             double now = GameTime.missionElapsedTime;
@@ -1484,6 +1492,59 @@ namespace DynamicEwMod.State
                 }
             }
             return best;
+        }
+
+        internal static bool TryGetMostUrgentMissileThreat(
+            ObjectBase unit,
+            out Missile missile,
+            out WarningThreatState state,
+            out float trueBearingDeg,
+            out Globals.Frequency band)
+        {
+            missile = null;
+            state = WarningThreatState.None;
+            trueBearingDeg = 0f;
+            band = Globals.Frequency.Undefined;
+
+            if (unit == null || unit.IsDestroyed || !_unitStates.TryGetValue(unit, out UnitWarningState unitState))
+                return false;
+
+            double now = GameTime.missionElapsedTime;
+            int bestPrio = 0;
+            float bestStrength = -1f;
+            bool found = false;
+
+            for (int i = 0; i < unitState.Entries.Count; i++)
+            {
+                WarningEntry e = unitState.Entries[i];
+                if (now > e.ExpiresAt)
+                    continue;
+
+                WarningThreatState st = e.State;
+                if (st != WarningThreatState.Pitbull &&
+                    st != WarningThreatState.MawsPlume &&
+                    st != WarningThreatState.Launch)
+                {
+                    continue;
+                }
+
+                if (e.SourceMissile != null && e.SourceMissile.IsDestroyed)
+                    continue;
+
+                int prio = WarningPhysicsMath.DisplayPriority(st);
+                if (!found || prio > bestPrio || (prio == bestPrio && e.Strength > bestStrength))
+                {
+                    found = true;
+                    bestPrio = prio;
+                    bestStrength = e.Strength;
+                    missile = e.SourceMissile;
+                    state = st;
+                    trueBearingDeg = e.TrueDisplayBearingDeg;
+                    band = e.Band;
+                }
+            }
+
+            return found;
         }
 
         internal static void CountLiveTracklessWarnings(ObjectBase unit, out int pitbulls, out int maws)

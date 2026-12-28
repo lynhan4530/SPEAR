@@ -50,6 +50,8 @@ namespace DynamicEwMod.Patches
             EwWarningManager.ReconcileAutonomousThreateningMissile(__instance);
         }
 
+        internal static bool DelegateEvasionToAi;
+
         private static readonly AccessTools.FieldRef<AdvancedMissileEvasion, Missile> RefEvasionMissile =
             AccessTools.FieldRefAccess<AdvancedMissileEvasion, Missile>("_missileToEvade");
         private static readonly AccessTools.FieldRef<AdvancedMissileEvasion, bool> RefEvasionGoingCold =
@@ -60,12 +62,13 @@ namespace DynamicEwMod.Patches
         /// _missileToEvade.ConnectionLostForever.Value is true, causing LocalTerminalOnly=True ARH missiles
         /// (e.g. AIM-120D3) to ping-pong between Missile Evasion and Heading to Waypoint every physics tick.
         /// Mirrors vanilla's cold/beam steering only for eligible autonomous lost-link missiles.
+        /// When SPEAR.AI is active, it sets DelegateEvasionToAi = true and runs the single unified prefix.
         /// </summary>
         [HarmonyPatch(typeof(AdvancedMissileEvasion), nameof(AdvancedMissileEvasion.onFixedUpdate))]
         [HarmonyPrefix]
         private static bool AdvancedMissileEvasionOnFixedUpdatePrefix(AdvancedMissileEvasion __instance)
         {
-            if (!EwConfig.EnableMod || __instance == null)
+            if (DelegateEvasionToAi || !EwConfig.EnableMod || __instance == null)
                 return true;
 
             Aircraft aircraft = __instance._aircraft;

@@ -24,6 +24,7 @@ CheckRcsBandMath();
 CheckSubmodelTankRcsHelper();
 CheckCompositeKeyTable();
 CheckRadarChaffMathCullingParity();
+CheckAiSafetyMath();
 
 static void CheckExternalProfiles()
 {
@@ -1538,6 +1539,136 @@ static void CheckRadarChaffMathCullingParity()
     long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
     Expect(gcSink > 0f && bytes == 0, $"RadarChaffMath culled loop allocated {bytes} bytes.");
     Console.WriteLine($"PASS: RadarChaffMath culling parity (5k trials, max1Way={maxOneWayDelta:E2}, maxDb={maxDbDelta:E2}, maxCn={maxCnDelta:E2}, maxMult={maxMultDelta:E2}) & 50k zero-GC ({bytes} bytes)");
+}
+
+static void CheckAiSafetyMath()
+{
+    // EMCON radar enable gating
+    Expect(AiSafetyMath.ShouldAllowStateRadarEnable(false, false), "Radar should enable when neither EMCON nor excluded.");
+    Expect(!AiSafetyMath.ShouldAllowStateRadarEnable(true, false), "Radar must stay off under Emcon.Value.");
+    Expect(!AiSafetyMath.ShouldAllowStateRadarEnable(false, true), "Radar must stay off under _excludeFromAIRadarRoutine.");
+    Expect(!AiSafetyMath.ShouldAllowStateRadarEnable(true, true), "Radar must stay off when both flags set.");
+
+    // Player speed lock protection
+    Expect(AiSafetyMath.ShouldAllowStateSpeedChange(false, false), "AI aircraft may change speed.");
+    Expect(AiSafetyMath.ShouldAllowStateSpeedChange(false, true), "Non-player aircraft ignores playerSpeedSet.");
+    Expect(AiSafetyMath.ShouldAllowStateSpeedChange(true, false), "Player aircraft without speed lock may change speed.");
+    Expect(!AiSafetyMath.ShouldAllowStateSpeedChange(true, true), "Player aircraft with speed lock must not be overridden.");
+
+    // Air-search scan shutoff timestamp math (including NaN / negative guards)
+    Expect(Math.Abs(AiSafetyMath.ResolveAirScanShutoffTime(120.5, 3.0) - 123.5) < 1e-6, "Shutoff must be now + pulse.");
+    Expect(Math.Abs(AiSafetyMath.ResolveAirScanShutoffTime(double.NaN, 3.0) - 3.0) < 1e-6, "NaN elapsed time must fail safe.");
+    Expect(Math.Abs(AiSafetyMath.ResolveAirScanShutoffTime(50.0, -4.0) - 50.0) < 1e-6, "Negative pulse must clamp to 0.");
+    Expect(Math.Abs(AiSafetyMath.ResolveAirScanShutoffTime(-10.0, double.PositiveInfinity) - 0.0) < 1e-6, "Invalid args must not produce NaN/Inf.");
+
+    // Player override preemption & strict observability
+    Expect(AiSafetyMath.ShouldYieldEvasionToPlayerOverride(true), "Player override must yield evasion.");
+    Expect(!AiSafetyMath.ShouldYieldEvasionToPlayerOverride(false), "No player override should not force yield.");
+    Expect(!AiSafetyMath.IsMissileTrackObservable(false, false, false), "Sensorless unit with no RWR/MAWS/track/visual must NOT observe missile.");
+    Expect(AiSafetyMath.IsMissileTrackObservable(true, false, false), "RWR/MAWS observes missile.");
+    Expect(AiSafetyMath.IsMissileTrackObservable(false, true, false), "PlottingTable track observes missile.");
+    Expect(AiSafetyMath.IsMissileTrackObservable(false, false, true), "Close daylight visual lookout observes missile.");
+
+    // Coast-window evasion exit
+    Expect(AiSafetyMath.EvaluateMissileTrackExit(true, true, true, 0.0, 4.0), "Destroyed missile exits immediately.");
+    Expect(!AiSafetyMath.EvaluateMissileTrackExit(false, true, true, 99.0, 4.0), "Observable closing missile keeps evading.");
+    Expect(AiSafetyMath.EvaluateMissileTrackExit(false, true, false, 0.0, 4.0), "Observable receding missile exits immediately.");
+    Expect(!AiSafetyMath.EvaluateMissileTrackExit(false, false, true, 3.9, 4.0), "Lost missile within 4s coast keeps evading.");
+    Expect(AiSafetyMath.EvaluateMissileTrackExit(false, false, true, 4.0, 4.0), "Lost missile at coast deadline exits.");
+    Expect(AiSafetyMath.EvaluateMissileTrackExit(false, false, true, double.NaN, 0.0), "NaN elapsed with 0s coast exits cleanly.");
+
+    // Dispenser classification matrix + real 07_Countermeasures.csv sweep
+    Expect(AiSafetyMath.ClassifyDispenserFromCatalog(IrDecoyKind.InvalidDircmHack, RfCountermeasureKind.NonRf) == CountermeasureKind.None, "chaff_dircm must be None.");
+    Expect(AiSafetyMath.ClassifyDispenserFromCatalog(IrDecoyKind.RfOnlyDecoy, RfCountermeasureKind.ActiveRfRepeater) == CountermeasureKind.ChaffOnly, "Nulka must be ChaffOnly.");
+    Expect(AiSafetyMath.ClassifyDispenserFromCatalog(IrDecoyKind.AirMtvFlare, RfCountermeasureKind.NonRf) == CountermeasureKind.FlareOnly, "IR-only flare must be FlareOnly.");
+    Expect(AiSafetyMath.ClassifyDispenserFromCatalog(IrDecoyKind.AirMtvFlare, RfCountermeasureKind.PassiveAirChaff) == CountermeasureKind.Combined, "Dual RF+IR must be Combined.");
+    Expect(AiSafetyMath.ClassifyDispenserFromCatalog(IrDecoyKind.None, RfCountermeasureKind.Unknown) == CountermeasureKind.Unknown, "Uncatalogued ammo must stay Unknown.");
+
+    Expect(!AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.None, ThreatGuidanceClass.Rf), "None dispenser must never fire.");
+    Expect(!AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.ChaffOnly, ThreatGuidanceClass.Ir), "ChaffOnly must not waste against IR.");
+    Expect(AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.ChaffOnly, ThreatGuidanceClass.Rf), "ChaffOnly fires against RF.");
+    Expect(!AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.FlareOnly, ThreatGuidanceClass.Rf), "FlareOnly must not waste against RF.");
+    Expect(AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.FlareOnly, ThreatGuidanceClass.Ir), "FlareOnly fires against IR.");
+    Expect(AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.Combined, ThreatGuidanceClass.Rf), "Combined fires against RF.");
+    Expect(AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.Combined, ThreatGuidanceClass.Ir), "Combined fires against IR.");
+    Expect(!AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.Combined, ThreatGuidanceClass.OpticalOrArm), "Do not waste CM on optical/ARM.");
+    Expect(AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.Unknown, ThreatGuidanceClass.Rf), "Unknown dispenser fails open for RF.");
+
+    Expect(AiSafetyMath.IsCountermeasureDispenseAllowed(false, true, true, true), "All gates passed -> allow CM.");
+    Expect(!AiSafetyMath.IsCountermeasureDispenseAllowed(true, true, true, true), "Weapons Hold blocks CM.");
+    Expect(!AiSafetyMath.IsCountermeasureDispenseAllowed(false, false, true, true), "SoftKill delay blocks CM.");
+    Expect(!AiSafetyMath.IsCountermeasureDispenseAllowed(false, true, false, true), "No suitable observed threat blocks CM.");
+    Expect(!AiSafetyMath.IsCountermeasureDispenseAllowed(false, true, true, false), "Out of reaction range blocks CM.");
+
+    // Sweep real 07_Countermeasures.csv through IrDecoyCatalog + RfCountermeasureCatalog
+    string? csvPath = FindRepoFile("data", "seeker_tables", "07_Countermeasures.csv");
+    Expect(csvPath != null, "Could not locate data/seeker_tables/07_Countermeasures.csv.");
+    var irCat = new IrDecoyCatalog();
+    var rfCat = new RfCountermeasureCatalog();
+    int irCount, rfCount;
+    using (var r1 = System.IO.File.OpenText(csvPath!)) irCount = irCat.LoadCsv(r1);
+    using (var r2 = System.IO.File.OpenText(csvPath!)) rfCount = rfCat.LoadCsv(r2);
+    Expect(irCount >= 27 && rfCount >= 27, $"Expected >=27 countermeasures, got ir={irCount}, rf={rfCount}.");
+    foreach (string airId in new[] { "all_air_chaff_standard", "all_air_chaff_heavy", "wp_aircraft_chaff", "fr_aircraft_chaff" })
+    {
+        var irP = irCat.Resolve(airId, isAirborneLauncher: true);
+        var rfP = rfCat.Resolve(airId, isAirborneLauncher: true, isAirDecoyFlag: false, matchLauncherRcsFlag: false, 15f, 10f);
+        var kind = AiSafetyMath.ClassifyDispenserFromCatalog(irP.Kind, rfP.Kind);
+        Expect(kind == CountermeasureKind.Combined, $"Aircraft CM '{airId}' resolved to {kind} instead of Combined (ir={irP.Kind}, rf={rfP.Kind}).");
+    }
+    foreach (string nulkaId in new[] { "usn_mk234_nulka", "usn_mk234_nulka_adap" })
+    {
+        var irP = irCat.Resolve(nulkaId, isAirborneLauncher: false);
+        var rfP = rfCat.Resolve(nulkaId, isAirborneLauncher: false, isAirDecoyFlag: false, matchLauncherRcsFlag: false, 60f, 100f);
+        var kind = AiSafetyMath.ClassifyDispenserFromCatalog(irP.Kind, rfP.Kind);
+        Expect(kind == CountermeasureKind.ChaffOnly, $"Nulka '{nulkaId}' resolved to {kind} instead of ChaffOnly (ir={irP.Kind}, rf={rfP.Kind}).");
+    }
+    {
+        var irP = irCat.Resolve("chaff_dircm", isAirborneLauncher: true);
+        var rfP = rfCat.Resolve("chaff_dircm", isAirborneLauncher: true, isAirDecoyFlag: false, matchLauncherRcsFlag: false, 20f, 0f);
+        var kind = AiSafetyMath.ClassifyDispenserFromCatalog(irP.Kind, rfP.Kind);
+        Expect(kind == CountermeasureKind.None, $"chaff_dircm resolved to {kind} instead of None (ir={irP.Kind}, rf={rfP.Kind}).");
+    }
+
+    // Vessel-along-missile-axis corridor math
+    Expect(AiSafetyMath.IsVesselAlongMissileAxis(0f, 0f, 0f, 1f, 0f, 200f, 15f, 40f), "Dead-ahead vessel matches corridor.");
+    Expect(!AiSafetyMath.IsVesselAlongMissileAxis(0f, 0f, 0f, 1f, 0f, -200f, 15f, 40f), "Behind missile must not match.");
+    Expect(!AiSafetyMath.IsVesselAlongMissileAxis(0f, 0f, 0f, 1f, 80f, 200f, 15f, 40f), "Wide lateral offset exceeds CPA.");
+    Expect(!AiSafetyMath.IsVesselAlongMissileAxis(0f, 0f, 0f, 1f, 30f, 50f, 15f, 40f), "High angle exceeds cone even within CPA.");
+    Expect(!AiSafetyMath.IsVesselAlongMissileAxis(0f, 0f, 0f, 0f, 0f, 200f, 15f, 40f), "Zero velocity vector fails safe.");
+    Expect(!AiSafetyMath.IsVesselAlongMissileAxis(float.NaN, 0f, 0f, 1f, 0f, 200f, 15f, 40f), "NaN position fails safe.");
+
+    // Zero-GC sanity check
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int hits = 0;
+    for (int i = 0; i < 50_000; i++)
+    {
+        if (AiSafetyMath.IsCountermeasureDispenseAllowed(false, true, true, true) &&
+            AiSafetyMath.IsVesselAlongMissileAxis(0f, 0f, 0f, 1f, 10f, 150f, 15f, 40f) &&
+            AiSafetyMath.IsDispenserSuitableForThreat(CountermeasureKind.Combined, ThreatGuidanceClass.Rf))
+        {
+            hits++;
+        }
+    }
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(hits == 50_000 && bytes == 0, $"AiSafetyMath hot loop allocated {bytes} bytes.");
+    Console.WriteLine($"PASS: AiSafetyMath safety, observability, 07_Countermeasures.csv sweep ({irCount} rows), corridor & 50k zero-GC ({bytes} bytes)");
+}
+
+static string? FindRepoFile(params string[] parts)
+{
+    var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+    while (dir != null)
+    {
+        var combined = new string[parts.Length + 1];
+        combined[0] = dir.FullName;
+        Array.Copy(parts, 0, combined, 1, parts.Length);
+        string candidate = System.IO.Path.Combine(combined);
+        if (System.IO.File.Exists(candidate))
+            return candidate;
+        dir = dir.Parent;
+    }
+    return null;
 }
 
 static void Expect(bool condition, string message)

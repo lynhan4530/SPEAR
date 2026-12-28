@@ -15,6 +15,7 @@ namespace SPEAR.Core
         public const int RadarDebug = 8949;
         public const int SeekerDebug = 8950;
         public const int EwEnergyFlyout = 8951;
+        public const int AiDebug = 8952;
 
         public static readonly int[] All =
         {
@@ -28,7 +29,8 @@ namespace SPEAR.Core
             EwEnergyStrip,
             RadarDebug,
             SeekerDebug,
-            EwEnergyFlyout
+            EwEnergyFlyout,
+            AiDebug
         };
     }
 

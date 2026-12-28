@@ -16,6 +16,7 @@ using SPEAR.CEC;
 using SPEAR.Game.Chaff;
 using SPEAR.Guns;
 using SPEAR.CIC;
+using SPEAR.Ai;
 using SPEAR.Radar;
 using SPEAR.Seeker;
 using UnityEngine;
@@ -30,7 +31,7 @@ namespace SPEAR.Game
     public sealed partial class SpearPlugin : BaseUnityPlugin
     {
         internal const string Id = "com.spear.seapower";
-        internal const string Version = "0.36.1.0";
+        internal const string Version = "0.37.0.0";
 
         private static SpearPlugin? _instance;
         private SensorCatalog? _catalog;
@@ -44,6 +45,7 @@ namespace SPEAR.Game
         private ConfigEntry<bool> _seekerEnabled = null!;
         private ConfigEntry<bool> _gunsEnabled = null!;
         private ConfigEntry<bool> _cicEnabled = null!;
+        private ConfigEntry<bool> _aiEnabled = null!;
 
         private void Awake()
         {
@@ -59,6 +61,7 @@ namespace SPEAR.Game
             _seekerEnabled = BindPillar("Seeker");
             _gunsEnabled = BindPillar("Guns");
             _cicEnabled = BindPillar("CIC");
+            _aiEnabled = BindPillar("AI");
             UnitReference.UnitReferencePlugin.BindConfig(Config);
             SpearOverlayUi.Install(Id + ".overlayui");
             InstallSettingsMenu();
@@ -101,6 +104,7 @@ namespace SPEAR.Game
                 if (_seekerEnabled.Value) _pillarStatuses["Seeker"] = reason;
                 if (_gunsEnabled.Value) _pillarStatuses["Guns"] = reason;
                 if (_cicEnabled.Value) _pillarStatuses["CIC"] = reason;
+                if (_aiEnabled.Value) _pillarStatuses["AI"] = reason;
                 yield break;
             }
 
@@ -138,6 +142,8 @@ namespace SPEAR.Game
             }
             StartPillar(_cicEnabled, "", "",
                 CicPlugin.InitializeCore, CicPlugin.Shutdown);
+            StartPillar(_aiEnabled, "", "",
+                AiPlugin.InitializeCore, AiPlugin.Shutdown);
             if (RadarPlugin.IsActive || SeekerPlugin.IsActive)
                 ChaffCloudRegistry.Initialize(Logger);
             UnitReference.UnitReferencePlugin.Initialize(Logger, Config);
@@ -232,6 +238,7 @@ namespace SPEAR.Game
             GunsPlugin.Shutdown();
             ChaffCloudRegistry.Shutdown();
             UnitReference.UnitReferencePlugin.Shutdown();
+            AiPlugin.Shutdown();
             CicPlugin.Shutdown();
             SeekerPlugin.Shutdown();
             RadarPlugin.Shutdown();
