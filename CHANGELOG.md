@@ -1,5 +1,20 @@
 # SPEAR changelog
 
+## 0.37.1.0 — Draggable EW Rail with Magnetic Edge Snap & Persistence (`PR #98`)
+
+- **Default upper-right placement & popup clearance** (`src/SPEAR.EW/UI/EwDrawerState.cs`, `src/SPEAR.EW/UI/EwDrawerShell.cs`):
+  - Changed the EW side rail default anchor from `VerticalAlignment.Center` to `Dock = Right` at `Y = 80` (matching `DrawerTopMargin`) so it clears both the top clock bar and the close `X` corner of popup windows (Encyclopedia, Flight Deck, etc.).
+- **Surface-style draggable X/Y rail with magnetic attach/detach** (`src/SPEAR.EW/UI/EwDrawerShell.cs`, `src/SPEAR.EW/UI/EwDrawerState.cs`):
+  - Added a 6-dot drag grip handle at the top of the rail (`Background = EwTheme.Transparent` for full hit-testing, double-click to reset to `Right @ Y=80`).
+  - Slide smoothly vertically while docked; pull >= `36 px` horizontally to pop loose into `Floating` mode; drag within `28 px` of the Left or Right edge to snap magnetically back with a 2 px sand-gold vertical snap guide and dynamic latch/border styling.
+  - Open slide-out drawers flip opening side across the viewport midpoint, clamp width to available space on the opening side, stay below the top clock bar (`Y >= 80`), and nudge upward when the rail sits near the bottom edge.
+  - Pinned floating windows spawn clear of the Left rail when `Dock == Left`.
+- **Persistence & quick reset** (`src/SPEAR.EW/Config/EwConfig.cs`, `src/SPEAR.EW/UI/EwDebugOverlay.cs`):
+  - Added `[UI]` config keys `RailDockEdge`, `RailPosX` (`-1` sentinel when docked), and `RailPosY` saved on drag release/reset (zero disk churn mid-drag) and safely clamped on resolution/UI-scale shrink.
+  - Added **Reset EW Rail Position** under the EW Drawer diagnostic status line (which now displays `Rail={Edge}@{X},{Y}`).
+- **Verification** (`tests/SPEAR.EW.Tests/EwDrawerStateTests.cs`):
+  - Added 9 `Rail.*` unit tests covering default placement, Left/Right detach hysteresis, magnetic snap, vertical clamp/NaN safety, floating side flip, width clamping, drawer vertical bounds, and resolution shrink clamp.
+
 ## 0.37.0.0 — SPEAR.AI Foundation, Player-Order Safety & Honest Threat/CM Gating (`Closes #92`)
 
 - **New `SPEAR.AI` pillar & pure safety math** (`src/SPEAR.AI/`, namespace `SPEAR.Ai`, `src/SPEAR.Core/AiSafetyMath.cs`, `src/SPEAR.Game/SpearPlugin.cs`, `src/SPEAR.Loader/SpearLoaderPlugin.cs`):
