@@ -27,6 +27,7 @@ namespace SPEAR.Guns
                 DirectorCoordinator.VerifyBindings();
                 CiwsTrackCoordinator.VerifyBindings();
                 GunFeedCoordinator.VerifyBindings();
+                ProjectileCoordinator.VerifyBindings();
                 _hooks = PillarHooks.Install("Guns", Owner, typeof(GunsPlugin), log, new List<string>());
                 if (_hooks == null) return false;
                 if (overrideOverlappingGunMods)
@@ -147,6 +148,7 @@ namespace SPEAR.Guns
             DirectorCoordinator.Clear();
             CiwsTrackCoordinator.Clear();
             GunFeedCoordinator.Clear();
+            ProjectileCoordinator.Clear();
             hooks.UnpatchSelf();
             Log = null;
         }
