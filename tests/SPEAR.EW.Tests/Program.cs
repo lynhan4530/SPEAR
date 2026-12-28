@@ -152,6 +152,7 @@ namespace EwCalibrationTest
             Check55_ConformalSectorWrapAndProfiles();
             Check56_C2AttackMathZeroGc();
             Check57_ExternalEwProfileParserAndBridge();
+            CheckExternalRadarEccmOverrides();
             Check58_AutoEwCrew();
             Check59_AutoEwZeroGc();
             CheckEwAudit();
@@ -2453,6 +2454,139 @@ CopyFrom=no_such_id");
                 !EwCapabilityBridge.TryGetEcmProfile("tail", out _) &&
                 EwTableDatabase.GetEcmProfile("AN/ALQ-249", false).Architecture == EcmArchitecture.MultiBeamAESA,
                 "C2.Reload", "Restore built-ins, discard INI and replay API");
+        }
+
+        private static void CheckExternalRadarEccmOverrides()
+        {
+            static EwExternalLoadSummary Parse(string text, bool allow = false) =>
+                EwExternalProfileParser.ParseAndApply(new[] { new EwExternalIniSource("ModA", "ew_profiles.ini", text) }, allow);
+
+            EwTableDatabase.ResetExternalEntries();
+            try
+            {
+                string ini = @"[RADAR:Custom_LPI_X]
+Tier=LPI
+[radar:Custom_AESA_Search]
+Tier=AESA
+Is3D=true
+VerticalBeamWidthDeg=4.5
+JamResistance=0.80
+[RADAR:Custom_APG81_Copy]
+CopyFrom=AN/APG-81
+[RADAR:Custom_APG81_2D]
+CopyFrom=AN/APG-81
+Is3D=false
+[RADAR:Custom_2D_To_3D]
+CopyFrom=Custom_APG81_2D
+Is3D=true
+Tier=PESA";
+                var ok = Parse(ini);
+                Assert(ok.RadarCount == 5 && ok.Warnings.Count == 0 && ok.ToString().Contains("radars 5"),
+                    "RadarExt.Load", ok.ToString());
+
+                var lpi = EwTableDatabase.GetRadarProfile("Custom_LPI_X", 0f, false);
+                Assert(lpi.Tier == RadarEccmTier.LPI && lpi.Is3DPencilBeam &&
+                    Math.Abs(lpi.VerticalBeamWidthDeg - 3.0f) < 0.01f &&
+                    Math.Abs(lpi.BaselineEsmPowerMult - 0.42f) < 0.01f,
+                    "RadarExt.LpiDefaults", $"tier={lpi.Tier}, 3D={lpi.Is3DPencilBeam}, vbw={lpi.VerticalBeamWidthDeg}, esm={lpi.BaselineEsmPowerMult}");
+
+                var aesa = EwTableDatabase.GetRadarProfile("Custom_AESA_Search", 0f, false);
+                Assert(aesa.Tier == RadarEccmTier.AESA && aesa.Is3DPencilBeam &&
+                    Math.Abs(aesa.VerticalBeamWidthDeg - 4.5f) < 0.01f &&
+                    Math.Abs(aesa.BaseJamResistance - 0.80f) < 0.01f,
+                    "RadarExt.CustomFields", $"tier={aesa.Tier}, vbw={aesa.VerticalBeamWidthDeg}, jr={aesa.BaseJamResistance}");
+
+                var copy = EwTableDatabase.GetRadarProfile("Custom_APG81_Copy", 0f, false);
+                Assert(copy.Tier == RadarEccmTier.LPI && copy.Is3DPencilBeam &&
+                    Math.Abs(copy.VerticalBeamWidthDeg - 2.5f) < 0.01f,
+                    "RadarExt.CopyFrom", $"tier={copy.Tier}, 3D={copy.Is3DPencilBeam}, vbw={copy.VerticalBeamWidthDeg}");
+
+                var flipped2D = EwTableDatabase.GetRadarProfile("Custom_APG81_2D", 0f, false);
+                Assert(flipped2D.Tier == RadarEccmTier.LPI && !flipped2D.Is3DPencilBeam &&
+                    Math.Abs(flipped2D.VerticalBeamWidthDeg - 30.0f) < 0.01f,
+                    "RadarExt.Flip2DResetsVbw", $"3D={flipped2D.Is3DPencilBeam}, vbw={flipped2D.VerticalBeamWidthDeg}");
+
+                var flipped3D = EwTableDatabase.GetRadarProfile("Custom_2D_To_3D", 0f, false);
+                Assert(flipped3D.Tier == RadarEccmTier.PESA && flipped3D.Is3DPencilBeam &&
+                    Math.Abs(flipped3D.VerticalBeamWidthDeg - 3.5f) < 0.01f,
+                    "RadarExt.Flip3DResetsVbw", $"tier={flipped3D.Tier}, 3D={flipped3D.Is3DPencilBeam}, vbw={flipped3D.VerticalBeamWidthDeg}");
+
+                // Clamping & validation
+                var bad = Parse(@"[RADAR:Clamped_High]
+Tier=AESA
+VerticalBeamWidthDeg=180
+JamResistance=1.0
+[RADAR:Clamped_Low]
+Tier=Monopulse
+VerticalBeamWidthDeg=0.01
+JamResistance=-0.2
+Is3D=notabool
+[RADAR:Missing_Tier]
+Is3D=true
+[RADAR:Bad_Tier]
+Tier=Quantum
+[RADAR:Bad_Copy]
+CopyFrom=no_such_radar");
+                var high = EwTableDatabase.GetRadarProfile("Clamped_High", 0f, false);
+                var low = EwTableDatabase.GetRadarProfile("Clamped_Low", 0f, false);
+                Assert(bad.RadarCount == 2 && bad.ClampedCount == 4 && bad.Warnings.Count >= 8 &&
+                    Math.Abs(high.VerticalBeamWidthDeg - 90.0f) < 0.01f &&
+                    Math.Abs(high.BaseJamResistance - 0.95f) < 0.01f &&
+                    Math.Abs(low.VerticalBeamWidthDeg - 0.5f) < 0.01f &&
+                    Math.Abs(low.BaseJamResistance - 0.25f) < 0.01f &&
+                    !EwCapabilityBridge.TryGetRadarEccmTier("Missing_Tier", out _) &&
+                    !EwCapabilityBridge.TryGetRadarEccmTier("Bad_Tier", out _) &&
+                    !EwCapabilityBridge.TryGetRadarEccmTier("Bad_Copy", out _),
+                    "RadarExt.ClampAndValidate", $"radars={bad.RadarCount}, clamped={bad.ClampedCount}, warns={bad.Warnings.Count}, highJr={high.BaseJamResistance}");
+
+                // Built-in override protection
+                const string replaceBuiltIn = "[RADAR:AN/APG-81]\nTier=LegacyMechanical\nIs3D=false";
+                var blocked = Parse(replaceBuiltIn, allow: false);
+                Assert(blocked.BlockedOverrideCount == 1 && blocked.RadarCount == 0 &&
+                    EwTableDatabase.GetRadarProfile("AN/APG-81", 0f, false).Tier == RadarEccmTier.LPI,
+                    "RadarExt.Protected", "Built-in AN/APG-81 preserved when allowOverrides=false");
+
+                var allowed = Parse(replaceBuiltIn, allow: true);
+                Assert(allowed.BlockedOverrideCount == 0 && allowed.RadarCount == 1 &&
+                    EwTableDatabase.GetRadarProfile("AN/APG-81", 0f, false).Tier == RadarEccmTier.LegacyMechanical,
+                    "RadarExt.Override", "Built-in AN/APG-81 replaced when allowOverrides=true");
+
+                // C# capability bridge registration & reload persistence
+                Assert(EwCapabilityBridge.RegisterRadarProfile("Bridge_LPI", RadarEccmTier.LPI, true, 2.0f, 1.5f) &&
+                    !EwCapabilityBridge.RegisterRadarProfile("AN/APG-81", RadarEccmTier.Monopulse, allowOverride: false) &&
+                    !EwCapabilityBridge.RegisterRadarProfile("", RadarEccmTier.LPI) &&
+                    !EwCapabilityBridge.RegisterRadarProfile("Bad_Enum", (RadarEccmTier)999) &&
+                    EwCapabilityBridge.TryGetRadarEccmTier("Bridge_LPI", out var bridgeTier) &&
+                    bridgeTier == RadarEccmTier.LPI,
+                    "RadarExt.Bridge", "Bridge registration, protection, and query");
+
+                var bridgeProf = EwTableDatabase.GetRadarProfile("Bridge_LPI", 0f, false);
+                Assert(Math.Abs(bridgeProf.BaseJamResistance - 0.95f) < 0.01f &&
+                    Math.Abs(bridgeProf.VerticalBeamWidthDeg - 2.0f) < 0.01f,
+                    "RadarExt.BridgeClamp", $"jr={bridgeProf.BaseJamResistance}, vbw={bridgeProf.VerticalBeamWidthDeg}");
+
+                EwTableDatabase.ResetExternalEntries();
+                EwCapabilityBridge.Reapply();
+                Assert(EwCapabilityBridge.TryGetRadarEccmTier("Bridge_LPI", out var reappliedTier) &&
+                    reappliedTier == RadarEccmTier.LPI &&
+                    !EwCapabilityBridge.TryGetRadarEccmTier("Custom_LPI_X", out _) &&
+                    EwTableDatabase.GetRadarProfile("AN/APG-81", 0f, false).Tier == RadarEccmTier.LPI,
+                    "RadarExt.Reload", "Reset restores built-ins, drops INI entries, and reapplies bridge");
+
+                // Template file must parse cleanly with 0 warnings even if renamed as-is
+                string templatePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workshop", "ew_profiles.template.ini"));
+                if (System.IO.File.Exists(templatePath))
+                {
+                    var tpl = EwExternalProfileParser.ParseAndApply(
+                        new[] { new EwExternalIniSource("Template", templatePath, System.IO.File.ReadAllText(templatePath)) }, false);
+                    Assert(tpl.Warnings.Count == 0 && tpl.RadarCount == 0 && tpl.EcmCount == 0 && tpl.EsmCount == 0 && tpl.AirframeCount == 0,
+                        "RadarExt.TemplateZeroWarn", tpl.ToString());
+                }
+            }
+            finally
+            {
+                EwTableDatabase.ResetExternalEntries();
+            }
         }
 
         private static void CheckAshmTerminalAuditRegression()

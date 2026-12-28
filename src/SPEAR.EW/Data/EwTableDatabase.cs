@@ -143,7 +143,7 @@ namespace DynamicEwMod.Data
             }
         }
 
-        private readonly struct RadarTableEntry
+        internal readonly struct RadarTableEntry
         {
             public readonly RadarEccmTier Tier;
             public readonly string NormalizedBand;
@@ -160,6 +160,9 @@ namespace DynamicEwMod.Data
                 VerticalBeamWidthDeg = verticalBeamWidthDeg;
             }
         }
+
+        internal static float DefaultRadarVerticalBeamWidth(RadarEccmTier tier, bool is3D) =>
+            is3D ? (tier >= RadarEccmTier.AESA ? 3.0f : 3.5f) : 30.0f;
 
         private static readonly Dictionary<string, RadarTableEntry> _radars =
             new Dictionary<string, RadarTableEntry>(StringComparer.OrdinalIgnoreCase);
@@ -325,6 +328,7 @@ namespace DynamicEwMod.Data
             LoadRadarCsv(asm, Path.Combine(asmDir, "ew_tables", "radar_eccm_profiles.csv"));
             LoadEcmCsv(asm, Path.Combine(asmDir, "ew_tables", "ecm_system_profiles.csv"));
             LoadMissileCsv(asm, Path.Combine(asmDir, "ew_tables", "missile_eccm_profiles.csv"));
+            _builtInRadars = new Dictionary<string, RadarTableEntry>(_radars, StringComparer.OrdinalIgnoreCase);
             _builtInEcms = new Dictionary<string, EcmEwProfile>(_ecms, StringComparer.OrdinalIgnoreCase);
             _builtInReceivers = new Dictionary<string, ReceiverTier>(Receivers, StringComparer.OrdinalIgnoreCase);
 
@@ -377,7 +381,7 @@ namespace DynamicEwMod.Data
                 if (cols.Length >= 6 && bool.TryParse(cols[5].Trim(), out bool parsedIs3D))
                     is3D = parsedIs3D;
 
-                float vbw = is3D ? (tier >= RadarEccmTier.AESA ? 3.0f : 3.5f) : 30.0f;
+                float vbw = DefaultRadarVerticalBeamWidth(tier, is3D);
                 if (cols.Length >= 7 && float.TryParse(cols[6].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out float parsedVbw) && parsedVbw > 0.1f && parsedVbw <= 360f)
                     vbw = parsedVbw;
 
@@ -565,6 +569,7 @@ namespace DynamicEwMod.Data
             return RadarEwProfile.FromTier(fallbackTier, iniJamResistance, fallback3D, fallbackVbw);
         }
 
+        private static Dictionary<string, RadarTableEntry> _builtInRadars = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, EcmEwProfile> _builtInEcms = new(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, ReceiverTier> _builtInReceivers = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, AirframeEwProfile> _airframes = new(StringComparer.OrdinalIgnoreCase);
@@ -574,6 +579,9 @@ namespace DynamicEwMod.Data
         public static bool IsKnownC2AttackPlatformName(string name) =>
             !string.IsNullOrEmpty(name) && ContainsAnyArray(name, CompassNames);
 
+        internal static bool TryGetRawRadarEntry(string systemName, out RadarTableEntry entry) =>
+            _radars.TryGetValue(systemName ?? "", out entry);
+
         public static bool TryGetRawEcmProfile(string systemName, out EcmEwProfile profile) =>
             _ecms.TryGetValue(systemName ?? "", out profile);
 
@@ -582,12 +590,21 @@ namespace DynamicEwMod.Data
 
         internal static void ResetExternalEntries()
         {
+            _radars.Clear();
             _ecms.Clear();
             Receivers.Clear();
             _airframes.Clear();
+            foreach (var pair in _builtInRadars) _radars.Add(pair.Key, pair.Value);
             foreach (var pair in _builtInEcms) _ecms.Add(pair.Key, pair.Value);
             foreach (var pair in _builtInReceivers) Receivers.Add(pair.Key, pair.Value);
             RebuildReceiverIndices();
+        }
+
+        internal static bool RegisterExternalRadar(string name, RadarTableEntry entry, bool allowOverride)
+        {
+            if (string.IsNullOrWhiteSpace(name) || (!allowOverride && _builtInRadars.ContainsKey(name))) return false;
+            _radars[name] = entry;
+            return true;
         }
 
         internal static bool RegisterExternalEcm(string name, EcmEwProfile profile, bool allowOverride)

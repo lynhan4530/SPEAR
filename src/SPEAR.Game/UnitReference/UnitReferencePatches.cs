@@ -337,6 +337,7 @@ namespace SPEAR.Game.UnitReference
 
             if (EwPlugin.IsActive)
             {
+                EwExternalProfileLoader.EnsureLoaded();
                 RadarEwProfile ew = EwTableDatabase.GetRadarProfile(id, jamRes, isTargeting);
                 UnitReferenceFormat.UpsertFact(facts, "ECCM", FormatEccmTier(ew.Tier));
             }
@@ -372,6 +373,7 @@ namespace SPEAR.Game.UnitReference
             if (entry == null || !EwPlugin.IsActive)
                 return;
 
+            EwExternalProfileLoader.EnsureLoaded();
             string id = entry.IniRef ?? string.Empty;
             EcmIniMeta meta = UnitReferenceMetadataCache.GetEcmMeta(id);
             bool isDefOnly = meta != null
@@ -398,6 +400,7 @@ namespace SPEAR.Game.UnitReference
             if (entry == null || !EwPlugin.IsActive)
                 return;
 
+            EwExternalProfileLoader.EnsureLoaded();
             ReceiverTier tier = EwTableDatabase.ReceiverProfile(entry.IniRef ?? string.Empty);
             UnitReferenceFormat.UpsertFact(facts, "Receiver Tier", FormatReceiverTier(tier));
             UnitReferenceFormat.UpsertFact(facts, "Role", "Passive Intercept · Bearing DF / Triangulation");

@@ -1,5 +1,15 @@
 # SPEAR changelog
 
+## 0.34.4.0 — External Radar ECCM Overrides in `ew_profiles.ini` (`Closes #84`)
+
+- **External `[RADAR:<sensorSystemName>]` ECCM overrides** (`src/SPEAR.EW/Data/EwTableDatabase.cs`, `EwExternalProfileParser.cs`, `EwCapabilityBridge.cs`):
+  - Added `[RADAR:...]` section support to `ew_profiles.ini` and `ew/*.ini` so third-party mods can assign custom `Tier` (`LegacyMechanical | Monopulse | PESA | AESA | LPI`), `CopyFrom`, `Is3D`, `VerticalBeamWidthDeg` (clamped `0.5..90.0`), and `JamResistance` floor (clamped `0.0..0.95`) without rebuilding `SPEAR.Game.dll`.
+  - Protected built-in `radar_eccm_profiles.csv` entries unless `AllowExternalEwOverrides = true`, tracked `RadarCount` in F10 EW Diagnostics, and added `EwCapabilityBridge.RegisterRadarProfile(...)` / `TryGetRadarEccmTier(...)` with reload persistence.
+- **Live-reload radar cache, Sensor Info & Unit Reference sync** (`src/SPEAR.EW/State/EwUnitStateManager.cs`, `src/SPEAR.Radar/Patches/RadarSensorInfoUiPatch.cs`, `src/SPEAR.Game/UnitReference/UnitReferencePatches.cs`):
+  - Added `_profileCacheGen` generation tracking and `EwExternalProfileLoader.EnsureLoaded()` to `CachedRadarMeta` / `GetOrCreateRadarMeta` so **Reload External Profiles** updates live radar ECCM profiles immediately, and ensured both `RadarSensorInfoUiPatch` and `UnitReferencePatches` load external EW profiles before rendering radar/ECM/ESM cards.
+- **Template & regression tests** (`workshop/ew_profiles.template.ini`, `tests/SPEAR.EW.Tests/Program.cs`):
+  - Documented `[RADAR:...]` syntax and doctrinal guardrails in `ew_profiles.template.ini` and added offline tests covering LPI/AESA/PESA/CopyFrom/Is3D-flip, clamping, built-in override protection, `ResetExternalEntries()`, and `EwCapabilityBridge.Reapply()`.
+
 ## 0.34.3.0 — Red Storm Arsenal Aegis Radar Coverage, Own-Ship CW Hold & `HandoffPatch` Finalizer Fix (`Refs #82`)
 
 - **Aegis radar catalog coverage** (`data/cec_tables/05_Radars.csv`, `tools/generate_cec_tables.py`, `src/SPEAR.CEC/CecDataTables.g.cs`):

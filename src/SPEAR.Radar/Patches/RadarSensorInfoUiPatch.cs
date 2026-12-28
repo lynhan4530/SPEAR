@@ -100,6 +100,7 @@ namespace SPEAR.Radar.Patches
                 sb.Append(" · Illuminator");
             if (DynamicEwMod.EwPlugin.IsActive && ssr._radar?._rp != null)
             {
+                DynamicEwMod.Data.EwExternalProfileLoader.EnsureLoaded();
                 float legacyJamRes = SPEAR.Core.EwDbCompat.JamResistanceDbToLegacy(ssr._radar._rp._jamResistanceDb);
                 var ewProfile = DynamicEwMod.Data.EwTableDatabase.GetRadarProfile(
                     ssr._radar._rp._systemName, legacyJamRes, isFcr);
