@@ -409,12 +409,14 @@ namespace SPEAR.QA
                 catch { }
             }
 
+            FieldInfo isLaunchedField = typeof(WeaponBase).GetField("_isLaunched", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             var incomingWeaponsOut = new List<object>();
             foreach (var unit in allUnits)
             {
                 if (unit is WeaponBase wb)
                 {
-                    if (!wb._isLaunched && wb._ciwsDamageTaken <= 0f && !wb._isCiwsWreck)
+                    bool launched = isLaunchedField != null && isLaunchedField.GetValue(wb) is bool lb && lb;
+                    if (!launched && wb._ciwsDamageTaken <= 0f && !wb._isCiwsWreck)
                         continue;
                     float damageFraction = 0f;
                     try { damageFraction = wb.CiwsDamageFraction(); } catch { }
