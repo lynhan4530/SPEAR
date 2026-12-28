@@ -306,10 +306,24 @@ namespace SPEAR.Guns
             if (OfflineQueryOverride != null)
             {
                 ResolveOffline(projectile, mode, isTimedBurst, plan, currentPos, newPos, dir, sweepOrigin, queryRefPos, queryMaxDist, fixedDt);
-                return;
+            }
+            else
+            {
+                ResolveLive(projectile, mode, isTimedBurst, plan, currentPos, newPos, dir, sweepOrigin, queryRefPos, queryMaxDist, fixedDt);
             }
 
-            ResolveLive(projectile, mode, isTimedBurst, plan, currentPos, newPos, dir, sweepOrigin, queryRefPos, queryMaxDist, fixedDt);
+            // Guarantee a missed Timed burst always finalizes on its single burst tick (even on exact
+            // elapsed == T* tie or float32 truncation where vanilla `num > T*` would allow a free extra tick).
+            if (isTimedBurst && _stateRef!(projectile) != Projectile.State.ToBeDestroyed)
+            {
+                _createBlastzoneRef!(projectile) = false;
+                if (OfflineQueryOverride == null && Singleton<EffectsManager>.InstanceExists())
+                {
+                    Singleton<EffectsManager>.Instance.spawnEffect(
+                        new EffectParameters(projectile._pp._hitAirExplosionEffect, newPos, triggerCameraShake: true, projectile._pp._warheadPower / 100f));
+                }
+                _stateRef!(projectile) = Projectile.State.ToBeDestroyed;
+            }
         }
 
         private static void ResolveLive(
@@ -346,6 +360,7 @@ namespace SPEAR.Guns
                     RaycastHit directHit = rp.results[directBestIdx];
                     _burstMissMRef!(projectile) = 0f;
                     _burstPosRef!(projectile) = directHit.point;
+                    _newPosRef!(projectile) = directHit.point;
                     _processCollision!(projectile, directHit);
                     _stateRef!(projectile) = Projectile.State.ToBeDestroyed;
                     return;
@@ -373,13 +388,23 @@ namespace SPEAR.Guns
                 return;
             }
 
+            RaycastHit bestHit = rp.results[bestIdx];
             if (useProximityCpa || useTimedSphere)
             {
                 _burstMissMRef!(projectile) = bestMissM;
                 _burstPosRef!(projectile) = bestBurstPos;
             }
+            else if (projectile._proximityFuse)
+            {
+                // Direct physical raycast hit by a Timed (FP=0 or pre-burst) or pre-gate Proximity shell:
+                // record exact 0 m miss and actual impact point so ProcessCollision never computes a false
+                // (hit.point - _newPos) distance penalty or spawns effects at the wrong point.
+                _burstMissMRef!(projectile) = 0f;
+                _burstPosRef!(projectile) = bestHit.point;
+                _newPosRef!(projectile) = bestHit.point;
+            }
 
-            _processCollision!(projectile, rp.results[bestIdx]);
+            _processCollision!(projectile, bestHit);
             _stateRef!(projectile) = Projectile.State.ToBeDestroyed;
         }
 
@@ -432,9 +457,8 @@ namespace SPEAR.Guns
 
                 if (useProximityCpa)
                 {
-                    Vector3 contact = (hit.distance <= 0f && hit.point == Vector3.zero)
-                        ? SafeClosestPoint(col, newPos)
-                        : hit.point;
+                    bool initialOverlap = hit.distance <= 0f && hit.point == Vector3.zero;
+                    Vector3 contact = initialOverlap ? SafeClosestPoint(col, newPos) : hit.point;
                     Vector3 tgtVel = entity != null ? entity._velocityVecInUnity : Vector3.zero;
                     ProximityCpaResult cpa = ProjectileFuzeModel.ComputeStepProximityMissM(
                         currentPos.x, currentPos.y, currentPos.z,
@@ -443,6 +467,24 @@ namespace SPEAR.Guns
                         tgtVel.x, tgtVel.y, tgtVel.z,
                         fixedDt,
                         proxDistUnity);
+
+                    // Extended colliders (e.g., 40-50m patrol/bomber airframes) can report SphereCast's single
+                    // earliest contact on their trailing edge behind currentPos; also evaluate SafeClosestPoint(newPos)
+                    // strictly within u in [0, 1] so overlapping fuselages are accepted while trailing targets stay rejected.
+                    if (!initialOverlap)
+                    {
+                        Vector3 closestToNew = SafeClosestPoint(col, newPos);
+                        ProximityCpaResult cpaClosest = ProjectileFuzeModel.ComputeStepProximityMissM(
+                            currentPos.x, currentPos.y, currentPos.z,
+                            newPos.x, newPos.y, newPos.z,
+                            closestToNew.x, closestToNew.y, closestToNew.z,
+                            tgtVel.x, tgtVel.y, tgtVel.z,
+                            fixedDt,
+                            proxDistUnity);
+                        if (cpaClosest.MissMeters < cpa.MissMeters)
+                            cpa = cpaClosest;
+                    }
+
                     if (!cpa.WithinRadius)
                         continue;
                     candidateMissM = cpa.MissMeters;
@@ -489,6 +531,40 @@ namespace SPEAR.Guns
             float queryMaxDist,
             float fixedDt)
         {
+            // Mirror ResolveLive: airburst-timed shells (FP > 0) check direct-impact raycast to burstPoint first.
+            if (isTimedBurst && plan.UseSphereCast)
+            {
+                float directBack = ProjectileFuzeModel.ComputeSweepBackMargin(projectile._isAirTarget, fixedDt);
+                Vector3 directOrigin = currentPos - dir * directBack;
+                float directMaxDist = directBack + (newPos - currentPos).magnitude;
+                int directCount = OfflineQueryOverride!(
+                    projectile,
+                    false,
+                    directOrigin,
+                    0f,
+                    dir,
+                    newPos,
+                    directMaxDist,
+                    plan.BypassCollisionGate,
+                    _offlineBuffer);
+                if (directCount > _offlineBuffer.Length)
+                    directCount = _offlineBuffer.Length;
+                if (directCount > 0 && TrySelectBestOfflineHit(
+                        projectile, directCount,
+                        useProximityCpa: false, useTimedSphere: false,
+                        currentPos, newPos, fixedDt,
+                        out int directIdx, out float _, out Vector3 _))
+                {
+                    ref readonly OfflineHitCandidate directCand = ref _offlineBuffer[directIdx];
+                    _burstMissMRef!(projectile) = 0f;
+                    _burstPosRef!(projectile) = directCand.Point;
+                    _newPosRef!(projectile) = directCand.Point;
+                    OfflineResolveOverride?.Invoke(projectile, directIdx, in directCand, 0f, directCand.Point);
+                    _stateRef!(projectile) = Projectile.State.ToBeDestroyed;
+                    return;
+                }
+            }
+
             int hitCount = OfflineQueryOverride!(
                 projectile,
                 plan.UseSphereCast,
@@ -507,13 +583,54 @@ namespace SPEAR.Guns
 
             bool useProximityCpa = projectile._proximityFuse && mode != FuzeModeKind.Timed && plan.UseSphereCast;
             bool useTimedSphere = isTimedBurst && plan.UseSphereCast;
+
+            if (!TrySelectBestOfflineHit(
+                    projectile, hitCount,
+                    useProximityCpa, useTimedSphere,
+                    currentPos, newPos, fixedDt,
+                    out int bestIdx, out float bestMissM, out Vector3 bestBurstPos))
+            {
+                return;
+            }
+
+            ref readonly OfflineHitCandidate bestCand = ref _offlineBuffer[bestIdx];
+            if (useProximityCpa || useTimedSphere)
+            {
+                _burstMissMRef!(projectile) = bestMissM;
+                _burstPosRef!(projectile) = bestBurstPos;
+            }
+            else if (projectile._proximityFuse)
+            {
+                bestMissM = 0f;
+                bestBurstPos = bestCand.Point;
+                _burstMissMRef!(projectile) = 0f;
+                _burstPosRef!(projectile) = bestCand.Point;
+                _newPosRef!(projectile) = bestCand.Point;
+            }
+
+            OfflineResolveOverride?.Invoke(projectile, bestIdx, in bestCand, bestMissM, bestBurstPos);
+            _stateRef!(projectile) = Projectile.State.ToBeDestroyed;
+        }
+
+        private static bool TrySelectBestOfflineHit(
+            Projectile projectile,
+            int hitCount,
+            bool useProximityCpa,
+            bool useTimedSphere,
+            Vector3 currentPos,
+            Vector3 newPos,
+            float fixedDt,
+            out int bestIdx,
+            out float bestMissM,
+            out Vector3 bestBurstPos)
+        {
             float proxDistUnity = projectile._pp._fuzeProximityDistance;
             float proxRadiusM = proxDistUnity * ProjectileFuzeModel.MetersPerUnity;
 
-            int bestIdx = -1;
+            bestIdx = -1;
             float bestMetric = float.PositiveInfinity;
-            float bestMissM = -1f;
-            Vector3 bestBurstPos = newPos;
+            bestMissM = -1f;
+            bestBurstPos = newPos;
 
             for (int i = 0; i < hitCount; i++)
             {
@@ -532,7 +649,8 @@ namespace SPEAR.Guns
 
                 if (useProximityCpa)
                 {
-                    Vector3 contact = (c.Distance <= 0f && c.Point == Vector3.zero) ? c.ClosestPoint : c.Point;
+                    bool initialOverlap = c.Distance <= 0f && c.Point == Vector3.zero;
+                    Vector3 contact = initialOverlap ? c.ClosestPoint : c.Point;
                     ProximityCpaResult cpa = ProjectileFuzeModel.ComputeStepProximityMissM(
                         currentPos.x, currentPos.y, currentPos.z,
                         newPos.x, newPos.y, newPos.z,
@@ -540,6 +658,18 @@ namespace SPEAR.Guns
                         c.TargetVelocityUnity.x, c.TargetVelocityUnity.y, c.TargetVelocityUnity.z,
                         fixedDt,
                         proxDistUnity);
+                    if (!initialOverlap)
+                    {
+                        ProximityCpaResult cpaClosest = ProjectileFuzeModel.ComputeStepProximityMissM(
+                            currentPos.x, currentPos.y, currentPos.z,
+                            newPos.x, newPos.y, newPos.z,
+                            c.ClosestPoint.x, c.ClosestPoint.y, c.ClosestPoint.z,
+                            c.TargetVelocityUnity.x, c.TargetVelocityUnity.y, c.TargetVelocityUnity.z,
+                            fixedDt,
+                            proxDistUnity);
+                        if (cpaClosest.MissMeters < cpa.MissMeters)
+                            cpa = cpaClosest;
+                    }
                     if (!cpa.WithinRadius)
                         continue;
                     candidateMissM = cpa.MissMeters;
@@ -569,17 +699,7 @@ namespace SPEAR.Guns
                 }
             }
 
-            if (bestIdx < 0)
-                return;
-
-            if (useProximityCpa || useTimedSphere)
-            {
-                _burstMissMRef!(projectile) = bestMissM;
-                _burstPosRef!(projectile) = bestBurstPos;
-            }
-
-            OfflineResolveOverride?.Invoke(projectile, bestIdx, in _offlineBuffer[bestIdx], bestMissM, bestBurstPos);
-            _stateRef!(projectile) = Projectile.State.ToBeDestroyed;
+            return bestIdx >= 0;
         }
 
         internal static void GuardPostProcessCollision(Projectile projectile, RaycastHit actualHit)

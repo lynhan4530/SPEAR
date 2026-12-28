@@ -178,6 +178,8 @@ internal static partial class Program
                 int chosen100 = -1;
                 ProjectileCoordinator.OfflineQueryOverride = (proj, isSphere, origin, radius, dir, refPos, maxDist, bypass, buf) =>
                 {
+                    if (!isSphere)
+                        return 0; // direct-impact pass misses; proceed to airburst sphere check
                     isSphere100 = isSphere;
                     maxDist100 = maxDist;
                     // Far ghost target 20m ahead of burstPoint MUST be rejected
@@ -268,6 +270,122 @@ internal static partial class Program
                 w._isCiwsWreck = true;
                 Check(w._isCiwsWreck && ProjectileFuzeModel.ComputeBlastDamageMultiplier(w._ciwsDamageTaken, 1.1f, w._isCiwsWreck) == 0.5f,
                     "H09 flagged wreck carries 0.5x blast factor");
+            }
+
+            // H10 (Review Critical #1): Direct physical raycast by Timed (FP=0) or pre-gate Proximity shell
+            // MUST set _burstMissM = 0f, _burstPos = hit.point, and _newPos = hit.point (never leaving -1f).
+            {
+                AccessTools.Property(typeof(GameTime), "fixedDeltaTime").SetValue(null, 0.02f);
+                var p57 = MakeProjectile("wp_cal_57mm", AmmunitionParameters.FuzeType.Timed, 0f, 0.02f, 4.0, true);
+                Vector3 curPos = new Vector3(0f, 1f, 0f);
+                Vector3 endPos = new Vector3(0f, 1f, 0.30f);
+                Vector3 impactPt = new Vector3(0f, 1f, 0.05f); // 16.8m before endPos!
+                currentPosField.SetValue(p57, curPos);
+                newPosField.SetValue(p57, endPos);
+
+                ProjectileCoordinator.OfflineQueryOverride = (proj, isSphere, origin, radius, dir, refPos, maxDist, bypass, buf) =>
+                {
+                    buf[0] = new OfflineHitCandidate(
+                        distance: 0.15f, point: impactPt, closestPoint: impactPt,
+                        colliderName: "missile_direct", isOwnPlatform: false,
+                        isAirUnit: false, isWeapon: true, isDestroyed: false, externalDestructionNotified: false,
+                        targetVelocityUnity: Vector3.zero);
+                    return 1;
+                };
+                ProjectileCoordinator.OfflineResolveOverride = (_, _, in _, _, _) => { };
+
+                ProjectileCoordinator.ResolveFlightCollisionStep(p57, elapsedS: 2.0f, gateActive: false);
+                NearF((float)burstMissField.GetValue(p57), 0f, 1e-5f, "H10 contact-timed direct hit sets _burstMissM = 0");
+                NearF(((Vector3)newPosField.GetValue(p57) - impactPt).magnitude, 0f, 1e-5f, "H10 direct hit updates _newPos to hit.point");
+                NearF(((Vector3)burstPosField.GetValue(p57) - impactPt).magnitude, 0f, 1e-5f, "H10 direct hit updates _burstPos to hit.point");
+            }
+
+            // H11 (Review Important #2): Extended aircraft collider (40m Il-38 spanning [-20m, +20m]) whose
+            // SphereCast earliest hit.point is on the rear edge (-20m) MUST still be accepted via ClosestPoint(newPos),
+            // while a trailing aircraft wholly 40m behind curPos remains strictly rejected.
+            {
+                AccessTools.Property(typeof(GameTime), "fixedDeltaTime").SetValue(null, 0.02f);
+                var pGated = MakeProjectile("usn_cal_127mm", AmmunitionParameters.FuzeType.GatedProximity, 3f, 0.25f, 5.0, true);
+                Vector3 curPos = new Vector3(0f, 2f, 0f);
+                Vector3 newPos = new Vector3(0f, 2f, 0.24f);
+                currentPosField.SetValue(pGated, curPos);
+                newPosField.SetValue(pGated, newPos);
+                aimReachedField.SetValue(pGated, true);
+
+                int chosenIdx = -1;
+                ProjectileCoordinator.OfflineQueryOverride = (proj, isSphere, origin, radius, dir, refPos, maxDist, bypass, buf) =>
+                {
+                    // Extended 40m aircraft: SphereCast first contacts tail 20m behind curPos (distance > 0),
+                    // while ClosestPoint(newPos) on fuselage is 1.5m laterally from newPos.
+                    buf[0] = new OfflineHitCandidate(
+                        distance: 0.25f,
+                        point: curPos - new Vector3(0f, 0f, 20f * ProjectileFuzeModel.UnityPerMeter),
+                        closestPoint: newPos + new Vector3(1.5f * ProjectileFuzeModel.UnityPerMeter, 0f, 0f),
+                        colliderName: "il38_fuselage",
+                        isOwnPlatform: false, isAirUnit: true, isWeapon: false,
+                        isDestroyed: false, externalDestructionNotified: false,
+                        targetVelocityUnity: Vector3.zero);
+                    return 1;
+                };
+                ProjectileCoordinator.OfflineResolveOverride = (_, idx, in _, _, _) => chosenIdx = idx;
+
+                ProjectileCoordinator.ResolveFlightCollisionStep(pGated, elapsedS: 5.01f, gateActive: true);
+                Check(chosenIdx == 0, "H11 extended 40m aircraft collider accepted via ClosestPoint(newPos)");
+                NearF((float)burstMissField.GetValue(pGated), 1.5f, 1e-3f, "H11 extended aircraft missM == 1.5m");
+            }
+
+            // H12 (Review Important #3): Missed Timed burst on exact-tie elapsed == T* MUST immediately
+            // finalize to State.ToBeDestroyed (_createBlastzone = false) so it never survives an extra tick.
+            {
+                AccessTools.Property(typeof(GameTime), "fixedDeltaTime").SetValue(null, 0.02f);
+                var pTie = MakeProjectile("wp_cal_57mm", AmmunitionParameters.FuzeType.Timed, 0f, 0.02f, 4.0, true);
+                currentPosField.SetValue(pTie, Vector3.zero);
+                newPosField.SetValue(pTie, new Vector3(0f, 0f, 0.30f));
+                createBlastField.SetValue(pTie, true);
+
+                ProjectileCoordinator.OfflineQueryOverride = (_, _, _, _, _, _, _, _, _) => 0;
+                ProjectileCoordinator.OfflineResolveOverride = null;
+
+                ProjectileCoordinator.ResolveFlightCollisionStep(pTie, elapsedS: 4.00f, gateActive: true);
+                Check((Projectile.State)stateField.GetValue(pTie) == Projectile.State.ToBeDestroyed,
+                    "H12 missed timed burst transitions immediately to ToBeDestroyed even on exact tie");
+                Check(!(bool)createBlastField.GetValue(pTie), "H12 missed timed airburst clears _createBlastzone");
+            }
+
+            // H13 (Review Important #4): Timed (FP > 0) checks direct-impact raycast to burstPoint BEFORE
+            // airburst SphereCast in both live and offline paths, taking direct hit with missM = 0 and _newPos = hit.point.
+            {
+                AccessTools.Property(typeof(GameTime), "fixedDeltaTime").SetValue(null, 0.02f);
+                var p100 = MakeProjectile("wp_cal_100mm_cm5", AmmunitionParameters.FuzeType.Timed, 3f, 0.02f, 4.0, true);
+                Vector3 curPos = new Vector3(0f, 2f, 0f);
+                Vector3 endPos = new Vector3(0f, 2f, 0.30f);
+                Vector3 directPt = new Vector3(0f, 2f, 0.06f);
+                currentPosField.SetValue(p100, curPos);
+                newPosField.SetValue(p100, endPos);
+
+                int rayCalls = 0;
+                int sphereCalls = 0;
+                ProjectileCoordinator.OfflineQueryOverride = (proj, isSphere, origin, radius, dir, refPos, maxDist, bypass, buf) =>
+                {
+                    if (!isSphere)
+                    {
+                        rayCalls++;
+                        buf[0] = new OfflineHitCandidate(
+                            distance: 0.16f, point: directPt, closestPoint: directPt,
+                            colliderName: "direct_fuselage", isOwnPlatform: false,
+                            isAirUnit: true, isWeapon: false, isDestroyed: false, externalDestructionNotified: false,
+                            targetVelocityUnity: Vector3.zero);
+                        return 1;
+                    }
+                    sphereCalls++;
+                    return 0;
+                };
+                ProjectileCoordinator.OfflineResolveOverride = (_, _, in _, _, _) => { };
+
+                ProjectileCoordinator.ResolveFlightCollisionStep(p100, elapsedS: 4.01f, gateActive: true);
+                Check(rayCalls == 1 && sphereCalls == 0, $"H13 FP>0 timed checks direct raycast first (ray={rayCalls}, sphere={sphereCalls})");
+                NearF((float)burstMissField.GetValue(p100), 0f, 1e-5f, "H13 direct hit sets _burstMissM = 0");
+                NearF(((Vector3)newPosField.GetValue(p100) - directPt).magnitude, 0f, 1e-5f, "H13 direct hit sets _newPos = directPt");
             }
         }
         finally
