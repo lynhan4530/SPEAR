@@ -19,6 +19,9 @@ namespace SPEAR.QA
             Type coordinator = game?.GetType("SPEAR.Guns.DirectorCoordinator", false);
             Type feedCoord = game?.GetType("SPEAR.Guns.GunFeedCoordinator", false);
             Type trackCoord = game?.GetType("SPEAR.Guns.CiwsTrackCoordinator", false);
+            Type projCoord = game?.GetType("SPEAR.Guns.ProjectileCoordinator", false);
+            Type projRecType = game?.GetType("SPEAR.Guns.ProjectileResolutionRecord", false);
+            MethodInfo copyRecentRes = projCoord?.GetMethod("CopyRecentResolutions", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
             MethodInfo tryGetTrackSnap = trackCoord?.GetMethod("TryGetTrackSnapshot", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
             MethodInfo tryGetGunObsSnap = coordinator?.GetMethod("TryGetGunObservationSnapshot", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
             MethodInfo tryGetFeedSnap = feedCoord?.GetMethod("TryGetFeedSnapshot", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
@@ -342,11 +345,101 @@ namespace SPEAR.QA
                 });
             }
 
+            var activeProjectilesOut = new List<object>();
+            try
+            {
+                var pm = Singleton<ProjectileManager>.InstanceExists() ? Singleton<ProjectileManager>.Instance : null;
+                if (pm?._activeProjectiles != null)
+                {
+                    foreach (var p in pm._activeProjectiles)
+                    {
+                        if (p == null) continue;
+                        activeProjectilesOut.Add(new
+                        {
+                            id = p.UniqueID,
+                            ammo = p._pp?._ammunitionFileName ?? "",
+                            fuzeMode = p._pp != null ? p._pp._fuzeType.ToString() : "",
+                            isAirTarget = p._isAirTarget,
+                            proximityFuse = p._proximityFuse,
+                            isFuseActive = p._isFuseActive,
+                            isProximityFuseActive = p._isProximityFuseActive,
+                            predictedTof = p._toTargetTime,
+                            blastzoneCreated = p._blastzoneCreated,
+                            state = p.getState().ToString()
+                        });
+                    }
+                }
+            }
+            catch { }
+
+            var recentProjectilesOut = new List<object>();
+            if (copyRecentRes != null && projRecType != null)
+            {
+                try
+                {
+                    Array arr = Array.CreateInstance(projRecType, 32);
+                    int n = copyRecentRes.Invoke(null, new object[] { arr }) is int cnt ? cnt : 0;
+                    FieldInfo fId = projRecType.GetField("ProjectileId");
+                    FieldInfo fAmmo = projRecType.GetField("AmmoName");
+                    FieldInfo fMode = projRecType.GetField("FuzeMode");
+                    FieldInfo fPred = projRecType.GetField("PredictedTof");
+                    FieldInfo fObs = projRecType.GetField("ObservedTof");
+                    FieldInfo fMiss = projRecType.GetField("MissMeters");
+                    FieldInfo fOut = projRecType.GetField("Outcome");
+                    FieldInfo fBlast = projRecType.GetField("BlastzoneCreated");
+                    FieldInfo fTc = projRecType.GetField("TimeCompression");
+                    for (int i = 0; i < n; i++)
+                    {
+                        object rec = arr.GetValue(i);
+                        if (rec == null) continue;
+                        recentProjectilesOut.Add(new
+                        {
+                            id = fId?.GetValue(rec) is int idv ? idv : 0,
+                            ammo = fAmmo?.GetValue(rec)?.ToString() ?? "",
+                            fuzeMode = fMode?.GetValue(rec)?.ToString() ?? "",
+                            predictedTof = fPred?.GetValue(rec) is double pd ? pd : 0.0,
+                            observedTof = fObs?.GetValue(rec) is double od ? od : 0.0,
+                            missMeters = fMiss?.GetValue(rec) is float mf ? mf : 0f,
+                            outcome = fOut?.GetValue(rec)?.ToString() ?? "",
+                            blastzoneCreated = fBlast?.GetValue(rec) is bool bf && bf,
+                            timeCompression = fTc?.GetValue(rec) is float tcf ? tcf : 1f
+                        });
+                    }
+                }
+                catch { }
+            }
+
+            var incomingWeaponsOut = new List<object>();
+            foreach (var unit in allUnits)
+            {
+                if (unit is WeaponBase wb)
+                {
+                    incomingWeaponsOut.Add(new
+                    {
+                        id = wb.UniqueID,
+                        name = wb.getName() ?? wb._ap?._ammunitionFileName ?? "",
+                        ciwsDamageTaken = wb._ciwsDamageTaken,
+                        ciwsDamageFraction = wb.CiwsDamageFraction(),
+                        ciwsHitsTaken = wb._ciwsHitsTaken,
+                        isCiwsWreck = wb._isCiwsWreck,
+                        isDestroyed = wb.IsDestroyed,
+                        externalDestructionNotified = wb._externalDestructionNotified
+                    });
+                }
+            }
+
             return new
             {
                 gunsActive = active,
                 patchedMethodCount = patchedCount,
-                units = unitsOut
+                units = unitsOut,
+                projectiles = new
+                {
+                    activeCount = activeProjectilesOut.Count,
+                    active = activeProjectilesOut,
+                    recentResolutions = recentProjectilesOut
+                },
+                incomingWeapons = incomingWeaponsOut
             };
         }
 
