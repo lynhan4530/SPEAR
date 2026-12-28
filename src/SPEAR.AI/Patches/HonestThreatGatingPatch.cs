@@ -55,7 +55,7 @@ namespace SPEAR.Ai.Patches
         private static readonly MethodInfo HelperIsObservableClosingOnHost =
             AccessTools.Method(typeof(HonestThreatGatingPatch), nameof(IsObservableClosingOnHost));
         private static readonly FieldInfo FieldMissileTargetLost =
-            AccessTools.Field(typeof(Missile), nameof(Missile._targetLost));
+            AccessTools.Field(typeof(WeaponBase), nameof(WeaponBase._targetLost));
         private static readonly FieldInfo FieldEvasionMissile =
             AccessTools.Field(typeof(AdvancedMissileEvasion), "_missileToEvade");
         private static readonly MethodInfo MethodSetIsFinished =
