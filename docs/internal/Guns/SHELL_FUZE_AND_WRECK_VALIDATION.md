@@ -1,6 +1,6 @@
 # Shell trajectory, fuze gates & late CIWS wreck validation
 
-**Ready for manual QA (`0.35.0.0`, `[stable]` beta).** [Implementation plan](PHASE_5_IMPLEMENTATION_PLAN.md) · [Roadmap](GUNS_ROADMAP.md) · [Source review](GUNS_SOURCE_REVIEW.md) · [Issue #72](https://github.com/lynhan4530/SPEAR/issues/72)
+**Shipped on `main` (`0.35.0.0`, `[stable]` beta).** [Implementation plan](PHASE_5_IMPLEMENTATION_PLAN.md) · [Roadmap](GUNS_ROADMAP.md) · [Source review](GUNS_SOURCE_REVIEW.md) · [Issue #72](https://github.com/lynhan4530/SPEAR/issues/72)
 
 ## Architecture
 
