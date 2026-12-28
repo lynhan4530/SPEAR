@@ -1,5 +1,27 @@
 # SPEAR changelog
 
+## 0.37.0.0 — SPEAR.AI Foundation, Player-Order Safety & Honest Threat/CM Gating (`Closes #92`)
+
+- **New `SPEAR.AI` pillar & pure safety math** (`src/SPEAR.AI/`, namespace `SPEAR.Ai`, `src/SPEAR.Core/AiSafetyMath.cs`, `src/SPEAR.Game/SpearPlugin.cs`, `src/SPEAR.Loader/SpearLoaderPlugin.cs`):
+  - Added the built-in `SPEAR.AI` pillar (`[AI] Enabled = true`) targeting Sea Power `[stable]` (`0.9.3-261216b+`), syncing `SpearPlugin.Version` and `SpearLoaderPlugin.PluginVersion` to `0.37.0.0` (`OverlayWindowIds.AiDebug = 8952`).
+  - Added `AiSafetyMath` pure helpers covering EMCON radar gating, speed-lock preservation, air-search shutoff timing, player-override yield, strict sensor observability, coast-window expiry, `IrDecoyCatalog` + `RfCountermeasureCatalog` dispenser suitability, and missile-axis corridor math.
+  - Added cross-pillar helpers: `EwWarningManager.GetHighestThreatState`, zero-GC `TryGetMostUrgentMissileThreat`, stripped `CurrentTarget`/`_targetLost` sort in `ReconcileAutonomousThreateningMissile`, `WarningOverhaulPatch.DelegateEvasionToAi`, and `CicStateQuery.TryGetOrientLoad`.
+  - Registered `AI` in `SPEAR.Game.csproj`, `tests/qa-matrix.json`, and `tools/run_qa_matrix.py`.
+- **Player-order safety, EMCON & ECM bugfixes** (`src/SPEAR.AI/Patches/PlayerSafetyAndEmconPatch.cs`, `EcmBugfixPatch.cs`):
+  - Manual course/rudder (`_playerCommandOverride`) and manual map waypoint orders immediately preempt active `AdvancedMissileEvasion`, adding the active threat to `_ignoredMissiles`.
+  - Preserved full `SpeedRequest` snapshots (`ConstantMach` vs `ConstantSpeed` vs `Telegraph`) across `AdvancedMissileEvasion` without clobbering player-locked speeds or mid-evasion speed edits; guarded `setTelegraph` in `CAP`, `CombatAirPatrol`, and `EngageAirContact`.
+  - Transpiler-guarded radar-enable calls in `CAP`, `CombatAirPatrol`, and `EngageAirContact` before `SensorSystem.Enable()` so `Emcon.Value` stays dark.
+  - Fixed `UnitFormation.CheckForRadarScan` air-search shutoff timer (`= 3.0` → `missionElapsedTime + 3.0`) and `_lastRadarStation` rotation.
+  - Fixed `ECM.stopJammmingTarget` operator-precedence bug and `SensorSystemECM.OnUpdate`/`OnFixedUpdate` enemy plotting-table lookup (`SelfScreenNoisePower` remains owned by `SPEAR.EW`).
+- **Honest threat & countermeasure gating** (`src/SPEAR.AI/Patches/HonestThreatGatingPatch.cs`, `CountermeasureGatingPatch.cs`):
+  - Replaced `CurrentTarget`/`_targetLost` peeks with zero-GC observable ranking in `ObjectBase.CheckForThreateningMissile` and strict sensor gating in `Aircraft.ShouldEvadeMissile` and `AdvancedMissileEvasion.onFixedUpdate` (preserving `[stable]`'s `_irDefence`, `_endgameFlared`, `EnergyLimitedTurns`, and `EstimatedTimeout`).
+  - Added RWR/MAWS-driven `AI.TryStartDefensiveJam` / `IsDefensiveJamStillNeeded` respecting `ReactionTime.SoftKillReadyAfter`, using bearing-only geo-jamming (`_geoPositionTargeted = true`) when the emitter is unplotted.
+  - Replaced `CurrentTarget`/`CurrentIntendedTargetObject` peeks in `AI.CanWaitForPlayerAawSalvoResolution`, `ObjectBase.GetAamMissileInterceptPriority`, and `AI.AutoAttackOpponentInRange` with horizontal missile-axis corridor matching (`20°` cone, `2 nmi` lateral CPA; fail-safe `false`/`100`).
+  - Added zero-GC `WeaponSystemChaff.AutoRelease` and `ObjectBase.LaunchChaffAgainst` prefixes preserving `[stable]`'s `OnUpdate`, `Preflare`, `LayCorridor`, and `DecoyBand` logic while enforcing `WeaponStatus.Hold`, `ReactionTime.SoftKillReadyAfter`, strict observability, and `07_Countermeasures.csv` suitability.
+- **Verification & QA mission** (`tests/SPEAR.Core.Tests/Program.cs`, `tests/manual/SPEAR-AI-01-SafetyAndGating.ini`, `tests/manual/SPEAR-AI-01-SafetyAndGating.md`):
+  - Added `CheckAiSafetyMath()` sweeping all 27 rows of `data/seeker_tables/07_Countermeasures.csv` (`0 B` GC across 50k iterations).
+  - Added clean 9-unit Vanilla + Workshop manual QA mission `SPEAR-AI-01-SafetyAndGating.ini` and verified live automated + manual QA (`25` methods patched, `0` patch errors, `0` `[AI]` warnings).
+
 ## 0.36.1.0 — Aegis Consort Terminal Rescue & CW Mask Status Distinction
 
 - **Native Aegis consort Forward Pass rescue** (`src/SPEAR.CEC/Patches/HandoffPatch.cs`, `src/SPEAR.CEC/AegisTimeShareManager.cs`, `src/SPEAR.CEC/CecCapability.cs`):
