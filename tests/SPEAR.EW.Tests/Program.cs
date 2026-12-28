@@ -157,6 +157,7 @@ namespace EwCalibrationTest
             Check59_AutoEwZeroGc();
             CheckEwAudit();
             CheckWarningOverhaul();
+            CheckTriangulationOverlay();
             CheckInactiveJammerTerminalDecay();
             CheckAshmTerminalAuditRegression();
             EwDrawerStateTests.RunAll();

@@ -104,6 +104,7 @@ namespace DynamicEwMod
             Patches.DirectionalJammingPatch.ResetSeekerJamCache();
             State.EwDatalinkRelayManager.Reset();
             State.EwTriangulationManager.ResetMission();
+            UI.EwTriangulationEllipseStyle.Reset();
             State.EwElintJournal.ClearAll();
             State.EwWarningManager.ResetMission();
             UI.EwWarningAudio.ResetMission();

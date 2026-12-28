@@ -933,7 +933,7 @@ namespace DynamicEwMod.UI
             _layerKeyEsc = EwUiPrimitives.MakePushKey("ESC", EwIconKind.Escort, OnToggleLayerEscClick,
                 "Escort Bubbles Layer", "Active escort jamming cover zones around friendly formations.");
             _layerKeyFix = EwUiPrimitives.MakePushKey("FIX", EwIconKind.Target, OnToggleLayerFixClick,
-                "Triangulation Fixes Layer", "Passive ESM bearing strobes and cross-fix triangulation ellipses.");
+                "Triangulation Fixes Layer", "Outer CEP rings and receiver bearing ticks for high-value EW fixes. Select a unit or contact to expand cross-fix lines.");
 
             Grid.SetColumn(_layerKeyRdr.Button, 0);
             Grid.SetColumn(_layerKeyEsm.Button, 2);

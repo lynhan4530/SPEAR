@@ -499,7 +499,7 @@ namespace DynamicEwMod.Config
             _mapShowEsmExposure = settings.Bind("UI", "MapShowEsmExposure", true, "Draw dashed Enemy ESM Exposure Ring on the tactical map.");
             _mapShowJammerBeams = settings.Bind("UI", "MapShowJammerBeams", true, "Draw active jammer corridors and self-screening halos on the tactical map.");
             _mapShowEscortBubbles = settings.Bind("UI", "MapShowEscortBubbles", true, "Draw active escort cover bubbles on the tactical map.");
-            _mapShowTriangulationStrobes = settings.Bind("UI", "MapShowTriangulationStrobes", true, "Draw networked EW triangulation strobe lines on the tactical map overlay.");
+            _mapShowTriangulationStrobes = settings.Bind("UI", "MapShowTriangulationStrobes", true, "Draw filtered EW triangulation CEP rings, bearing ticks, and selected-unit cross-fix lines (restyles vanilla uncertainty ellipses when active).");
             _mapOverlayScope = settings.Bind("UI", "MapOverlayScope", EwMapScope.Ship, "Which friendly units render on the EW tactical map overlay: Ship, Group (Task Group), or Fleet.");
             _showMapToggleShortcut = settings.Bind("UI", "ShowMapToggleShortcut", true, "Show the docked EW map toggle button in Sea Power's bottom-right icon bar (Alt+E).");
             _enableEgBridge = settings.Bind("Compatibility", "EnableEgBridge", true, "Synchronize ExtendedGuidance noise emitters with SP_DynamicEW rules.");

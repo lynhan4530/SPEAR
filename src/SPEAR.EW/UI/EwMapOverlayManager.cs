@@ -91,11 +91,14 @@ namespace DynamicEwMod.UI
 
             EwBottomBarButton.Sync();
 
+            ObjectBase selectedAny = GetSelectedAnyUnit(mgvm);
+            ObjectBase selectedContact = (selectedAny != null && !selectedAny.IsPlayerObject) ? selectedAny : null;
+
             ObjectBase selected = EwUnitStateManager.UiFocusedUnit;
             if (selected == null || selected.IsDestroyed)
-                selected = GetSelectedPlayerUnit(mgvm);
+                selected = (selectedAny != null && selectedAny.IsPlayerObject) ? selectedAny : null;
 
-            var relaySelection = GetSelectedPlayerUnit(mgvm);
+            var relaySelection = (selectedAny != null && selectedAny.IsPlayerObject) ? selectedAny : null;
             _warningPrimary.UpdateForMap(mgvm.Map, relaySelection, UnityEngine.Time.unscaledTime);
             _warningSecondary.UpdateForMap(mgvm.SecondMap, relaySelection, UnityEngine.Time.unscaledTime);
             int relayId = relaySelection?.UniqueID ?? -1;
@@ -106,6 +109,22 @@ namespace DynamicEwMod.UI
                 _lastSelectedId = selId;
                 _forceDirty = true;
             }
+            int selContactId = selectedContact != null ? selectedContact.UniqueID : -1;
+            if (selContactId != _lastSelectedContactId)
+            {
+                _lastSelectedContactId = selContactId;
+                _forceDirty = true;
+            }
+
+            float mapZoom = mgvm.Map?.DisplayMap != null ? mgvm.Map.DisplayMap.Zoom : 6f;
+            double mapLat = mgvm.Map?.DisplayMap != null ? mgvm.Map.DisplayMap.Center._latitude : 0.0;
+            if (float.IsNaN(_lastMapZoom) || Math.Abs(mapZoom - _lastMapZoom) > 0.08f ||
+                double.IsNaN(_lastMapLat) || Math.Abs(mapLat - _lastMapLat) > 0.5)
+            {
+                _lastMapZoom = mapZoom;
+                _lastMapLat = mapLat;
+                _forceDirty = true;
+            }
 
             double now = UnityEngine.Time.unscaledTime;
             EwTriangulationManager.Tick(GameTime.missionElapsedTime);
@@ -113,7 +132,7 @@ namespace DynamicEwMod.UI
             {
                 _lastRebuildTime = now;
                 _forceDirty = false;
-                _renderable.Rebuild(selected, GameTime.missionElapsedTime, relaySelection);
+                _renderable.Rebuild(selected, GameTime.missionElapsedTime, relaySelection, selectedContact, mapZoom, mapLat);
             }
         }
 
@@ -166,18 +185,22 @@ namespace DynamicEwMod.UI
             }
             _warningPrimary?.ClearAndDirty();
             _warningSecondary?.ClearAndDirty();
+            EwTriangulationEllipseStyle.Reset();
             _boundPrimary = null;
             _boundSecondary = null;
             EwBottomBarButton.Reset();
         }
 
         private int _relaySelection = -1;
+        private int _lastSelectedContactId = -1;
+        private float _lastMapZoom = float.NaN;
+        private double _lastMapLat = double.NaN;
 
-        private static ObjectBase GetSelectedPlayerUnit(MainGameViewModel mgvm)
+        private static ObjectBase GetSelectedAnyUnit(MainGameViewModel mgvm)
         {
             var sel = mgvm?.SelectedObject?.Value;
             ObjectBase obj = (sel as ObjectBase) ?? (sel as Vehicle)?.Object;
-            if (obj == null || obj.IsDestroyed || !obj.IsPlayerObject)
+            if (obj == null || obj.IsDestroyed)
                 return null;
             return obj;
         }
@@ -208,7 +231,12 @@ namespace DynamicEwMod.UI
             Thickness = 2f, DashLength = 7f, GapLength = 4f
         };
 
-        private const int MaxTriangulationLines = 24;
+        private const int MaxTriangulationFixes = 24;
+        private const int MaxRawStrobes = 192;
+        private const int MaxTriangulationLines = 32;
+        private const int MaxTriangulationTicks = 64;
+        private const int MaxTriangulationBrackets = 32;
+        private const int CepRingSegments = 32;
         private const int MaxFollowTethers = 16;
         private const int CircleSegments = 72;
         private const double UnityToDegrees = 0.0006047522103382444;
@@ -249,11 +277,37 @@ namespace DynamicEwMod.UI
             internal PieGeometry VirtualBeam3Pie;
         }
 
+        private struct TriangulationFixRenderMeta
+        {
+            internal TriangulationDisplayMode Mode;
+            internal TriangulationFilterInput Filter;
+            internal GeoPosition CenterGeo;
+            internal float VisualRadiusDeg;
+            internal TriangulationSourceKind SourceKind;
+        }
+
         private readonly UnitVisualSlot[] _slots;
         private readonly List<ObjectBase> _candidateUnits = new List<ObjectBase>(16);
-        private readonly List<TriangulationStrobeLine> _strobeScratch = new List<TriangulationStrobeLine>(MaxTriangulationLines);
+        private readonly List<TriangulatedFixRecord> _fixScratch = new List<TriangulatedFixRecord>(MaxTriangulationFixes);
+        private readonly List<TriangulationStrobeLine> _strobeScratch = new List<TriangulationStrobeLine>(MaxRawStrobes);
+        private readonly HashSet<int> _triScopeIds = new HashSet<int>(64);
+        private readonly HashSet<int> _linkedHostIds = new HashSet<int>(MaxTriangulationFixes);
+        private readonly Dictionary<int, Vehicle> _vehicleByHostId = new Dictionary<int, Vehicle>(64);
+        private readonly Dictionary<int, TriangulationFixRenderMeta> _fixMetaByHostId = new Dictionary<int, TriangulationFixRenderMeta>(MaxTriangulationFixes);
         private readonly List<GeoPosition>[] _strobePoints;
+        private readonly TriangulationSourceKind[] _strobeKinds = new TriangulationSourceKind[MaxTriangulationLines];
         private int _activeStrobeLineCount;
+        private readonly List<GeoPosition>[] _tickPoints;
+        private readonly TriangulationSourceKind[] _tickKinds = new TriangulationSourceKind[MaxTriangulationTicks];
+        private readonly bool[] _tickIsReceiverStub = new bool[MaxTriangulationTicks];
+        private int _activeTickCount;
+        private readonly List<GeoPosition>[] _bracketPoints;
+        private readonly TriangulationSourceKind[] _bracketKinds = new TriangulationSourceKind[MaxTriangulationBrackets];
+        private int _activeBracketCount;
+        private readonly List<GeoPosition>[] _fallbackCepRings;
+        private readonly TriangulationSourceKind[] _fallbackCepKinds = new TriangulationSourceKind[MaxTriangulationFixes];
+        private readonly bool[] _fallbackCepExpanded = new bool[MaxTriangulationFixes];
+        private int _activeFallbackCepCount;
         private readonly List<FollowTetherRenderData> _followTetherScratch = new List<FollowTetherRenderData>(MaxFollowTethers);
         private readonly List<GeoPosition>[] _followTetherPoints;
         private readonly List<GeoPosition>[] _followAnchorRings;
@@ -381,12 +435,109 @@ namespace DynamicEwMod.UI
         private static readonly MapFill FillEscortBubble = MapFill.From(
             Noesis.Color.FromArgb(22, 56, 189, 248), Noesis.Color.FromArgb(26, 56, 189, 248));
 
-        private static readonly MapStroke StrokeTriangulationStrobe = new MapStroke
+        // Emitter-type palette for EW triangulation (Option A):
+        //   Jammer (amber-orange), DatalinkRelay (teal/cyan), RadarEsm (muted slate-silver).
+        private static readonly MapStroke StrokeTriJammerChord = new MapStroke
         {
-            R = 0.96f, G = 0.78f, B = 0.24f, A = 0.72f,
-            NightR = 0.96f, NightG = 0.78f, NightB = 0.24f, NightA = 0.72f,
-            Thickness = 1.4f, DashLength = 8f, GapLength = 6f
+            R = 0.85f, G = 0.36f, B = 0.06f, A = 0.56f,
+            NightR = 0.98f, NightG = 0.52f, NightB = 0.16f, NightA = 0.62f,
+            Thickness = 1.25f, DashLength = 7f, GapLength = 5f
         };
+        private static readonly MapStroke StrokeTriRelayChord = new MapStroke
+        {
+            R = 0.06f, G = 0.55f, B = 0.50f, A = 0.56f,
+            NightR = 0.18f, NightG = 0.83f, NightB = 0.75f, NightA = 0.62f,
+            Thickness = 1.25f, DashLength = 5f, GapLength = 4f
+        };
+        private static readonly MapStroke StrokeTriRadarChord = new MapStroke
+        {
+            R = 0.25f, G = 0.33f, B = 0.44f, A = 0.50f,
+            NightR = 0.78f, NightG = 0.84f, NightB = 0.90f, NightA = 0.52f,
+            Thickness = 1.15f, DashLength = 4f, GapLength = 5f
+        };
+
+        private static readonly MapStroke StrokeTriJammerTick = new MapStroke
+        {
+            R = 0.85f, G = 0.36f, B = 0.06f, A = 0.82f,
+            NightR = 0.98f, NightG = 0.55f, NightB = 0.20f, NightA = 0.86f,
+            Thickness = 1.5f
+        };
+        private static readonly MapStroke StrokeTriRelayTick = new MapStroke
+        {
+            R = 0.06f, G = 0.55f, B = 0.50f, A = 0.82f,
+            NightR = 0.18f, NightG = 0.83f, NightB = 0.75f, NightA = 0.86f,
+            Thickness = 1.5f
+        };
+        private static readonly MapStroke StrokeTriRadarTick = new MapStroke
+        {
+            R = 0.25f, G = 0.33f, B = 0.44f, A = 0.72f,
+            NightR = 0.80f, NightG = 0.85f, NightB = 0.92f, NightA = 0.78f,
+            Thickness = 1.4f
+        };
+
+        private static readonly MapStroke StrokeTriJammerRxTick = new MapStroke
+        {
+            R = 0.85f, G = 0.36f, B = 0.06f, A = 0.36f,
+            NightR = 0.98f, NightG = 0.55f, NightB = 0.20f, NightA = 0.40f,
+            Thickness = 1.2f
+        };
+        private static readonly MapStroke StrokeTriRelayRxTick = new MapStroke
+        {
+            R = 0.06f, G = 0.55f, B = 0.50f, A = 0.36f,
+            NightR = 0.18f, NightG = 0.83f, NightB = 0.75f, NightA = 0.40f,
+            Thickness = 1.2f
+        };
+        private static readonly MapStroke StrokeTriRadarRxTick = new MapStroke
+        {
+            R = 0.25f, G = 0.33f, B = 0.44f, A = 0.30f,
+            NightR = 0.80f, NightG = 0.85f, NightB = 0.92f, NightA = 0.34f,
+            Thickness = 1.1f
+        };
+
+        private static readonly MapStroke StrokeTriJammerEllipseIdle = new MapStroke
+        {
+            R = 0.85f, G = 0.36f, B = 0.06f, A = 0.68f,
+            NightR = 0.98f, NightG = 0.52f, NightB = 0.16f, NightA = 0.72f,
+            Thickness = 1.2f, DashLength = 5f, GapLength = 4f
+        };
+        private static readonly MapStroke StrokeTriJammerEllipseExp = new MapStroke
+        {
+            R = 0.85f, G = 0.36f, B = 0.06f, A = 0.92f,
+            NightR = 0.98f, NightG = 0.52f, NightB = 0.16f, NightA = 0.94f,
+            Thickness = 1.6f, DashLength = 5f, GapLength = 4f
+        };
+        private static readonly MapFill FillTriJammer = MapFill.From(
+            Noesis.Color.FromArgb(24, 249, 115, 22), Noesis.Color.FromArgb(34, 249, 115, 22));
+
+        private static readonly MapStroke StrokeTriRelayEllipseIdle = new MapStroke
+        {
+            R = 0.06f, G = 0.55f, B = 0.50f, A = 0.68f,
+            NightR = 0.18f, NightG = 0.83f, NightB = 0.75f, NightA = 0.72f,
+            Thickness = 1.2f, DashLength = 5f, GapLength = 4f
+        };
+        private static readonly MapStroke StrokeTriRelayEllipseExp = new MapStroke
+        {
+            R = 0.06f, G = 0.55f, B = 0.50f, A = 0.92f,
+            NightR = 0.18f, NightG = 0.83f, NightB = 0.75f, NightA = 0.94f,
+            Thickness = 1.6f, DashLength = 5f, GapLength = 4f
+        };
+        private static readonly MapFill FillTriRelay = MapFill.From(
+            Noesis.Color.FromArgb(22, 45, 212, 191), Noesis.Color.FromArgb(32, 45, 212, 191));
+
+        private static readonly MapStroke StrokeTriRadarEllipseIdle = new MapStroke
+        {
+            R = 0.25f, G = 0.33f, B = 0.44f, A = 0.58f,
+            NightR = 0.78f, NightG = 0.84f, NightB = 0.90f, NightA = 0.64f,
+            Thickness = 1.15f, DashLength = 4f, GapLength = 4f
+        };
+        private static readonly MapStroke StrokeTriRadarEllipseExp = new MapStroke
+        {
+            R = 0.25f, G = 0.33f, B = 0.44f, A = 0.88f,
+            NightR = 0.78f, NightG = 0.84f, NightB = 0.90f, NightA = 0.90f,
+            Thickness = 1.55f, DashLength = 4f, GapLength = 4f
+        };
+        private static readonly MapFill FillTriRadar = MapFill.From(
+            Noesis.Color.FromArgb(18, 148, 163, 184), Noesis.Color.FromArgb(26, 148, 163, 184));
 
         internal EwMapRenderable()
         {
@@ -398,6 +549,15 @@ namespace DynamicEwMod.UI
             _strobePoints = new List<GeoPosition>[MaxTriangulationLines];
             for (int i = 0; i < MaxTriangulationLines; i++)
                 _strobePoints[i] = new List<GeoPosition>(2);
+            _tickPoints = new List<GeoPosition>[MaxTriangulationTicks];
+            for (int i = 0; i < MaxTriangulationTicks; i++)
+                _tickPoints[i] = new List<GeoPosition>(2);
+            _bracketPoints = new List<GeoPosition>[MaxTriangulationBrackets];
+            for (int i = 0; i < MaxTriangulationBrackets; i++)
+                _bracketPoints[i] = new List<GeoPosition>(3);
+            _fallbackCepRings = new List<GeoPosition>[MaxTriangulationFixes];
+            for (int i = 0; i < MaxTriangulationFixes; i++)
+                _fallbackCepRings[i] = new List<GeoPosition>(CepRingSegments);
 
             _followTetherPoints = new List<GeoPosition>[MaxFollowTethers];
             _followAnchorRings = new List<GeoPosition>[MaxFollowTethers];
@@ -496,19 +656,24 @@ namespace DynamicEwMod.UI
             }
         }
 
-        internal void Rebuild(ObjectBase selected, double now, ObjectBase relaySelection)
+        internal void Rebuild(ObjectBase selected, double now, ObjectBase relaySelection, ObjectBase selectedContact = null, float mapZoom = 6f, double mapLat = 0.0)
         {
             for (int i = 0; i < MaxUnits; i++)
                 _slots[i].Active = false;
             _relayLineCount = 0;
             _hubDiamond.Clear();
             _activeStrobeLineCount = 0;
+            _activeTickCount = 0;
+            _activeBracketCount = 0;
+            _activeFallbackCepCount = 0;
             _activeFollowTetherCount = 0;
             _showAimPreviewRing = false;
             _showAimPreviewCenterRing = false;
+            EwTriangulationEllipseStyle.BeginSync();
 
             if (!EwConfig.EnableMod || !EwConfig.EnableMapOverlay)
             {
+                EwTriangulationEllipseStyle.CommitSync();
                 RebuildRacetrackMapExtras();
                 MarkDirty();
                 return;
@@ -584,19 +749,326 @@ namespace DynamicEwMod.UI
 
             if (EwConfig.EnableStrobeTriangulation && EwConfig.MapShowTriangulationStrobes)
             {
-                EwTriangulationManager.CopyPlayerTelemetry(null, _strobeScratch, 0, MaxTriangulationLines);
-                for (int i = 0; i < _strobeScratch.Count && i < MaxTriangulationLines; i++)
-                {
-                    _strobePoints[i].Clear();
-                    _strobePoints[i].Add(_strobeScratch[i].ReceiverGeo);
-                    _strobePoints[i].Add(_strobeScratch[i].FixGeo);
-                    _activeStrobeLineCount++;
-                }
+                RebuildTriangulationOverlay(selected, selectedContact, scope, mapZoom, mapLat);
             }
+            EwTriangulationEllipseStyle.CommitSync();
 
             RebuildRacetrackMapExtras();
 
             MarkDirty();
+        }
+
+        private void RebuildTriangulationOverlay(
+            ObjectBase selectedFriendly,
+            ObjectBase selectedContact,
+            EwMapScope scope,
+            float mapZoom,
+            double mapLat)
+        {
+            EwTriangulationManager.CopyPlayerTelemetry(_fixScratch, _strobeScratch, MaxTriangulationFixes, MaxRawStrobes);
+            if (_fixScratch.Count == 0)
+                return;
+
+            // Build FOW-safe hostId -> player Vehicle lookup (only contacts on the player's plotting table).
+            _vehicleByHostId.Clear();
+            var vehicles = Globals._playerTaskforce?.PlottingTable?.Vehicles;
+            if (vehicles != null)
+            {
+                for (int i = 0; i < vehicles.Count; i++)
+                {
+                    Vehicle v = vehicles[i];
+                    ObjectBase obj = v?.Object;
+                    if (obj != null && !obj.IsDestroyed)
+                        _vehicleByHostId[obj.UniqueID] = v;
+                }
+            }
+
+            bool hasSelContact = selectedContact != null && !selectedContact.IsDestroyed && !selectedContact.IsPlayerObject;
+            int selContactId = hasSelContact ? selectedContact.UniqueID : -1;
+
+            // Build selected friendly scope set (Ship = self, Group = formation, Fleet = self for highlight).
+            // Explicit contact selection takes priority over a lingering UiFocusedUnit so clicking a contact
+            // always reveals all receivers triangulating that contact cleanly.
+            _triScopeIds.Clear();
+            bool hasSelFriendly = !hasSelContact && selectedFriendly != null && !selectedFriendly.IsDestroyed && selectedFriendly.IsPlayerObject;
+            if (hasSelFriendly)
+            {
+                _triScopeIds.Add(selectedFriendly.UniqueID);
+                if (scope == EwMapScope.Group && selectedFriendly.Formation != null)
+                {
+                    _groupScratch.Clear();
+                    if (selectedFriendly is Vessel)
+                        EwUnitStateManager.GetFormationShips(selectedFriendly, _groupScratch, out _);
+                    else if (selectedFriendly is Aircraft || selectedFriendly is Helicopter)
+                        EwUnitStateManager.GetAirFormationMembers(selectedFriendly, _groupScratch, out _);
+
+                    for (int i = 0; i < _groupScratch.Count; i++)
+                    {
+                        ObjectBase member = _groupScratch[i];
+                        if (member != null && !member.IsDestroyed)
+                            _triScopeIds.Add(member.UniqueID);
+                    }
+                }
+            }
+
+            _linkedHostIds.Clear();
+            if (hasSelFriendly)
+            {
+                for (int i = 0; i < _strobeScratch.Count; i++)
+                {
+                    if (_triScopeIds.Contains(_strobeScratch[i].ReceiverId))
+                        _linkedHostIds.Add(_strobeScratch[i].HostId);
+                }
+            }
+
+            TriangulationScope triScope = scope switch
+            {
+                EwMapScope.Group => TriangulationScope.Group,
+                EwMapScope.Fleet => TriangulationScope.Fleet,
+                _ => TriangulationScope.Ship
+            };
+
+            float safeZoom = float.IsNaN(mapZoom) || float.IsInfinity(mapZoom) ? 6f : mapZoom;
+            _fixMetaByHostId.Clear();
+
+            for (int i = 0; i < _fixScratch.Count; i++)
+            {
+                TriangulatedFixRecord fix = _fixScratch[i];
+                int hostId = fix.JamHostId;
+                _vehicleByHostId.TryGetValue(hostId, out Vehicle veh);
+
+                TriangulationRelation relation = TriangulationRelation.Unknown;
+                bool hasActiveRadar = false;
+                if (veh != null)
+                {
+                    RelationsState rel = veh.CurrentRelationship();
+                    relation = rel switch
+                    {
+                        RelationsState.Hostile => TriangulationRelation.Hostile,
+                        RelationsState.Neutral => TriangulationRelation.Neutral,
+                        RelationsState.Friendly => TriangulationRelation.Friendly,
+                        _ => TriangulationRelation.Unknown
+                    };
+                    const SensorSystem.SensorTypeSet ActiveRadarMask =
+                        SensorSystem.SensorTypeSet.SearchRadar |
+                        SensorSystem.SensorTypeSet.FCR |
+                        SensorSystem.SensorTypeSet.ARS;
+                    hasActiveRadar = (veh.DetectingSensors & ActiveRadarMask) != 0;
+                }
+
+                TriangulationFilterInput filter = new TriangulationFilterInput
+                {
+                    FixLayerEnabled = true,
+                    HideNeutralOrFriendly = true,
+                    HideRadarTracked = true,
+                    Scope = triScope,
+                    SourceKind = fix.SourceKind,
+                    Relation = relation,
+                    HasActiveRadarTrack = hasActiveRadar,
+                    HasSelectedFriendly = hasSelFriendly,
+                    HasSelectedContact = hasSelContact,
+                    IsSelectedContact = hasSelContact && hostId == selContactId,
+                    LinkedToSelectedFriendlyScope = _linkedHostIds.Contains(hostId)
+                };
+
+                TriangulationDisplayMode mode = TriangulationOverlayLogic.EvaluateDisplayMode(in filter);
+                if (mode == TriangulationDisplayMode.Hidden)
+                    continue;
+
+                bool expanded = mode == TriangulationDisplayMode.Expanded;
+                GeoPosition centerGeo = (veh != null && veh.PositionEstimate.HasValue)
+                    ? veh.PositionEstimate.Value.Item1
+                    : fix.FixGeo;
+
+                double refLat = Math.Abs(centerGeo._latitude) > 0.001 ? centerGeo._latitude : mapLat;
+                float minClearDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(safeZoom, refLat, 18f, 0.003f, 2.0f);
+                float bracketPadDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(safeZoom, refLat, 5f, 0.001f, 0.6f);
+                float bracketArmDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(safeZoom, refLat, 7f, 0.002f, 0.8f);
+
+                GetTriangulationEllipseStyle(fix.SourceKind, expanded, out MapStroke ellipseStroke, out MapFill ellipseFill);
+
+                float visualRadiusDeg;
+                ErrorEllipseViewModel vanillaEllipse = veh?.ErrorEllipse;
+                if (vanillaEllipse != null && vanillaEllipse.SemiMajorAxis > 0f)
+                {
+                    // Selectively restyle vanilla's exact covariance ellipse (zero double-draw).
+                    EwTriangulationEllipseStyle.Register(hostId, vanillaEllipse, in ellipseStroke, in ellipseFill, expanded, fix.SourceKind);
+                    visualRadiusDeg = Math.Max(vanillaEllipse.SemiMajorAxis, minClearDeg);
+                }
+                else
+                {
+                    // No native ErrorEllipse yet: draw our own clamped dashed CEP circle.
+                    visualRadiusDeg = TriangulationOverlayLogic.ClampCepDisplayRadiusDeg(fix.RangeErrorNm, minClearDeg);
+                    if (_activeFallbackCepCount < MaxTriangulationFixes)
+                    {
+                        int slot = _activeFallbackCepCount++;
+                        BuildCepCircle(centerGeo, visualRadiusDeg, _fallbackCepRings[slot]);
+                        _fallbackCepKinds[slot] = fix.SourceKind;
+                        _fallbackCepExpanded[slot] = expanded;
+                    }
+                }
+
+                // Subtle outer corner brackets on expanded (selected) fixes — never overlaps contact icon.
+                if (expanded && _activeBracketCount + 4 <= MaxTriangulationBrackets)
+                {
+                    double halfSize = visualRadiusDeg + bracketPadDeg;
+                    for (int corner = 0; corner < 4; corner++)
+                    {
+                        if (TriangulationOverlayLogic.ComputeCornerBracket(
+                            centerGeo._latitude, centerGeo._longitude, halfSize, bracketArmDeg, corner,
+                            out double l0, out double o0, out double l1, out double o1, out double l2, out double o2))
+                        {
+                            var buf = _bracketPoints[_activeBracketCount];
+                            buf.Clear();
+                            buf.Add(new GeoPosition(l0, o0));
+                            buf.Add(new GeoPosition(l1, o1));
+                            buf.Add(new GeoPosition(l2, o2));
+                            _bracketKinds[_activeBracketCount] = fix.SourceKind;
+                            _activeBracketCount++;
+                        }
+                    }
+                }
+
+                _fixMetaByHostId[hostId] = new TriangulationFixRenderMeta
+                {
+                    Mode = mode,
+                    Filter = filter,
+                    CenterGeo = centerGeo,
+                    VisualRadiusDeg = visualRadiusDeg,
+                    SourceKind = fix.SourceKind
+                };
+            }
+
+            // Emit either short bearing ticks (Option A idle) or full chords (selected).
+            for (int i = 0; i < _strobeScratch.Count; i++)
+            {
+                TriangulationStrobeLine s = _strobeScratch[i];
+                if (!_fixMetaByHostId.TryGetValue(s.HostId, out TriangulationFixRenderMeta meta))
+                    continue;
+
+                if (meta.Mode == TriangulationDisplayMode.Expanded)
+                {
+                    bool rxInScope = _triScopeIds.Contains(s.ReceiverId);
+                    if (!TriangulationOverlayLogic.ShouldExpandChordForReceiver(in meta.Filter, rxInScope))
+                        continue;
+
+                    if (_activeStrobeLineCount < MaxTriangulationLines)
+                    {
+                        var pts = _strobePoints[_activeStrobeLineCount];
+                        pts.Clear();
+                        pts.Add(s.ReceiverGeo);
+                        pts.Add(meta.CenterGeo);
+                        _strobeKinds[_activeStrobeLineCount] = meta.SourceKind;
+                        _activeStrobeLineCount++;
+                    }
+                }
+                else
+                {
+                    double refLat = Math.Abs(meta.CenterGeo._latitude) > 0.001 ? meta.CenterGeo._latitude : mapLat;
+                    float tickLenDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(safeZoom, refLat, 20f, 0.004f, 2.5f);
+                    float gapDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(safeZoom, refLat, 3f, 0.001f, 0.4f);
+
+                    if (_activeTickCount < MaxTriangulationTicks &&
+                        TriangulationOverlayLogic.ComputeBearingTick(
+                            meta.CenterGeo._latitude, meta.CenterGeo._longitude,
+                            s.ReceiverGeo._latitude, s.ReceiverGeo._longitude,
+                            meta.VisualRadiusDeg + gapDeg, tickLenDeg,
+                            out double fl0, out double fo0, out double fl1, out double fo1))
+                    {
+                        var buf = _tickPoints[_activeTickCount];
+                        buf.Clear();
+                        buf.Add(new GeoPosition(fl0, fo0));
+                        buf.Add(new GeoPosition(fl1, fo1));
+                        _tickKinds[_activeTickCount] = meta.SourceKind;
+                        _tickIsReceiverStub[_activeTickCount] = false;
+                        _activeTickCount++;
+                    }
+
+                    // Subtle receiver-side stub pointing toward the fix.
+                    float rxStartDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(safeZoom, refLat, 12f, 0.003f, 1.5f);
+                    float rxLenDeg = WarningPhysicsMath.ComputeAdaptiveWedgeRangeDeg(safeZoom, refLat, 14f, 0.003f, 1.5f);
+                    if (_activeTickCount < MaxTriangulationTicks &&
+                        TriangulationOverlayLogic.ComputeBearingTick(
+                            s.ReceiverGeo._latitude, s.ReceiverGeo._longitude,
+                            meta.CenterGeo._latitude, meta.CenterGeo._longitude,
+                            rxStartDeg, rxLenDeg,
+                            out double rl0, out double ro0, out double rl1, out double ro1))
+                    {
+                        var buf = _tickPoints[_activeTickCount];
+                        buf.Clear();
+                        buf.Add(new GeoPosition(rl0, ro0));
+                        buf.Add(new GeoPosition(rl1, ro1));
+                        _tickKinds[_activeTickCount] = meta.SourceKind;
+                        _tickIsReceiverStub[_activeTickCount] = true;
+                        _activeTickCount++;
+                    }
+                }
+            }
+        }
+
+        private static void BuildCepCircle(GeoPosition center, float radiusDeg, List<GeoPosition> into)
+        {
+            into.Clear();
+            double step = 360.0 / CepRingSegments;
+            for (int i = 0; i < CepRingSegments; i++)
+            {
+                WarningPhysicsMath.ComputeSphericalArcPoint(
+                    center._latitude, center._longitude, i * step, radiusDeg,
+                    out double lat, out double lon);
+                into.Add(new GeoPosition(lat, lon));
+            }
+        }
+
+        private static void GetTriangulationEllipseStyle(
+            TriangulationSourceKind kind,
+            bool expanded,
+            out MapStroke stroke,
+            out MapFill fill)
+        {
+            switch (kind)
+            {
+                case TriangulationSourceKind.Jammer:
+                    stroke = expanded ? StrokeTriJammerEllipseExp : StrokeTriJammerEllipseIdle;
+                    fill = FillTriJammer;
+                    break;
+                case TriangulationSourceKind.DatalinkRelay:
+                    stroke = expanded ? StrokeTriRelayEllipseExp : StrokeTriRelayEllipseIdle;
+                    fill = FillTriRelay;
+                    break;
+                default:
+                    stroke = expanded ? StrokeTriRadarEllipseExp : StrokeTriRadarEllipseIdle;
+                    fill = FillTriRadar;
+                    break;
+            }
+        }
+
+        private static ref readonly MapStroke GetTriangulationChordStroke(TriangulationSourceKind kind)
+        {
+            switch (kind)
+            {
+                case TriangulationSourceKind.Jammer: return ref StrokeTriJammerChord;
+                case TriangulationSourceKind.DatalinkRelay: return ref StrokeTriRelayChord;
+                default: return ref StrokeTriRadarChord;
+            }
+        }
+
+        private static ref readonly MapStroke GetTriangulationTickStroke(TriangulationSourceKind kind, bool isReceiverStub)
+        {
+            if (isReceiverStub)
+            {
+                switch (kind)
+                {
+                    case TriangulationSourceKind.Jammer: return ref StrokeTriJammerRxTick;
+                    case TriangulationSourceKind.DatalinkRelay: return ref StrokeTriRelayRxTick;
+                    default: return ref StrokeTriRadarRxTick;
+                }
+            }
+            switch (kind)
+            {
+                case TriangulationSourceKind.Jammer: return ref StrokeTriJammerTick;
+                case TriangulationSourceKind.DatalinkRelay: return ref StrokeTriRelayTick;
+                default: return ref StrokeTriRadarTick;
+            }
         }
 
         private static bool BuildSlot(UnitVisualSlot slot, ObjectBase unit, double now)
@@ -1045,12 +1517,46 @@ namespace DynamicEwMod.UI
             if (_hubDiamond.Count == 5)
                 ctx.Polyline(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false).Stroke(in StrokeBypass).Vertices(_hubDiamond);
 
+            for (int i = 0; i < _activeFallbackCepCount; i++)
+            {
+                if (_fallbackCepRings[i].Count > 2)
+                {
+                    GetTriangulationEllipseStyle(_fallbackCepKinds[i], _fallbackCepExpanded[i], out MapStroke cepStroke, out MapFill cepFill);
+                    ctx.Polygon(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in cepStroke).Fill(in cepFill)
+                        .Vertices(_fallbackCepRings[i]);
+                }
+            }
+
+            for (int i = 0; i < _activeBracketCount; i++)
+            {
+                if (_bracketPoints[i].Count == 3)
+                {
+                    ref readonly MapStroke brStroke = ref GetTriangulationTickStroke(_bracketKinds[i], false);
+                    ctx.Polyline(127).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in brStroke)
+                        .Vertices(_bracketPoints[i]);
+                }
+            }
+
+            for (int i = 0; i < _activeTickCount; i++)
+            {
+                if (_tickPoints[i].Count == 2)
+                {
+                    ref readonly MapStroke tkStroke = ref GetTriangulationTickStroke(_tickKinds[i], _tickIsReceiverStub[i]);
+                    ctx.Polyline(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
+                        .Stroke(in tkStroke)
+                        .Vertices(_tickPoints[i]);
+                }
+            }
+
             for (int i = 0; i < _activeStrobeLineCount; i++)
             {
                 if (_strobePoints[i].Count == 2)
                 {
+                    ref readonly MapStroke chStroke = ref GetTriangulationChordStroke(_strobeKinds[i]);
                     ctx.Polyline(126).GizmoLayer(_alwaysVisibleLayer).Pickable(false)
-                        .Stroke(in StrokeTriangulationStrobe)
+                        .Stroke(in chStroke)
                         .Vertices(_strobePoints[i]);
                 }
             }
