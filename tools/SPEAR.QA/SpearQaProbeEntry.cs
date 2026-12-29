@@ -102,6 +102,15 @@ namespace SPEAR.QA
                 case "trigger_airops_eval":
                     result = AirOpsProbe.RunEval(JsonConvert.DeserializeObject<AirOpsEvalPayload>(json, ProbeHelpers.JsonSettings) ?? new AirOpsEvalPayload());
                     break;
+                case "set_asw_patrol_test_state":
+                    result = AiProbe.RunSetAswPatrolTestState(JsonConvert.DeserializeObject<SetAswPatrolTestStatePayload>(json, ProbeHelpers.JsonSettings) ?? new SetAswPatrolTestStatePayload());
+                    break;
+                case "probe_identify_contact_safety":
+                    result = AiProbe.RunProbeIdentifyContactSafety(JsonConvert.DeserializeObject<IdentifyContactProbePayload>(json, ProbeHelpers.JsonSettings) ?? new IdentifyContactProbePayload());
+                    break;
+                case "run_asw_assignment_check":
+                    result = AiProbe.RunAswAssignmentCheck(JsonConvert.DeserializeObject<AswAssignmentCheckPayload>(json, ProbeHelpers.JsonSettings) ?? new AswAssignmentCheckPayload());
+                    break;
                 default:
                     return false;
             }

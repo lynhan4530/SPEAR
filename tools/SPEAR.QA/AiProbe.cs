@@ -99,6 +99,45 @@ namespace SPEAR.QA
         public bool? ClearThreateningTorpedo { get; set; }
     }
 
+    internal sealed class SetAswPatrolTestStatePayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public int? PassiveSonobuoyAmmo { get; set; }
+        public int? ActiveSonobuoyAmmo { get; set; }
+        public bool? FastForwardDropCooldown { get; set; }
+        public string WeaponStatus { get; set; }
+        public bool? Emcon { get; set; }
+        public bool? ExcludeFromAIRadarRoutine { get; set; }
+        public float? MutateApGainFactor { get; set; }
+        public bool? ClearEngageTasks { get; set; }
+        public bool? ClearAswAssignments { get; set; }
+        public bool? ResetAllAswRuntime { get; set; }
+        public bool? ForceEnterMaritimePatrol { get; set; }
+        public bool? ProbeLaySonobouysCycle { get; set; }
+        public bool? ProbeLayActiveBuoy { get; set; }
+    }
+
+    internal sealed class IdentifyContactProbePayload
+    {
+        public int? AircraftUnitId { get; set; }
+        public string AircraftUnitName { get; set; }
+        public int? TargetUnitId { get; set; }
+        public string TargetUnitName { get; set; }
+        public bool Surface { get; set; }
+    }
+
+    internal sealed class AswAssignmentCheckPayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public bool Formation { get; set; }
+        public bool ForcePlotTarget { get; set; }
+        public int? TargetUnitId { get; set; }
+        public string Relationship { get; set; }
+        public bool ClearAssignmentsFirst { get; set; }
+    }
+
     internal sealed class ExpendArmsPayload
     {
         public int? UnitId { get; set; }
@@ -1625,6 +1664,42 @@ namespace SPEAR.QA
             int telegraph = 0;
             try { telegraph = unit.getTelegraph(); } catch { }
             float speedKnots = unit._velocityInKnots;
+            float? demandedSpeedKnots = null;
+            try
+            {
+                if (unit.SpeedCommand?.Value != null)
+                    demandedSpeedKnots = unit.SpeedCommand.Value.GetDemandedSpeedInKnots(unit);
+            }
+            catch { }
+
+            float? maxSpeedSeaLevelKnots = null;
+            if (unit is Helicopter hSpd)
+                maxSpeedSeaLevelKnots = hSpd._hp != null ? hSpd._hp._maxSpeedSeaLevel : hSpd._maxSpeedSeaLevel;
+            else if (unit is Aircraft aSpd && aSpd.Ap != null)
+                maxSpeedSeaLevelKnots = aSpd.Ap._maxSpeedSeaLevel;
+
+            int surfaceSearchRadarCount = 0;
+            bool anySurfaceSearchRadarOn = false;
+            if (unit._obp?._surfaceSearchRadars != null)
+            {
+                surfaceSearchRadarCount = unit._obp._surfaceSearchRadars.Count;
+                for (int i = 0; i < surfaceSearchRadarCount; i++)
+                {
+                    var r = unit._obp._surfaceSearchRadars[i];
+                    if (r != null && r.IsOn != null && r.IsOn.Value)
+                        anySurfaceSearchRadarOn = true;
+                }
+            }
+
+            CountSonobuoys(unit, out int passiveSonobuoyAmmo, out int activeSonobuoyAmmo, out _, out _);
+            int activeEngageTaskCount = unit._currentEngageTasks != null ? unit._currentEngageTasks.Count : 0;
+            int contactsToInvestigateCount = unit._ai?._contactsToInvestigate != null ? unit._ai._contactsToInvestigate.Count : 0;
+            List<string> unitRoles = new List<string>();
+            if (unit._obp?._unitRoles != null)
+            {
+                for (int i = 0; i < unit._obp._unitRoles.Count; i++)
+                    unitRoles.Add(unit._obp._unitRoles[i].ToString());
+            }
 
             bool hasCourseCommand = unit.CourseCommand?.Value != null;
             float? demandedCourseDeg = null;
@@ -1654,14 +1729,46 @@ namespace SPEAR.QA
             int ownedBaffleCourseCount = 0;
             int activeTorpedoEvasionCount = 0;
             int stateMachineHookCount = 0;
+            int aswAssignmentTrackCount = 0;
+            int aswAssignedUnitCount = 0;
+            int? assignedTargetUnitId = null;
+            string maritimePatrolSubState = null;
+            string lastSonobuoyType = null;
+            bool lastSonobuoyActive = false;
+            int totalSonobuoyDrops = 0;
+            double lastSonobuoyDropTime = -1.0;
             object torpedoEvasionObs = null;
 
             if (aswStateType != null)
             {
                 ownedBaffleCourseCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "OwnedBaffleCourseCount") ?? 0);
                 activeTorpedoEvasionCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "TorpedoEvasionCount") ?? 0);
+                aswAssignmentTrackCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "AswAssignmentTrackCount") ?? 0);
+                aswAssignedUnitCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "AswAssignedUnitCount") ?? 0);
                 object hooksObj = ProbeHelpers.GetStaticMember(aswStateType, "_stateMachineHooks");
                 stateMachineHookCount = ProbeHelpers.CountEnumerable(hooksObj);
+
+                object assignedDictObj = ProbeHelpers.GetStaticMember(aswStateType, "_unitAssignedTarget");
+                if (assignedDictObj is IDictionary assignedDict && assignedDict.Contains(unit.UniqueID))
+                {
+                    object keyObj = assignedDict[unit.UniqueID];
+                    if (keyObj != null)
+                        assignedTargetUnitId = ProbeHelpers.GetInt(keyObj, "TargetUnitId");
+                }
+
+                object patrolDictObj = ProbeHelpers.GetStaticMember(aswStateType, "_patrolTelemetry");
+                if (patrolDictObj is IDictionary patrolDict && patrolDict.Contains(unit.UniqueID))
+                {
+                    object telObj = patrolDict[unit.UniqueID];
+                    if (telObj != null)
+                    {
+                        maritimePatrolSubState = ProbeHelpers.GetString(telObj, "ActiveSubState");
+                        lastSonobuoyType = ProbeHelpers.GetString(telObj, "LastSonobuoyType");
+                        lastSonobuoyActive = ProbeHelpers.GetBool(telObj, "LastSonobuoyActive");
+                        totalSonobuoyDrops = ProbeHelpers.GetInt(telObj, "TotalSonobuoyDrops");
+                        lastSonobuoyDropTime = ProbeHelpers.GetDouble(telObj, "LastDropTime");
+                    }
+                }
 
                 MethodInfo hasOwnedMethod = ProbeHelpers.FindStaticMethod(aswStateType, "HasOwnedBaffleCourse", 1);
                 if (hasOwnedMethod != null)
@@ -1876,6 +1983,30 @@ namespace SPEAR.QA
                 ownedBaffleCourseCount,
                 activeTorpedoEvasionCount,
                 stateMachineHookCount,
+                useExperimentalAircraftAI = Globals.useExperimentalAircraftAI,
+                aswAssignmentTrackCount,
+                aswAssignedUnitCount,
+                assignedTargetUnitId,
+                maritimePatrolSubState,
+                lastSonobuoyType,
+                lastSonobuoyActive,
+                totalSonobuoyDrops,
+                lastSonobuoyDropTime,
+                apHeadingGain = (unit is Aircraft acGain && acGain.Ap != null) ? (float?)acGain.Ap._headingGain : null,
+                apBankGain = (unit is Aircraft acBank && acBank.Ap != null) ? (float?)acBank.Ap._bankGain : null,
+                isPlayerObject = unit.IsPlayerObject,
+                isPlayerOverride = unit._playerCommandOverride,
+                hasControl = unit.HasControl,
+                weaponStatus = unit._weaponStatus.ToString(),
+                surfaceSearchRadarCount,
+                anySurfaceSearchRadarOn,
+                passiveSonobuoyAmmo,
+                activeSonobuoyAmmo,
+                demandedSpeedKnots,
+                maxSpeedSeaLevelKnots,
+                activeEngageTaskCount,
+                contactsToInvestigateCount,
+                unitRoles,
                 threateningTorpedoId,
                 hasPlottedTorpedoTrack,
                 isTorpedoActivePinging,
@@ -2131,6 +2262,558 @@ namespace SPEAR.QA
                 if (!hadWaypoint && vessel.GetNumberOfWaypoints() > 0)
                     vessel.RemoveWaypoints();
             }
+        }
+
+        private static void CountSonobuoys(ObjectBase unit, out int passiveAmmo, out int activeAmmo, out string passiveKey, out string activeKey)
+        {
+            passiveAmmo = 0;
+            activeAmmo = 0;
+            passiveKey = null;
+            activeKey = null;
+            if (unit?.AmmunitionNameToAmmunitionDictionary == null)
+                return;
+
+            foreach (KeyValuePair<string, Ammunition> kv in unit.AmmunitionNameToAmmunitionDictionary)
+            {
+                AmmunitionParameters ap = kv.Value?._ap;
+                if (ap == null || ap._subType != Ammunition.Type.Sonobuoy)
+                    continue;
+                int amt = unit.getAmmunitionAmountByName(kv.Key);
+                if (!ap._isActiveSonobuoy)
+                {
+                    passiveAmmo += amt;
+                    if (passiveKey == null || amt > 0) passiveKey = kv.Key;
+                }
+                else
+                {
+                    activeAmmo += amt;
+                    if (activeKey == null || amt > 0) activeKey = kv.Key;
+                }
+            }
+        }
+
+        internal static object RunSetAswPatrolTestState(SetAswPatrolTestStatePayload req)
+        {
+            Assembly game = ProbeHelpers.FindSpearGameAssembly();
+            Type aswStateType = game?.GetType("SPEAR.Ai.AiAswRuntimeState", false);
+            List<string> applied = new List<string>();
+
+            if (req.ResetAllAswRuntime == true && aswStateType != null)
+            {
+                MethodInfo reset = ProbeHelpers.FindStaticMethod(aswStateType, "Reset", 0);
+                reset?.Invoke(null, null);
+                applied.Add("AiAswRuntimeState.Reset()");
+            }
+
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "set_asw_patrol_test_state");
+            CountSonobuoys(unit, out _, out _, out string pKey, out string aKey);
+
+            if (req.PassiveSonobuoyAmmo.HasValue && !string.IsNullOrEmpty(pKey))
+            {
+                unit.AmmunitionAmountDictionary[pKey] = req.PassiveSonobuoyAmmo.Value;
+                applied.Add($"{pKey}={req.PassiveSonobuoyAmmo.Value}");
+            }
+            if (req.ActiveSonobuoyAmmo.HasValue && !string.IsNullOrEmpty(aKey))
+            {
+                unit.AmmunitionAmountDictionary[aKey] = req.ActiveSonobuoyAmmo.Value;
+                applied.Add($"{aKey}={req.ActiveSonobuoyAmmo.Value}");
+            }
+            if (!string.IsNullOrWhiteSpace(req.WeaponStatus) &&
+                Enum.TryParse<ObjectBase.WeaponStatus>(req.WeaponStatus, true, out var ws))
+            {
+                unit._weaponStatus = ws;
+                if (unit.WeaponState != null) unit.WeaponState.Value = ws;
+                applied.Add($"WeaponStatus={ws}");
+            }
+            if (req.Emcon.HasValue && unit.Emcon != null)
+            {
+                unit.Emcon.Value = req.Emcon.Value;
+                applied.Add($"Emcon={req.Emcon.Value}");
+            }
+            if (req.ExcludeFromAIRadarRoutine.HasValue && unit._ai != null)
+            {
+                unit._ai._excludeFromAIRadarRoutine = req.ExcludeFromAIRadarRoutine.Value;
+                applied.Add($"_excludeFromAIRadarRoutine={req.ExcludeFromAIRadarRoutine.Value}");
+            }
+            if (req.ClearEngageTasks == true && unit._currentEngageTasks != null)
+            {
+                unit._currentEngageTasks.Clear();
+                applied.Add("Cleared _currentEngageTasks");
+            }
+            if (req.ClearAswAssignments == true)
+            {
+                if (unit._ai?._contactsToInvestigate != null) unit._ai._contactsToInvestigate.Clear();
+                if (aswStateType != null)
+                {
+                    MethodInfo clearUnit = ProbeHelpers.FindStaticMethod(aswStateType, "ClearUnitAswAssignment", 1);
+                    clearUnit?.Invoke(null, new object[] { unit.UniqueID });
+                }
+                applied.Add("Cleared unit ASW assignments");
+            }
+            if (req.FastForwardDropCooldown == true)
+            {
+                if (aswStateType != null)
+                {
+                    MethodInfo resetCd = ProbeHelpers.FindStaticMethod(aswStateType, "ResetSonobuoyCooldowns", 1);
+                    resetCd?.Invoke(null, new object[] { unit.UniqueID });
+                }
+                object cur = unit.StateMachine?.CurrentState;
+                if (cur is AircraftStates.MaritimePatrol acMp)
+                {
+                    var transField = typeof(StateMachine).GetField("_transitions", ProbeHelpers.AnyFlags);
+                    var dict = transField?.GetValue(acMp.mpaStateMachine) as IDictionary;
+                    if (dict != null)
+                    {
+                        foreach (DictionaryEntry de in dict)
+                        {
+                            if (de.Key is AircraftStates.MaritimePatrol.LaySonobouys lb) lb.lastDropTime = -9999.0;
+                            if (de.Value is IEnumerable trs)
+                            {
+                                foreach (object tr in trs)
+                                    if (ProbeHelpers.GetMember(tr, "To") is AircraftStates.MaritimePatrol.LaySonobouys lb2) lb2.lastDropTime = -9999.0;
+                            }
+                        }
+                    }
+                    applied.Add("Reset Aircraft LaySonobouys.lastDropTime");
+                }
+                else if (cur is HelicopterStates.MaritimePatrol hMp)
+                {
+                    hMp.lastDropTime = -9999.0;
+                    applied.Add("Reset Helicopter MaritimePatrol.lastDropTime");
+                }
+            }
+
+            if (req.ForceEnterMaritimePatrol == true && unit.StateMachine != null)
+            {
+                var transField = typeof(StateMachine).GetField("_transitions", ProbeHelpers.AnyFlags);
+                var dict = transField?.GetValue(unit.StateMachine) as IDictionary;
+                IState mpState = null;
+                if (dict != null)
+                {
+                    foreach (DictionaryEntry de in dict)
+                    {
+                        if (de.Key is AircraftStates.MaritimePatrol || de.Key is HelicopterStates.MaritimePatrol) { mpState = de.Key as IState; break; }
+                        if (de.Value is IEnumerable trs)
+                        {
+                            foreach (object tr in trs)
+                            {
+                                object to = ProbeHelpers.GetMember(tr, "To");
+                                if (to is AircraftStates.MaritimePatrol || to is HelicopterStates.MaritimePatrol) { mpState = to as IState; break; }
+                            }
+                        }
+                        if (mpState != null) break;
+                    }
+                }
+                if (mpState != null)
+                {
+                    unit.StateMachine.setState(mpState);
+                    applied.Add($"Entered {mpState.GetType().FullName}");
+                }
+            }
+
+            object layCycle = null;
+            if (req.ProbeLaySonobouysCycle == true)
+            {
+                string chosenKey = req.ProbeLayActiveBuoy == true ? aKey : (pKey ?? aKey);
+                if (string.IsNullOrEmpty(chosenKey))
+                    throw new InvalidOperationException("Unit has no sonobuoy ammo loaded.");
+
+                if (unit is Aircraft ac && ac.Ap != null)
+                {
+                    float hBefore = ac.Ap._headingGain;
+                    float bBefore = ac.Ap._bankGain;
+                    float savedAlt = ac.DesiredAltitude.Value;
+                    var savedSpeed = ac.SpeedCommand?.Value;
+                    int savedEngageCount = ac._currentEngageTasks != null ? ac._currentEngageTasks.Count : 0;
+
+                    var mp = new AircraftStates.MaritimePatrol(ac, 8);
+                    var lay = new AircraftStates.MaritimePatrol.LaySonobouys(mp, ac, 3, chosenKey);
+                    lay.onEnter();
+                    float? dropSpeed = null;
+                    try { dropSpeed = ac.SpeedCommand?.Value?.GetDemandedSpeedInKnots(ac); } catch { }
+                    int engageDelta = (ac._currentEngageTasks != null ? ac._currentEngageTasks.Count : 0) - savedEngageCount;
+                    bool finishedImmediately = lay.IsFinished;
+                    if (req.MutateApGainFactor.HasValue)
+                    {
+                        ac.Ap._headingGain *= req.MutateApGainFactor.Value;
+                        ac.Ap._bankGain *= req.MutateApGainFactor.Value;
+                    }
+                    float hMid = ac.Ap._headingGain;
+                    float bMid = ac.Ap._bankGain;
+                    lay.onExit();
+                    float hAfter = ac.Ap._headingGain;
+                    float bAfter = ac.Ap._bankGain;
+
+                    // Restore side effects on test unit so probe stays clean.
+                    ac.DesiredAltitude.Value = savedAlt;
+                    if (ac._currentEngageTasks != null && ac._currentEngageTasks.Count > savedEngageCount)
+                        ac._currentEngageTasks.RemoveRange(savedEngageCount, ac._currentEngageTasks.Count - savedEngageCount);
+                    if (ac._alignmentTasks != null) ac._alignmentTasks.Clear();
+                    if (ac.Motioncontroller != null) ac.Motioncontroller.commandPositionOverride = false;
+                    if (savedSpeed != null && ac.SpeedCommand != null) ac.SpeedCommand.Value = savedSpeed;
+
+                    layCycle = new
+                    {
+                        buoyKey = chosenKey,
+                        finishedImmediately,
+                        engageTasksAdded = engageDelta,
+                        demandedDropSpeedKnots = dropSpeed,
+                        maxSpeedSeaLevelKnots = ac.Ap._maxSpeedSeaLevel,
+                        headingGainBefore = hBefore,
+                        headingGainMid = hMid,
+                        headingGainAfter = hAfter,
+                        bankGainBefore = bBefore,
+                        bankGainMid = bMid,
+                        bankGainAfter = bAfter
+                    };
+                }
+                else if (unit is Helicopter helo)
+                {
+                    float savedAlt = helo.DesiredAltitude.Value;
+                    var savedSpeed = helo.SpeedCommand?.Value;
+                    int savedEngageCount = helo._currentEngageTasks != null ? helo._currentEngageTasks.Count : 0;
+                    var mp = new HelicopterStates.MaritimePatrol(helo, 8);
+                    var lay = new HelicopterStates.MaritimePatrol.LaySonobouys(mp, helo, 3, chosenKey);
+                    Ammunition chosenAmmo = helo.getAmmunitionByName(chosenKey);
+                    float launchMinFt = chosenAmmo?._ap != null ? chosenAmmo._ap._launchAltitudesInUnity.x * UnityToFeet : -1f;
+                    float launchMaxFt = chosenAmmo?._ap != null ? chosenAmmo._ap._launchAltitudesInUnity.y * UnityToFeet : -1f;
+                    float altBeforeFt = helo.DesiredAltitude.Value * UnityToFeet;
+                    lay.onEnter();
+                    float altAfterFt = helo.DesiredAltitude.Value * UnityToFeet;
+                    float? dropSpeed = null;
+                    try { dropSpeed = helo.SpeedCommand?.Value?.GetDemandedSpeedInKnots(helo); } catch { }
+                    int engageDelta = (helo._currentEngageTasks != null ? helo._currentEngageTasks.Count : 0) - savedEngageCount;
+                    bool finishedImmediately = lay.IsFinished;
+                    lay.onExit();
+
+                    helo.DesiredAltitude.Value = savedAlt;
+                    if (helo._currentEngageTasks != null && helo._currentEngageTasks.Count > savedEngageCount)
+                        helo._currentEngageTasks.RemoveRange(savedEngageCount, helo._currentEngageTasks.Count - savedEngageCount);
+                    if (helo._alignmentTasks != null) helo._alignmentTasks.Clear();
+                    if (helo.Motioncontroller != null) helo.Motioncontroller.commandPositionOverride = false;
+                    if (savedSpeed != null && helo.SpeedCommand != null) helo.SpeedCommand.Value = savedSpeed;
+
+                    layCycle = new
+                    {
+                        buoyKey = chosenKey,
+                        finishedImmediately,
+                        engageTasksAdded = engageDelta,
+                        demandedDropSpeedKnots = dropSpeed,
+                        maxSpeedSeaLevelKnots = helo._hp != null ? helo._hp._maxSpeedSeaLevel : helo._maxSpeedSeaLevel,
+                        launchMinFt,
+                        launchMaxFt,
+                        altBeforeFt,
+                        altAfterFt
+                    };
+                }
+            }
+
+            CountSonobuoys(unit, out int pAfter, out int aAfter, out _, out _);
+            return new
+            {
+                unitId = unit.UniqueID,
+                stateName = unit.StateMachine?.CurrentStateName ?? "Null",
+                passiveSonobuoyAmmo = pAfter,
+                activeSonobuoyAmmo = aAfter,
+                applied,
+                layCycle
+            };
+        }
+
+        internal static object RunProbeIdentifyContactSafety(IdentifyContactProbePayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.AircraftUnitId, req?.AircraftUnitName, "probe_identify_contact_safety");
+            if (!(unit is Aircraft ac) || ac._ai == null || ac._taskforce?.PlottingTable == null)
+                throw new InvalidOperationException("probe_identify_contact_safety requires an Aircraft with AI and PlottingTable.");
+
+            ObjectBase origClassify = ac._ai._objectToClassify;
+            ObjectBase origIdentify = ac._ai._objectToIdentify;
+            Order.Type origOrderType = ac.CurrentOrder?.Value != null ? ac.CurrentOrder.Value.OrderType : Order.Type.None;
+            ObjectBase origOrderTarget = ac.CurrentOrder?.Value?.TargetUnit;
+            FieldInfo orderGeoField = typeof(Order).GetField("_geoPosition", ProbeHelpers.AnyFlags);
+            object origOrderGeo = (ac.CurrentOrder?.Value != null && orderGeoField != null) ? orderGeoField.GetValue(ac.CurrentOrder.Value) : null;
+            bool origCmdOverride = ac.Motioncontroller != null && ac.Motioncontroller.commandPositionOverride;
+            UnityEngine.Vector3 origCmdPos = ac.Motioncontroller != null ? ac.Motioncontroller.CommandPosition : default;
+            float origDesiredAlt = ac.DesiredAltitude.Value;
+
+            bool nullTargetThrew = false;
+            bool nullTargetFinished = false;
+            string nullTargetError = null;
+            bool plottedUsedKnownPos = false;
+            bool plottedMatchedRawTargetPos = false;
+            bool exitClearedBoth = false;
+            bool plottedThrew = false;
+            string plottedError = null;
+
+            try
+            {
+                // Case A: null target must NOT throw and must set IsFinished = true.
+                ac._ai._objectToClassify = null;
+                ac._ai._objectToIdentify = null;
+                try
+                {
+                    if (req.Surface)
+                    {
+                        var st = new AircraftStates.IdentifySurfaceContact(ac, 6);
+                        st.onEnter();
+                        nullTargetFinished = st.IsFinished;
+                        st.onExit();
+                    }
+                    else
+                    {
+                        var st = new AircraftStates.IdentifySubSurfaceContact(ac, 6);
+                        st.onEnter();
+                        nullTargetFinished = st.IsFinished;
+                        st.onExit();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    nullTargetThrew = true;
+                    nullTargetError = ex.GetType().Name + ": " + ex.Message;
+                }
+
+                // Case B: offset KnownUnityPosition must be used instead of raw target.transform.position.
+                if (req.TargetUnitId.HasValue || !string.IsNullOrWhiteSpace(req.TargetUnitName))
+                {
+                    ObjectBase target = ProbeHelpers.FindUnitOrThrow(req.TargetUnitId, req.TargetUnitName, "probe_identify_target");
+                    var table = ac._taskforce.PlottingTable;
+                    Vehicle veh = table.VehicleForObject(target);
+                    bool createdTempVeh = false;
+                    if (veh == null)
+                    {
+                        veh = new Vehicle
+                        {
+                            ReportingSide = ac._taskforce,
+                            Table = table,
+                            Object = target,
+                            Id = 9991
+                        };
+                        table.LocalVehicles[target] = veh;
+                        table.Vehicles.Add(veh);
+                        createdTempVeh = true;
+                    }
+                    FieldInfo detField = typeof(Vehicle).GetField("DetectedPosition", ProbeHelpers.AnyFlags);
+                    FieldInfo extField = typeof(Vehicle).GetField("ExtrapolatedPosition", ProbeHelpers.AnyFlags);
+                    FieldInfo selfField = typeof(Vehicle).GetField("_isSelfCached", ProbeHelpers.AnyFlags);
+                    object oldDet = detField?.GetValue(veh);
+                    object oldExt = extField?.GetValue(veh);
+                    object oldSelf = selfField?.GetValue(veh);
+                    Taskforce oldUt = veh.UnitTaskforce.Value;
+                    try
+                    {
+                        var fakePos = target.transform.position + new UnityEngine.Vector3(500f, 0f, 500f);
+                        GeoPosition fakeGeo = Utils.worldPositionFromUnityToLongLat(fakePos, Globals._currentCenterTile);
+                        object fakeTuple = MakeVehiclePositionEstimateTuple(detField, fakeGeo);
+                        detField?.SetValue(veh, fakeTuple);
+                        extField?.SetValue(veh, fakeTuple);
+                        selfField?.SetValue(veh, true);
+                        veh.UnitTaskforce.Value = null; // Unknown so Identify state stays active during onFixedUpdate.
+                        ac._ai._objectToClassify = target;
+                        ac._ai._objectToIdentify = target;
+
+                        try
+                        {
+                            var expectedLocal = Utils.longLatToLocalV3(fakeGeo, Globals._currentCenterTile);
+                            if (req.Surface)
+                            {
+                                var st = new AircraftStates.IdentifySurfaceContact(ac, 6);
+                                st.onEnter();
+                                st.onFixedUpdate();
+                                var cmd = ac.Motioncontroller != null ? ac.Motioncontroller.CommandPosition : UnityEngine.Vector3.zero;
+                                plottedUsedKnownPos = (cmd - expectedLocal).sqrMagnitude < 1.0f;
+                                plottedMatchedRawTargetPos = (cmd - target.transform.position).sqrMagnitude < 1.0f;
+                                st.onExit();
+                            }
+                            else
+                            {
+                                var st = new AircraftStates.IdentifySubSurfaceContact(ac, 6);
+                                st.onEnter();
+                                st.onFixedUpdate();
+                                var cmd = ac.Motioncontroller != null ? ac.Motioncontroller.CommandPosition : UnityEngine.Vector3.zero;
+                                plottedUsedKnownPos = (cmd - expectedLocal).sqrMagnitude < 1.0f;
+                                plottedMatchedRawTargetPos = (cmd - target.transform.position).sqrMagnitude < 1.0f;
+                                st.onExit();
+                            }
+                            exitClearedBoth = ac._ai._objectToIdentify == null && ac._ai._objectToClassify == null;
+                        }
+                        catch (Exception ex)
+                        {
+                            plottedThrew = true;
+                            plottedError = ex.GetType().Name + ": " + ex.Message;
+                        }
+                    }
+                    finally
+                    {
+                        detField?.SetValue(veh, oldDet);
+                        extField?.SetValue(veh, oldExt);
+                        selfField?.SetValue(veh, oldSelf);
+                        veh.UnitTaskforce.Value = oldUt;
+                        if (createdTempVeh)
+                        {
+                            table.LocalVehicles.Remove(target);
+                            table.Vehicles.Remove(veh);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                ac._ai._objectToClassify = origClassify;
+                ac._ai._objectToIdentify = origIdentify;
+                ac.setOrder(origOrderType, origOrderTarget, displayOrderText: false);
+                if (ac.CurrentOrder?.Value != null && orderGeoField != null && origOrderGeo != null)
+                    orderGeoField.SetValue(ac.CurrentOrder.Value, origOrderGeo);
+                ac.DesiredAltitude.Value = origDesiredAlt;
+                if (ac.Motioncontroller != null)
+                {
+                    ac.Motioncontroller.commandPositionOverride = origCmdOverride;
+                    ac.Motioncontroller.CommandPosition = origCmdPos;
+                }
+            }
+
+            return new
+            {
+                aircraftUnitId = ac.UniqueID,
+                surface = req.Surface,
+                nullTargetThrew,
+                nullTargetFinished,
+                nullTargetError,
+                plottedThrew,
+                plottedError,
+                plottedUsedKnownPos,
+                plottedMatchedRawTargetPos,
+                exitClearedBoth
+            };
+        }
+
+        internal static object RunAswAssignmentCheck(AswAssignmentCheckPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "run_asw_assignment_check");
+            Taskforce tf = unit._taskforce;
+            if (tf == null)
+                throw new InvalidOperationException("Unit has no Taskforce.");
+
+            Assembly game = ProbeHelpers.FindSpearGameAssembly();
+            Type aswStateType = game?.GetType("SPEAR.Ai.AiAswRuntimeState", false);
+
+            if (req.ClearAssignmentsFirst && aswStateType != null)
+            {
+                MethodInfo reset = ProbeHelpers.FindStaticMethod(aswStateType, "Reset", 0);
+                reset?.Invoke(null, null);
+                foreach (var lst in new[] { tf._taskforceHelicopters, tf._taskforceAircraft, tf._taskforceVessels, tf._taskforceSubmarines })
+                {
+                    if (lst == null) continue;
+                    for (int i = 0; i < lst.Count; i++)
+                        lst[i]?._ai?._contactsToInvestigate?.Clear();
+                }
+            }
+
+            if (req.ForcePlotTarget && req.TargetUnitId.HasValue && tf.PlottingTable != null)
+            {
+                ObjectBase target = ProbeHelpers.FindUnitOrThrow(req.TargetUnitId.Value, null, "force_plot_target");
+                Vehicle veh = tf.PlottingTable.VehicleForObject(target);
+                if (veh == null)
+                {
+                    veh = new Vehicle
+                    {
+                        ReportingSide = tf,
+                        Table = tf.PlottingTable,
+                        Object = target,
+                        Id = 9992
+                    };
+                    tf.PlottingTable.LocalVehicles[target] = veh;
+                    tf.PlottingTable.Vehicles.Add(veh);
+                }
+                FieldInfo detField = typeof(Vehicle).GetField("DetectedPosition", ProbeHelpers.AnyFlags);
+                FieldInfo extField = typeof(Vehicle).GetField("ExtrapolatedPosition", ProbeHelpers.AnyFlags);
+                FieldInfo selfField = typeof(Vehicle).GetField("_isSelfCached", ProbeHelpers.AnyFlags);
+                GeoPosition geo = target.getGeoPosition();
+                object tuple = MakeVehiclePositionEstimateTuple(detField, geo);
+                detField?.SetValue(veh, tuple);
+                extField?.SetValue(veh, tuple);
+                selfField?.SetValue(veh, true);
+                if (!string.IsNullOrWhiteSpace(req.Relationship) &&
+                    Enum.TryParse<RelationsState>(req.Relationship, true, out RelationsState rel))
+                {
+                    if (rel == RelationsState.Hostile)
+                    {
+                        veh.UnitTaskforce.Value = target._taskforce;
+                        veh.Identified.Value = true;
+                    }
+                    else
+                    {
+                        veh.UnitTaskforce.Value = null;
+                        veh.Identified.Value = false;
+                    }
+                }
+            }
+
+            if (req.Formation && unit.Formation != null)
+                unit.Formation.CheckASWAssignment();
+            else
+                tf.CheckASWAssignment();
+
+            List<object> assignments = new List<object>();
+            int trackCount = aswStateType != null ? Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "AswAssignmentTrackCount") ?? 0) : 0;
+            int assignedCount = aswStateType != null ? Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "AswAssignedUnitCount") ?? 0) : 0;
+            IDictionary assignedDict = aswStateType != null ? ProbeHelpers.GetStaticMember(aswStateType, "_unitAssignedTarget") as IDictionary : null;
+
+            foreach (var lst in new[] { tf._taskforceHelicopters, tf._taskforceAircraft, tf._taskforceVessels, tf._taskforceSubmarines })
+            {
+                if (lst == null) continue;
+                for (int i = 0; i < lst.Count; i++)
+                {
+                    ObjectBase u = lst[i];
+                    if (u == null) continue;
+                    int? targetId = null;
+                    if (assignedDict != null && assignedDict.Contains(u.UniqueID))
+                        targetId = ProbeHelpers.GetInt(assignedDict[u.UniqueID], "TargetUnitId");
+                    CountSonobuoys(u, out int pAmt, out int aAmt, out _, out _);
+                    assignments.Add(new
+                    {
+                        unitId = u.UniqueID,
+                        unitName = u.DisplayNameShort ?? string.Empty,
+                        unitType = u.GetType().Name,
+                        assignedTargetId = targetId,
+                        contactsToInvestigateCount = u._ai?._contactsToInvestigate != null ? u._ai._contactsToInvestigate.Count : 0,
+                        hasSonar = u._obp?._sonarSystems != null && u._obp._sonarSystems.Count > 0,
+                        hasTowedSonar = u.HasTowedSonar(),
+                        passiveBuoys = pAmt,
+                        activeBuoys = aAmt
+                    });
+                }
+            }
+
+            int enemiesInvestigatingTargetCount = 0;
+            if (req.TargetUnitId.HasValue)
+            {
+                ObjectBase tgt = ProbeHelpers.FindUnitOrThrow(req.TargetUnitId.Value, null, "check_target_investigating");
+                enemiesInvestigatingTargetCount = tgt._ai?._enemiesInvestigatingThisUnit != null ? tgt._ai._enemiesInvestigatingThisUnit.Count : 0;
+            }
+
+            return new
+            {
+                taskforceName = tf.DisplayName ?? tf._nameInMissionFile ?? string.Empty,
+                trackCount,
+                assignedCount,
+                enemiesInvestigatingTargetCount,
+                assignments
+            };
+        }
+
+        private static object MakeVehiclePositionEstimateTuple(FieldInfo backingField, GeoPosition geo)
+        {
+            if (backingField == null)
+                return null;
+            Type nullableType = backingField.FieldType;
+            Type tupleType = Nullable.GetUnderlyingType(nullableType) ?? nullableType;
+            Type[] args = tupleType.GetGenericArguments();
+            if (args.Length != 3)
+                return null;
+            object eig = Activator.CreateInstance(args[1]);
+            object ent = Activator.CreateInstance(args[2]);
+            return Activator.CreateInstance(tupleType, geo, eig, ent);
         }
 
         private static double? TryGetDictDouble(IDictionary dict, int key)
