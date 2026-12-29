@@ -176,6 +176,9 @@ namespace SPEAR.Ai.Patches
     internal static class ShipChaffTurnPatch
     {
         private const int ChaffTurnPriority = 3;
+        private const float MaxChaffTurnRangeNm = 18.0f;
+        private const float AlwaysAcceptChaffRangeNm = 3.0f;
+        private const float MinChaffAspectDot = 0.25f;
 
         private static readonly AccessTools.FieldRef<Vessel, VesselStates.Default> RefVesselDefault =
             AccessTools.FieldRefAccess<Vessel, VesselStates.Default>("state_default");
@@ -238,7 +241,8 @@ namespace SPEAR.Ai.Patches
 
             if (vessel.ThreateningMissile is Missile tm && !tm.IsDestroyed &&
                 AiObservationHelper.IsMissileObservable(vessel, tm) &&
-                IsEligibleRfOrUnknownThreat(vessel, tm))
+                IsEligibleRfOrUnknownThreat(vessel, tm) &&
+                IsWithinChaffTurnEnvelope(vessel, tm))
             {
                 best = tm;
                 bestDistSq = (tm.transform.position - myPos).sqrMagnitude;
@@ -256,6 +260,8 @@ namespace SPEAR.Ai.Patches
                         continue;
                     if (!IsEligibleRfOrUnknownThreat(vessel, m))
                         continue;
+                    if (!IsWithinChaffTurnEnvelope(vessel, m))
+                        continue;
 
                     float distSq = (m.transform.position - myPos).sqrMagnitude;
                     if (distSq < bestDistSq)
@@ -267,6 +273,31 @@ namespace SPEAR.Ai.Patches
             }
 
             return best;
+        }
+
+        private static bool IsWithinChaffTurnEnvelope(Vessel vessel, Missile missile)
+        {
+            if (vessel == null || missile == null || !vessel.Position.HasValue || !missile.Position.HasValue)
+                return false;
+
+            (_, float distMeters) = vessel.Position.Value.HeadingRangeMeters(missile.Position.Value);
+            float distNm = distMeters / 1852.0f;
+            float dot = 1.0f;
+            if (distNm > AlwaysAcceptChaffRangeNm)
+            {
+                Vector3 toShip = vessel.transform.position - missile.transform.position;
+                float sqrMag = toShip.sqrMagnitude;
+                if (sqrMag > 1e-4f)
+                    dot = Vector3.Dot(missile.transform.forward, toShip / Mathf.Sqrt(sqrMag));
+            }
+
+            return AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(
+                distNm,
+                MaxChaffTurnRangeNm,
+                checkAspect: true,
+                headingToTargetDot: dot,
+                minAspectDot: MinChaffAspectDot,
+                alwaysAcceptRangeNm: AlwaysAcceptChaffRangeNm);
         }
 
         private static bool IsEligibleRfOrUnknownThreat(Vessel vessel, Missile missile)

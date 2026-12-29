@@ -328,6 +328,41 @@ namespace SPEAR.Core
             return new HeloEvadeCommand(targetAltM, chosenCourse);
         }
 
+        /// <summary>
+        /// Checks whether an observable taskforce-datalink missile lies within a ship's local
+        /// defensive envelope (range + optional closing-aspect check beyond point-blank range).
+        /// Rejects non-finite values so distant/unrelated missiles aimed at other ships never
+        /// trigger spurious chaff turns or suppress anti-ARM radar blinking.
+        /// </summary>
+        public static bool IsMissileWithinDefenseEnvelope(
+            float distNm,
+            float maxRangeNm,
+            bool checkAspect = false,
+            float headingToTargetDot = 1.0f,
+            float minAspectDot = 0.25f,
+            float alwaysAcceptRangeNm = 3.0f)
+        {
+            if (!float.IsFinite(distNm) || distNm < 0f)
+                return false;
+            if (!float.IsFinite(maxRangeNm) || maxRangeNm <= 0f)
+                return false;
+            if (distNm > maxRangeNm)
+                return false;
+            if (!checkAspect)
+                return true;
+
+            float safeAlways = float.IsFinite(alwaysAcceptRangeNm) && alwaysAcceptRangeNm >= 0f
+                ? alwaysAcceptRangeNm
+                : 0f;
+            if (distNm <= safeAlways)
+                return true;
+
+            if (!float.IsFinite(headingToTargetDot))
+                return false;
+            float safeMinDot = float.IsFinite(minAspectDot) ? minAspectDot : 0.25f;
+            return headingToTargetDot > safeMinDot;
+        }
+
         public static float Wrap360(float deg)
         {
             if (!float.IsFinite(deg))

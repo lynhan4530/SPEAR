@@ -2468,7 +2468,22 @@ static void CheckAiSignatureAndDefenseMath()
     Expect(MathF.Abs(heloLand.SafeAltMeters - 425f) < 0.01f && MathF.Abs(heloLand.BreakCourseDeg - 275f) < 0.01f,
         $"Unexpected land helo evasion (must climb above terrain floor!): alt={heloLand.SafeAltMeters} hdg={heloLand.BreakCourseDeg}");
 
-    // 8. Zero-GC allocation check across 100k evaluations
+    // 8. Datalink missile defense envelope filtering (regression: 63 nm Harpoon at another ship)
+    Expect(!AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(63f, 18f, checkAspect: true, headingToTargetDot: 0.9f),
+        "63 nm datalink missile must not trigger local chaff turn.");
+    Expect(!AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(63f, 25f),
+        "63 nm non-ARM datalink missile must not suppress anti-ARM radar blinking.");
+    Expect(AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(14f, 18f, checkAspect: true, headingToTargetDot: 0.8f),
+        "14 nm closing missile must qualify for chaff turn.");
+    Expect(!AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(14f, 18f, checkAspect: true, headingToTargetDot: -0.5f),
+        "14 nm outbound missile passing toward another ship must not trigger chaff turn.");
+    Expect(AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(2f, 18f, checkAspect: true, headingToTargetDot: -0.9f),
+        "Point-blank missile inside 3 nm must qualify regardless of terminal wobble aspect.");
+    Expect(!AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(float.NaN, 18f) &&
+           !AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(10f, float.PositiveInfinity),
+        "Non-finite missile distance or range must be rejected.");
+
+    // 9. Zero-GC allocation check across 100k evaluations
     float EvalBatch()
     {
         float acc = 0f;
@@ -2481,6 +2496,8 @@ static void CheckAiSignatureAndDefenseMath()
             acc += h.SafeAltMeters + h.BreakCourseDeg;
             var e = AiSignatureAndDefenseMath.ComputeEwStandoffDecision((i & 1) == 0, 32f, 35f, 70f);
             acc += e.DesiredStandoffNm;
+            if (AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(12f, 18f, true, 0.8f))
+                acc += 1f;
         }
         return acc;
     }

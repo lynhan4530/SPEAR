@@ -32,6 +32,8 @@ namespace SPEAR.Ai.Patches
         private const float NormalShiftDeltaNm = 6.0f;
         private const float PullbackShiftDeltaNm = 4.0f;
         private const double MinShiftCooldownSec = 6.0;
+        private const float AntiArmDetectRangeNm = 85.0f;
+        private const float AntiArmSelfDefenseRangeNm = 25.0f;
 
         private sealed class AntiArmBlinkState
         {
@@ -385,27 +387,24 @@ namespace SPEAR.Ai.Patches
 
         private static void DisableNonEssentialAirSearchRadars(ObjectBase unit, AntiArmBlinkState state)
         {
-            var sensors = unit._obp?._sensorSystems;
-            if (sensors == null)
+            // Strictly target native _airSearchRadars (RadarType.Search / DirectedSearch with Air or
+            // SurfaceAndAir role; excludes Targeting FCRs such as Cross_Sword and Kite_Screech). Do not
+            // filter on _associatedWeaponSystemParameters because ObjectBaseLoader adds AssociatedSearchSensors
+            // (e.g. Strut_Pair, Top_Plate) to that list as well.
+            List<SensorSystemRadar> airSearch = unit._obp?._airSearchRadars;
+            if (airSearch == null || airSearch.Count == 0)
                 return;
 
-            for (int i = 0; i < sensors.Count; i++)
+            for (int i = 0; i < airSearch.Count; i++)
             {
-                if (sensors[i] is not SensorSystemRadar radar || radar.Inoperable.Value)
-                    continue;
-                if (!radar.IsOn.Value)
+                SensorSystemRadar radar = airSearch[i];
+                if (radar == null || radar.Inoperable.Value || !radar.IsOn.Value)
                     continue;
                 if (radar._isGuiding || radar._isTargetTrackingSystem || radar._preLaunchTargetObject != null ||
                     (radar._associatedTargets != null && radar._associatedTargets.Count > 0))
                 {
                     continue;
                 }
-
-                RadarParameters rp = radar._radar?._rp;
-                if (rp == null)
-                    continue;
-                if (rp._role != RadarParameters.Role.Air && rp._role != RadarParameters.Role.SurfaceAndAir)
-                    continue;
 
                 radar.Disable(allowMessage: false);
                 if (!state.DisabledByUs.Contains(radar))
@@ -481,16 +480,24 @@ namespace SPEAR.Ai.Patches
             ref bool hasIdentifiedArmLaunch,
             ref bool hasNonArmOrUnknownThreat)
         {
+            if (unit == null || missile == null || !unit.Position.HasValue || !missile.Position.HasValue)
+                return;
+
+            (_, float distMeters) = unit.Position.Value.HeadingRangeMeters(missile.Position.Value);
+            float distNm = distMeters / 1852.0f;
+
             Vehicle plot = unit._taskforce != null ? missile.GetMapVehicle(unit._taskforce) : null;
             bool isIdentified = plot != null && plot.Identified.Value;
             if (isIdentified && missile._ap != null &&
                 missile._ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming)
             {
-                hasIdentifiedArmLaunch = true;
+                if (AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(distNm, AntiArmDetectRangeNm))
+                    hasIdentifiedArmLaunch = true;
             }
-            else
+            else if (AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(distNm, AntiArmSelfDefenseRangeNm))
             {
-                // Any non-ARM or unidentified inbound missile prevents blinking so we never blind self-defense.
+                // Any non-ARM or unidentified inbound missile within self-defense range prevents blinking
+                // so we never blind close defense, while unrelated missiles far away at other ships do not.
                 hasNonArmOrUnknownThreat = true;
             }
         }
