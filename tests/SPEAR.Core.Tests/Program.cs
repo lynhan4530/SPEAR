@@ -25,6 +25,7 @@ CheckSubmodelTankRcsHelper();
 CheckCompositeKeyTable();
 CheckRadarChaffMathCullingParity();
 CheckAiSafetyMath();
+CheckAiEngagementMath();
 
 static void CheckExternalProfiles()
 {
@@ -1653,6 +1654,265 @@ static void CheckAiSafetyMath()
     long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
     Expect(hits == 50_000 && bytes == 0, $"AiSafetyMath hot loop allocated {bytes} bytes.");
     Console.WriteLine($"PASS: AiSafetyMath safety, observability, 07_Countermeasures.csv sweep ({irCount} rows), corridor & 50k zero-GC ({bytes} bytes)");
+}
+
+static void CheckAiEngagementMath()
+{
+    const float UnityPerNmi = 27.559496f;
+
+    // 1. Taskforce ownership filter
+    Expect(AiEngagementMath.IsSameTaskforce(1, 1), "Same taskforce must match.");
+    Expect(!AiEngagementMath.IsSameTaskforce(1, 2), "Cross-taskforce weapon must be ignored.");
+    Expect(!AiEngagementMath.IsSameTaskforce(0, 0), "Invalid/zero taskforce ID must not match.");
+
+    // 2. Clean saturation threshold (no 0.01f magic seed; threshold <= 0 never auto-satisfied)
+    Expect(!AiEngagementMath.IsSaturationMet(0f, 0f, 0f), "Zero threshold with zero committed must not auto-satisfy.");
+    Expect(!AiEngagementMath.IsSaturationMet(0f, 0f, -1f), "Negative threshold must not auto-satisfy.");
+    Expect(!AiEngagementMath.IsSaturationMet(0f, 0f, float.NaN), "NaN threshold must not auto-satisfy.");
+    Expect(AiEngagementMath.IsSaturationMet(2f, 0f, 2f), "Exact match (2.0 >= 2.0) must satisfy saturation.");
+    Expect(AiEngagementMath.IsSaturationMet(1.99995f, 0f, 2f), "Float epsilon match must satisfy saturation.");
+    Expect(!AiEngagementMath.IsSaturationMet(1.99f, 0f, 2f), "Below threshold must not satisfy saturation.");
+    Expect(AiEngagementMath.IsSaturationMet(1f, 1f, 2f), "Committed + offset meeting threshold must satisfy.");
+    Expect(AiEngagementMath.IsSaturationMet(2f, -1f, 1f), "Negative director offset lowers effective saturation.");
+    Expect(!AiEngagementMath.IsSaturationMet(2f, -1f, 2f), "Negative director offset leaves target unsaturated.");
+
+    // 3. Remaining launcher salvo shots
+    Expect(AiEngagementMath.RemainingLauncherSalvoShots(4, 1) == 3, "salvo=4, shot=1 -> 3 remaining.");
+    Expect(AiEngagementMath.RemainingLauncherSalvoShots(2, 0) == 2, "salvo=2, shot=0 -> 2 remaining.");
+    Expect(AiEngagementMath.RemainingLauncherSalvoShots(0, 0) == 1, "salvo=0 -> minimum 1 shot.");
+    Expect(AiEngagementMath.RemainingLauncherSalvoShots(2, 5) == 1, "shot>=salvo -> minimum 1 shot.");
+
+    // 4. Default air residual salvo (Player + AI parity)
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(2f, 0f, 4, 10) == 2, "Unhandled sat=2 -> 2 rounds.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(2f, 1f, 4, 10) == 1, "Partial sat=2 with 1 committed -> 1 round.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(2f, 2f, 4, 10) == 0, "Saturated sat=2 with 2 committed -> 0 rounds.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(4f, 0f, 2, 10) == 2, "Channel cap 2 limits salvo.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(4f, 0f, 4, 1) == 1, "Ready ammo 1 limits salvo.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(1.5f, 0f, 4, 10) == 2, "CeilToInt(1.5) == 2 rounds.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(2f, 1.99995f, 4, 10) == 0, "Float epsilon saturated -> 0 rounds.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(float.NaN, 0f, 4, 10) == 1, "NaN saturation falls back to 1.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(2f, float.NaN, 4, 10) == 2, "NaN committed treated as 0.");
+    Expect(AiEngagementMath.ComputeDefaultAirResidualSalvo(2f, 0f, 2, 0) == 0, "Empty magazine -> 0 rounds.");
+
+    // 5. Default surface AShM residual salvo (warship min 2, tiny 1, cap 16)
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(1f, 0, 8) == 1, "Undefended target (sat<=1) -> 1 AShM.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(0f, 0, 8) == 1, "Zero-sat tiny target -> 1 AShM.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(2f, 0, 8) == 2, "Warship sat=2 -> 2 AShMs.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(4f, 0, 8) == 4, "Warship sat=4 -> 4 AShMs.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(4f, 2, 8) == 2, "Warship sat=4 with 2 in flight -> 2 residual.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(4f, 4, 8) == 0, "Warship sat=4 with 4 in flight -> 0 residual.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(20f, 0, 24) == 16, "Cap default AShM salvo at 16.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(4f, 0, 2) == 2, "Cap default AShM salvo at ready ammo.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(4f, 0, 0) == 0, "Empty AShM magazine -> 0.");
+
+    // 6. Linked-fire shot limit flag
+    Expect(AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(true, false, false, false, false), "Torpedo always included.");
+    Expect(AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(false, true, true, true, true), "Auto AAW missile on vessel included.");
+    Expect(!AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(false, true, true, false, true), "Manual AAW missile excluded.");
+    Expect(AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(false, true, true, false, false), "Manual surface AShM on vessel included.");
+    Expect(AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(false, true, true, true, false), "Auto surface AShM on vessel included.");
+    Expect(!AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(false, false, true, true, false), "Air unit missile excluded.");
+
+    // 7. CanUnitDeconflict (no formation-mate Tier-4 leak, EW C2 isolation respected)
+    Expect(AiEngagementMath.CanUnitDeconflict(false, false, true, 4, 0, false), "Non-vessel bypasses deconfliction gate.");
+    Expect(AiEngagementMath.CanUnitDeconflict(true, true, true, 4, 0, true), "AlwaysAllowDeconfliction bypasses gate.");
+    Expect(AiEngagementMath.CanUnitDeconflict(true, false, false, 4, 0, false), "ReactionTime disabled bypasses gate.");
+    Expect(AiEngagementMath.CanUnitDeconflict(true, false, true, 0, 0, false), "minDatalinkTier<=0 bypasses gate.");
+    Expect(AiEngagementMath.CanUnitDeconflict(true, false, true, 4, 4, false), "Own Tier-4 non-isolated vessel deconflicts.");
+    Expect(!AiEngagementMath.CanUnitDeconflict(true, false, true, 4, 0, false), "Own Tier-0 vessel cannot deconflict (no formation leak).");
+    Expect(!AiEngagementMath.CanUnitDeconflict(true, false, true, 4, 3, false), "Own Tier-3 vessel below Tier-4 threshold cannot deconflict.");
+    Expect(!AiEngagementMath.CanUnitDeconflict(true, false, true, 4, 4, true), "EW C2-isolated Tier-4 vessel cannot deconflict.");
+
+    // 8. TEWA layered SAM selection
+    var pdSam = new TewaCandidateInput
+    {
+        MaxRangeUnity = 10f * UnityPerNmi,
+        MinRangeUnity = 0.5f * UnityPerNmi,
+        MissileSpeedUnity = 1800f * 0.0076554087f,
+        MaxAttackVelocityKnots = 1800f,
+        SpeedPenaltyMultiplier = 1f,
+        AttackAltMinUnity = 0.02f, // ~4.4 ft
+        AttackAltMaxUnity = 180f,
+        OutOfAltitudePenalty = 0.25f,
+        BaseKillProbability = 0.78f,
+        GuidanceSystemPenalty = 0.05f,
+        SizePenaltyMultiplier = 1f,
+        HasWarmUp = false,
+        MagazineReloadTime = 4f,
+        LauncherReadySeconds = 2f,
+        HasFreeLauncherAndDirector = true
+    };
+    var areaSam = new TewaCandidateInput
+    {
+        MaxRangeUnity = 45f * UnityPerNmi,
+        MinRangeUnity = 2.0f * UnityPerNmi,
+        MissileSpeedUnity = 2400f * 0.0076554087f,
+        MaxAttackVelocityKnots = 2600f,
+        SpeedPenaltyMultiplier = 0.8f,
+        AttackAltMinUnity = 0.05f,
+        AttackAltMaxUnity = 350f,
+        OutOfAltitudePenalty = 0.2f,
+        BaseKillProbability = 0.86f,
+        GuidanceSystemPenalty = 0.03f,
+        SizePenaltyMultiplier = 1f,
+        HasWarmUp = true,
+        MagazineReloadTime = 18f,
+        LauncherReadySeconds = 4f,
+        HasFreeLauncherAndDirector = true
+    };
+    var candidates = new[] { areaSam, pdSam };
+    var scores = new TewaCandidateScore[2];
+
+    // 8a. Close subsonic sea-skimmer inside both envelopes -> prefer shorter-range PD-SAM
+    var closeSkimmer = new TewaTargetInput
+    {
+        CurrentDistUnity = 8f * UnityPerNmi,
+        ClosingSpeedUnity = 550f * 0.0076554087f,
+        ProjectedFriendlyDistUnity = 8f * UnityPerNmi,
+        ProjectedClosingSpeedUnity = 550f * 0.0076554087f,
+        KeepOutDistUnity = 1.0f * UnityPerNmi,
+        TargetSpeedKnots = 550f,
+        TargetAltOverClutterUnity = 0.1f,
+        IsSeaSkimmer = true,
+        IsMissile = true,
+        TargetSizeFactor = 0.8f
+    };
+    scores[0] = AiEngagementMath.EvaluateTewaCandidate(in areaSam, in closeSkimmer);
+    scores[1] = AiEngagementMath.EvaluateTewaCandidate(in pdSam, in closeSkimmer);
+    Expect(scores[0].Gate == TewaInterceptGateResult.Pass && scores[1].Gate == TewaInterceptGateResult.Pass, "Both SAMs should pass close subsonic skimmer.");
+    Expect(AiEngagementMath.SelectBestTewaCandidate(scores, candidates, 2) == 1, "Close subsonic skimmer must pick PD-SAM over Area SAM.");
+
+    // 8b. Distant Mach 2.5 vampire at currentDist=18 nm -> PD-SAM OutOfRange, Area SAM selected
+    var distantVampire = closeSkimmer with
+    {
+        CurrentDistUnity = 18f * UnityPerNmi,
+        ProjectedFriendlyDistUnity = 18f * UnityPerNmi,
+        ClosingSpeedUnity = 1650f * 0.0076554087f,
+        ProjectedClosingSpeedUnity = 1650f * 0.0076554087f,
+        TargetSpeedKnots = 1650f
+    };
+    scores[0] = AiEngagementMath.EvaluateTewaCandidate(in areaSam, in distantVampire);
+    scores[1] = AiEngagementMath.EvaluateTewaCandidate(in pdSam, in distantVampire);
+    Expect(scores[1].Gate == TewaInterceptGateResult.OutOfRange, "18 nm target must be OutOfRange for 10 nm PD-SAM.");
+    Expect(AiEngagementMath.SelectBestTewaCandidate(scores, candidates, 2) == 0, "18 nm vampire must pick Area SAM.");
+
+    // 8c. High-speed Mach 3.2 high-diver where obsolete PD-SAM has low Pk -> escalate to Area SAM
+    var obsoletePd = pdSam with { MaxAttackVelocityKnots = 700f, BaseKillProbability = 0.45f, SpeedPenaltyMultiplier = 2.0f };
+    var mach3Diver = new TewaTargetInput
+    {
+        CurrentDistUnity = 8f * UnityPerNmi,
+        ClosingSpeedUnity = 2100f * 0.0076554087f,
+        ProjectedFriendlyDistUnity = 8f * UnityPerNmi,
+        ProjectedClosingSpeedUnity = 2100f * 0.0076554087f,
+        KeepOutDistUnity = 1.0f * UnityPerNmi,
+        TargetSpeedKnots = 2100f,
+        TargetAltOverClutterUnity = 50f,
+        IsMissile = true,
+        TargetSizeFactor = 0.8f
+    };
+    var escCandidates = new[] { areaSam, obsoletePd };
+    scores[0] = AiEngagementMath.EvaluateTewaCandidate(in areaSam, in mach3Diver);
+    scores[1] = AiEngagementMath.EvaluateTewaCandidate(in obsoletePd, in mach3Diver);
+    Expect(scores[1].Gate == TewaInterceptGateResult.LowCapabilityPk, "Obsolete PD-SAM must fail Pk gate vs Mach 3.2 diver.");
+    Expect(AiEngagementMath.SelectBestTewaCandidate(scores, escCandidates, 2) == 0, "Mach 3.2 diver must escalate to Area SAM.");
+
+    // 8d. Slow-reacting PD-SAM fails Keep-Out margin against projected friendly vessel -> escalate to faster Area SAM
+    var slowPd = pdSam with { LauncherReadySeconds = 12f };
+    var keepOutTarget = closeSkimmer with
+    {
+        CurrentDistUnity = 6f * UnityPerNmi,
+        ProjectedFriendlyDistUnity = 5f * UnityPerNmi,
+        ClosingSpeedUnity = 1000f * 0.0076554087f,
+        ProjectedClosingSpeedUnity = 1000f * 0.0076554087f,
+        KeepOutDistUnity = 2.0f * UnityPerNmi,
+        TargetSpeedKnots = 1000f
+    };
+    var koCandidates = new[] { areaSam, slowPd };
+    scores[0] = AiEngagementMath.EvaluateTewaCandidate(in areaSam, in keepOutTarget);
+    scores[1] = AiEngagementMath.EvaluateTewaCandidate(in slowPd, in keepOutTarget);
+    Expect(scores[1].Gate == TewaInterceptGateResult.KeepOutViolation, "Slow PD-SAM must fail Keep-Out gate.");
+    Expect(scores[0].Gate == TewaInterceptGateResult.Pass, "Fast Area SAM should pass Keep-Out gate.");
+    Expect(AiEngagementMath.SelectBestTewaCandidate(scores, koCandidates, 2) == 0, "Keep-Out violation must escalate to Area SAM.");
+
+    // 8e. Emergency pop-up leaker (all fail Keep-Out) -> fallback to fastest-reacting / highest-Pk usable SAM
+    var emergencyTarget = closeSkimmer with
+    {
+        CurrentDistUnity = 2.5f * UnityPerNmi,
+        ProjectedFriendlyDistUnity = 2.5f * UnityPerNmi,
+        ClosingSpeedUnity = 1500f * 0.0076554087f,
+        ProjectedClosingSpeedUnity = 1500f * 0.0076554087f,
+        KeepOutDistUnity = 2.0f * UnityPerNmi,
+        TargetSpeedKnots = 1500f
+    };
+    scores[0] = AiEngagementMath.EvaluateTewaCandidate(in areaSam, in emergencyTarget);
+    scores[1] = AiEngagementMath.EvaluateTewaCandidate(in pdSam, in emergencyTarget);
+    Expect(scores[0].Gate == TewaInterceptGateResult.KeepOutViolation && scores[1].Gate == TewaInterceptGateResult.KeepOutViolation, "Emergency leaker fails Keep-Out for both.");
+    Expect(AiEngagementMath.SelectBestTewaCandidate(scores, candidates, 2) == 1, "Emergency leaker picks faster-reacting PD-SAM.");
+
+    // 8f. Busy/no-director PD-SAM skipped in favor of free Area SAM
+    var busyPd = pdSam with { HasFreeLauncherAndDirector = false };
+    var busyCandidates = new[] { areaSam, busyPd };
+    scores[0] = AiEngagementMath.EvaluateTewaCandidate(in areaSam, in closeSkimmer);
+    scores[1] = AiEngagementMath.EvaluateTewaCandidate(in busyPd, in closeSkimmer);
+    Expect(AiEngagementMath.SelectBestTewaCandidate(scores, busyCandidates, 2) == 0, "Busy PD-SAM must yield to free Area SAM.");
+
+    // 8g. NaN / zero closing speed safety
+    var nanTarget = closeSkimmer with { ClosingSpeedUnity = 0f, ProjectedClosingSpeedUnity = float.NaN, TargetSpeedKnots = float.NaN };
+    var nanScore = AiEngagementMath.EvaluateTewaCandidate(in pdSam, in nanTarget);
+    Expect(float.IsFinite(nanScore.EstimatedPk) && float.IsFinite(nanScore.TimeToInterceptSec) && float.IsFinite(nanScore.KeepOutMarginSec),
+        "TEWA evaluation must never emit NaN/Infinity.");
+
+    // 9. Gun mount overwrite guard
+    Expect(!AiEngagementMath.ShouldOverwriteGunMount(true, false, true, false, false, true, 5, 1), "Inoperable gun skipped.");
+    Expect(!AiEngagementMath.ShouldOverwriteGunMount(false, true, true, false, false, true, 5, 1), "Offline gun skipped.");
+    Expect(!AiEngagementMath.ShouldOverwriteGunMount(false, false, true, true, false, false, 5, 1), "Manual task protected from auto-attack.");
+    Expect(!AiEngagementMath.ShouldOverwriteGunMount(false, false, true, true, true, true, 1, 3), "Strictly higher-priority task on different target protected.");
+    Expect(AiEngagementMath.ShouldOverwriteGunMount(false, false, true, true, true, true, 3, 1), "Lower-priority task may yield to higher-priority auto task.");
+    Expect(AiEngagementMath.ShouldOverwriteGunMount(false, false, true, true, false, true, 1, 3), "Same target allowed.");
+    Expect(AiEngagementMath.ShouldOverwriteGunMount(false, false, false, true, false, false, 1, 3), "Manual order can override manual order.");
+
+    // 10. Telegraph clamping
+    Expect(AiEngagementMath.ClampTelegraph(-2) == 0, "Clamp below 0 -> 0.");
+    Expect(AiEngagementMath.ClampTelegraph(3) == 3, "In-range telegraph preserved.");
+    Expect(AiEngagementMath.ClampTelegraph(9) == 5, "Clamp above 5 -> 5.");
+
+    // 11. Unit-aware alert propagation
+    float maxComms = 40f * UnityPerNmi;
+    Expect(AiEngagementMath.IsUnitWithinAlertCommsReach(true, 100f * UnityPerNmi, maxComms, false), "Same formation always reachable.");
+    Expect(AiEngagementMath.IsUnitWithinAlertCommsReach(false, 25f * UnityPerNmi, maxComms, false), "Within 40 nm reachable.");
+    Expect(!AiEngagementMath.IsUnitWithinAlertCommsReach(false, 80f * UnityPerNmi, maxComms, false), "80 nm unlinked formation out of reach.");
+    Expect(AiEngagementMath.IsUnitWithinAlertCommsReach(false, 80f * UnityPerNmi, maxComms, true), "80 nm Tier 3+ datalink reachable.");
+
+    Expect(!AiEngagementMath.ShouldAlertEnableUnitSensors(true, false, false, false, false, false, false, false, true), "Player taskforce never auto-lit.");
+    Expect(!AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, true, false, false, false, false, false, true), "C2-isolated unit stays silent.");
+    Expect(!AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, false, true, false, false, false, false, true), "EW anti-ARM suppressed unit stays silent.");
+    Expect(!AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, false, false, true, false, false, false, true), "Submarine stays silent without inbound weapon.");
+    Expect(AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, false, false, true, false, false, true, false), "Submarine breaks silence on observed identified inbound weapon.");
+    Expect(!AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, false, false, false, true, false, false, true), "Unarmed auxiliary stays silent.");
+    Expect(!AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, false, false, false, false, true, false, true), "Forced EMCON unit stays silent without inbound weapon.");
+    Expect(AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, false, false, false, false, true, true, true), "Forced EMCON unit breaks silence on observed identified inbound weapon.");
+    Expect(AiEngagementMath.ShouldAlertEnableUnitSensors(false, false, false, false, false, false, false, false, true), "Reachable combatant enables sensors.");
+
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(true, false, false, false, true, false, true, false), "Player taskforce WeaponsStatus never escalated.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, true, false, false, true, true), "WeaponStatus.Hold never clobbered.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, true, false, true, false, true, false), "C2-isolated unit not escalated.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, true, true, false), "Unarmed auxiliary not escalated.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, false, false, true, false), "Already Free/non-Tight does not need escalation.");
+    Expect(AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, false, true, false), "Reachable Tight combatant escalates to Free.");
+    Expect(AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, false, false, true), "Directly threatened Tight combatant escalates to Free.");
+
+    // 12. Zero-GC check on TEWA hot path
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int picked = 0;
+    for (int i = 0; i < 50_000; i++)
+    {
+        scores[0] = AiEngagementMath.EvaluateTewaCandidate(in areaSam, in closeSkimmer);
+        scores[1] = AiEngagementMath.EvaluateTewaCandidate(in pdSam, in closeSkimmer);
+        picked += AiEngagementMath.SelectBestTewaCandidate(scores, candidates, 2);
+    }
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(picked == 50_000 && bytes == 0, $"AiEngagementMath TEWA loop allocated {bytes} bytes (picked={picked}).");
+    Console.WriteLine($"PASS: AiEngagementMath deconfliction, residual salvos, TEWA layered SAM, gun guard, telegraphs, alerts & 50k zero-GC ({bytes} bytes)");
 }
 
 static string? FindRepoFile(params string[] parts)
