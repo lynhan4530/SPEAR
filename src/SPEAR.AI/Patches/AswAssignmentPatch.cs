@@ -403,26 +403,33 @@ namespace SPEAR.Ai.Patches
                 unit._ai._objectToIdentify = target;
             }
             // For standalone airborne ASW helo/MPA pouncers on a hostile/confirmed track with no active
-            // waypoint (or distant waypoint), steer to the plotted datum (never ground truth).
+            // waypoint (or distant waypoint), steer to the plotted datum at surface-level y=0 (never
+            // copy a submarine's negative submerged depth into an aircraft/helo waypoint!).
             else if (veh != null && veh.KnownUnityPosition.HasValue &&
                      (unit is Helicopter || unit is Aircraft) &&
                      (unit.Formation == null || unit.FormationStation == null || unit.FormationStation.UnitActsIndependently.Value))
             {
-                GeoPosition datum = Utils.worldPositionFromUnityToLongLat(veh.KnownUnityPosition.Value, Globals._currentCenterTile);
+                Vector3 datumLocal = veh.KnownUnityPosition.Value;
+                float minSafeAlt = unit is Helicopter ? 0.907142f : 4.53571f; // >= 200 ft helo, >= 1000 ft fixed-wing MPA
+                float desiredAlt = unit.DesiredAltitude != null ? unit.DesiredAltitude.Value : 0f;
+                float currentAlt = unit.transform.position.y;
+                float safeAlt = desiredAlt > currentAlt ? desiredAlt : currentAlt;
+                datumLocal.y = safeAlt > minSafeAlt ? safeAlt : minSafeAlt;
+                GeoPosition datum = Utils.worldPositionFromUnityToLongLat(datumLocal, Globals._currentCenterTile);
                 if (unit.GetNumberOfWaypoints() == 0)
                 {
-                    unit.setWaypointTask(datum, "ASW_Datum");
+                    unit.setWaypointTask(datum, "ASW_Datum", WaypointData.WaypointHeightState.Current);
                 }
                 else
                 {
                     Vector3 wpLocal = Utils.longLatToLocalV3(unit.GetCurrentActiveWaypointGeoPos(), Globals._currentCenterTile);
-                    float dx = wpLocal.x - veh.KnownUnityPosition.Value.x;
-                    float dz = wpLocal.z - veh.KnownUnityPosition.Value.z;
+                    float dx = wpLocal.x - datumLocal.x;
+                    float dz = wpLocal.z - datumLocal.z;
                     const float maxOffsetUnity = 5f * AiAswMath.UnityPerNmi;
                     if (dx * dx + dz * dz > maxOffsetUnity * maxOffsetUnity)
                     {
                         unit.RemoveWaypoints();
-                        unit.setWaypointTask(datum, "ASW_Datum");
+                        unit.setWaypointTask(datum, "ASW_Datum", WaypointData.WaypointHeightState.Current);
                     }
                 }
             }

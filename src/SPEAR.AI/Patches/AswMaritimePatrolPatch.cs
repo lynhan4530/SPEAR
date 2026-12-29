@@ -104,11 +104,13 @@ namespace SPEAR.Ai.Patches
 
             AircraftStates.Default stateDefault = RefAcStateDefault != null ? RefAcStateDefault(__instance) : null;
             AircraftStates.MovingInFormation movingInFormation = null;
+            AircraftStates.Loitering loitering = null;
             AircraftStates.MaritimePatrol maritimePatrol = null;
 
             foreach (KeyValuePair<IState, List<StateMachine.Transition>> kv in transitions)
             {
                 if (kv.Key is AircraftStates.MovingInFormation mf) movingInFormation = mf;
+                else if (kv.Key != null && kv.Key.GetType() == typeof(AircraftStates.Loitering)) loitering = (AircraftStates.Loitering)kv.Key;
                 else if (kv.Key is AircraftStates.MaritimePatrol mp) maritimePatrol = mp;
 
                 List<StateMachine.Transition> list = kv.Value;
@@ -117,6 +119,7 @@ namespace SPEAR.Ai.Patches
                 {
                     IState to = list[i]?.To;
                     if (to is AircraftStates.MovingInFormation mf2) movingInFormation = mf2;
+                    else if (to != null && to.GetType() == typeof(AircraftStates.Loitering)) loitering = (AircraftStates.Loitering)to;
                     else if (to is AircraftStates.MaritimePatrol mp2) maritimePatrol = mp2;
                 }
             }
@@ -131,6 +134,16 @@ namespace SPEAR.Ai.Patches
                 stateDefault,
                 maritimePatrol,
                 () => CanEnterAiAircraftMaritimePatrol(aircraft));
+
+            // Exact-type Loitering -> MaritimePatrol (excludes AEW/Orbit subclasses).
+            // Vanilla transitions MPAs to Loitering upon reaching their station/waypoint.
+            if (loitering != null)
+            {
+                aircraft.StateMachine.addTransition(
+                    loitering,
+                    maritimePatrol,
+                    () => CanEnterAiAircraftMaritimePatrol(aircraft));
+            }
 
             if (movingInFormation != null)
             {
@@ -156,9 +169,22 @@ namespace SPEAR.Ai.Patches
                 ? 150f * aircraft.Ap._wingSpan * 0.0148809375f
                 : DefaultMpaOrbitRadiusUnity;
 
-            float dist = aircraft.GetNumberOfWaypoints() > 0
-                ? aircraft.GetDistToCurrentActiveWaypoint()
-                : (AiAswRuntimeState.IsUnitAssignedToAsw(aircraft.UniqueID) ? 0f : float.MaxValue);
+            float dist;
+            if (aircraft.GetNumberOfWaypoints() > 0)
+            {
+                dist = aircraft.GetDistToCurrentActiveWaypoint();
+            }
+            else if (AiAswRuntimeState.IsUnitAssignedToAsw(aircraft.UniqueID) ||
+                     (aircraft.StateMachine?.CurrentState != null &&
+                      aircraft.StateMachine.CurrentState.GetType() == typeof(AircraftStates.Loitering) &&
+                      aircraft.LoiterPosition.HasValue))
+            {
+                dist = 0f;
+            }
+            else
+            {
+                dist = float.MaxValue;
+            }
 
             return AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(
                 aircraft.IsPlayerObject,
@@ -491,9 +517,9 @@ namespace SPEAR.Ai.Patches
             {
                 GeoPosition fallback = aircraft.GetNumberOfWaypoints() > 0
                     ? aircraft.GetCurrentActiveWaypointGeoPos()
-                    : aircraft.getGeoPosition();
+                    : (aircraft.LoiterPosition.HasValue ? aircraft.LoiterPosition.Value : aircraft.getGeoPosition());
                 aircraft.RemoveWaypoints();
-                aircraft.setWaypointTask(fallback, "tmp");
+                aircraft.setWaypointTask(fallback, "tmp", WaypointData.WaypointHeightState.Current);
                 return false;
             }
             return true;
@@ -845,7 +871,7 @@ namespace SPEAR.Ai.Patches
                     : helo.getGeoPosition();
                 helo.DesiredAltitude.Value = 4.53571f;
                 helo.RemoveWaypoints();
-                helo.setWaypointTask(fallback, "tmp");
+                helo.setWaypointTask(fallback, "tmp", WaypointData.WaypointHeightState.Current);
                 return false;
             }
             return true;
@@ -870,7 +896,7 @@ namespace SPEAR.Ai.Patches
                     ? helo.GetCurrentActiveWaypointGeoPos()
                     : helo.getGeoPosition();
                 helo.RemoveWaypoints();
-                helo.setWaypointTask(fallback, "tmp");
+                helo.setWaypointTask(fallback, "tmp", WaypointData.WaypointHeightState.Current);
                 return false;
             }
             return true;
