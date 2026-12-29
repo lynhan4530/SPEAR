@@ -31,7 +31,7 @@ Player guides live on the **[SPEAR GitHub Wiki](https://github.com/lynhan4530/SP
 | Seeker | [docs/internal/Seeker/](internal/Seeker/) |
 | CIC | [docs/internal/CIC/](internal/CIC/) |
 | Guns | [docs/internal/Guns/](internal/Guns/) |
-| AI *(Planned)* | [docs/internal/AI/](internal/AI/) |
+| AI *(Active — `[stable]`)* | [docs/internal/AI/](internal/AI/) |
 | BMD *(Planned)* | [docs/internal/BMD/](internal/BMD/) |
 | Damage *(Planned)* | [docs/internal/Damage/](internal/Damage/) |
 | AirOps *(Planned)* | [docs/internal/AirOps/](internal/AirOps/) |
