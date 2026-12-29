@@ -2,12 +2,15 @@
 using System.Collections.Generic;
 using DynamicEwMod.State;
 using SeaPower;
+using SPEAR.Core;
+using UnityEngine;
 
 namespace SPEAR.Ai
 {
     /// <summary>
     /// Tracks per-mount soft-kill reaction timers, per-unit evasion coast timestamps,
-    /// and evasion SpeedRequest snapshots. Reusable scratch lists keep hot loops zero-GC.
+    /// evasion tactic state, and evasion SpeedRequest/telegraph snapshots.
+    /// Reusable scratch lists keep hot loops zero-GC.
     /// </summary>
     internal static class AiRuntimeState
     {
@@ -17,6 +20,30 @@ namespace SPEAR.Ai
             public bool OverrodeSpeed;
             public SpeedRequest OriginalRequest;
             public SpeedRequest CommandedRequest;
+            public int OriginalTelegraph;
+            public int CommandedTelegraph;
+            public bool OverrodeTelegraph;
+        }
+
+        internal struct EvasionTacticState
+        {
+            public EvasionTacticMode Mode;
+            public ObservedThreatKind ThreatKind;
+            public DopplerNotchFeasibility LastFeasibility;
+            public bool HasSensorRefPos;
+            public Vector3 SensorRefPos;
+            public float BeamSign;
+            public double LastEvalTime;
+            public double LastModeChangeTime;
+            public double NextTimeoutCheckTime;
+            public float TimeoutSec;
+            public int MissileId;
+            public int NotchCmFiredForMissileId;
+            public int EndgameCmFiredForMissileId;
+            public float SafeFloorMeters;
+            public float CommandedAltMeters;
+            public float SafeCornerFloorKnots;
+            public bool OverrodeTelegraph;
         }
 
         internal struct LastSaturationSnapshot
@@ -33,6 +60,7 @@ namespace SPEAR.Ai
         private static readonly Dictionary<int, double> _defensiveJamFirstSeen = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, double> _evasionThreatLastSeen = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, EvasionSpeedSnapshot> _evasionSpeeds = new Dictionary<int, EvasionSpeedSnapshot>(64);
+        private static readonly Dictionary<int, EvasionTacticState> _evasionTactics = new Dictionary<int, EvasionTacticState>(64);
         private static readonly Dictionary<int, double> _evasionEntryFirstSeen = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, LastSaturationSnapshot> _lastSaturation = new Dictionary<int, LastSaturationSnapshot>(128);
         private static readonly List<int> _removeScratch = new List<int>(16);
@@ -49,6 +77,7 @@ namespace SPEAR.Ai
             _defensiveJamFirstSeen.Clear();
             _evasionThreatLastSeen.Clear();
             _evasionSpeeds.Clear();
+            _evasionTactics.Clear();
             _evasionEntryFirstSeen.Clear();
             _lastSaturation.Clear();
             _removeScratch.Clear();
@@ -122,29 +151,92 @@ namespace SPEAR.Ai
         {
             _evasionThreatLastSeen.Remove(unitId);
             _evasionEntryFirstSeen.Remove(unitId);
+            _evasionTactics.Remove(unitId);
+        }
+
+        internal static bool TryGetEvasionTactic(int unitId, out EvasionTacticState state)
+        {
+            return _evasionTactics.TryGetValue(unitId, out state);
+        }
+
+        internal static void SetEvasionTactic(int unitId, in EvasionTacticState state)
+        {
+            _evasionTactics[unitId] = state;
         }
 
         internal static void CaptureEvasionSpeed(
             int unitId,
             bool overrodeSpeed,
             in SpeedRequest originalRequest,
-            in SpeedRequest commandedRequest)
+            in SpeedRequest commandedRequest,
+            int originalTelegraph = 0,
+            int commandedTelegraph = 0,
+            bool overrodeTelegraph = false)
         {
             _evasionSpeeds[unitId] = new EvasionSpeedSnapshot
             {
                 HasEntry = true,
                 OverrodeSpeed = overrodeSpeed,
                 OriginalRequest = originalRequest,
-                CommandedRequest = commandedRequest
+                CommandedRequest = commandedRequest,
+                OriginalTelegraph = originalTelegraph,
+                CommandedTelegraph = commandedTelegraph,
+                OverrodeTelegraph = overrodeTelegraph
+            };
+        }
+
+        internal static bool CanControllerOverrideEvasionSpeed(int unitId, in SpeedRequest currentRequest)
+        {
+            if (!_evasionSpeeds.TryGetValue(unitId, out EvasionSpeedSnapshot snap) || !snap.HasEntry)
+                return true;
+
+            if (!snap.OverrodeSpeed)
+                return false;
+
+            // Player manually changed speed mid-evasion: stop fighting their command.
+            return currentRequest.Equals(snap.CommandedRequest);
+        }
+
+        internal static void RecordControllerSpeedCommand(
+            int unitId,
+            in SpeedRequest originalRequest,
+            int originalTelegraph,
+            in SpeedRequest commandedRequest,
+            int commandedTelegraph,
+            bool overrodeTelegraph)
+        {
+            if (_evasionSpeeds.TryGetValue(unitId, out EvasionSpeedSnapshot existing) && existing.HasEntry)
+            {
+                existing.OverrodeSpeed = true;
+                existing.CommandedRequest = commandedRequest;
+                existing.CommandedTelegraph = commandedTelegraph;
+                existing.OverrodeTelegraph |= overrodeTelegraph;
+                _evasionSpeeds[unitId] = existing;
+                return;
+            }
+
+            _evasionSpeeds[unitId] = new EvasionSpeedSnapshot
+            {
+                HasEntry = true,
+                OverrodeSpeed = true,
+                OriginalRequest = originalRequest,
+                CommandedRequest = commandedRequest,
+                OriginalTelegraph = originalTelegraph,
+                CommandedTelegraph = commandedTelegraph,
+                OverrodeTelegraph = overrodeTelegraph
             };
         }
 
         internal static bool TryConsumeEvasionSpeedRestore(
             int unitId,
             in SpeedRequest currentRequest,
-            out SpeedRequest originalRequest)
+            out SpeedRequest originalRequest,
+            out bool restoreTelegraph,
+            out int originalTelegraph)
         {
             originalRequest = default;
+            restoreTelegraph = false;
+            originalTelegraph = 0;
             if (!_evasionSpeeds.TryGetValue(unitId, out EvasionSpeedSnapshot snap))
                 return false;
 
@@ -157,6 +249,8 @@ namespace SPEAR.Ai
                 return false;
 
             originalRequest = snap.OriginalRequest;
+            restoreTelegraph = snap.OverrodeTelegraph;
+            originalTelegraph = snap.OriginalTelegraph;
             return true;
         }
 
@@ -170,6 +264,7 @@ namespace SPEAR.Ai
             _evasionThreatLastSeen.Remove(uid);
             _evasionEntryFirstSeen.Remove(uid);
             _evasionSpeeds.Remove(uid);
+            _evasionTactics.Remove(uid);
             _lastSaturation.Remove(uid);
 
             // Chaff mounts are keyed by (unit.UniqueID << 8) ^ (mountIndex & 0xFF) — prune matching prefix.

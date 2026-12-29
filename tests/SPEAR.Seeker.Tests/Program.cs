@@ -41,6 +41,7 @@ CheckFullMissileVsShipMatrix();
 CheckFloatingSurfaceWreckTrackingAndAtr();
 CheckSteepDiveHorizontalGeometryAndStealthCorvettes();
 CheckArhPropagationCacheTableZeroGc();
+CheckDopplerNotchFeasibilityCatalog();
 WaveHazardAndLandNavTests.RunAll();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
@@ -2181,6 +2182,76 @@ static void CheckArhPropagationCacheTableZeroGc()
     long alloc = GC.GetAllocatedBytesForCurrentThread() - before;
     Expect(alloc == 0 && sink > 0f, $"ARH prop cache churn allocated {alloc} bytes (expected 0).");
     Console.WriteLine("[PASS] ArhPropagationCacheTableZeroGc: TTL, rewind, dual-key removal, and 0 B GC churn verified");
+}
+
+static void CheckDopplerNotchFeasibilityCatalog()
+{
+    const string resource = "SPEAR.Seeker.Data.02_RF_Seekers.csv";
+    using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException("Missing " + resource);
+    using var reader = new StreamReader(stream);
+    var classifier = new RfSeekerClassifier();
+    Expect(classifier.LoadSeekerCsv(reader) >= 500, "RF seeker catalog must load >= 500 rows.");
+
+    // Sweep representative real profiles across generations (CW/ConicalScan vs EarlyPD vs ModernPD vs AESA)
+    var cw = classifier.Classify("RIM-7M", RfBand.X, 0.03f, 0.2f, false, false, 45f, 10f, false, 0.2f, false, float.NaN);
+    var pd = classifier.Classify("AIM-120C", RfBand.X, 0.03f, 0.6f, true, false, 60f, 15f, false, 0.1f, false, float.NaN);
+    Expect(pd.HasDoppler && pd.NotchHalfWidthKt > 10f, "AIM-120C must classify as Doppler-capable.");
+
+    var cwRes = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        cw.HasDoppler, cw.NotchHalfWidthKt, 5000f, 2000f, 0f, 12000f, false, 3f, 60f, 5f);
+    Expect(!cwRes.IsNotchCapable || cw.HasDoppler, "Non-Doppler seeker must never report notch-capable.");
+
+    var pdLookDown = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        pd.HasDoppler, pd.NotchHalfWidthKt, 6000f, 2000f, 0f, 15000f, false, 3f, 60f, 5f);
+    Expect(pdLookDown.IsNotchCapable && pdLookDown.HasClutterNow && pdLookDown.CurrentNotchDepth01 > 0.99f,
+        "PD look-down over sea at low radial speed must be notchable.");
+
+    var pdLookDownLand = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        pd.HasDoppler, pd.NotchHalfWidthKt, 6000f, 2500f, 500f, 15000f, true, 0f, 650f, 5f);
+    Expect(pdLookDownLand.IsNotchCapable && pdLookDownLand.HasClutterNow && pdLookDownLand.RecommendedAltMeters >= 650f,
+        "PD look-down over land must stay above safe terrain floor (650m).");
+
+    var pdLookUpSeaDive = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        pd.HasDoppler, pd.NotchHalfWidthKt, 800f, 4500f, 0f, 15000f, false, 2f, 60f, 350f);
+    Expect(pdLookUpSeaDive.IsNotchCapable && !pdLookUpSeaDive.HasClutterNow && pdLookUpSeaDive.CanDiveIntoClutter,
+        "PD look-up over sea should allow diving below seeker into clutter.");
+
+    var pdLookUpBlocked = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        pd.HasDoppler, pd.NotchHalfWidthKt, 300f, 4500f, 1000f, 10000f, true, 0f, 1200f, 350f);
+    Expect(!pdLookUpBlocked.IsNotchCapable && !pdLookUpBlocked.HasClutterNow && !pdLookUpBlocked.CanDiveIntoClutter,
+        "PD look-up above terrain floor must NOT report notchable.");
+
+    // Sweep synthetic non-Doppler profile
+    var nonDoppler = RfSeekerProfile.FromGeneration(RfSeekerGeneration.ConicalScan, RfBand.X);
+    var nonDopRes = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        nonDoppler.HasDoppler, nonDoppler.NotchHalfWidthKt, 5000f, 1000f, 0f, 10000f, false, 4f, 60f, 0f);
+    Expect(!nonDopRes.IsNotchCapable, "ConicalScan non-Doppler profile must never be notch-capable.");
+
+    // Sweep all embedded RF seeker rows: non-Doppler must never be notch-capable
+    using var sweepStream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)
+        ?? throw new InvalidOperationException("Missing " + resource);
+    using var sweepReader = new StreamReader(sweepStream);
+    sweepReader.ReadLine(); // header
+    int swept = 0;
+    string? sline;
+    while ((sline = sweepReader.ReadLine()) != null)
+    {
+        if (string.IsNullOrWhiteSpace(sline)) continue;
+        string[] cols = sline.Split(',');
+        if (cols.Length < 1) continue;
+        var prof = classifier.Classify(cols[0], RfBand.X, 0.03f, 0.4f, true, false, 60f, 15f, false, 0.1f, false, float.NaN);
+        var res = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+            prof.HasDoppler, prof.NotchHalfWidthKt, 5000f, 2000f, 0f, 15000f, false, 3f, 60f, 5f);
+        if (!prof.HasDoppler)
+            Expect(!res.IsNotchCapable, $"Non-Doppler seeker {cols[0]} must not be notch-capable.");
+        else
+            Expect(res.IsNotchCapable && float.IsFinite(res.CurrentNotchDepth01), $"Doppler seeker {cols[0]} look-down must be notch-capable.");
+        swept++;
+    }
+    Expect(swept >= 500, $"Expected >= 500 RF seeker rows swept, got {swept}.");
+
+    Console.WriteLine($"[PASS] DopplerNotchFeasibilityCatalog: {swept} rows swept; look-down PD, land/sea floor, look-up blocked, dive boundary & CW non-Doppler verified");
 }
 
 static void Expect(bool condition, string message)

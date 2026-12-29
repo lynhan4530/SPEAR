@@ -781,6 +781,61 @@ namespace SPEAR.Radar.State
                 rec.IsFcrCoasting = isCoasting;
         }
 
+        internal static bool TryEvaluateNotchFeasibility(
+            SensorSystemRadar radar,
+            ObjectBase target,
+            float minSafeDiveAltM,
+            out DopplerNotchFeasibility result)
+        {
+            if (radar == null || radar._radar?._rp == null ||
+                radar._baseObject == null || radar._baseObject.IsDestroyed ||
+                target == null || target.IsDestroyed)
+            {
+                result = DopplerNotchFeasibility.NotCapable(minSafeDiveAltM);
+                return false;
+            }
+
+            RadarProfile profile = ResolveProfile(radar);
+            EnvironmentSnapshot env = CaptureEnvironmentSnapshot();
+
+            Vector3 rPos = radar._baseObject.transform.position;
+            Vector3 tPos = target.transform.position;
+            float sensorAltM = float.IsFinite(rPos.y) && rPos.y > 0f ? rPos.y * SpearUnits.MetersPerUnity : 0f;
+            float targetAltM = float.IsFinite(tPos.y) && tPos.y > 0f ? tPos.y * SpearUnits.MetersPerUnity : 0f;
+            float rawTerrainU = target.TerrainHeightInUnity;
+            float terrainAltM = float.IsFinite(rawTerrainU) && rawTerrainU > 0f ? rawTerrainU * SpearUnits.MetersPerUnity : 0f;
+            bool isOverLand = terrainAltM > 0.05f;
+
+            float dx = tPos.x - rPos.x;
+            float dz = tPos.z - rPos.z;
+            float horizDistSqU = dx * dx + dz * dz;
+            float horizDistM = float.IsFinite(horizDistSqU) && horizDistSqU > 0f
+                ? MathF.Sqrt(horizDistSqU) * SpearUnits.MetersPerUnity
+                : 1f;
+
+            Vector3 tVel = target.UnityVelocityVector;
+            float radialKt = target.isAirTarget()
+                ? RfPropagationMath.ComputeMonostaticRadialSpeedKt(
+                    new Vec3(rPos.x, rPos.y, rPos.z),
+                    new Vec3(tPos.x, tPos.y, tPos.z),
+                    new Vec3(tVel.x, tVel.y, tVel.z))
+                : 0f;
+
+            result = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                profile.HasDopplerNotch,
+                profile.NotchHalfWidthKt,
+                sensorAltM,
+                targetAltM,
+                terrainAltM,
+                horizDistM,
+                isOverLand,
+                env.SeaState,
+                minSafeDiveAltM,
+                radialKt,
+                useRadarGeometry: true);
+            return true;
+        }
+
         private static long MakeKey(SensorSystemRadar radar, ObjectBase target)
         {
             int rId = radar != null ? radar.GetHashCode() : 0;

@@ -1789,6 +1789,57 @@ namespace SPEAR.Seeker.State
             rec.LastOffBoresightDeg = toTarget.sqrMagnitude > 1e-6f ? Vector3.Angle(fwd, toTarget) : 0f;
         }
 
+        internal static bool TryEvaluateNotchFeasibility(
+            Missile missile,
+            ObjectBase target,
+            float minSafeDiveAltM,
+            out DopplerNotchFeasibility result)
+        {
+            if (missile == null || missile.IsDestroyed || missile._ap == null ||
+                target == null || target.IsDestroyed || !IsRfSeekerAmmo(missile._ap))
+            {
+                result = DopplerNotchFeasibility.NotCapable(minSafeDiveAltM);
+                return false;
+            }
+
+            RfSeekerProfile profile = ResolveProfile(missile._ap);
+            EnvironmentSnapshot env = CaptureEnvironmentSnapshot();
+
+            Vector3 mPos = missile.transform.position;
+            Vector3 tPos = target.transform.position;
+            float sensorAltM = float.IsFinite(mPos.y) && mPos.y > 0f ? mPos.y * SpearUnits.MetersPerUnity : 0f;
+            float targetAltM = float.IsFinite(tPos.y) && tPos.y > 0f ? tPos.y * SpearUnits.MetersPerUnity : 0f;
+            float rawTerrainU = target.TerrainHeightInUnity;
+            float terrainAltM = float.IsFinite(rawTerrainU) && rawTerrainU > 0f ? rawTerrainU * SpearUnits.MetersPerUnity : 0f;
+            bool isOverLand = terrainAltM > 0.05f;
+
+            float dx = tPos.x - mPos.x;
+            float dz = tPos.z - mPos.z;
+            float horizDistSqU = dx * dx + dz * dz;
+            float horizDistM = float.IsFinite(horizDistSqU) && horizDistSqU > 0f
+                ? MathF.Sqrt(horizDistSqU) * SpearUnits.MetersPerUnity
+                : 1f;
+
+            float radialKt = target.isAirTarget()
+                ? RfPropagationMath.ComputeMonostaticRadialSpeedKt(
+                    ToVec3(mPos), ToVec3(tPos), ToVec3(target.UnityVelocityVector))
+                : 0f;
+
+            result = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                profile.HasDoppler,
+                profile.NotchHalfWidthKt,
+                sensorAltM,
+                targetAltM,
+                terrainAltM,
+                horizDistM,
+                isOverLand,
+                env.SeaState,
+                minSafeDiveAltM,
+                radialKt,
+                useRadarGeometry: false);
+            return true;
+        }
+
         internal static Vec3 ToVec3(Vector3 v) => new Vec3(v.x, v.y, v.z);
         internal static Vector3 ToVector3(in Vec3 v) => new Vector3(v.X, v.Y, v.Z);
 

@@ -36,6 +36,7 @@ namespace SPEAR.Radar.Tests
             TestTrackUncertaintyAnd2DAltitude();
             TestWorkshopCatalogAndHeuristics(catalog);
             TestPassiveChaffClutterAndShadowing();
+            TestDopplerNotchFeasibility(catalog);
             TestNaNAndZeroGc();
 
             Console.WriteLine($"SPEAR.Radar.Tests: ALL {_passed} checks passed.");
@@ -1625,6 +1626,73 @@ namespace SPEAR.Radar.Tests
             }
             long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert(sink > 0f && allocated == 0, $"Expected 0 bytes allocated across 100k antenna+chaff+propagation+tracking evaluations, got {allocated} bytes");
+        }
+
+        private static void TestDopplerNotchFeasibility(RadarProfileCatalog catalog)
+        {
+            var pdAir = catalog.Classify("AN/APG-63", RfBand.X, 0.03f, false, true, true, false, 0.6f, 0.8f, 2.5f, 175f, true);
+            var cwIllum = catalog.Classify("AN/SPG-62", RfBand.X, 0.03f, true, false, true, false, 0.5f, 1.0f, 1.5f, 100f, false);
+            var nonCoherent = catalog.Classify("AN/APQ-120", RfBand.X, 0.03f, false, true, true, false, 0.2f, 0.1f, 3.4f, 110f, true);
+
+            Assert(pdAir.HasDopplerNotch && pdAir.NotchHalfWidthKt > 10f, "AN/APG-63 must have Doppler notch capability");
+            Assert(!nonCoherent.HasDopplerNotch, "AN/APQ-120 non-coherent pulse must not report Doppler notch");
+
+            // Airborne PD looking down over sea
+            var lookDown = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                pdAir.HasDopplerNotch, pdAir.NotchHalfWidthKt, 6000f, 2000f, 0f, 18000f, false, 3f, 60f, 5f, useRadarGeometry: true);
+            Assert(lookDown.IsNotchCapable && lookDown.HasClutterNow && lookDown.CurrentNotchDepth01 > 0.95f,
+                "Airborne PD look-down radar must be notchable near zero radial speed");
+
+            // Airborne PD looking up at target above sea: diving below seeker enters clutter
+            var diveIn = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                pdAir.HasDopplerNotch, pdAir.NotchHalfWidthKt, 1500f, 5500f, 0f, 18000f, false, 3f, 60f, 300f, useRadarGeometry: true);
+            Assert(diveIn.IsNotchCapable && !diveIn.HasClutterNow && diveIn.CanDiveIntoClutter,
+                "Airborne PD look-up over sea must allow diving below radar into clutter");
+
+            // Shipboard radar looking steeply up at high target over land: no clutter reachable
+            var steepLookUp = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                pdAir.HasDopplerNotch, pdAir.NotchHalfWidthKt, 25f, 5000f, 1000f, 8000f, true, 0f, 1200f, 20f, useRadarGeometry: true);
+            Assert(!steepLookUp.IsNotchCapable && !steepLookUp.HasClutterNow && !steepLookUp.CanDiveIntoClutter,
+                "Steep look-up above terrain floor must NOT report Doppler notch feasibility");
+
+            // Shipboard radar at long range over sea: diving to sea-skimming 50m enters near-horizon clutter
+            var horizonDive = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                pdAir.HasDopplerNotch, pdAir.NotchHalfWidthKt, 25f, 3000f, 0f, 25000f, false, 2f, 50f, 20f, useRadarGeometry: true);
+            Assert(horizonDive.IsNotchCapable && !horizonDive.HasClutterNow && horizonDive.CanDiveIntoClutter,
+                "Diving to sea-skimming at long range over sea must reach near-horizon radar clutter");
+
+            // Pure CW / non-coherent check
+            var nonCohRes = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                nonCoherent.HasDopplerNotch, nonCoherent.NotchHalfWidthKt, 5000f, 1000f, 0f, 15000f, false, 3f, 60f, 0f, useRadarGeometry: true);
+            Assert(!nonCohRes.IsNotchCapable, "Non-coherent pulse radar must not be notch-capable");
+
+            // SPG-62 CW illuminator (steep look-up above terrain floor must never be notchable)
+            var cwRes = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                cwIllum.HasDopplerNotch, cwIllum.NotchHalfWidthKt, 25f, 3000f, 1000f, 8000f, true, 0f, 1200f, 0f, useRadarGeometry: true);
+            Assert(!cwRes.IsNotchCapable, "Steep look-up against shipboard CW illuminator must not be notchable");
+
+            // Sweep all embedded catalog rows: every non-Doppler row must return NotCapable
+            var asm = Assembly.GetExecutingAssembly();
+            using Stream? stream = asm.GetManifestResourceStream("SPEAR.Radar.Data.01_Radar_Profiles.csv");
+            Assert(stream != null, "01_Radar_Profiles.csv must exist for sweep");
+            using var reader = new StreamReader(stream!);
+            string? line = reader.ReadLine(); // header
+            int swept = 0;
+            while ((line = reader.ReadLine()) != null)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                string[] cols = line.Split(',');
+                if (cols.Length < 4) continue;
+                var rp = catalog.Classify(cols[0], RfBand.X, 0.03f, false, true, true, false, 0.3f, 0.5f, 2.0f, 150f, false);
+                var r = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+                    rp.HasDopplerNotch, rp.NotchHalfWidthKt, 5000f, 2000f, 0f, 15000f, false, 3f, 60f, 5f, useRadarGeometry: true);
+                if (!rp.HasDopplerNotch)
+                    Assert(!r.IsNotchCapable, $"Non-Doppler radar {cols[0]} must not be notch-capable");
+                else
+                    Assert(r.IsNotchCapable && float.IsFinite(r.CurrentNotchDepth01), $"Doppler radar {cols[0]} look-down must be notch-capable");
+                swept++;
+            }
+            Assert(swept >= 900, $"Expected >= 900 radar rows swept, got {swept}");
         }
     }
 }

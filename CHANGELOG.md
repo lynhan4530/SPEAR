@@ -1,5 +1,19 @@
 # SPEAR changelog
 
+## 0.40.0.0 — SPEAR.AI Wave 3A: Doppler-Notch Queries & Seeker-Aware Evasion (`Part of #94`)
+
+- **Pure-C# Doppler-notch feasibility & evasion tactics math** (`src/SPEAR.Core/AiEvasionMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):
+  - Added zero-GC `ObservedThreatKind`, `EvasionTacticMode`, `DopplerNotchFeasibility`, `EvasionDecision`, `ComputeSafeTerrainFloorMeters`, `ClampIrEvasionTelegraph`, `ToSetTelegraphArg`, `EvaluateDopplerNotchFeasibility` (wrapping `RfPropagationMath` / `RadarPropagationMath` look-down geometry with strict dive-to-clutter reachability), and `SelectEvasionTactic` (`2.0 s` hysteresis with emergency `IrEndgameTurn` bypass at `<= 6 s`; `0 B` GC across 50k iterations).
+- **Zero-alloc notch feasibility wrappers** (`src/SPEAR.Seeker/State/SeekerStateManager.cs`, `src/SPEAR.Radar/State/RadarStateManager.cs`):
+  - Added `TryEvaluateNotchFeasibility` on both managers reusing cached profiles and environment snapshots with null/destroyed and `NaN`/`Inf` guards, plus full-catalog sweep tests in `SPEAR.Seeker.Tests` (`500+` rows) and `SPEAR.Radar.Tests` (`900+` rows).
+- **Seeker-aware `AdvancedMissileEvasion` overhaul** (`src/SPEAR.AI/AiEvasionController.cs`, `src/SPEAR.AI/AiRuntimeState.cs`, `src/SPEAR.AI/Patches/HonestThreatGatingPatch.cs`, `src/SPEAR.AI/Patches/PlayerSafetyAndEmconPatch.cs`):
+  - Strictly sensor-gated seeker inference: queries `RfSeekerProfile` / `RadarProfile` Doppler capability only on matching RWR `Pitbull`/`Launch` warnings or own `PlottingTable` `Identified.Value == true`; MAWS-only / visual-only defaults to IR defense; unidentified RF defaults to `KinematicCold`. Never beams in look-up sky when no clutter is reachable by diving.
+  - Fixes Sea Power `[stable]`'s `AdvancedMissileEvasion.EnterIrDefence()` bug (`setTelegraph(FuelPlanning.MaxDryStep(_aircraft.Ap) + 1)`) via a Harmony prefix + immediate `onEnter` evaluation: clamps IR defense telegraph to `0..MaxDryStep` (using 1G `StallSpeed` corner floor to prevent turn-G feedback loops) and syncs `SpeedCommand` so `SPEAR.IR`'s `TargetThermalEngine` sees dry/idle cooling without AB.
+  - Beams 90° perpendicular to the active seeker or illuminating radar LOS (rather than raw missile velocity only) to maximize Doppler notch depth; samples DEM peak terrain ahead (`0.3 / 0.8 / 1.6 nmi`) on the `0.5 s` tactic cadence (never per frame) alongside `LowLevelFloorAGLHere`.
+  - Coordinates `LaunchChaffAgainst` on evasion entry, `DragToClutter → NotchBeam`, and `IrEndgameTurn` without overriding native `WeaponSystemChaff` cooldowns, preserving `CountermeasureGatingPatch`'s `MaxAutoFlaresPerMissile = 4` and `SoftKillReadyAfter`, `HonestThreatGatingPatch`'s 4 s coast exit + `_targetLost` transpiler, and full `SpeedRequest` + `_telegraph` restore/safety cleanup on `onExit` / `OnDestroy` / scene unload.
+- **Manual QA** (`tests/manual/SPEAR-AI-03A-EvasionAndNotching.{ini,md}`):
+  - Added vanilla-only QA mission (`usn_f-14a`, `usaf_f-15c`, `wp_mig-23mld`, `wp_bpk_kashin_mod`) covering PD look-down drag-then-notch, look-up/CW kinematic cold, IR idle-throttle fix, player speed-lock/waypoint preemption, and scene-reload cleanup.
+
 ## 0.39.0.0 — SPEAR.AI Wave 2B: Native AWS Doctrine UI, SLS/SSL/SSS, FEZ/MEZ & AAWC (`Part of #93`)
 
 - **Pure-C# AWS doctrine math & offline tests** (`src/SPEAR.Core/AiAwsMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):

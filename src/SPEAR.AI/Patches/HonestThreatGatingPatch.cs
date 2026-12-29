@@ -382,6 +382,30 @@ namespace SPEAR.Ai.Patches
             return false;
         }
 
+        [HarmonyPatch(typeof(AdvancedMissileEvasion), "EnterIrDefence")]
+        [HarmonyPrefix]
+        private static bool AdvancedMissileEvasionEnterIrDefencePrefix(AdvancedMissileEvasion __instance)
+        {
+            if (!AiPlugin.IsActive || __instance == null)
+                return true;
+
+            // Suppress [stable]'s setTelegraph(MaxDryStep + 1) bug; AiEvasionController clamps dry/idle and syncs SpeedCommand.
+            Missile missile = RefEvasionMissile != null ? RefEvasionMissile(__instance) : null;
+            AiEvasionController.ApplyIrEntryGuard(__instance._aircraft, missile);
+            return false;
+        }
+
+        [HarmonyPatch(typeof(AdvancedMissileEvasion), nameof(AdvancedMissileEvasion.onEnter))]
+        [HarmonyPostfix]
+        private static void AdvancedMissileEvasionOnEnterPostfix(AdvancedMissileEvasion __instance)
+        {
+            if (!AiPlugin.IsActive || __instance == null)
+                return;
+
+            Missile missile = RefEvasionMissile != null ? RefEvasionMissile(__instance) : null;
+            AiEvasionController.InitializeOnEnter(__instance, missile);
+        }
+
         [HarmonyPatch(typeof(AdvancedMissileEvasion), nameof(AdvancedMissileEvasion.onFixedUpdate))]
         [HarmonyPrefix]
         private static bool AdvancedMissileEvasionOnFixedUpdatePrefix(AdvancedMissileEvasion __instance)
@@ -417,8 +441,8 @@ namespace SPEAR.Ai.Patches
                 return false;
             }
 
-            // Continue into [stable]'s onFixedUpdate to preserve IR defence, EnergyLimitedTurns, and EstimatedTimeout.
-            return true;
+            AiEvasionController.Tick(__instance, missile);
+            return false;
         }
 
         [HarmonyPatch(typeof(AdvancedMissileEvasion), nameof(AdvancedMissileEvasion.onFixedUpdate))]

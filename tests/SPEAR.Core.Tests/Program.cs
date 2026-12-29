@@ -27,6 +27,7 @@ CheckRadarChaffMathCullingParity();
 CheckAiSafetyMath();
 CheckAiEngagementMath();
 CheckAiAwsMath();
+CheckAiEvasionMath();
 
 static void CheckExternalProfiles()
 {
@@ -2075,6 +2076,145 @@ static void CheckAiAwsMath()
     long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
     Expect(acc == 200_000 && bytes == 0, $"AiAwsMath hot loop allocated {bytes} bytes (acc={acc}).");
     Console.WriteLine($"PASS: AiAwsMath AWS modes, Act-phase discount, SLS/SSL/SSS, FEZ/MEZ, corridor guard, AAWC & 50k zero-GC ({bytes} bytes)");
+}
+
+static void CheckAiEvasionMath()
+{
+    // 1. Safe terrain floor
+    Expect(MathF.Abs(AiEvasionMath.ComputeSafeTerrainFloorMeters(0f, 60f, 150f) - 60f) < 0.01f,
+        "Sea floor must use sea margin.");
+    Expect(MathF.Abs(AiEvasionMath.ComputeSafeTerrainFloorMeters(-200f, 60f, 150f) - 60f) < 0.01f,
+        "Sub-sea bathymetry must use sea margin.");
+    Expect(MathF.Abs(AiEvasionMath.ComputeSafeTerrainFloorMeters(500f, 60f, 150f) - 650f) < 0.01f,
+        "Land floor must add land margin above terrain.");
+    Expect(MathF.Abs(AiEvasionMath.ComputeSafeTerrainFloorMeters(float.NaN, 60f, 150f) - 60f) < 0.01f,
+        "NaN terrain must sanitize to sea margin.");
+
+    // 2. IR telegraph clamping (never AB, protects stall & floor)
+    Expect(AiEvasionMath.ClampIrEvasionTelegraph(4, 3, 450f, 250f, 2000f, 60f) == 3,
+        "IR telegraph must clamp AB request (4) down to maxDryStep (3).");
+    Expect(AiEvasionMath.ClampIrEvasionTelegraph(0, 3, 450f, 250f, 2000f, 60f) == 0,
+        "Fast jet above corner floor should drop to idle (0) in IR defense.");
+    Expect(AiEvasionMath.ClampIrEvasionTelegraph(0, 3, 220f, 250f, 2000f, 60f) == 2,
+        "Jet below corner floor should hold mid dry step (2), not idle or AB.");
+    Expect(AiEvasionMath.ClampIrEvasionTelegraph(0, 3, 180f, 250f, 2000f, 60f) == 3,
+        "Jet severely below corner floor (<85%) should command max dry (3), never AB.");
+    Expect(AiEvasionMath.ClampIrEvasionTelegraph(0, 3, 450f, 250f, 30f, 60f) == 2,
+        "Jet below altitude floor should bump throttle to dry step (2) for pullout.");
+    Expect(AiEvasionMath.ClampIrEvasionTelegraph(4, 2, 450f, 250f, 2000f, 60f) == 2,
+        "4-step AB jet (maxDryStep=2) must clamp to 2.");
+    Expect(AiEvasionMath.ToSetTelegraphArg(0, 3) == 0 && AiEvasionMath.ToSetTelegraphArg(3, 3) == 4 && AiEvasionMath.ToSetTelegraphArg(5, 3) == 4,
+        "1-indexed setTelegraph arg conversion must never exceed maxDryStep + 1.");
+
+    // 3. Doppler-notch feasibility (look-down, dive-to-clutter, pure look-up, non-Doppler)
+    var lookDownPd = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        hasDoppler: true, notchHalfWidthKt: 42f, sensorAltM: 5000f, targetAltM: 2000f,
+        terrainAltM: 0f, horizDistM: 15000f, isOverLand: false, seaState: 3f, minSafeDiveAltM: 60f, currentRadialSpeedKt: 5f);
+    Expect(lookDownPd.IsNotchCapable && lookDownPd.HasClutterNow && lookDownPd.CurrentNotchDepth01 > 0.99f,
+        "Look-down PD at near-zero radial speed must be notch-capable with deep notch.");
+
+    var airborneLookupCanDive = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        hasDoppler: true, notchHalfWidthKt: 42f, sensorAltM: 1000f, targetAltM: 5000f,
+        terrainAltM: 0f, horizDistM: 15000f, isOverLand: false, seaState: 2f, minSafeDiveAltM: 60f, currentRadialSpeedKt: 300f);
+    Expect(airborneLookupCanDive.IsNotchCapable && !airborneLookupCanDive.HasClutterNow && airborneLookupCanDive.CanDiveIntoClutter &&
+        airborneLookupCanDive.RecommendedAltMeters <= 61f,
+        "Airborne PD above floor must be able to dive into look-down clutter over sea.");
+
+    var pureLookupNoClutter = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        hasDoppler: true, notchHalfWidthKt: 42f, sensorAltM: 25f, targetAltM: 4000f,
+        terrainAltM: 1000f, horizDistM: 8000f, isOverLand: true, seaState: 0f, minSafeDiveAltM: 1200f, useRadarGeometry: true);
+    Expect(!pureLookupNoClutter.IsNotchCapable && !pureLookupNoClutter.HasClutterNow && !pureLookupNoClutter.CanDiveIntoClutter,
+        "Pure look-up sky above terrain floor must NOT report notch feasibility.");
+
+    var cwNonDoppler = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        hasDoppler: false, notchHalfWidthKt: 0f, sensorAltM: 5000f, targetAltM: 2000f,
+        terrainAltM: 0f, horizDistM: 10000f, isOverLand: false, seaState: 3f, minSafeDiveAltM: 60f);
+    Expect(!cwNonDoppler.IsNotchCapable, "Non-Doppler / CW threat must never be notch-capable.");
+
+    var nanFeas = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+        hasDoppler: true, notchHalfWidthKt: float.NaN, sensorAltM: float.PositiveInfinity, targetAltM: float.NaN,
+        terrainAltM: float.NaN, horizDistM: -5f, isOverLand: true, seaState: float.NaN, minSafeDiveAltM: float.NaN);
+    Expect(!nanFeas.IsNotchCapable && float.IsFinite(nanFeas.RecommendedAltMeters), "NaN feasibility inputs must sanitize safely.");
+
+    // 4. Tactic selection + hysteresis + emergency overrides
+    var dragDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.RfPulseDoppler, in lookDownPd, ttiSec: 20f, currentAltM: 2000f, safeAltFloorM: 60f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.None, 0.0,
+        isInitialReactionReady: true, isNewMissile: true, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 0f, preferredBeamSign: -1f);
+    Expect(dragDec.Mode == EvasionTacticMode.DragToClutter && dragDec.UseAfterburner && !dragDec.TriggerCountermeasure && dragDec.BeamSign < 0f,
+        "Long-TTI PD threat should start with DragToClutter + AB.");
+
+    var notchDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.RfPulseDoppler, in lookDownPd, ttiSec: 10f, currentAltM: 2000f, safeAltFloorM: 60f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.DragToClutter, 3.0,
+        isInitialReactionReady: true, isNewMissile: false, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 1f, preferredBeamSign: -1f);
+    Expect(notchDec.Mode == EvasionTacticMode.NotchBeam && notchDec.TriggerCountermeasure,
+        "Short-TTI PD threat after hold should transition to NotchBeam and trigger CM.");
+
+    var holdDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.RfPulseDoppler, in lookDownPd, ttiSec: 10f, currentAltM: 2000f, safeAltFloorM: 60f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.DragToClutter, 0.5,
+        isInitialReactionReady: true, isNewMissile: false, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 1f, preferredBeamSign: -1f);
+    Expect(holdDec.Mode == EvasionTacticMode.DragToClutter,
+        "Hysteresis hold (<2s) must prevent rapid DragToClutter -> NotchBeam ping-pong.");
+
+    var lookupDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.RfPulseDoppler, in pureLookupNoClutter, ttiSec: 8f, currentAltM: 4000f, safeAltFloorM: 1200f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.None, 0.0,
+        isInitialReactionReady: true, isNewMissile: true, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 0f, preferredBeamSign: 1f);
+    Expect(lookupDec.Mode == EvasionTacticMode.KinematicCold && !lookupDec.TriggerCountermeasure,
+        "Pure look-up sky PD threat must fall back to KinematicCold.");
+
+    var cwDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.RfNonDopplerOrCw, in lookDownPd, ttiSec: 8f, currentAltM: 2000f, safeAltFloorM: 60f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.None, 0.0,
+        isInitialReactionReady: true, isNewMissile: true, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 0f, preferredBeamSign: 1f);
+    Expect(cwDec.Mode == EvasionTacticMode.KinematicCold, "CW threat must use KinematicCold.");
+
+    var unidDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.RfUnidentified, in lookDownPd, ttiSec: 8f, currentAltM: 2000f, safeAltFloorM: 60f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.None, 0.0,
+        isInitialReactionReady: true, isNewMissile: true, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 0f, preferredBeamSign: 1f);
+    Expect(unidDec.Mode == EvasionTacticMode.KinematicCold, "Unidentified RF launch must default to KinematicCold.");
+
+    var irIdleDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.IrOrMawsOnly, in lookDownPd, ttiSec: 11f, currentAltM: 2000f, safeAltFloorM: 60f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.None, 0.0,
+        isInitialReactionReady: true, isNewMissile: true, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 0f, preferredBeamSign: 1f);
+    Expect(irIdleDec.Mode == EvasionTacticMode.IrIdleBreak && !irIdleDec.UseAfterburner && irIdleDec.OverrideTelegraph && irIdleDec.DesiredTelegraph == 0,
+        "IR threat above corner floor must drop to idle dry telegraph (0), never AB.");
+
+    var irEndDec = AiEvasionMath.SelectEvasionTactic(
+        ObservedThreatKind.IrOrMawsOnly, in lookDownPd, ttiSec: 5.5f, currentAltM: 2000f, safeAltFloorM: 60f,
+        currentSpeedKt: 450f, safeCornerFloorKt: 260f, maxDryStep: 3, EvasionTacticMode.IrIdleBreak, 0.2,
+        isInitialReactionReady: true, isNewMissile: false, notchCmAlreadyFired: false, endgameCmAlreadyFired: false,
+        currentBeamSign: 1f, preferredBeamSign: -1f);
+    Expect(irEndDec.Mode == EvasionTacticMode.IrEndgameTurn && !irEndDec.UseAfterburner && irEndDec.DesiredTelegraph == 0 && irEndDec.TriggerCountermeasure,
+        "IR endgame (<=6s) must bypass hold timer, keep dry/idle throttle, and trigger endgame flare.");
+
+    // 5. Zero-GC hot loop check
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int acc = 0;
+    for (int i = 0; i < 50_000; i++)
+    {
+        var f = AiEvasionMath.EvaluateDopplerNotchFeasibility(
+            true, 42f, 5000f, 2000f, 0f, 15000f, false, 3f, 60f, 15f, useRadarGeometry: (i & 1) == 0);
+        var d = AiEvasionMath.SelectEvasionTactic(
+            ObservedThreatKind.RfPulseDoppler, in f, 10f, 2000f, 60f, 450f, 260f, 3,
+            EvasionTacticMode.DragToClutter, 3.0, true, false, false, false, 1f, -1f);
+        acc += (int)d.Mode;
+        acc += AiEvasionMath.ClampIrEvasionTelegraph(4, 3, 450f, 260f, 2000f, 60f);
+    }
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(acc > 0 && bytes == 0, $"AiEvasionMath hot loop allocated {bytes} bytes (acc={acc}).");
+    Console.WriteLine($"PASS: AiEvasionMath terrain floors, IR dry clamp, notch feasibility, tactics/hysteresis & 50k zero-GC ({bytes} bytes)");
 }
 
 static string? FindRepoFile(params string[] parts)

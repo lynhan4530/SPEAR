@@ -167,15 +167,21 @@ namespace SPEAR.Ai.Patches
                 return;
 
             SpeedRequest original = host.Speed != null ? host.Speed.Request : default;
+            int originalTelegraph = host is Aircraft acBefore ? acBefore._telegraph : 0;
             if (!AiSafetyMath.ShouldAllowStateSpeedChange(host.IsPlayerObject, !host.AllowCombatSpeedControl))
             {
-                AiRuntimeState.CaptureEvasionSpeed(host.UniqueID, overrodeSpeed: false, in original, in original);
+                AiRuntimeState.CaptureEvasionSpeed(
+                    host.UniqueID, overrodeSpeed: false, in original, in original,
+                    originalTelegraph, originalTelegraph, overrodeTelegraph: false);
                 return;
             }
 
             SpeedRequest commanded = order.ToRequest();
             host.SetSpeedCommand(in commanded);
-            AiRuntimeState.CaptureEvasionSpeed(host.UniqueID, overrodeSpeed: true, in original, in commanded);
+            int commandedTelegraph = host is Aircraft acAfter ? acAfter._telegraph : originalTelegraph;
+            AiRuntimeState.CaptureEvasionSpeed(
+                host.UniqueID, overrodeSpeed: true, in original, in commanded,
+                originalTelegraph, commandedTelegraph, overrodeTelegraph: false);
         }
 
         private static void GuardRestoreSpeed(ObjectBase host, in ConstantSpeed fallbackOrder)
@@ -185,7 +191,8 @@ namespace SPEAR.Ai.Patches
 
             AiRuntimeState.ClearEvasion(host.UniqueID);
             SpeedRequest current = host.Speed != null ? host.Speed.Request : default;
-            if (AiRuntimeState.TryConsumeEvasionSpeedRestore(host.UniqueID, in current, out SpeedRequest original))
+            if (AiRuntimeState.TryConsumeEvasionSpeedRestore(
+                    host.UniqueID, in current, out SpeedRequest original, out bool restoreTelegraph, out int originalTelegraph))
             {
                 if (!AiSafetyMath.ShouldAllowStateSpeedChange(host.IsPlayerObject, !host.AllowCombatSpeedControl))
                     return;
@@ -194,6 +201,9 @@ namespace SPEAR.Ai.Patches
                     host.SetSpeedCommand(in original);
                 else
                     host.SetSpeedCommand(in fallbackOrder);
+
+                if (restoreTelegraph && host is Aircraft ac)
+                    ac._telegraph = originalTelegraph;
             }
         }
 
