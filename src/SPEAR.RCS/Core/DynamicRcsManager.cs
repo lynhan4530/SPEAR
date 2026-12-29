@@ -8,20 +8,14 @@ using UnityEngine;
 
 namespace DynamicRcsMod.Core
 {
-    internal sealed class ContainerRecord
-    {
-        public StoreRcsEntry Store;
-        public string SourceName;
-    }
-
     /// <summary>
     /// Central event-driven RCS manager and zero-GC hot-path evaluator for <c>SP_DynamicRCS</c>.
     /// </summary>
     internal static class DynamicRcsManager
     {
         private static readonly Dictionary<int, UnitRcsProfile> Profiles = new Dictionary<int, UnitRcsProfile>(128);
-        private static readonly ConditionalWeakTable<WeaponSystem, List<ContainerRecord>> AttachedContainers =
-            new ConditionalWeakTable<WeaponSystem, List<ContainerRecord>>();
+        private static readonly ConditionalWeakTable<WeaponSystem, List<StoreRcsEntry>> AttachedContainers =
+            new ConditionalWeakTable<WeaponSystem, List<StoreRcsEntry>>();
 
         public static IReadOnlyDictionary<int, UnitRcsProfile> AllProfiles => Profiles;
 
@@ -35,13 +29,9 @@ namespace DynamicRcsMod.Core
             if (hardpoint == null || weaponIni == null)
                 return;
 
-            StoreRcsEntry entry = StoreCatalogResolver.ResolveContainer(weaponIni);
-            List<ContainerRecord> list = AttachedContainers.GetOrCreateValue(hardpoint);
-            list.Add(new ContainerRecord
-            {
-                Store = entry,
-                SourceName = entry.IniName
-            });
+            // Keep the INI fallback, not a snapshot of a removable Workshop rule.
+            StoreRcsEntry entry = StoreCatalogResolver.ReadContainerBaseline(weaponIni);
+            AttachedContainers.GetOrCreateValue(hardpoint).Add(entry);
 
             if (DynamicRcsConfig.DebugLogging?.Value == true)
             {
@@ -249,26 +239,24 @@ namespace DynamicRcsMod.Core
                             }
                         }
 
-                        if (AttachedContainers.TryGetValue(hp, out List<ContainerRecord> containers) && containers != null)
+                        if (AttachedContainers.TryGetValue(hp, out List<StoreRcsEntry> containers) && containers != null)
                         {
                             for (int c = 0; c < containers.Count; c++)
                             {
-                                ContainerRecord rec = containers[c];
-                                if (rec == null)
-                                    continue;
+                                StoreRcsEntry container = StoreCatalogResolver.ResolveContainer(containers[c]);
 
-                                mountedExternalStores.Add(rec.Store);
+                                mountedExternalStores.Add(container);
                                 externalContainerCount++;
-                                if (rec.Store.Category != null && rec.Store.Category.IndexOf("Tank", StringComparison.OrdinalIgnoreCase) >= 0)
+                                if (container.Category != null && container.Category.IndexOf("Tank", StringComparison.OrdinalIgnoreCase) >= 0)
                                     hasHardpointFuelTank = true;
-                                if (!rec.Store.IsStealthPod)
+                                if (!container.IsStealthPod)
                                 {
                                     nonStealthExternalCount++;
                                     hasNonExemptStore = true;
                                 }
 
                                 profile.DiagnosticStoreLines.Add(
-                                    $"[Ext Pod/Rack] {rec.Store.IniName} ({rec.Store.Category}): nose={rec.Store.NoseRcs:0.###}, broad={rec.Store.BroadsideRcs:0.###}");
+                                    $"[Ext Pod/Rack] {container.IniName} ({container.Category}): nose={container.NoseRcs:0.###}, broad={container.BroadsideRcs:0.###}");
                             }
                         }
                     }
@@ -457,14 +445,13 @@ namespace DynamicRcsMod.Core
             if (DynamicRcsConfig.EnableCuratedCleanBaselines?.Value != false &&
                 RcsTables.TryResolveAircraftBaseline(profile.IniName, out AircraftBaselineRule rule))
             {
-                bool preserveStealthIni = rule.IsStealthAirframe && vanillaMax <= 0.05f;
-                profile.CleanNoseRcs = preserveStealthIni ? vanillaMin : rule.CleanNoseRcs;
-                profile.CleanBroadsideRcs = preserveStealthIni ? vanillaMax : rule.CleanBroadsideRcs;
+                profile.UsedCuratedBaseline = rule.ResolveCleanBaseline(vanillaMin, vanillaMax,
+                    out profile.CleanNoseRcs, out profile.CleanBroadsideRcs);
                 profile.IsStealthAirframe = rule.IsStealthAirframe;
                 profile.StealthShape = rule.StealthShape;
+                profile.BandMultipliers = rule.BandMultipliers;
                 profile.TailAspectMultiplier = rule.TailMultiplier;
                 profile.EmptyPylonPairRcs = rule.EmptyPylonPairRcs;
-                profile.UsedCuratedBaseline = !preserveStealthIni;
                 return;
             }
 
@@ -478,6 +465,7 @@ namespace DynamicRcsMod.Core
 
             profile.UsedCuratedBaseline = false;
             profile.IsStealthAirframe = looksStealth;
+            profile.BandMultipliers = null;
             profile.StealthShape = looksStealth ? StealthShapeClass.TailedVlo : StealthShapeClass.None;
             profile.TailAspectMultiplier = looksStealth
                 ? 1.75f
@@ -731,7 +719,8 @@ namespace DynamicRcsMod.Core
                 enableNativeBand,
                 profile.StealthShape,
                 radarBand,
-                out bool usedUpstreamBand);
+                out bool usedUpstreamBand,
+                profile.BandMultipliers);
 
             Transform t = target.getTransform();
             Vector3 toTarget = t.position - trueSensorPos;

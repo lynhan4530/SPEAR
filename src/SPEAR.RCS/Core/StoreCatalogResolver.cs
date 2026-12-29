@@ -80,22 +80,26 @@ namespace DynamicRcsMod.Core
             return entry;
         }
 
-        public static StoreRcsEntry ResolveContainer(IniHandler weaponIni, string fallbackName = null)
-        {
-            string rawName = fallbackName;
-            if (string.IsNullOrEmpty(rawName) && weaponIni != null)
-            {
-                try
-                {
-                    rawName = Path.GetFileNameWithoutExtension(weaponIni.getFileName());
-                }
-                catch
-                {
-                    rawName = null;
-                }
-            }
+        internal static void ClearCache() => Cache.Clear();
 
-            string name = string.IsNullOrEmpty(rawName) ? "container" : rawName;
+        internal static StoreRcsEntry ReadContainerBaseline(IniHandler weaponIni)
+        {
+            string name;
+            try
+            {
+                name = Path.GetFileNameWithoutExtension(weaponIni.getFileName());
+            }
+            catch (ArgumentException)
+            {
+                name = null;
+            }
+            return BuildFromIniAndParams(string.IsNullOrEmpty(name) ? "container" : name,
+                weaponIni, ap: null, isContainer: true);
+        }
+
+        internal static StoreRcsEntry ResolveContainer(StoreRcsEntry baseline)
+        {
+            string name = baseline.IniName;
             string cacheKey = "container:" + name;
             if (Cache.TryGetValue(cacheKey, out StoreRcsEntry cached))
                 return cached;
@@ -116,7 +120,7 @@ namespace DynamicRcsMod.Core
             }
             else
             {
-                entry = BuildFromIniAndParams(name, weaponIni, ap: null, isContainer: true);
+                return baseline;
             }
 
             Cache[cacheKey] = entry;

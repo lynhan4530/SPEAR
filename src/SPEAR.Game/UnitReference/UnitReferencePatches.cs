@@ -518,9 +518,7 @@ namespace SPEAR.Game.UnitReference
 
                     if (RcsTables.TryResolveAircraftBaseline(iniRef, out AircraftBaselineRule rule))
                     {
-                        bool preserveStealthIni = rule.IsStealthAirframe && baseMax <= 0.05f;
-                        cleanNose = preserveStealthIni ? baseMin : rule.CleanNoseRcs;
-                        cleanBeam = preserveStealthIni ? baseMax : rule.CleanBroadsideRcs;
+                        rule.ResolveCleanBaseline(baseMin, baseMax, out cleanNose, out cleanBeam);
                         isStealth = rule.IsStealthAirframe;
                     }
 

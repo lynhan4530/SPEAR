@@ -21,6 +21,7 @@ CheckOverlayWindowGuardAllocations();
 CheckEwDbCompat();
 CheckUnitReferenceFormatting();
 CheckRcsBandMath();
+RcsExternalProfileTests.Run();
 CheckSubmodelTankRcsHelper();
 CheckCompositeKeyTable();
 CheckRadarChaffMathCullingParity();

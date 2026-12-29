@@ -162,6 +162,8 @@ Copy-Item -LiteralPath (Join-Path $root 'workshop\preview.jpg') -Destination $pa
 Copy-Item -LiteralPath (Join-Path $root 'workshop\cec_profiles.template.ini') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\ew_profiles.template.ini') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\radar_profiles.template.ini') -Destination $package
+Copy-Item -LiteralPath (Join-Path $root 'workshop\rcs_profiles.template.ini') -Destination $package
+Copy-Item -LiteralPath (Join-Path $root 'workshop\MODDER_COMPATIBILITY.md') -Destination $package
 Copy-Item -LiteralPath (Join-Path $root 'workshop\seeker_profiles.template.ini') -Destination $package
 
 $tableNames = @(

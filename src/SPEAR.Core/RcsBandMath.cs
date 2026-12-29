@@ -122,7 +122,8 @@ namespace SPEAR.Core
             bool enableNativeBandScaling,
             StealthShapeClass shape,
             RfBand band,
-            out bool usedUpstreamOverride)
+            out bool usedUpstreamOverride,
+            float[]? bandMultipliers = null)
         {
             float safeUpstream = IsFinitePositive(upstreamBandFactor) ? upstreamBandFactor : 1.0f;
             if (Math.Abs(safeUpstream - 1.0f) > UpstreamOverrideEpsilon)
@@ -132,7 +133,15 @@ namespace SPEAR.Core
             }
 
             usedUpstreamOverride = false;
-            if (!enableNativeBandScaling || shape == StealthShapeClass.None)
+            if (!enableNativeBandScaling)
+                return safeUpstream;
+
+            int index = (int)band;
+            if (bandMultipliers != null && index > 0 && index < bandMultipliers.Length &&
+                IsFinitePositive(bandMultipliers[index]))
+                return bandMultipliers[index];
+
+            if (shape == StealthShapeClass.None)
                 return safeUpstream;
 
             return GetAirframeBandMultiplier(shape, band);

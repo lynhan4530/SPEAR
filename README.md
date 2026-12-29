@@ -28,7 +28,7 @@ Every active subsystem has dedicated plain-English player manuals on the **[SPEA
 **Guns and CIWS · stable preview.** Selected stock mounts count interrupted bursts, check readiness and use onboard ammunition speed. [Supported ships and verification](tests/manual/SPEAR-Guns-01-Verification.md)
 
 ### Designed for Broad Mod Compatibility
-- **Zero `.ini` overrides:** Works with vanilla plus Workshop unit and nation packs (including **EuroMod** packs, **PLAN** mods, **NTU**, and more). New ships, aircraft, radars, jammers, and missiles are auto-classified at runtime, with optional `*_profiles.ini` override templates for mod authors.
+- **Zero `.ini` overrides:** Works with vanilla plus Workshop unit and nation packs (including **EuroMod** packs, **PLAN** mods, **NTU**, and more). New ships, aircraft, radars, jammers, and missiles are auto-classified at runtime, with optional `*_profiles.ini` override templates for mod authors. See the [modder compatibility guide](workshop/MODDER_COMPATIBILITY.md).
 - **Supersedes the 4 legacy standalone mods (deprecated):** *SP_DynamicRCS*, *DynamicIR*, *CEC_mod*, and *DynamicEW* are now **deprecated** and replaced by SPEAR—all active development and bug fixes live here. Unsubscribe/disable the old standalones when switching to SPEAR; your existing standalone settings migrate automatically on first launch (and if any standalone is accidentally left enabled, SPEAR safely yields that module to avoid double-patching).
 - **Known incompatible / not yet supported:**
   - **ExtendedGuidance** *(including Anchor Chain's Extended Guidance module)* — conflicts directly with SPEAR's Radar, Seeker, CIC, and EW hooks.

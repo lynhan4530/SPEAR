@@ -15,23 +15,41 @@ namespace DynamicRcsMod.Core
         Contains
     }
 
-    internal struct AircraftBaselineRule
+    internal interface IRcsRule
     {
-        public string Pattern;
-        public MatchMode Mode;
+        string Pattern { get; }
+        MatchMode Mode { get; }
+    }
+
+    internal struct AircraftBaselineRule : IRcsRule
+    {
+        public string Pattern { get; set; }
+        public MatchMode Mode { get; set; }
         public float CleanNoseRcs;
         public float CleanBroadsideRcs;
         public bool IsStealthAirframe;
         public StealthShapeClass StealthShape;
+        public float[] BandMultipliers;
+        public bool ExternalNose;
+        public bool ExternalBroadside;
         public float TailMultiplier;
         public float EmptyPylonPairRcs;
         public string Notes;
+
+        // Partial overrides must not erase a low signature supplied by the unit INI.
+        public bool ResolveCleanBaseline(float min, float max, out float nose, out float broadside)
+        {
+            bool preserve = IsStealthAirframe && max <= 0.05f;
+            nose = preserve && !ExternalNose ? min : CleanNoseRcs;
+            broadside = preserve && !ExternalBroadside ? max : CleanBroadsideRcs;
+            return !preserve || ExternalNose || ExternalBroadside;
+        }
     }
 
-    internal struct StoreProfileRule
+    internal struct StoreProfileRule : IRcsRule
     {
-        public string Pattern;
-        public MatchMode Mode;
+        public string Pattern { get; set; }
+        public MatchMode Mode { get; set; }
         public string Category;
         public float NoseRcs;
         public float BroadsideRcs;
@@ -50,10 +68,10 @@ namespace DynamicRcsMod.Core
         GlideUnpowered
     }
 
-    internal struct MissileProfileRule
+    internal struct MissileProfileRule : IRcsRule
     {
-        public string Pattern;
-        public MatchMode Mode;
+        public string Pattern { get; set; }
+        public MatchMode Mode { get; set; }
         public MissilePropulsionClass PropulsionClass;
         public float BoostPlumeMult;
         public float SustainerPlumeMult;
@@ -68,10 +86,10 @@ namespace DynamicRcsMod.Core
         Conventional
     }
 
-    internal struct VesselProfileRule
+    internal struct VesselProfileRule : IRcsRule
     {
-        public string Pattern;
-        public MatchMode Mode;
+        public string Pattern { get; set; }
+        public MatchMode Mode { get; set; }
         public VesselStealthTier StealthTier;
         public float BowToBeamRatio;
         public float SternToBowMult;
@@ -92,12 +110,16 @@ namespace DynamicRcsMod.Core
         private static readonly List<VesselProfileRule> VesselRules = new List<VesselProfileRule>(64);
         private static bool _initialized;
 
-        public static void Initialize(string assemblyDir)
+        internal static RcsExternalProfiles External { get; set; } = new RcsExternalProfiles();
+        private static Action<string> _warn;
+
+        public static void Initialize(string assemblyDir, Action<string> info, Action<string> warn)
         {
             if (_initialized)
                 return;
 
             _initialized = true;
+            _warn = warn;
             AircraftRules.Clear();
             StoreRules.Clear();
             MissileRules.Clear();
@@ -133,116 +155,71 @@ namespace DynamicRcsMod.Core
             if (File.Exists(vesselCsv))
                 LoadVesselCsv(vesselCsv);
 
-            DynamicRcsPlugin.Log?.LogInfo(
+            info?.Invoke(
                 $"[DynamicRCS] Loaded {AircraftRules.Count} aircraft, {StoreRules.Count} store, {MissileRules.Count} missile, {VesselRules.Count} vessel rules from '{tableDir}'.");
         }
 
-        public static bool TryResolveAircraftBaseline(string iniName, out AircraftBaselineRule best)
+        public static bool TryResolveAircraftBaseline(string iniName, out AircraftBaselineRule best) =>
+            Resolve(iniName, AircraftRules, External.Aircraft, out best);
+
+        public static bool TryResolveStoreProfile(string storeName, out StoreProfileRule best) =>
+            Resolve(storeName, StoreRules, External.Stores, out best);
+
+        public static bool TryResolveMissileProfile(string ammoName, out MissileProfileRule best) =>
+            Resolve(ammoName, MissileRules, External.Missiles, out best);
+
+        public static bool TryResolveVesselProfile(string iniName, out VesselProfileRule best) =>
+            Resolve(iniName, VesselRules, External.Vessels, out best);
+
+        // Check protection against the actual unit name. A broad external pattern can
+        // add new units without shadowing any name already covered by a bundled rule.
+        private static bool Resolve<T>(string name, List<T> bundled, List<(int Layer, T Rule)> external, out T best)
+            where T : struct, IRcsRule
         {
             best = default;
-            if (string.IsNullOrEmpty(iniName))
+            if (string.IsNullOrWhiteSpace(name))
                 return false;
 
-            string key = iniName.Trim().ToLowerInvariant();
+            string key = name.Trim().ToLowerInvariant();
+            if (external.Count == 0)
+                return FindBundled(key, bundled, out best);
+            if (!External.AllowOverrides && FindBundled(key, bundled, out best))
+                return true;
+
             int bestScore = -1;
-            bool found = false;
-
-            for (int i = 0; i < AircraftRules.Count; i++)
+            // Highest priority mod first, then specificity, then last declaration.
+            int layer = -1;
+            for (int i = external.Count - 1; i >= 0; i--)
             {
-                AircraftBaselineRule rule = AircraftRules[i];
-                if (!Matches(key, rule.Pattern, rule.Mode, out int score))
-                    continue;
-
-                if (score > bestScore)
+                var candidate = external[i];
+                if (bestScore >= 0 && candidate.Layer != layer)
+                    break;
+                var rule = candidate.Rule;
+                if (Matches(key, rule.Pattern, rule.Mode, out int score) && score > bestScore)
                 {
+                    layer = candidate.Layer;
                     bestScore = score;
                     best = rule;
-                    found = true;
                 }
             }
 
-            return found;
+            return bestScore >= 0 || (External.AllowOverrides && FindBundled(key, bundled, out best));
         }
 
-        public static bool TryResolveStoreProfile(string storeName, out StoreProfileRule best)
+        private static bool FindBundled<T>(string key, List<T> rules, out T best) where T : struct, IRcsRule
         {
             best = default;
-            if (string.IsNullOrEmpty(storeName))
-                return false;
-
-            string key = storeName.Trim().ToLowerInvariant();
             int bestScore = -1;
-            bool found = false;
-
-            for (int i = 0; i < StoreRules.Count; i++)
+            for (int i = 0; i < rules.Count; i++)
             {
-                StoreProfileRule rule = StoreRules[i];
-                if (!Matches(key, rule.Pattern, rule.Mode, out int score))
-                    continue;
-
-                if (score > bestScore)
+                T rule = rules[i];
+                if (Matches(key, rule.Pattern, rule.Mode, out int score) && score > bestScore)
                 {
                     bestScore = score;
                     best = rule;
-                    found = true;
                 }
             }
-
-            return found;
-        }
-
-        public static bool TryResolveMissileProfile(string ammoName, out MissileProfileRule best)
-        {
-            best = default;
-            if (string.IsNullOrEmpty(ammoName))
-                return false;
-
-            string key = ammoName.Trim().ToLowerInvariant();
-            int bestScore = -1;
-            bool found = false;
-
-            for (int i = 0; i < MissileRules.Count; i++)
-            {
-                MissileProfileRule rule = MissileRules[i];
-                if (!Matches(key, rule.Pattern, rule.Mode, out int score))
-                    continue;
-
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    best = rule;
-                    found = true;
-                }
-            }
-
-            return found;
-        }
-
-        public static bool TryResolveVesselProfile(string iniName, out VesselProfileRule best)
-        {
-            best = default;
-            if (string.IsNullOrEmpty(iniName))
-                return false;
-
-            string key = iniName.Trim().ToLowerInvariant();
-            int bestScore = -1;
-            bool found = false;
-
-            for (int i = 0; i < VesselRules.Count; i++)
-            {
-                VesselProfileRule rule = VesselRules[i];
-                if (!Matches(key, rule.Pattern, rule.Mode, out int score))
-                    continue;
-
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    best = rule;
-                    found = true;
-                }
-            }
-
-            return found;
+            return bestScore >= 0;
         }
 
         private static bool Matches(string input, string pattern, MatchMode mode, out int score)
@@ -328,7 +305,7 @@ namespace DynamicRcsMod.Core
             }
             catch (Exception ex)
             {
-                DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in aircraft defaults.");
+                _warn?.Invoke($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in aircraft defaults.");
             }
         }
 
@@ -375,7 +352,7 @@ namespace DynamicRcsMod.Core
             }
             catch (Exception ex)
             {
-                DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in store defaults.");
+                _warn?.Invoke($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in store defaults.");
             }
         }
 
@@ -586,7 +563,7 @@ namespace DynamicRcsMod.Core
             }
             catch (Exception ex)
             {
-                DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in missile defaults.");
+                _warn?.Invoke($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in missile defaults.");
             }
         }
 
@@ -634,7 +611,7 @@ namespace DynamicRcsMod.Core
             }
             catch (Exception ex)
             {
-                DynamicRcsPlugin.Log?.LogWarning($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in vessel defaults.");
+                _warn?.Invoke($"[DynamicRCS] Failed reading '{path}': {ex.Message} — keeping built-in vessel defaults.");
             }
         }
 
