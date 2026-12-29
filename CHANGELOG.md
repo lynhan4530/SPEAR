@@ -18,7 +18,7 @@
   - `Joint (Free)` counts friendly fighter AAMs in flight in `CheckIfAlreadyHandled` for datalinked ships.
   - Added 0.75 s cached, zero-GC AAWC electing one coordinator per Formation (standalone Tier 4–5 ships link within `40 nm`), scoring by `SPEAR.CEC` Tier, `_aawCapability`, operable director channels, and hull role (`CG > DDG > FFG`), with `6 s` C2 handover window, primary + secondary capacity-aware allocation from the AAWC's plotting table, and self-defense / unavailable-primary leaker overrides.
 - **Verification** (`tests/manual/SPEAR-AI-02B-AwsFezAawc.{ini,md}`):
-  - Full offline suite passes (`SPEAR.Core.Tests` `0 B` GC, domain naming hygiene clean); release build packaged & deployed to local Steam `[stable]`. Manual QA pending.
+  - Full offline suite passes (`SPEAR.Core.Tests` `0 B` GC, domain naming hygiene clean); automated live QA caught & fixed `PatchInsertEngageTaskGate` (`bgt.s` + `leave` anchor on `[stable]`). Boot #2 verified **52/52 `[AI]` methods patched, 0 errors, 0 anchor warnings**, `Air Defense / AWS` UI + `usersettings.ini` persistence + MEZ `5..150` clamp + `Auto-Semi-Auto` hold + `Joint (Free)`/`Split` FEZ-MEZ + `SLS` salvo cadence (**58.1–81.6 FPS**). `Ctrl+Shift+A` interactive keypress and `SPEAR.QA.dll` AAWC probe remain optional manual checks.
 
 ## 0.38.0.0 — SPEAR.AI Wave 2A: Deconfliction, Residual Salvos, TEWA & Vanilla Fixes (`PR #99`, Part of `#93`)
 

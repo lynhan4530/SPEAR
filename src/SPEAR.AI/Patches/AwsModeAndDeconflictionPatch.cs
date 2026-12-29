@@ -57,8 +57,8 @@ namespace SPEAR.Ai.Patches
         private static readonly MethodInfo HelperAdjustEngageDelay =
             AccessTools.Method(typeof(AwsModeAndDeconflictionPatch), nameof(AdjustEngageDelayForAws));
 
-        private static readonly MethodInfo HelperAllowAutoEngageLaunch =
-            AccessTools.Method(typeof(AwsModeAndDeconflictionPatch), nameof(AllowAutoEngageLaunch));
+        private static readonly MethodInfo HelperFilterShotsForAwsLaunch =
+            AccessTools.Method(typeof(AwsModeAndDeconflictionPatch), nameof(FilterShotsForAwsLaunch));
 
         private static readonly MethodInfo HelperShouldSkipCapAutoAcquire =
             AccessTools.Method(typeof(AwsModeAndDeconflictionPatch), nameof(ShouldSkipCapAutoAcquire));
@@ -336,8 +336,12 @@ namespace SPEAR.Ai.Patches
 
         private static int PatchInsertEngageTaskGate(List<CodeInstruction> codes)
         {
-            // Anchor on `if (num8 > 0)` right before `_baseObject.InsertEngageTask(ammoForEngage2, key2, Vector3.zero, num8, ...)`.
-            if (MethodInsertEngageTask == null || HelperAllowAutoEngageLaunch == null)
+            // Anchor on `if (num8 > 0)` emitted on [stable] inside `using (CollectionPool<...>)` as:
+            //   ldloc.s num8; ldc.i4.0; bgt.s <insertBlock>; leave <loopContinue>
+            //   ... ldloc ammoForEngage2; ldloc key2; call Vector3.get_zero; ... callvirt InsertEngageTask
+            // Rewrite `ldloc.s num8` in place -> FilterShotsForAwsLaunch(this, key2, ammoForEngage2, num8)
+            // so the existing try/finally `leave` and all branch labels stay 100% intact with zero new Labels.
+            if (MethodInsertEngageTask == null || HelperFilterShotsForAwsLaunch == null)
                 return 0;
 
             for (int i = 0; i < codes.Count; i++)
@@ -345,28 +349,30 @@ namespace SPEAR.Ai.Patches
                 if (!codes[i].Calls(MethodInsertEngageTask))
                     continue;
 
-                // Walk backward to locate `ldloc num8; ldc.i4.0; ble <skipTarget>`
-                int bleIdx = -1;
-                for (int k = i - 1; k >= Math.Max(0, i - 20); k--)
+                // Walk backward to locate `ldloc num8; ldc.i4.0; bgt(.s) <insertBlock>; leave <loopContinue>`
+                // (also accept `ble(.s)` as a conservative fallback).
+                int num8LoadIdx = -1;
+                int branchIdx = -1;
+                for (int k = i - 1; k >= Math.Max(0, i - 25); k--)
                 {
-                    if ((codes[k].opcode == OpCodes.Ble || codes[k].opcode == OpCodes.Ble_S ||
+                    if ((codes[k].opcode == OpCodes.Bgt || codes[k].opcode == OpCodes.Bgt_S ||
+                         codes[k].opcode == OpCodes.Ble || codes[k].opcode == OpCodes.Ble_S ||
                          codes[k].opcode == OpCodes.Ble_Un || codes[k].opcode == OpCodes.Ble_Un_S) &&
                         codes[k].operand != null &&
                         k >= 2 && codes[k - 1].opcode == OpCodes.Ldc_I4_0)
                     {
-                        bleIdx = k;
+                        branchIdx = k;
+                        num8LoadIdx = k - 2;
                         break;
                     }
                 }
-                if (bleIdx < 0)
+                if (num8LoadIdx < 0 || branchIdx < 0)
                     continue;
 
-                // Capture exact operand loads for `key2` (arg 2 of InsertEngageTask) and `ammoForEngage2` (arg 1 of InsertEngageTask).
-                // Pattern right before callvirt InsertEngageTask:
-                //   ldarg.0; ldfld _baseObject; ldloc ammoForEngage2; ldloc key2; call Vector3.get_zero; ldloc num8; ...; callvirt InsertEngageTask
+                // Capture exact operand loads for `key2` and `ammoForEngage2` before `Vector3.get_zero()`.
                 int ammoIdx = -1;
                 int keyIdx = -1;
-                for (int k = bleIdx + 1; k < i; k++)
+                for (int k = branchIdx + 1; k < i; k++)
                 {
                     if (codes[k].opcode == OpCodes.Call &&
                         codes[k].operand is MethodInfo mi &&
@@ -382,24 +388,32 @@ namespace SPEAR.Ai.Patches
                 if (ammoIdx < 0 || keyIdx < 0)
                     continue;
 
-                object skipTarget = codes[bleIdx].operand;
-                CodeInstruction ammoLoad = codes[ammoIdx].Clone();
+                CodeInstruction num8Load = codes[num8LoadIdx].Clone();
                 CodeInstruction keyLoad = codes[keyIdx].Clone();
+                CodeInstruction ammoLoad = codes[ammoIdx].Clone();
 
-                // Inject right after `ble skipTarget` (so only reached when num8 > 0):
-                // if (!AllowAutoEngageLaunch(this, key2, ammoForEngage2)) goto skipTarget;
-                codes.InsertRange(bleIdx + 1, new[]
+                // Overwrite `ldloc.s num8` in place to preserve any branch label targeting it.
+                codes[num8LoadIdx].opcode = OpCodes.Ldarg_0;
+                codes[num8LoadIdx].operand = null;
+                codes.InsertRange(num8LoadIdx + 1, new[]
                 {
-                    new CodeInstruction(OpCodes.Ldarg_0),
                     keyLoad,
                     ammoLoad,
-                    new CodeInstruction(OpCodes.Call, HelperAllowAutoEngageLaunch),
-                    new CodeInstruction(OpCodes.Brfalse, skipTarget)
+                    num8Load,
+                    new CodeInstruction(OpCodes.Call, HelperFilterShotsForAwsLaunch)
                 });
                 return 1;
             }
 
             return 0;
+        }
+
+        private static int FilterShotsForAwsLaunch(AI ai, ObjectBase target, string ammoName, int shots)
+        {
+            if (shots <= 0)
+                return shots;
+
+            return AllowAutoEngageLaunch(ai, target, ammoName) ? shots : 0;
         }
 
         private static bool ShouldSkipCapAutoAcquire(AI ai, ObjectBase target)
