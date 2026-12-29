@@ -28,7 +28,7 @@ namespace SPEAR.Ai.Patches
         private const float EscortDefaultAltFt = 22000f;
         private const float FeetToUnityY = 0.00453571f;
 
-        private struct SeadRuntimeData
+        internal struct SeadRuntimeData
         {
             public double LoiterStartTime;
             public double LoiterEndTime;
@@ -48,7 +48,7 @@ namespace SPEAR.Ai.Patches
         private static readonly AccessTools.FieldRef<Spawn, FlightDeckTask> RefSpawnFlightDeckTask =
             CreateFieldRef<Spawn, FlightDeckTask>("_flightDeckTask");
 
-        private static readonly Dictionary<int, SeadRuntimeData> _seadStates = new Dictionary<int, SeadRuntimeData>(16);
+        internal static readonly Dictionary<int, SeadRuntimeData> _seadStates = new Dictionary<int, SeadRuntimeData>(16);
         private static readonly Dictionary<int, int> _plannedEscortCounts = new Dictionary<int, int>(32);
         private static readonly Dictionary<int, double> _nextEscortUpdateTime = new Dictionary<int, double>(32);
         private static readonly HashSet<int> _escortStagingStrikes = new HashSet<int>();
@@ -191,6 +191,7 @@ namespace SPEAR.Ai.Patches
             }
 
             bool anyAlive = false;
+            bool anyCombatCapable = false;
             bool anyWithArms = false;
             bool allBingo = true;
             float maxArmNm = GetMaxArmRangeNm(strike, out _);
@@ -203,12 +204,16 @@ namespace SPEAR.Ai.Patches
 
                 anyAlive = true;
                 bool hasArms = CountRemainingArms(unit, out _) > 0;
+                bool hasJammer = HasOperableOffensiveJammer(unit);
                 if (hasArms)
                     anyWithArms = true;
 
                 bool isBingo = IsUnitLowFuelOrBingo(unit);
                 if (!isBingo)
                     allBingo = false;
+
+                if (!isBingo && (hasArms || hasJammer))
+                    anyCombatCapable = true;
             }
 
             if (!anyAlive)
@@ -222,21 +227,23 @@ namespace SPEAR.Ai.Patches
             double elapsed = now - state.LoiterStartTime;
             double maxLoiter = Math.Max(1.0, state.LoiterEndTime - state.LoiterStartTime);
 
-            // Evaluate Winchester / Bingo / Loiter timeout globally for the SEAD flight.
-            if (!anyWithArms || allBingo || elapsed >= maxLoiter)
+            // Evaluate Winchester (mixed Winchester+Bingo handled via anyCombatCapable), Bingo, or Loiter timeout.
+            if (!anyCombatCapable || elapsed >= maxLoiter)
             {
                 strike._retreating = true;
                 __instance.IsFinished = true;
                 _seadStates.Remove(strike._id);
                 if (AiPlugin.Log != null)
                 {
-                    string reason = !anyWithArms ? "Winchester" : (allBingo ? "Bingo" : "loiter window expired");
+                    string reason = elapsed >= maxLoiter
+                        ? "loiter window expired"
+                        : (allBingo ? "Bingo" : (!anyWithArms ? "Winchester" : "no combat-capable aircraft left"));
                     AiPlugin.Log.LogInfo($"[AI] SEAD strike {strike._id}: retreating ({reason}).");
                 }
                 return false;
             }
 
-            // Issue standoff ARM shots and WEZ-safe orbits per aircraft.
+            // Issue standoff ARM shots, transition dual-role EW+ARM aircraft to pure jamming after ARMs expend, and hold WEZ-safe orbits.
             for (int i = 0; i < strike._attackAircraft.Count; i++)
             {
                 ObjectBase unit = strike._attackAircraft[i];
@@ -253,7 +260,8 @@ namespace SPEAR.Ai.Patches
                 }
 
                 bool hasArms = CountRemainingArms(unit, out string bestArmAmmo, out float unitArmMaxNm) > 0;
-                if (!hasArms)
+                bool hasJammer = HasOperableOffensiveJammer(unit);
+                if (AiSupportAndStrikeMath.ShouldRetreatFromSeadWinchester(hasArms, hasJammer))
                 {
                     unit.setOrder(Order.Type.ReturnToBase, unit._homeBase, displayOrderText: false);
                     continue;
@@ -263,7 +271,7 @@ namespace SPEAR.Ai.Patches
                 bool hasEmitting = TryFindBestEmittingSamTarget(
                     strike,
                     unit,
-                    bestArmAmmo,
+                    hasArms ? bestArmAmmo : null,
                     out ObjectBase emitter,
                     out Vector3 emitterKnownPos,
                     out bool emitterIdentified,
@@ -295,7 +303,8 @@ namespace SPEAR.Ai.Patches
                     hasEmitting,
                     distNm,
                     estWezNm,
-                    unitArmMaxNm > 0f ? unitArmMaxNm : maxArmNm);
+                    unitArmMaxNm > 0f ? unitArmMaxNm : maxArmNm,
+                    hasJammer);
 
                 if (decision.Action == SeadAction.RetreatWinchester ||
                     decision.Action == SeadAction.RetreatBingo ||
@@ -305,11 +314,17 @@ namespace SPEAR.Ai.Patches
                     continue;
                 }
 
-                bool alreadyTasked = HasPendingArmTask(unit);
-                if (hasEmitting && !bearingOnly && decision.ShouldFireArm && !alreadyTasked &&
+                bool alreadyTasked = hasArms && HasPendingArmTask(unit);
+                if (hasArms && hasEmitting && !bearingOnly && decision.ShouldFireArm && !alreadyTasked &&
                     !string.IsNullOrEmpty(bestArmAmmo) && unit._weaponStatus != ObjectBase.WeaponStatus.Hold)
                 {
                     unit.AddEngageTask(new EngageTask(bestArmAmmo, emitter, unit, 1));
+                }
+
+                // Dual-role EW+ARM aircraft (EA-18G / EA-6B) shift to active standoff jamming after ARMs are expended.
+                if (!hasArms && hasJammer)
+                {
+                    ActivateOffensiveJamming(unit, hasEmitting && !bearingOnly ? emitter : null, strike._targetGeoPos);
                 }
 
                 // Position standoff waypoint along safe arc outside WEZ.
@@ -393,6 +408,19 @@ namespace SPEAR.Ai.Patches
             };
         }
 
+        // Keep dual-role EW+ARM aircraft (e.g. EA-18G Growler, EA-6B SEADAdvanced) on station
+        // when their ARMs are expended as long as operable offensive/universal jamming pods remain.
+        [HarmonyPatch(typeof(Aircraft), "WinchesterByLoadout")]
+        [HarmonyPostfix]
+        private static void WinchesterByLoadoutKeepActiveJammerPostfix(Aircraft __instance, ref bool __result)
+        {
+            if (!AiPlugin.IsActive || !__result || __instance == null || __instance.IsDestroyed)
+                return;
+
+            if (HasOperableOffensiveJammer(__instance))
+                __result = false;
+        }
+
         // -----------------------------------------------------------------
         // 2. Keep supporting SEAD staged ahead of its parent strike
         // -----------------------------------------------------------------
@@ -467,6 +495,9 @@ namespace SPEAR.Ai.Patches
 
             _plannedEscortCounts.Remove(strike._id);
             if (strike._participatingAirBases == null || strike._participatingAirBases.Count == 0)
+                return;
+            // Do not waste escort sorties when zero attack aircraft actually launched.
+            if (strike._attackAircraftToLaunch <= 0 && (strike._attackAircraft == null || strike._attackAircraft.Count == 0))
                 return;
 
             float heading = ComputeApproachHeadingDeg(strike);
@@ -792,12 +823,19 @@ namespace SPEAR.Ai.Patches
             if (vehicles == null)
                 return false;
 
+            Vector3 tgtPos = Utils.longLatToLocalV3(strike._targetGeoPos, Globals._currentCenterTile);
+            float maxSearchUnity = Mathf.Max(strike._airstrikeRadius, 120f * UnityPerNmi);
+            float maxSearchSq = maxSearchUnity * maxSearchUnity;
+
             foreach (KeyValuePair<ObjectBase, Vehicle> kv in vehicles)
             {
                 ObjectBase c = kv.Key;
                 Vehicle v = kv.Value;
-                if (c == null || c.IsDestroyed || v == null || !v.HasLiveTrack ||
+                if (c == null || c.IsDestroyed || v == null || (!v.HasLiveTrack && v.IsDormant.Value) || !v.KnownUnityPosition.HasValue ||
                     c._taskforce == null || strike._ownTaskforce.RelationshipTo(c._taskforce) != RelationsState.Hostile)
+                    continue;
+
+                if ((v.KnownUnityPosition.Value - tgtPos).sqrMagnitude > maxSearchSq)
                     continue;
 
                 if (c is LandUnit && (c.HasRole(ObjectBaseParameters.UnitRoles.SAM) || c.HasRole(ObjectBaseParameters.UnitRoles.Radar)))
@@ -830,12 +868,19 @@ namespace SPEAR.Ai.Patches
             if (vehicles == null)
                 return false;
 
+            Vector3 tgtPos = Utils.longLatToLocalV3(strike._targetGeoPos, Globals._currentCenterTile);
+            float maxSearchUnity = Mathf.Max(strike._airstrikeRadius, 180f * UnityPerNmi);
+            float maxSearchSq = maxSearchUnity * maxSearchUnity;
+
             foreach (KeyValuePair<ObjectBase, Vehicle> kv in vehicles)
             {
                 ObjectBase c = kv.Key;
                 Vehicle v = kv.Value;
-                if (c == null || c.IsDestroyed || v == null || !v.HasLiveTrack ||
+                if (c == null || c.IsDestroyed || v == null || (!v.HasLiveTrack && v.IsDormant.Value) || !v.KnownUnityPosition.HasValue ||
                     c._taskforce == null || strike._ownTaskforce.RelationshipTo(c._taskforce) != RelationsState.Hostile)
+                    continue;
+
+                if ((v.KnownUnityPosition.Value - tgtPos).sqrMagnitude > maxSearchSq)
                     continue;
 
                 if (c is Aircraft ||
@@ -848,6 +893,57 @@ namespace SPEAR.Ai.Patches
                 }
             }
             return false;
+        }
+
+        internal static bool HasOperableOffensiveJammer(ObjectBase unit)
+        {
+            var ecms = unit?._obp?._ecmSystems;
+            if (ecms == null)
+                return false;
+
+            for (int i = 0; i < ecms.Count; i++)
+            {
+                SensorSystemECM e = ecms[i];
+                if (e == null || e.IsDestroyed || e.Inoperable.Value || e._ecm?._ep == null)
+                    continue;
+                ECMParameters.ECMType t = e._ecm._ep._type;
+                if (t == ECMParameters.ECMType.Offensive || t == ECMParameters.ECMType.Universal)
+                    return true;
+            }
+            return false;
+        }
+
+        private static void ActivateOffensiveJamming(ObjectBase unit, ObjectBase emitter, GeoPosition targetGeo)
+        {
+            if (unit == null || unit._weaponStatus == ObjectBase.WeaponStatus.Hold)
+                return;
+
+            var ecms = unit._obp?._ecmSystems;
+            if (ecms != null)
+            {
+                for (int i = 0; i < ecms.Count; i++)
+                {
+                    SensorSystemECM e = ecms[i];
+                    if (e == null || e.IsDestroyed || e.Inoperable.Value || e._ecm?._ep == null)
+                        continue;
+                    ECMParameters.ECMType t = e._ecm._ep._type;
+                    if (t != ECMParameters.ECMType.Offensive && t != ECMParameters.ECMType.Universal)
+                        continue;
+
+                    if (!e.IsOn.Value)
+                        e.IsOn.Value = true;
+                    if (emitter != null && !emitter.IsDestroyed && e._associatedTarget == null && !e._geoPositionTargeted)
+                    {
+                        e._associatedTarget = emitter;
+                        e.Jams.Value = true;
+                    }
+                }
+            }
+
+            if (unit.CurrentOrder?.Value == null || unit.CurrentOrder.Value.OrderType != Order.Type.Jam)
+            {
+                unit.setOrder(Order.Type.Jam, targetGeo, displayOrderText: false);
+            }
         }
 
         private static bool HasAvailableLoadoutOnBases(AirStrike strike, string loadoutName)

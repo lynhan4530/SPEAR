@@ -2660,9 +2660,27 @@ static void CheckAiSupportAndStrikeMath()
     Expect(!AiSupportAndStrikeMath.IsActivelyEmittingSamOrFcr(true, false, false, false, false),
         "Non-SAM, non-FCR radar must not trigger SAM SEAD targeting.");
 
-    // 2. SEAD standoff, loiter window, Winchester & Bingo
+    // 2. SEAD standoff, loiter window, Winchester & Bingo (including dual-role EW+ARM Growler/Prowler)
+    Expect(AiSupportAndStrikeMath.ShouldRetreatFromSeadWinchester(false, false) &&
+           !AiSupportAndStrikeMath.ShouldRetreatFromSeadWinchester(true, false) &&
+           !AiSupportAndStrikeMath.ShouldRetreatFromSeadWinchester(false, true) &&
+           !AiSupportAndStrikeMath.ShouldRetreatFromSeadWinchester(true, true),
+        "Dual-role EW+ARM aircraft must not Winchester while operable offensive jamming pod remains.");
+
     var dWin = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, hasArmsRemaining: false, isBingoOrLowFuel: false, hasEmittingTarget: true, 40f, 28f, 60f);
-    Expect(dWin.Action == SeadAction.RetreatWinchester && !dWin.ShouldFireArm, "0 ARMs must trigger RetreatWinchester.");
+    Expect(dWin.Action == SeadAction.RetreatWinchester && !dWin.ShouldFireArm, "0 ARMs without jammer must trigger RetreatWinchester.");
+
+    var dGrowlerHold = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, hasArmsRemaining: false, isBingoOrLowFuel: false, hasEmittingTarget: true, 45f, 28f, 60f, hasOperableOffensiveJammer: true);
+    Expect(dGrowlerHold.Action == SeadAction.LoiterHold && !dGrowlerHold.ShouldFireArm && dGrowlerHold.DesiredStandoffNm >= 32f,
+        $"Dual-role EW+ARM with 0 ARMs and live jammer must stay on EW standoff orbit: action={dGrowlerHold.Action}, standoff={dGrowlerHold.DesiredStandoffNm}");
+
+    var dGrowlerWez = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, hasArmsRemaining: false, isBingoOrLowFuel: false, hasEmittingTarget: true, 18f, 28f, 60f, hasOperableOffensiveJammer: true);
+    Expect(dGrowlerWez.Action == SeadAction.PullBackOutsideWez && !dGrowlerWez.ShouldFireArm && dGrowlerWez.DesiredStandoffNm >= 32f,
+        "Dual-role EW+ARM inside WEZ with 0 ARMs must pull back to safe EW standoff.");
+
+    var dGrowlerBingo = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, hasArmsRemaining: false, isBingoOrLowFuel: true, hasEmittingTarget: true, 45f, 28f, 60f, hasOperableOffensiveJammer: true);
+    Expect(dGrowlerBingo.Action == SeadAction.RetreatBingo && !dGrowlerBingo.ShouldFireArm,
+        "Dual-role EW+ARM must still retreat on Bingo fuel even with operable jammer.");
 
     var dBingo = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, hasArmsRemaining: true, isBingoOrLowFuel: true, hasEmittingTarget: true, 40f, 28f, 60f);
     Expect(dBingo.Action == SeadAction.RetreatBingo && !dBingo.ShouldFireArm, "Bingo fuel must trigger RetreatBingo.");

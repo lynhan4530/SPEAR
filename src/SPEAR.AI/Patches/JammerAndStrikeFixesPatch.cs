@@ -59,6 +59,12 @@ namespace SPEAR.Ai.Patches
         private static readonly MethodInfo HelperEvalTmaNm =
             AccessTools.Method(typeof(JammerAndStrikeFixesPatch), nameof(EvaluateTmaUncertaintyNm));
 
+        internal static bool FogOfWarAssigningMatched;
+        internal static bool FogOfWarBombingMatched;
+        internal static bool FogOfWarMissileMatched;
+        internal static bool MissileTmaFormulaMatched;
+        internal static int BombingDuplicateRemovedCount;
+
         private static readonly List<ObjectBase> _scratchPlottedObjects = new List<ObjectBase>(64);
 
         private static AccessTools.FieldRef<T, TField> CreateFieldRef<T, TField>(string name)
@@ -181,21 +187,21 @@ namespace SPEAR.Ai.Patches
         [HarmonyTranspiler]
         private static IEnumerable<CodeInstruction> AssigningAircraftFogOfWarTranspiler(IEnumerable<CodeInstruction> instructions)
         {
-            return ReplaceAllObjectsScan(instructions, FieldPrepAirStrike, "AssigningAircraft.onEnter");
+            return ReplaceAllObjectsScanList(instructions, FieldPrepAirStrike, "AssigningAircraft.onEnter", out FogOfWarAssigningMatched);
         }
 
         [HarmonyPatch(typeof(BombingRun), nameof(BombingRun.onUpdate))]
         [HarmonyTranspiler]
         private static IEnumerable<CodeInstruction> BombingRunFogOfWarTranspiler(IEnumerable<CodeInstruction> instructions)
         {
-            return ReplaceAllObjectsScan(instructions, FieldBombAirStrike, "BombingRun.onUpdate");
+            return ReplaceAllObjectsScanList(instructions, FieldBombAirStrike, "BombingRun.onUpdate", out FogOfWarBombingMatched);
         }
 
         [HarmonyPatch(typeof(MissileAttack), nameof(MissileAttack.onUpdate))]
         [HarmonyTranspiler]
         private static IEnumerable<CodeInstruction> MissileAttackTranspiler(IEnumerable<CodeInstruction> instructions)
         {
-            var list = ReplaceAllObjectsScanList(instructions, FieldMissileAirStrike, "MissileAttack.onUpdate");
+            var list = ReplaceAllObjectsScanList(instructions, FieldMissileAirStrike, "MissileAttack.onUpdate", out FogOfWarMissileMatched);
 
             // Fix MissileAttack's raw MajorStdDev * 0.0005399568f > 20f check to match BombingRun.cs (4-sigma * sqrt(KField)).
             bool patchedTma = false;
@@ -215,30 +221,24 @@ namespace SPEAR.Ai.Patches
                 }
             }
 
+            MissileTmaFormulaMatched = patchedTma;
             if (!patchedTma && AiPlugin.Log != null)
                 AiPlugin.Log.LogWarning("[AI] MissileAttack.onUpdate transpiler: MajorStdDev pattern not matched; leaving vanilla check intact.");
 
             return list;
         }
 
-        private static IEnumerable<CodeInstruction> ReplaceAllObjectsScan(
-            IEnumerable<CodeInstruction> instructions,
-            FieldInfo strikeField,
-            string label)
-        {
-            return ReplaceAllObjectsScanList(instructions, strikeField, label);
-        }
-
         private static List<CodeInstruction> ReplaceAllObjectsScanList(
             IEnumerable<CodeInstruction> instructions,
             FieldInfo strikeField,
-            string label)
+            string label,
+            out bool replaced)
         {
             var list = new List<CodeInstruction>(instructions);
+            replaced = false;
             if (FieldAllObjects == null || strikeField == null || HelperGetPlottedObjects == null)
                 return list;
 
-            bool replaced = false;
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 if (list[i].opcode == OpCodes.Ldfld && Equals(list[i].operand, FieldAllObjects))
@@ -278,7 +278,7 @@ namespace SPEAR.Ai.Patches
             {
                 ObjectBase obj = kv.Key;
                 Vehicle v = kv.Value;
-                if (obj == null || obj.IsDestroyed || v == null || !v.HasLiveTrack)
+                if (obj == null || obj.IsDestroyed || v == null || (!v.HasLiveTrack && v.IsDormant.Value))
                     continue;
                 _scratchPlottedObjects.Add(obj);
             }
@@ -339,6 +339,7 @@ namespace SPEAR.Ai.Patches
                 }
             }
 
+            BombingDuplicateRemovedCount = removedCount;
             if (removedCount < 2 && AiPlugin.Log != null)
                 AiPlugin.Log.LogWarning($"[AI] BombingRun.BeginAttack transpiler: expected 2 duplicate AutoAttackByClick removals, removed {removedCount}.");
 

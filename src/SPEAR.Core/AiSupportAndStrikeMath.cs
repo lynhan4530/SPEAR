@@ -81,8 +81,21 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// Dual-role EW+ARM aircraft (e.g. EA-18G Growler, EA-6B SEADAdvanced) remain mission-capable
+        /// after expending ARMs as long as an operable offensive/universal jamming pod remains.
+        /// Pure SEAD aircraft without offensive jamming pods Winchester immediately at 0 ARMs.
+        /// </summary>
+        public static bool ShouldRetreatFromSeadWinchester(
+            bool hasArmsRemaining,
+            bool hasOperableOffensiveJammer)
+        {
+            return !hasArmsRemaining && !hasOperableOffensiveJammer;
+        }
+
+        /// <summary>
         /// Computes honest standoff SEAD action and bounded desired standoff range.
-        /// Capped by Winchester (0 ARMs), Bingo/low fuel, and bounded loiter duration.
+        /// Capped by Winchester (0 ARMs and no operable offensive jammer), Bingo/low fuel,
+        /// and bounded loiter duration.
         /// </summary>
         public static SeadLoiterDecision ComputeSeadLoiterDecision(
             double elapsedLoiterSec,
@@ -92,9 +105,10 @@ namespace SPEAR.Core
             bool hasEmittingTarget,
             float distToEmitterNm,
             float estSamWezNm,
-            float armMaxRangeNm)
+            float armMaxRangeNm,
+            bool hasOperableOffensiveJammer = false)
         {
-            if (!hasArmsRemaining)
+            if (ShouldRetreatFromSeadWinchester(hasArmsRemaining, hasOperableOffensiveJammer))
                 return new SeadLoiterDecision(SeadAction.RetreatWinchester, 0f, false);
 
             if (isBingoOrLowFuel)
@@ -115,6 +129,16 @@ namespace SPEAR.Core
                 : AiSignatureAndDefenseMath.DefaultShipWezFallbackNm;
             float safeFloorNm = MathF.Max(safeWez + DefaultSeadStandoffBufferNm, MinSeadStandoffNm);
             float safeArmMax = (float.IsFinite(armMaxRangeNm) && armMaxRangeNm > 0f) ? armMaxRangeNm : 0f;
+
+            // Out of ARMs but retaining operable offensive jammer (Growler/Prowler): hold safe standoff EW orbit.
+            if (!hasArmsRemaining && hasOperableOffensiveJammer)
+            {
+                float ewStandoff = safeFloorNm + 6.0f;
+                float safeDistEw = (float.IsFinite(distToEmitterNm) && distToEmitterNm >= 0f) ? distToEmitterNm : ewStandoff;
+                if (hasEmittingTarget && safeDistEw < safeFloorNm - DefaultSeadWezPullbackHysteresisNm)
+                    return new SeadLoiterDecision(SeadAction.PullBackOutsideWez, ewStandoff, false);
+                return new SeadLoiterDecision(SeadAction.LoiterHold, ewStandoff, false);
+            }
 
             float desiredStandoffNm;
             if (safeArmMax >= safeFloorNm)

@@ -70,6 +70,15 @@ namespace SPEAR.QA
                 case "test_assign_buddy":
                     result = AiProbe.RunTestAssignBuddy(JsonConvert.DeserializeObject<OpticalGateQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new OpticalGateQueryPayload());
                     break;
+                case "set_aircraft_fuel":
+                    result = AiProbe.RunSetAircraftFuel(JsonConvert.DeserializeObject<SetAircraftFuelPayload>(json, ProbeHelpers.JsonSettings) ?? new SetAircraftFuelPayload());
+                    break;
+                case "expend_aircraft_arms":
+                    result = AiProbe.RunExpendAircraftArms(JsonConvert.DeserializeObject<ExpendArmsPayload>(json, ProbeHelpers.JsonSettings) ?? new ExpendArmsPayload());
+                    break;
+                case "probe_strike_fixes":
+                    result = AiProbe.RunProbeStrikeFixes();
+                    break;
                 default:
                     return false;
             }

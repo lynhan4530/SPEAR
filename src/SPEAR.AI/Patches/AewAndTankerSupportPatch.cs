@@ -209,6 +209,9 @@ namespace SPEAR.Ai.Patches
 
             if (__instance.ActiveRefuelTask != null || __instance.Ap == null || __instance._taskforce == null)
                 return;
+            // Never pull an active tanker serving receivers away to daisy-chain refuel another tanker.
+            if (__instance.IsTankerRefueling || __instance.TankerHasInbound)
+                return;
 
             if (_lastPreBingoOrderTime.TryGetValue(uid, out double lastOrder) && (now - lastOrder) < PreBingoOrderCooldownSec)
                 return;

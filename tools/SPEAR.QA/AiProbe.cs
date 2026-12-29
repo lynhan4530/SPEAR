@@ -66,6 +66,24 @@ namespace SPEAR.QA
         public string TargetUnitName { get; set; }
         public string StrikeType { get; set; } = "Bomb";
         public string[] ForceLoadouts { get; set; }
+        public float? AirstrikeRadiusNm { get; set; }
+        public int? MaxVehicles { get; set; }
+        public bool? SkipReadyUp { get; set; }
+        public bool? AllowPartial { get; set; }
+    }
+
+    internal sealed class SetAircraftFuelPayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public float? FuelFraction { get; set; }
+        public float? FuelKg { get; set; }
+    }
+
+    internal sealed class ExpendArmsPayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
     }
 
     internal static class AiProbe
@@ -184,6 +202,7 @@ namespace SPEAR.QA
             object heloEvasion = BuildHeloEvasionTelemetry(game, unit);
             object defenseCacheCounts = BuildDefenseCacheCounts(game);
             object laserAndStrike = BuildLaserAndStrikeTelemetry(game, unit);
+            object strikeSupport = BuildStrikeSupportTelemetry(game, unit);
 
             return new
             {
@@ -222,7 +241,8 @@ namespace SPEAR.QA
                 shipChaffTurn,
                 heloEvasion,
                 defenseCacheCounts,
-                laserAndStrike
+                laserAndStrike,
+                strikeSupport
             };
         }
 
@@ -880,13 +900,20 @@ namespace SPEAR.QA
             Type ew = game.GetType("SPEAR.Ai.Patches.EwStandoffAndAntiArmPatch", false);
             Type wx = game.GetType("SPEAR.Ai.Patches.WeatherStrikePatch", false);
             Type buddy = game.GetType("SPEAR.Ai.Patches.LaserGuardAndBuddyPatch", false);
+            Type sead = game.GetType("SPEAR.Ai.Patches.SeadAndEscortPatch", false);
+            Type tanker = game.GetType("SPEAR.Ai.Patches.AewAndTankerSupportPatch", false);
             return new
             {
                 signatureLastCheck = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(sig, "_lastCheckTime")),
                 ewLastShift = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_lastStandoffShiftTime")),
                 weatherAmmoFactsCache = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(wx, "_ammoFactsCache")),
                 buddyAssignments = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(buddy, "_buddyAssignments")),
-                buddyLastSearch = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(buddy, "_lastBuddySearchTime"))
+                buddyLastSearch = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(buddy, "_lastBuddySearchTime")),
+                seadStates = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(sead, "_seadStates")),
+                plannedEscorts = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(sead, "_plannedEscortCounts")),
+                escortStaging = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(sead, "_escortStagingStrikes")),
+                preBingoCheckCache = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(tanker, "_lastPreBingoCheckTime")),
+                preBingoOrderCache = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(tanker, "_lastPreBingoOrderTime"))
             };
         }
 
@@ -996,20 +1023,54 @@ namespace SPEAR.QA
             }
 
             var strikes = new List<object>();
+            Type seadType = game.GetType("SPEAR.Ai.Patches.SeadAndEscortPatch", false);
+            IDictionary seadDict = ProbeHelpers.GetStaticMember(seadType, "_seadStates") as IDictionary;
             if (unit._taskforce?._airStrikes != null)
             {
                 for (int i = 0; i < unit._taskforce._airStrikes.Count; i++)
                 {
                     AirStrike s = unit._taskforce._airStrikes[i];
                     if (s == null) continue;
+                    var currentTargetIds = new List<int>();
+                    if (s._currentTargets != null)
+                    {
+                        for (int t = 0; t < s._currentTargets.Count; t++)
+                        {
+                            if (s._currentTargets[t] != null)
+                                currentTargetIds.Add(s._currentTargets[t].UniqueID);
+                        }
+                    }
+                    object seadState = null;
+                    if (seadDict != null && seadDict.Contains(s._id))
+                    {
+                        object sd = seadDict[s._id];
+                        if (sd != null)
+                        {
+                            seadState = new
+                            {
+                                loiterStartTime = Convert.ToDouble(ProbeHelpers.GetMember(sd, "LoiterStartTime") ?? 0.0),
+                                loiterEndTime = Convert.ToDouble(ProbeHelpers.GetMember(sd, "LoiterEndTime") ?? 0.0),
+                                approachHeadingDeg = ProbeHelpers.GetFloat(sd, "ApproachHeadingDeg")
+                            };
+                        }
+                    }
                     strikes.Add(new
                     {
                         id = s._id,
                         type = s._type.ToString(),
                         isFinished = s._isFinished,
+                        retreating = s._retreating,
+                        isSupporting = s._isSupportingAirstrike,
+                        supportingCount = s._supportingAirstrikes?.Count ?? 0,
+                        airstrikeRadiusNm = s._airstrikeRadius / UnityPerNmi,
+                        currentTargetIds,
                         chosenLoadout = s._airstrikeChosenLoadout ?? string.Empty,
                         loadoutsPool = s._airstrikeLoadoutsPool != null ? new List<string>(s._airstrikeLoadoutsPool) : new List<string>(),
                         attackAircraftCount = s._attackAircraft?.Count ?? 0,
+                        attackAircraftToLaunch = s._attackAircraftToLaunch,
+                        escortFightersCount = s._escortFighters?.Count ?? 0,
+                        escortFightersToLaunch = s._escortFightersToLaunch,
+                        seadState,
                         state = s.StateMachine?.CurrentState?.GetType().Name ?? string.Empty
                     });
                 }
@@ -1239,6 +1300,15 @@ namespace SPEAR.QA
                 }
             }
 
+            if (req?.AirstrikeRadiusNm.HasValue == true)
+                strike._airstrikeRadius = req.AirstrikeRadiusNm.Value * 27.559496f;
+            if (req?.MaxVehicles.HasValue == true)
+                strike._maxVehicles = req.MaxVehicles.Value;
+            if (req?.SkipReadyUp.HasValue == true)
+                strike._skipReadyUp = req.SkipReadyUp.Value;
+            if (req?.AllowPartial.HasValue == true)
+                strike._allowPartial = req.AllowPartial.Value;
+
             strike.init();
             airbase._taskforce?._airStrikes?.Add(strike);
             return new
@@ -1275,6 +1345,211 @@ namespace SPEAR.QA
                 buddyUnitName = pod?._baseObject?.DisplayNameShort,
                 podName = pod?._systemName,
                 totalBuddyAssignments = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(buddyType, "_buddyAssignments"))
+            };
+        }
+
+        private static object BuildStrikeSupportTelemetry(Assembly game, ObjectBase unit)
+        {
+            const float UnityPerNmi = 27.559496f;
+            Type fixesType = game.GetType("SPEAR.Ai.Patches.JammerAndStrikeFixesPatch", false);
+            object transpilerHealth = new
+            {
+                fogOfWarAssigningMatched = ProbeHelpers.GetStaticBool(fixesType, "FogOfWarAssigningMatched"),
+                fogOfWarBombingMatched = ProbeHelpers.GetStaticBool(fixesType, "FogOfWarBombingMatched"),
+                fogOfWarMissileMatched = ProbeHelpers.GetStaticBool(fixesType, "FogOfWarMissileMatched"),
+                missileTmaFormulaMatched = ProbeHelpers.GetStaticBool(fixesType, "MissileTmaFormulaMatched"),
+                bombingDuplicateRemovedCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(fixesType, "BombingDuplicateRemovedCount") ?? 0)
+            };
+
+            Type seadType = game.GetType("SPEAR.Ai.Patches.SeadAndEscortPatch", false);
+            bool hasOperableOffensiveJammer = false;
+            MethodInfo hasJamMi = ProbeHelpers.FindStaticMethod(seadType, "HasOperableOffensiveJammer", 1);
+            if (hasJamMi != null)
+            {
+                try { hasOperableOffensiveJammer = hasJamMi.Invoke(null, new object[] { unit }) is bool hj && hj; } catch { }
+            }
+
+            object fuel = null;
+            if (unit is Aircraft ac && ac.Ap != null)
+            {
+                bool canTank = ac._obp?._aerialRefuelingEquipment != null && ac._obp._aerialRefuelingEquipment.CanTanker;
+                bool canReceive = ac._obp?._aerialRefuelingEquipment != null && ac._obp._aerialRefuelingEquipment.CanReceive;
+                fuel = new
+                {
+                    currentFuelKg = ac.Ap._currentFuelMass,
+                    maxFuelKg = ac.Ap._maxFuel,
+                    reserveFuelKg = ac.ReserveFuelKg,
+                    usableFuelKg = ac.UsableFuelKg,
+                    fuelFraction = ac.Ap._maxFuel > 0f ? ac.Ap._currentFuelMass / ac.Ap._maxFuel : 0f,
+                    canTank,
+                    canReceive,
+                    isTankerRefueling = ac.IsTankerRefueling,
+                    tankerHasInbound = ac.TankerHasInbound,
+                    hasActiveRefuelTask = ProbeHelpers.GetMember(ac, "ActiveRefuelTask") != null,
+                    orderType = ac.CurrentOrder?.Value?.OrderType.ToString() ?? string.Empty,
+                    orderTargetId = ac.CurrentOrder?.Value?.TargetUnit?.UniqueID
+                };
+            }
+
+            object flightDeckSupport = null;
+            if (unit._obp?._flightDeck != null)
+            {
+                FlightDeck fd = unit._obp._flightDeck;
+                var aewStations = new List<object>();
+                if (unit.Formation?.Stations != null)
+                {
+                    for (int i = 0; i < unit.Formation.Stations.Count; i++)
+                    {
+                        Station st = unit.Formation.Stations[i];
+                        if (st == null || st.Role != StationRole.AEW) continue;
+                        UnityEngine.Vector3 lp = st.StationPosition;
+                        float rngNm = UnityEngine.Mathf.Sqrt(lp.x * lp.x + lp.z * lp.z) / UnityPerNmi;
+                        float brgDeg = (UnityEngine.Mathf.Atan2(lp.x, lp.z) * UnityEngine.Mathf.Rad2Deg + 360f) % 360f;
+                        aewStations.Add(new
+                        {
+                            unitId = st.UnitObject?.UniqueID,
+                            unitName = st.UnitObject?.DisplayNameShort ?? string.Empty,
+                            stationRangeNm = rngNm,
+                            stationBearingDeg = brgDeg
+                        });
+                    }
+                }
+                int airborneTankers = 0;
+                if (unit._taskforce?._taskforceAircraft != null)
+                {
+                    for (int i = 0; i < unit._taskforce._taskforceAircraft.Count; i++)
+                    {
+                        if (unit._taskforce._taskforceAircraft[i] is Aircraft ta && !ta.IsDestroyed && ta._isInFlight &&
+                            ta._obp?._aerialRefuelingEquipment != null && ta._obp._aerialRefuelingEquipment.CanTanker &&
+                            SupplySystem.FindAerialRefuelSystem(ta) != null)
+                        {
+                            airborneTankers++;
+                        }
+                    }
+                }
+                flightDeckSupport = new
+                {
+                    threatBearing = fd._threatBearing,
+                    currentCapRadiusNm = fd._currentCAPRadius / UnityPerNmi,
+                    aewStations,
+                    airborneTankers,
+                    flightDeckTaskCount = fd.FlightDeckTasks?.Count ?? 0
+                };
+            }
+
+            return new
+            {
+                transpilerHealth,
+                hasOperableOffensiveJammer,
+                fuel,
+                flightDeckSupport
+            };
+        }
+
+        internal static object RunSetAircraftFuel(SetAircraftFuelPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "set_aircraft_fuel");
+            if (!(unit is Aircraft ac) || ac.Ap == null)
+                throw new InvalidOperationException($"Unit '{unit.DisplayNameFull}' is not an aircraft.");
+
+            float targetKg = ac.Ap._currentFuelMass;
+            if (req?.FuelKg.HasValue == true)
+                targetKg = req.FuelKg.Value;
+            else if (req?.FuelFraction.HasValue == true)
+                targetKg = ac.Ap._maxFuel * UnityEngine.Mathf.Clamp01(req.FuelFraction.Value);
+
+            ac.SetFuelMass(targetKg);
+            return new
+            {
+                unitId = ac.UniqueID,
+                unitName = ac.DisplayNameShort ?? string.Empty,
+                currentFuelKg = ac.Ap._currentFuelMass,
+                maxFuelKg = ac.Ap._maxFuel,
+                reserveFuelKg = ac.ReserveFuelKg,
+                usableFuelKg = ac.UsableFuelKg
+            };
+        }
+
+        internal static object RunExpendAircraftArms(ExpendArmsPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "expend_aircraft_arms");
+            int removed = 0;
+            var keys = new List<string>();
+            if (unit.AmmunitionAmountDictionary != null)
+            {
+                foreach (KeyValuePair<string, int> kv in unit.AmmunitionAmountDictionary)
+                {
+                    if (kv.Value <= 0) continue;
+                    AmmunitionParameters ap = unit.getAmmunitionByName(kv.Key)?._ap;
+                    if (ap == null || ap._type != Ammunition.Type.Missile) continue;
+                    bool isArm = ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
+                                 ap._landAttackGuidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
+                                 ap._vesselAttackGuidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming;
+                    if (isArm)
+                    {
+                        keys.Add(kv.Key);
+                        removed += kv.Value;
+                    }
+                }
+                for (int i = 0; i < keys.Count; i++)
+                    unit.AmmunitionAmountDictionary[keys[i]] = 0;
+            }
+            if (unit._obp?._hardpointWeapons != null)
+            {
+                for (int i = 0; i < unit._obp._hardpointWeapons.Count; i++)
+                {
+                    WeaponSystemHardpoint hp = unit._obp._hardpointWeapons[i];
+                    AmmunitionParameters ap = hp?._ammunitionOnWeapon?._ap;
+                    if (ap == null || ap._type != Ammunition.Type.Missile) continue;
+                    bool isArm = ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
+                                 ap._landAttackGuidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
+                                 ap._vesselAttackGuidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming;
+                    if (isArm)
+                        hp._isEmpty = true;
+                }
+            }
+            unit._currentLoadoutCapabilities._hasARM = false;
+            return new
+            {
+                unitId = unit.UniqueID,
+                unitName = unit.DisplayNameShort ?? string.Empty,
+                armsRemoved = removed,
+                currentCanStrike = unit._currentLoadoutCapabilities.CanStrike,
+                currentHasJammer = unit._currentLoadoutCapabilities._hasJammer
+            };
+        }
+
+        internal static object RunProbeStrikeFixes()
+        {
+            Assembly game = ProbeHelpers.FindSpearGameAssembly();
+            Type fixesType = game?.GetType("SPEAR.Ai.Patches.JammerAndStrikeFixesPatch", false);
+
+            // Verify GetClosestIntersectionDistance far from world origin (500, 0, 500) heading North (0 deg)
+            // toward threat circle centered at (500, 0, 600) with radius 20 => nearest relative hit = 80.
+            var own = new UnityEngine.Vector3(500f, 0f, 500f);
+            var threat = new UnityEngine.Vector3(500f, 0f, 600f);
+            float utilsDist = Utils.GetClosestIntersectionDistance(own, 0f, threat, 20f);
+
+            float aiDist = float.NaN;
+            ObjectBase anyUnit = null;
+            if (Singleton<ObjectsManager>.Instance?._listOfAllObjects != null &&
+                Singleton<ObjectsManager>.Instance._listOfAllObjects.Count > 0)
+            {
+                anyUnit = Singleton<ObjectsManager>.Instance._listOfAllObjects[0];
+                if (anyUnit?._ai != null)
+                    aiDist = anyUnit._ai.GetClosestIntersectionDistance(own, 0f, threat, 20f);
+            }
+
+            return new
+            {
+                expectedIntersectionDist = 80f,
+                utilsIntersectionDist = utilsDist,
+                aiIntersectionDist = aiDist,
+                fogOfWarAssigningMatched = ProbeHelpers.GetStaticBool(fixesType, "FogOfWarAssigningMatched"),
+                fogOfWarBombingMatched = ProbeHelpers.GetStaticBool(fixesType, "FogOfWarBombingMatched"),
+                fogOfWarMissileMatched = ProbeHelpers.GetStaticBool(fixesType, "FogOfWarMissileMatched"),
+                missileTmaFormulaMatched = ProbeHelpers.GetStaticBool(fixesType, "MissileTmaFormulaMatched"),
+                bombingDuplicateRemovedCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(fixesType, "BombingDuplicateRemovedCount") ?? 0)
             };
         }
 
