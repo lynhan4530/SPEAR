@@ -46,6 +46,9 @@ namespace SPEAR.QA
                 case "authorize_semi_auto":
                     result = AiProbe.RunAuthorizeSemiAuto(JsonConvert.DeserializeObject<AuthorizeSemiAutoPayload>(json, ProbeHelpers.JsonSettings) ?? new AuthorizeSemiAutoPayload());
                     break;
+                case "set_speed_lock":
+                    result = AiProbe.RunSetSpeedLock(JsonConvert.DeserializeObject<SetSpeedLockPayload>(json, ProbeHelpers.JsonSettings) ?? new SetSpeedLockPayload());
+                    break;
                 default:
                     return false;
             }

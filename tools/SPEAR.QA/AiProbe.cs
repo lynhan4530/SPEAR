@@ -14,9 +14,17 @@ namespace SPEAR.QA
         public bool All { get; set; }
     }
 
+    internal sealed class SetSpeedLockPayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public bool AllowCombatSpeedControl { get; set; }
+    }
+
     internal static class AiProbe
     {
         private const double HandoverDurationSec = 6.0;
+        private const float UnityToFeet = 67.200066f * 3.28084f;
 
         internal static object RunReport(UnitQueryPayload req)
         {
@@ -117,6 +125,10 @@ namespace SPEAR.QA
             List<string> pendingTargets = new List<string>();
             ReadPendingSemiAuto(game, unit.UniqueID, pendingTargets);
 
+            // Evasion tactic, IR thermal, speed-lock, SpeedRequest & CM telemetry
+            object evasion = BuildEvasionTelemetry(game, unit);
+            object evasionStateCounts = BuildEvasionStateCounts(game);
+
             return new
             {
                 unitId = unit.UniqueID,
@@ -145,7 +157,30 @@ namespace SPEAR.QA
                 aawcHandoverRemainingSec = handoverRemainingSec,
                 assignedAawcTargets = assignedTargets,
                 pendingSemiAutoCount = pendingTargets.Count,
-                pendingSemiAutoTargets = pendingTargets
+                pendingSemiAutoTargets = pendingTargets,
+                evasion,
+                evasionStateCounts
+            };
+        }
+
+        internal static object RunSetSpeedLock(SetSpeedLockPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "set_speed_lock");
+            bool allow = req != null && req.AllowCombatSpeedControl;
+            FieldInfo fi = typeof(ObjectBase).GetField("_speedSetByPlayer", ProbeHelpers.AnyFlags);
+            if (fi != null)
+                fi.SetValue(unit, !allow);
+            SpeedRequest sr = unit.Speed != null ? unit.Speed.Request : default;
+            return new
+            {
+                unitId = unit.UniqueID,
+                unitName = unit.DisplayNameFull ?? unit.DisplayNameShort ?? string.Empty,
+                allowCombatSpeedControl = unit.AllowCombatSpeedControl,
+                speedSetByPlayer = fi != null && fi.GetValue(unit) is bool b && b,
+                telegraph = unit is Aircraft ac ? ac._telegraph : unit.getTelegraph(),
+                speedRequestKind = sr.Kind.ToString(),
+                speedRequestValue = sr.Value,
+                speedRequestStep = sr.Step
             };
         }
 
@@ -382,6 +417,200 @@ namespace SPEAR.QA
                 int tId = ProbeHelpers.GetInt(val, "TargetId");
                 pendingTargets.Add($"{tName}#{tId} ({ammo})");
             }
+        }
+
+        private static object BuildEvasionTelemetry(Assembly game, ObjectBase unit)
+        {
+            Aircraft ac = unit as Aircraft;
+            SpeedRequest sr = unit.Speed != null ? unit.Speed.Request : default;
+
+            int? maxDryStep = null;
+            bool? hasAfterburner = null;
+            if (ac != null && ac.Ap != null)
+            {
+                try { maxDryStep = FuelPlanning.MaxDryStep(ac.Ap); } catch { }
+                hasAfterburner = ac.Ap._hasAfterburner;
+            }
+
+            float? thrustPercent = null;
+            if (ac != null && ac.Motioncontroller != null)
+            {
+                thrustPercent = ac.Motioncontroller.ThrustPercent;
+            }
+
+            // SPEAR.IR thermal inertia snapshot (safe when SPEAR.IR is disabled or absent).
+            float? irSmoothedDry = null;
+            float? irAbPlume = null;
+            float? irNozzleHeat = null;
+            Type thermalType = game.GetType("DynamicIrMod.Thermal.TargetThermalEngine", false);
+            IDictionary thermalStates = ProbeHelpers.GetStaticMember(thermalType, "_aircraftStates") as IDictionary;
+            if (thermalStates != null && thermalStates.Contains(unit.UniqueID))
+            {
+                object ts = thermalStates[unit.UniqueID];
+                if (ts != null)
+                {
+                    irSmoothedDry = ProbeHelpers.GetFloat(ts, "SmoothedDry");
+                    irAbPlume = ProbeHelpers.GetFloat(ts, "AbPlume");
+                    irNozzleHeat = ProbeHelpers.GetFloat(ts, "NozzleHeat");
+                }
+            }
+
+            // AiRuntimeState evasion tactic + speed snapshot + coast timestamps.
+            Type rt = game.GetType("SPEAR.Ai.AiRuntimeState", false);
+            object tacticObj = null;
+            IDictionary tactics = ProbeHelpers.GetStaticMember(rt, "_evasionTactics") as IDictionary;
+            if (tactics != null && tactics.Contains(unit.UniqueID))
+            {
+                object t = tactics[unit.UniqueID];
+                if (t != null)
+                {
+                    object feas = ProbeHelpers.GetMember(t, "LastFeasibility");
+                    object feasOut = feas != null ? new
+                    {
+                        isNotchCapable = ProbeHelpers.GetBool(feas, "IsNotchCapable"),
+                        hasClutterNow = ProbeHelpers.GetBool(feas, "HasClutterNow"),
+                        canDiveIntoClutter = ProbeHelpers.GetBool(feas, "CanDiveIntoClutter"),
+                        recommendedAltMeters = ProbeHelpers.GetFloat(feas, "RecommendedAltMeters"),
+                        notchHalfWidthKt = ProbeHelpers.GetFloat(feas, "NotchHalfWidthKt"),
+                        currentNotchDepth01 = ProbeHelpers.GetFloat(feas, "CurrentNotchDepth01")
+                    } : null;
+
+                    tacticObj = new
+                    {
+                        mode = ProbeHelpers.GetString(t, "Mode"),
+                        threatKind = ProbeHelpers.GetString(t, "ThreatKind"),
+                        beamSign = ProbeHelpers.GetFloat(t, "BeamSign"),
+                        missileId = ProbeHelpers.GetInt(t, "MissileId"),
+                        notchCmFiredForMissileId = ProbeHelpers.GetInt(t, "NotchCmFiredForMissileId"),
+                        endgameCmFiredForMissileId = ProbeHelpers.GetInt(t, "EndgameCmFiredForMissileId"),
+                        safeFloorMeters = ProbeHelpers.GetFloat(t, "SafeFloorMeters"),
+                        commandedAltMeters = ProbeHelpers.GetFloat(t, "CommandedAltMeters"),
+                        safeCornerFloorKnots = ProbeHelpers.GetFloat(t, "SafeCornerFloorKnots"),
+                        overrodeTelegraph = ProbeHelpers.GetBool(t, "OverrodeTelegraph"),
+                        lastEvalTime = Convert.ToDouble(ProbeHelpers.GetMember(t, "LastEvalTime") ?? -1000.0),
+                        lastModeChangeTime = Convert.ToDouble(ProbeHelpers.GetMember(t, "LastModeChangeTime") ?? -1.0),
+                        timeoutSec = ProbeHelpers.GetFloat(t, "TimeoutSec"),
+                        notchFeasibility = feasOut
+                    };
+                }
+            }
+
+            object speedSnapObj = null;
+            IDictionary speedSnaps = ProbeHelpers.GetStaticMember(rt, "_evasionSpeeds") as IDictionary;
+            if (speedSnaps != null && speedSnaps.Contains(unit.UniqueID))
+            {
+                object s = speedSnaps[unit.UniqueID];
+                if (s != null)
+                {
+                    object orig = ProbeHelpers.GetMember(s, "OriginalRequest");
+                    object cmd = ProbeHelpers.GetMember(s, "CommandedRequest");
+                    speedSnapObj = new
+                    {
+                        hasEntry = ProbeHelpers.GetBool(s, "HasEntry"),
+                        overrodeSpeed = ProbeHelpers.GetBool(s, "OverrodeSpeed"),
+                        originalKind = orig != null ? ProbeHelpers.GetString(orig, "Kind") : null,
+                        originalValue = orig != null ? ProbeHelpers.GetFloat(orig, "Value") : 0f,
+                        originalStep = orig != null ? ProbeHelpers.GetInt(orig, "Step") : 0,
+                        commandedKind = cmd != null ? ProbeHelpers.GetString(cmd, "Kind") : null,
+                        commandedValue = cmd != null ? ProbeHelpers.GetFloat(cmd, "Value") : 0f,
+                        commandedStep = cmd != null ? ProbeHelpers.GetInt(cmd, "Step") : 0,
+                        originalTelegraph = ProbeHelpers.GetInt(s, "OriginalTelegraph"),
+                        commandedTelegraph = ProbeHelpers.GetInt(s, "CommandedTelegraph"),
+                        overrodeTelegraph = ProbeHelpers.GetBool(s, "OverrodeTelegraph")
+                    };
+                }
+            }
+
+            double? threatLastSeen = TryGetDictDouble(ProbeHelpers.GetStaticMember(rt, "_evasionThreatLastSeen") as IDictionary, unit.UniqueID);
+            double? entryFirstSeen = TryGetDictDouble(ProbeHelpers.GetStaticMember(rt, "_evasionEntryFirstSeen") as IDictionary, unit.UniqueID);
+
+            // Auto-flare budget entries for this unit across mounts.
+            int autoFlaresFired = 0;
+            Type cmPatch = game.GetType("SPEAR.Ai.Patches.CountermeasureGatingPatch", false);
+            IDictionary flareBudget = ProbeHelpers.GetStaticMember(cmPatch, "_autoFlaresAgainst") as IDictionary;
+            if (flareBudget != null)
+            {
+                foreach (DictionaryEntry de in flareBudget)
+                {
+                    if (de.Key is long budgetKey)
+                    {
+                        int mountKey = (int)(budgetKey >> 32);
+                        if ((mountKey >> 8) == unit.UniqueID)
+                            autoFlaresFired += Convert.ToInt32(de.Value);
+                    }
+                }
+            }
+
+            // Per-mount WeaponSystemChaff state (native cooldowns & rounds).
+            var chaffMounts = new List<object>();
+            List<WeaponSystemChaff> chaffList = unit._obp?._chaffWeapons;
+            if (chaffList != null)
+            {
+                for (int i = 0; i < chaffList.Count; i++)
+                {
+                    WeaponSystemChaff ws = chaffList[i];
+                    if (ws == null) continue;
+                    chaffMounts.Add(new
+                    {
+                        index = i,
+                        systemName = ws._systemName ?? string.Empty,
+                        ammoName = ws._ammoInUse?._ap?._ammunitionFileName ?? string.Empty,
+                        isReloading = ws._isReloading,
+                        isEmpty = ws._isEmpty,
+                        reloadTimeSec = Convert.ToDouble(ProbeHelpers.GetMember(ws, "_reloadTime") ?? 0.0),
+                        timeToNextLaunchSec = ws._timeToNextLaunch,
+                        roundsLeftChaff = ws.RoundsLeft(DecoyBand.Chaff),
+                        roundsLeftFlare = ws.RoundsLeft(DecoyBand.Flare)
+                    });
+                }
+            }
+
+            return new
+            {
+                currentState = unit.StateMachine?.CurrentState?.GetType().Name ?? string.Empty,
+                currentOrderText = unit.CurrentOrderText?.Value ?? string.Empty,
+                playerCommandOverride = unit._playerCommandOverride,
+                allowCombatSpeedControl = unit.AllowCombatSpeedControl,
+                telegraph = ac != null ? ac._telegraph : unit.getTelegraph(),
+                maxDryStep,
+                hasAfterburner,
+                speedRequestKind = sr.Kind.ToString(),
+                speedRequestValue = sr.Value,
+                speedRequestStep = sr.Step,
+                desiredAltitudeFeet = unit.DesiredAltitude.Value * UnityToFeet,
+                thrustPercent,
+                irSmoothedDry,
+                irAbPlume,
+                irNozzleHeat,
+                threatLastSeen,
+                entryFirstSeen,
+                autoFlaresFired,
+                tactic = tacticObj,
+                speedSnapshot = speedSnapObj,
+                chaffMounts
+            };
+        }
+
+        private static object BuildEvasionStateCounts(Assembly game)
+        {
+            Type rt = game.GetType("SPEAR.Ai.AiRuntimeState", false);
+            Type cmPatch = game.GetType("SPEAR.Ai.Patches.CountermeasureGatingPatch", false);
+            return new
+            {
+                tactics = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(rt, "_evasionTactics")),
+                speeds = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(rt, "_evasionSpeeds")),
+                lastSeen = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(rt, "_evasionThreatLastSeen")),
+                entryFirstSeen = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(rt, "_evasionEntryFirstSeen")),
+                autoFlareBudgetEntries = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(cmPatch, "_autoFlaresAgainst"))
+            };
+        }
+
+        private static double? TryGetDictDouble(IDictionary dict, int key)
+        {
+            if (dict == null || !dict.Contains(key))
+                return null;
+            object v = dict[key];
+            return v != null ? (double?)Convert.ToDouble(v) : null;
         }
     }
 }
