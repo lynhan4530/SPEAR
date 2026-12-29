@@ -71,6 +71,7 @@ namespace SPEAR.AirOps
             float timingsMult = AirOpsFuelAndReachHelper.GetFlightDeckTimingsMultiplier();
             bool isDark = SensorUtils.IsTooDarkForVisualOnlySensors();
             ObjectBase bestSeed = null;
+            int bestSeadRequest = 0;
             AirOpsTargetPriority bestPriority = AirOpsTargetPriority.Low;
             float bestDistNm = float.MaxValue;
             AirOpsStrikePlanDecision bestDecision = default;
@@ -185,6 +186,11 @@ namespace SPEAR.AirOps
                 bestPriority = priority;
                 bestDistNm = distNm;
                 bestDecision = decision;
+                bestSeadRequest = decision.SelectedKind == AirOpsStrikeKind.Sead
+                    ? (maxTier == AirOpsSamThreatTier.HeavyAreaSam
+                        ? Math.Min(seadAircraftCount, AirOpsStrikePlanMath.MinSeadMassForHeavySam)
+                        : Math.Min(seadAircraftCount, 2))
+                    : 0;
                 bestReach = chosenReach;
                 bestClusterRadiusNm = clusterRadiusNm;
                 bestTankerBase = chosenTanker.Base;
@@ -226,7 +232,7 @@ namespace SPEAR.AirOps
             strike._participatingAirBases.Add(airbase);
             strike._initialTargets.Add(bestSeed);
 
-            AirOpsRuntimeState.MarkAtoPlanned(strike, bestReach.RequiresTanker, bestDecision.Reason);
+            AirOpsRuntimeState.MarkAtoPlanned(strike, bestReach.RequiresTanker, bestDecision.Reason, bestSeadRequest);
             tf._airStrikes.Add(strike);
             strike.init();
 

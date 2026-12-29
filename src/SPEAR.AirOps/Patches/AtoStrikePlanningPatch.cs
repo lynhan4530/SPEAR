@@ -24,6 +24,8 @@ namespace SPEAR.AirOps.Patches
             CreateFieldRef<AI, double>("_airstrikeAllowedTime");
         private static readonly AccessTools.FieldRef<AssembleAndDepart, AirStrike> RefAssembleAirStrike =
             CreateFieldRef<AssembleAndDepart, AirStrike>("_airStrike");
+        private static readonly AccessTools.FieldRef<AssigningAircraft, AirStrike> RefAssigningAirStrike =
+            CreateFieldRef<AssigningAircraft, AirStrike>("_airStrike");
 
         private static bool _inScriptedTriggerCreate;
 
@@ -141,6 +143,26 @@ namespace SPEAR.AirOps.Patches
 
             __result = maxSamNm;
             return false;
+        }
+
+        [HarmonyPatch(typeof(AssigningAircraft), nameof(AssigningAircraft.onEnter))]
+        [HarmonyPostfix]
+        private static void AssigningAircraftOnEnterPostfix(AssigningAircraft __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || RefAssigningAirStrike == null)
+                return;
+
+            AirStrike strike = RefAssigningAirStrike(__instance);
+            if (strike == null || strike._type != AirStrike.Type.SEAD || strike._loadedFromSave)
+                return;
+
+            if (AirOpsRuntimeState.TryGetRequestedSeadAircraft(strike, out int requested) &&
+                requested > strike._airstrikeVehiclesToLaunch)
+            {
+                int capped = requested <= strike._maxVehicles ? requested : strike._maxVehicles;
+                if (capped > strike._airstrikeVehiclesToLaunch)
+                    strike._airstrikeVehiclesToLaunch = capped;
+            }
         }
 
         [HarmonyPatch(typeof(AssembleAndDepart), nameof(AssembleAndDepart.onExit))]

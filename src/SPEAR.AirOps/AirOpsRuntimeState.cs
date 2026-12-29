@@ -14,6 +14,7 @@ namespace SPEAR.AirOps
         public bool IsScripted;
         public bool IsAtoPlanned;
         public bool RequiresTanker;
+        public int RequestedSeadAircraft;
         public string LastPlanReason = string.Empty;
     }
 
@@ -207,15 +208,35 @@ namespace SPEAR.AirOps
             }
         }
 
-        internal static void MarkAtoPlanned(AirStrike strike, bool requiresTanker, string reason)
+        internal static void MarkAtoPlanned(AirStrike strike, bool requiresTanker, string reason, int requestedSeadAircraft = 0)
         {
             AirOpsStrikeTag tag = GetOrCreateStrikeTag(strike);
             if (tag != null && !tag.IsScripted)
             {
                 tag.IsAtoPlanned = true;
                 tag.RequiresTanker = requiresTanker;
+                tag.RequestedSeadAircraft = requestedSeadAircraft;
                 tag.LastPlanReason = reason ?? string.Empty;
             }
+        }
+
+        internal static bool TryGetRequestedSeadAircraft(AirStrike strike, out int requestedCount)
+        {
+            requestedCount = 0;
+            if (strike == null || IsScriptedStrike(strike))
+                return false;
+
+            if (_strikeTags.TryGetValue(strike, out AirOpsStrikeTag tag) && tag.RequestedSeadAircraft > 0)
+            {
+                requestedCount = tag.RequestedSeadAircraft;
+                return true;
+            }
+            if (strike._id > 0 && _strikeTagsById.TryGetValue(strike._id, out AirOpsStrikeTag byId) && byId.RequestedSeadAircraft > 0)
+            {
+                requestedCount = byId.RequestedSeadAircraft;
+                return true;
+            }
+            return false;
         }
 
         internal static bool IsScriptedStrike(AirStrike strike)

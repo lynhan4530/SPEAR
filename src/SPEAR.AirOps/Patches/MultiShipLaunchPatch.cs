@@ -20,11 +20,141 @@ namespace SPEAR.AirOps.Patches
     {
         private static readonly AccessTools.FieldRef<AirStrikeStates.Launch, AirStrike> RefLaunchAirStrike =
             CreateFieldRef<AirStrikeStates.Launch, AirStrike>("_airStrike");
+        private static readonly AccessTools.FieldRef<AssembleAndDepart, AirStrike> RefAssembleAirStrike =
+            CreateFieldRef<AssembleAndDepart, AirStrike>("_airStrike");
+        private static readonly AccessTools.FieldRef<AssembleAndDepart, double> RefAssembleUpdateTime =
+            CreateFieldRef<AssembleAndDepart, double>("_updateTime");
 
         private static AccessTools.FieldRef<T, TField> CreateFieldRef<T, TField>(string name)
         {
             FieldInfo fi = AccessTools.Field(typeof(T), name);
             return fi != null ? AccessTools.FieldRefAccess<T, TField>(fi) : null;
+        }
+
+        /// <summary>
+        /// Multi-ship Vic wingmen launched via _launchCount &gt; 1 hold a persistent relative
+        /// follow-Lead waypoint (GetNumberOfWaypoints() &gt;= 1). Vanilla AssembleAndDepart.onUpdate()
+        /// waits for EVERY attack aircraft to reach 0 waypoints, causing multi-ship strikes to orbit
+        /// forever. Only wait on non-wingman leads (or wingmen whose leader is not in _attackAircraft).
+        /// </summary>
+        [HarmonyPatch(typeof(AssembleAndDepart), nameof(AssembleAndDepart.onUpdate))]
+        [HarmonyPrefix]
+        private static bool AssembleAndDepartOnUpdatePrefix(AssembleAndDepart __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || RefAssembleAirStrike == null || RefAssembleUpdateTime == null)
+                return true;
+
+            AirStrike strike = RefAssembleAirStrike(__instance);
+            if (strike == null || strike._ownTaskforce == Globals._playerTaskforce || AirOpsRuntimeState.IsScriptedStrike(strike))
+                return true;
+
+            double now = GameTime.missionElapsedTime;
+            if (now < RefAssembleUpdateTime(__instance))
+                return false;
+            RefAssembleUpdateTime(__instance) = now + 30.0;
+
+            if (strike._participatingAirBases == null || strike._participatingAirBases.Count == 0)
+            {
+                if (strike._attackAircraft != null)
+                {
+                    for (int i = 0; i < strike._attackAircraft.Count; i++)
+                    {
+                        if (strike._attackAircraft[i] != null)
+                            strike._attackAircraft[i]._weaponStatus = ObjectBase.WeaponStatus.Free;
+                    }
+                }
+                strike.Finish();
+                return false;
+            }
+
+            if (strike._attackAircraftToLaunch > 0 || strike._escortFightersToLaunch > 0)
+                return false;
+
+            if (strike._attackAircraft == null || strike._attackAircraft.Count == 0)
+            {
+                strike.Finish();
+                return false;
+            }
+
+            for (int i = 0; i < strike._attackAircraft.Count; i++)
+            {
+                ObjectBase ac = strike._attackAircraft[i];
+                if (ac == null || ac.IsDestroyed)
+                    continue;
+
+                // Skip Vic wingmen following a leader that is also part of this strike's attack group.
+                ObjectBase vicLeader = ac.IsFormationWingman ? ac.Formation?.LeaderStation?.UnitObject : null;
+                if (vicLeader != null && vicLeader != ac && !vicLeader.IsDestroyed && strike._attackAircraft.Contains(vicLeader))
+                    continue;
+
+                if (ac.GetNumberOfWaypoints() > 0)
+                    return false;
+            }
+
+            ObjectBase leaderObject = null;
+            for (int i = 0; i < strike._attackAircraft.Count; i++)
+            {
+                ObjectBase candidate = strike._attackAircraft[i];
+                if (candidate != null && !candidate.IsDestroyed)
+                {
+                    leaderObject = candidate;
+                    break;
+                }
+            }
+            if (leaderObject == null)
+            {
+                strike.Finish();
+                return false;
+            }
+
+            // Pick a live non-wingman leader first so existing Vic order is preserved cleanly.
+            for (int i = 0; i < strike._attackAircraft.Count; i++)
+            {
+                ObjectBase candidate = strike._attackAircraft[i];
+                if (candidate != null && !candidate.IsDestroyed && !candidate.IsFormationWingman)
+                {
+                    leaderObject = candidate;
+                    break;
+                }
+            }
+
+            // Reuse the existing Vic formation when leader already leads one; otherwise create a new Vic.
+            UnitFormation attackForm = leaderObject.Formation != null &&
+                                       !leaderObject.Formation._isDisbanded &&
+                                       leaderObject.Formation.Pattern == UnitFormation.FormationPattern.Vic &&
+                                       leaderObject.Formation.LeaderStation?.UnitObject == leaderObject
+                ? leaderObject.Formation
+                : new UnitFormation(new UnitFormationParameters(leaderObject._type == ObjectBase.ObjectType.Aircraft)
+                {
+                    _name = Singleton<LanguageResourceHandler>.Instance.getText("Formation", "FormationName")
+                        .Replace("${Callsign}", leaderObject.DisplayNameShort),
+                    _leaderObject = leaderObject,
+                    _pattern = UnitFormation.FormationPattern.Vic
+                });
+            strike._attackFormation = attackForm;
+            for (int i = 0; i < strike._attackAircraft.Count; i++)
+            {
+                ObjectBase member = strike._attackAircraft[i];
+                if (member != null && !member.IsDestroyed && member != leaderObject &&
+                    attackForm.GetStationForUnit(member) == null)
+                {
+                    attackForm.AddUnit(member);
+                }
+            }
+
+            // Ensure AssembleAndDepart.onExit() assigns transition waypoints to the formation leader.
+            int leaderIdx = strike._attackAircraft.IndexOf(leaderObject);
+            if (leaderIdx > 0)
+            {
+                ObjectBase prev = strike._attackAircraft[0];
+                strike._attackAircraft[0] = leaderObject;
+                strike._attackAircraft[leaderIdx] = prev;
+            }
+
+            AirOpsPlugin.Log?.LogInfo(
+                $"[AirOps] AirStrike {strike._id} ({strike._type}): assembled {strike._attackAircraft.Count} aircraft — departing AssembleAndDepart to Transition.");
+            __instance.IsFinished = true;
+            return false;
         }
 
         [HarmonyPatch(typeof(AirStrikeStates.Launch), "LaunchAircraft")]
