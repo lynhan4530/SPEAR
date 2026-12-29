@@ -23,6 +23,7 @@ namespace SPEAR.Ai.Patches
     internal static class AwsDoctrineUiPatch
     {
         private const string AwsCategoryHeaderKey = "AirDefenseAws";
+        private const string AwsCategoryFullHeaderKey = "Header_" + AwsCategoryHeaderKey;
         private const string AwsCategoryIconKey = "AutoEngage";
 
         private static readonly AccessTools.FieldRef<TacticalDoctrineViewModel, Taskforce> RefVmTaskforce =
@@ -166,7 +167,7 @@ namespace SPEAR.Ai.Patches
 
             if (node is FrameworkElement fe &&
                 fe.DataContext is TacticalDoctrineCategoryViewModel cat &&
-                string.Equals(RefCategoryHeaderKey(cat), AwsCategoryHeaderKey, StringComparison.Ordinal))
+                string.Equals(RefCategoryHeaderKey(cat), AwsCategoryFullHeaderKey, StringComparison.Ordinal))
             {
                 TryReplaceCategoryIcon(fe, cat.Header);
             }
