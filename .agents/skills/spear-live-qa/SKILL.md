@@ -44,4 +44,6 @@ Before claiming any test suite or manual QA sheet can be automated, audit every 
 - Restore temporary config and load-order changes after QA runs.
 - Keep physics time compression ≤ 10×.
 - Inspect screenshots for any UI changes.
+- Before marking a test row offline-only because vanilla lacks a platform class or equipment type, check installed Steam Workshop content (`steamapps\workshop\content\1286220\`). Keep repo missions under `tests/manual/` vanilla-only and run Workshop checks from a temporary mission in `StreamingAssets\user\missions\`.
+- Do not settle for `Partial` live coverage when scenario noise (competing threats, poor geometry/range, or premature intercepts) hides a state transition — isolate the tested unit/interaction (e.g., `WeaponStatus=Hold` on interfering units, tuned range/altitude) to verify the full lifecycle (enter → act → exit → cleanup).
 - After live or automated QA against a feature with a companion manual test `.md` file, record each row's honest status and concise measured evidence in that file (see [sea-power-manual-qa](../sea-power-manual-qa/SKILL.md#recording-verification-status--evidence)).
