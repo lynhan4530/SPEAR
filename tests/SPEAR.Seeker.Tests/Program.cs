@@ -32,6 +32,7 @@ CheckIrExternalProfileOverrides();
 CheckIrSeekerSteadyStateZeroGc();
 CheckIrCoastModeAndTorpedoDelivery();
 CheckOpticalLaserCatalogAndAudit();
+CheckOpticalLoalLoblCatalogSweep();
 CheckOpticalLaserWeatherAndCloudExtinction();
 CheckOpticalLaserZeroGc();
 CheckOpticalTvCatalogAndContrast();
@@ -1505,6 +1506,86 @@ static void CheckOpticalLaserCatalogAndAudit()
     Expect(starstreak.IsBeamRider && starstreak.SeekerClass == OpticalSeekerClass.LaserBeamRider, "rn_starstreak must be flagged as LaserBeamRider.");
 
     Console.WriteLine($"[PASS] Optical.LaserCatalog: {cls.LaserCount} seekers, {cls.DesignatorCount} designators, daylight-only & beam-rider checks");
+}
+
+static void CheckOpticalLoalLoblCatalogSweep()
+{
+    var cls = new OpticalSeekerClassifier();
+    string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    string laserCsv = Path.Combine(repoRoot, "data", "seeker_tables", "05_Laser_Seekers.csv");
+    string tvCsv = Path.Combine(repoRoot, "data", "seeker_tables", "04_TV_EO_Seekers.csv");
+    Expect(File.Exists(laserCsv) && File.Exists(tvCsv), "Missing 05_Laser_Seekers.csv or 04_TV_EO_Seekers.csv.");
+
+    using (var r = new StreamReader(laserCsv))
+        cls.LoadLaserSeekersCsv(r);
+    using (var r = new StreamReader(tvCsv))
+        cls.LoadTvSeekersCsv(r);
+
+    // Full sweep across all 67 Laser seeker rows (vanilla + Workshop)
+    int loalBombs = 0;
+    int loblOrNonBomb = 0;
+    using (var r = new StreamReader(laserCsv))
+    {
+        string header = r.ReadLine()!;
+        string[] cols = header.Split(',');
+        int idxFile = Array.IndexOf(cols, "FileName");
+        int idxType = Array.IndexOf(cols, "Type");
+        string? line;
+        while ((line = r.ReadLine()) != null)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            string[] parts = line.Split(',');
+            string id = parts[idxFile].Trim();
+            bool isBomb = parts[idxType].Trim().Equals("Bomb", StringComparison.OrdinalIgnoreCase);
+            bool isProj = parts[idxType].Trim().Equals("Projectile", StringComparison.OrdinalIgnoreCase);
+            var prof = cls.ResolveLaserProfile(id, isBomb, isProj, 0f);
+            bool expectedLoal = isBomb && !OpticalSeekerClassifier.IsBeamRiderAmmoId(id) && !OpticalSeekerClassifier.IsStrictlyLoblAmmoId(id);
+            Expect(prof.IsLoalCapable == expectedLoal && cls.IsLoalLaserBomb(id, isBomb) == expectedLoal,
+                $"LOAL mismatch on laser row '{id}' (isBomb={isBomb}): got {prof.IsLoalCapable}, expected {expectedLoal}.");
+            if (prof.IsLoalCapable) loalBombs++; else loblOrNonBomb++;
+        }
+    }
+    Expect(loalBombs >= 20 && loblOrNonBomb >= 40, $"Unexpected laser LOAL/non-LOAL counts: {loalBombs}/{loblOrNonBomb}.");
+
+    // Verify specific vanilla + Workshop LOBL missiles & LOAL LGBs
+    Expect(!cls.IsLoalLaserBomb("usmc_agm-65e", false) && OpticalSeekerClassifier.IsStrictlyLoblAmmoId("usmc_agm-65e"), "AGM-65E must be strictly LOBL.");
+    Expect(!cls.IsLoalLaserBomb("usn_agm-65e", false) && !cls.IsLoalLaserBomb("usn_agm_65e", false), "All AGM-65E variants must be LOBL.");
+    Expect(!cls.IsLoalLaserBomb("usn_agm-123", false) && !cls.IsLoalLaserBomb("wp_as-10", false) && !cls.IsLoalLaserBomb("wp_as-14a", false),
+        "Laser missiles (AGM-123, Kh-25L, Kh-29L) must not be flagged as LOAL bombs.");
+    Expect(cls.IsLoalLaserBomb("usn_gbu-10", true) && cls.IsLoalLaserBomb("usn_gbu-12", true) &&
+           cls.IsLoalLaserBomb("usn_gbu-16", true) && cls.IsLoalLaserBomb("usn_gbu-24", true) &&
+           cls.IsLoalLaserBomb("usn_gbu-27_117", true) && cls.IsLoalLaserBomb("wp_kab-500l", true) &&
+           cls.IsLoalLaserBomb("usaf_gbu-54", true) && cls.IsLoalLaserBomb("fr_gbu-12", true),
+        "Paveway/KAB-L LGBs must be classified as LOAL-capable.");
+
+    // Full sweep across all 36 TV/EO rows: none should ever be marked LOAL laser bomb
+    using (var r = new StreamReader(tvCsv))
+    {
+        string header = r.ReadLine()!;
+        string[] cols = header.Split(',');
+        int idxFile = Array.IndexOf(cols, "FileName");
+        int idxType = Array.IndexOf(cols, "Type");
+        string? line;
+        while ((line = r.ReadLine()) != null)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            string[] parts = line.Split(',');
+            string id = parts[idxFile].Trim();
+            bool isBomb = parts[idxType].Trim().Equals("Bomb", StringComparison.OrdinalIgnoreCase);
+            var prof = cls.ResolveTvProfile(id, id, isBomb, 0f, 1f, false, 0f);
+            Expect(!prof.IsLoalCapable, $"TV/EO row '{id}' must not be marked LOAL-capable.");
+        }
+    }
+
+    // Exact 12-deg ventral pod mask boundary check
+    Expect(!OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(MathF.Sin(11f * MathF.PI / 180f)),
+        "11 deg above wing plane must remain unmasked.");
+    Expect(OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(MathF.Sin(13f * MathF.PI / 180f)),
+        "13 deg above wing plane must be masked.");
+    Expect(!OpticalSeekerPhysicsMath.IsAirborneLaserPodMasked(-0.6f),
+        "Target below aircraft belly (-0.6) must remain unmasked.");
+
+    Console.WriteLine($"[PASS] Optical.LoalLoblSweep: {loalBombs} LOAL LGBs, {loblOrNonBomb} LOBL/missile/proj rows, 36 TV/EO rows, 12-deg mask");
 }
 
 static void CheckOpticalLaserWeatherAndCloudExtinction()

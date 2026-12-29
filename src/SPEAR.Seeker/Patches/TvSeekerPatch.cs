@@ -375,6 +375,64 @@ namespace SPEAR.Seeker.Patches
 
         internal static void ClearFailureState() => _activeFailures.Clear();
 
+        /// <summary>
+        /// Zero-allocation pre-launch query evaluating whether a TV/EO munition can acquire
+        /// target under current cloud deck, daylight/LLTV/IIR, background contrast, and sun/glint glare.
+        /// Mirrors TvSeekerIsInRangePatch without double-penalizing vanilla visual range multipliers.
+        /// </summary>
+        internal static bool CanTvAmmoEngageTarget(
+            ObjectBase shooter,
+            AmmunitionParameters ap,
+            ObjectBase target,
+            out OpticalStatusFlags flags,
+            out float contrastMultiplier)
+        {
+            flags = OpticalStatusFlags.None;
+            contrastMultiplier = 0f;
+
+            if (shooter == null || ap == null || target == null || shooter.IsDestroyed || target.IsDestroyed)
+                return false;
+
+            Vector3 seekerPos = shooter.transform.position;
+            Vector3 targetPos = target.transform.position;
+            Vector3 toTarget = targetPos - seekerPos;
+            float distU = toTarget.magnitude;
+
+            OpticalSeekerProfile profile = SeekerStateManager.ResolveTvProfile(ap, null);
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            TvBackgroundKind bg = ResolveBackground(seekerPos, target, targetPos);
+
+            float cosSunAngle = -1f;
+            float cosSeaGlintAngle = -1f;
+            bool sunObscured = true;
+            if (distU > 1e-3f && TargetThermalEngine.TryGetSunDirection(seekerPos, out Vector3 dirToSun, out _, out float sunVis))
+            {
+                Vector3 dirToTarget = toTarget / distU;
+                cosSunAngle = Vector3.Dot(dirToTarget, dirToSun);
+                Vector3 reflectedSun = new Vector3(dirToSun.x, -dirToSun.y, dirToSun.z);
+                cosSeaGlintAngle = Vector3.Dot(dirToTarget, reflectedSun);
+                sunObscured = sunVis <= 0.15f;
+            }
+
+            float seekerAltM = Mathf.Max(0f, seekerPos.y * SpearUnits.MetersPerUnity);
+            float targetAltM = Mathf.Max(0f, targetPos.y * SpearUnits.MetersPerUnity);
+
+            TvEoContrastEvalResult contrast = OpticalSeekerPhysicsMath.EvaluateTvEoContrast(
+                in profile, seekerAltM, targetAltM, bg, cosSunAngle, sunObscured, in env, cosSeaGlintAngle);
+
+            flags = contrast.Flags;
+            contrastMultiplier = contrast.ContrastMultiplier;
+            if (contrast.CloudBlocked)
+                return false;
+
+            float baseVisualU = SensorUtils.CalculateVisualRange(shooter, target, ap._nightVisionLevel) * ap._zoom;
+            float effVisualU = baseVisualU * contrast.ContrastMultiplier;
+            float visualHorizonU = RadarCalculator.getRadarHorizon(
+                seekerPos.y, target.VisibleAltitude, visual: true, Utils.TerrainAltForHorizon(shooter, target));
+
+            return distU <= effVisualU * 1.5f && distU <= visualHorizonU;
+        }
+
         internal static TvBackgroundKind ResolveBackground(Vector3 seekerPos, ObjectBase target, Vector3 targetPos)
         {
             if (target == null)

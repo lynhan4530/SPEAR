@@ -59,6 +59,7 @@ namespace SPEAR.Ai.Patches
             {
                 SignatureDisciplinePatch.RemoveUnit(__instance.UniqueID);
                 EwStandoffAndAntiArmPatch.RemoveUnit(__instance.UniqueID);
+                LaserGuardAndBuddyPatch.RemoveUnit(__instance.UniqueID);
             }
         }
 

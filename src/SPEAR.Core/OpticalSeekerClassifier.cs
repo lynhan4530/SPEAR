@@ -81,6 +81,47 @@ namespace SPEAR.Core
             return BeamRiderIds.Contains(ammoId!.Trim());
         }
 
+        /// <summary>
+        /// Returns true for munitions that strictly require lock-on before launch (LOBL)
+        /// on the rail/pylon (e.g., AGM-65E Laser Maverick, AGM-65 TV Mavericks, non-datalink
+        /// TV/EO bombs such as KAB-500Kr / KAB-1500Kr / Walleye I / GBU-15).
+        /// </summary>
+        public static bool IsStrictlyLoblAmmoId(string? ammoId)
+        {
+            if (string.IsNullOrEmpty(ammoId))
+                return false;
+
+            string id = ammoId!.Trim();
+            return id.IndexOf("agm-65", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("agm_65", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("agm65", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("maverick", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("kab-500kr", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("kab_500kr", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("kab-1500kr", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("kab_1500kr", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("walleye1", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("agm-62a", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   id.IndexOf("gbu-15", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// Classifies whether a LaserHoming weapon is a LOAL-capable laser-guided bomb
+        /// (e.g. Paveway I/II/III/IV GBU-10/12/16/24/27/49/54/57, KAB-500L/1500L, GB-250/500/1000).
+        /// Strictly LOBL missiles (AGM-65E) and beam-riders always return false.
+        /// </summary>
+        public bool IsLoalLaserBomb(string? ammoId, bool isBomb)
+        {
+            if (!isBomb || string.IsNullOrEmpty(ammoId))
+                return false;
+
+            string id = ammoId!.Trim();
+            if (_laserProfiles.TryGetValue(id, out OpticalSeekerProfile cached))
+                return cached.IsLoalCapable;
+
+            return !IsBeamRiderAmmoId(id) && !IsStrictlyLoblAmmoId(id);
+        }
+
         public int LoadLaserSeekersCsv(TextReader reader)
         {
             if (reader == null)
@@ -138,6 +179,8 @@ namespace SPEAR.Core
                     gimbalProv = "Class";
                 }
 
+                bool isLoalCapable = isBomb && !isBeamRider && !IsStrictlyLoblAmmoId(id);
+
                 var profile = new OpticalSeekerProfile(
                     id,
                     isBeamRider ? OpticalSeekerClass.LaserBeamRider : OpticalSeekerClass.LaserSalh,
@@ -149,7 +192,8 @@ namespace SPEAR.Core
                     hasSharedSensorLink: false,
                     isBeamRider: isBeamRider,
                     isBomb: isBomb,
-                    isProjectile: isProjectile);
+                    isProjectile: isProjectile,
+                    isLoalCapable: isLoalCapable);
 
                 _laserProfiles[id] = profile;
                 loaded++;
@@ -350,6 +394,7 @@ namespace SPEAR.Core
             bool isBeamRider = IsBeamRiderAmmoId(ammoId);
             float fallbackNm = ResolveFallbackLaserRangeNm(ammoId, isBomb, isProjectile, rawPassiveRangeNm);
             float effGimbalHalf = ResolveDefaultLaserGimbalHalfDeg(isBomb, isProjectile, isBeamRider, 0f);
+            bool isLoalCapable = isBomb && !isBeamRider && !IsStrictlyLoblAmmoId(ammoId);
 
             return new OpticalSeekerProfile(
                 ammoId ?? string.Empty,
@@ -362,7 +407,8 @@ namespace SPEAR.Core
                 hasSharedSensorLink: false,
                 isBeamRider: isBeamRider,
                 isBomb: isBomb,
-                isProjectile: isProjectile);
+                isProjectile: isProjectile,
+                isLoalCapable: isLoalCapable);
         }
 
         private static float ResolveFallbackLaserRangeNm(string? ammoId, bool isBomb, bool isProjectile, float rawPassiveNm)

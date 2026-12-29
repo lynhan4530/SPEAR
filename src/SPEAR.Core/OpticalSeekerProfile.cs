@@ -47,6 +47,7 @@ namespace SPEAR.Core
         public readonly bool IsBeamRider;
         public readonly bool IsBomb;
         public readonly bool IsProjectile;
+        public readonly bool IsLoalCapable;
 
         public OpticalSeekerProfile(
             string id,
@@ -59,7 +60,8 @@ namespace SPEAR.Core
             bool hasSharedSensorLink,
             bool isBeamRider,
             bool isBomb,
-            bool isProjectile)
+            bool isProjectile,
+            bool isLoalCapable = false)
         {
             Id = id ?? string.Empty;
             SeekerClass = seekerClass;
@@ -72,6 +74,7 @@ namespace SPEAR.Core
             IsBeamRider = isBeamRider;
             IsBomb = isBomb;
             IsProjectile = isProjectile;
+            IsLoalCapable = isLoalCapable;
         }
 
         public static string ToShortBadge(in OpticalSeekerProfile profile) => profile.SeekerClass switch

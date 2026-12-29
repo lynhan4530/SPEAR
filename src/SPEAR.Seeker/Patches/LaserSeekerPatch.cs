@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using SeaPower;
 using SPEAR.Core;
@@ -714,6 +715,363 @@ namespace SPEAR.Seeker.Patches
         }
     }
 
+    /// <summary>
+    /// Removes vanilla's IsHoldingLaserGuardFor early-return bypass so self-designating
+    /// aircraft must still satisfy FOV, night capability, visual horizon, and LOS raycast checks.
+    /// </summary>
+    [HarmonyPatch(typeof(SensorSystemLaserDesignator), "TryDesignateTargetWithLaser")]
+    internal static class LaserDesignatorTryDesignatePatch
+    {
+        private static readonly AccessTools.FieldRef<SensorSystemLaserDesignator, RaycastHit[]> HitAllRef =
+            AccessTools.FieldRefAccess<SensorSystemLaserDesignator, RaycastHit[]>("_hitAll");
+
+        [HarmonyPrefix]
+        private static bool Prefix(
+            SensorSystemLaserDesignator __instance,
+            ObjectBase targetObject,
+            bool initiating,
+            ref ObjectBase __result)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || HitAllRef == null)
+                return true;
+
+            if (!__instance.IsOn.Value || __instance.Inoperable.Value || targetObject == null ||
+                __instance._baseObject == null || __instance._mountObject == null)
+            {
+                __result = null;
+                return false;
+            }
+
+            if (!initiating && (__instance._associatedTargets == null || !__instance._associatedTargets.Contains(targetObject)))
+            {
+                __result = null;
+                return false;
+            }
+
+            Vector3 sensorPosition = __instance.SensorPosition;
+            Vector3 targetPosition = targetObject.transform.position;
+            if (!__instance._baseObject.isAirTarget())
+                targetPosition.y += 0.024f;
+
+            float slantU = (sensorPosition - targetPosition).magnitude;
+            if (slantU > __instance._maxRange)
+            {
+                __result = null;
+                return false;
+            }
+
+            if (!__instance.IsObjectInFOV(sensorPosition, __instance._mountObject.transform.forward, targetObject.transform.position))
+            {
+                __result = null;
+                return false;
+            }
+
+            if (!__instance._nightCapable && Singleton<DynamicSky>.InstanceExists() &&
+                Singleton<DynamicSky>.Instance.getSunlightIntensity() < OpticalSeekerPhysicsMath.DaylightSunlightThreshold)
+            {
+                __result = null;
+                return false;
+            }
+
+            float horizonU = RadarCalculator.getRadarHorizon(
+                sensorPosition.y,
+                targetObject.VisibleAltitude,
+                visual: true,
+                Utils.TerrainAltForHorizon(__instance._baseObject, targetObject));
+            Vector3 flatSensorPos = new Vector3(sensorPosition.x, targetPosition.y, sensorPosition.z);
+            if ((flatSensorPos - targetPosition).magnitude > horizonU)
+            {
+                __result = null;
+                return false;
+            }
+
+            RaycastHit[] hitAll = HitAllRef(__instance);
+            if (hitAll == null || hitAll.Length == 0)
+            {
+                __result = null;
+                return false;
+            }
+
+            Vector3 direction = targetPosition - sensorPosition;
+            int hitCount = Physics.RaycastNonAlloc(sensorPosition, direction, hitAll, slantU + 0.1f, -131073);
+            ObjectBase hitObj = null;
+            for (int i = 0; i < hitCount; i++)
+            {
+                Transform hitRoot = hitAll[i].collider != null ? hitAll[i].collider.transform.root : null;
+                if (hitRoot == null)
+                    continue;
+                ObjectBase candidate = hitRoot.GetComponentInChildren<ObjectBase>();
+                if (candidate != null &&
+                    (candidate.isUnit() || candidate._type == ObjectBase.ObjectType.Chaff) &&
+                    candidate != __instance._baseObject)
+                {
+                    hitObj = candidate;
+                    break;
+                }
+            }
+
+            __result = hitObj;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Removes vanilla's duplicate TryToAddTarget(_targetObject) call in PrepareLaserDesignator()
+    /// because FindHardpointLaserDesignatorForEngage() already registers the target on the pod.
+    /// </summary>
+    [HarmonyPatch(typeof(WeaponSystem), "PrepareLaserDesignator")]
+    internal static class WeaponSystemPrepareLaserDesignatorPatch
+    {
+        private static readonly Func<WeaponSystem, SensorSystemLaserDesignator> FindExternalFn =
+            CreateDelegate("FindExternalLaserDesignatorForEngage");
+        private static readonly Func<WeaponSystem, SensorSystemLaserDesignator> FindHardpointFn =
+            CreateDelegate("FindHardpointLaserDesignatorForEngage");
+
+        private static Func<WeaponSystem, SensorSystemLaserDesignator> CreateDelegate(string name)
+        {
+            MethodInfo mi = AccessTools.Method(typeof(WeaponSystem), name);
+            return mi != null
+                ? (Func<WeaponSystem, SensorSystemLaserDesignator>)Delegate.CreateDelegate(
+                    typeof(Func<WeaponSystem, SensorSystemLaserDesignator>), mi)
+                : null;
+        }
+
+        [HarmonyPrefix]
+        private static bool Prefix(WeaponSystem __instance, ref bool __result)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || FindExternalFn == null || FindHardpointFn == null)
+                return true;
+
+            ObjectBase target = __instance._targetObject;
+            if (target == null)
+            {
+                __instance._engageState = WeaponSystem.EngageState.LaserCantPaintTarget;
+                __result = false;
+                return false;
+            }
+
+            if (target._isLasedByTrigger)
+            {
+                __result = true;
+                return false;
+            }
+
+            SensorSystemLaserDesignator des = FindExternalFn(__instance);
+            if (des == null)
+                des = FindHardpointFn(__instance); // Already calls TryToAddTarget(_targetObject).
+
+            __instance._engageLaserDesignator = des;
+            if (des == null)
+            {
+                __instance._engageState = WeaponSystem.EngageState.LaserCantPaintTarget;
+                __result = false;
+                return false;
+            }
+
+            __result = true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Fixes vanilla LaserSeeker.setGuidingSystem() calling HasLaserDesignationSucceeded
+    /// (which requires _associatedTargets membership) before TryToAddTarget.
+    /// Atomically rolls back channel registration and any evicted target if two-leg check fails.
+    /// </summary>
+    [HarmonyPatch(typeof(LaserSeeker), nameof(LaserSeeker.setGuidingSystem))]
+    internal static class LaserSeekerSetGuidingSystemPatch
+    {
+        private static readonly AccessTools.FieldRef<SeekerBase, WeaponBase> AmmoObjectRef =
+            AccessTools.FieldRefAccess<SeekerBase, WeaponBase>("_ammoObject");
+        private static readonly AccessTools.FieldRef<LaserSeeker, ObjectBase> TargetObjectRef =
+            AccessTools.FieldRefAccess<LaserSeeker, ObjectBase>("_targetObject");
+
+        [HarmonyPrefix]
+        private static bool Prefix(LaserSeeker __instance)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || AmmoObjectRef == null || TargetObjectRef == null)
+                return true;
+
+            WeaponBase ammoObj = AmmoObjectRef(__instance);
+            ObjectBase targetObj = TargetObjectRef(__instance);
+            if (ammoObj == null || targetObj == null)
+                return false;
+
+            // Leave mission-script trigger lasing completely untouched.
+            if (targetObj._isLasedByTrigger)
+                return true;
+
+            SensorSystemLaserDesignator tfDes = ammoObj._taskforce?._sensorSystemsLink != null
+                ? ammoObj._taskforce._sensorSystemsLink.findLaserDesignatorFromTaskForceLink(targetObj, ammoObj)
+                : null;
+            __instance.GuidingDesignator.Value = tfDes;
+
+            if (__instance.GuidingDesignator.Value == null &&
+                ammoObj._launchPlatform != null &&
+                ammoObj._launchPlatform._obp?._sensorSystems != null)
+            {
+                var sensors = ammoObj._launchPlatform._obp._sensorSystems;
+                for (int i = 0; i < sensors.Count; i++)
+                {
+                    if (sensors[i] is not SensorSystemLaserDesignator ls || ls._systemType != BaseSystem.SystemType.SensorLaserDesignator)
+                        continue;
+
+                    bool wasAssociated = ls._associatedTargets != null && ls._associatedTargets.Contains(targetObj);
+                    if (!wasAssociated && !ls.CanLaserHitTarget(targetObj, initiating: true))
+                        continue;
+
+                    ObjectBase evicted = null;
+                    if (!wasAssociated && ls._associatedTargets != null)
+                    {
+                        int maxCh = ls._targetChannels > 0 ? ls._targetChannels : 1;
+                        if (ls._associatedTargets.Count >= maxCh && ls._associatedTargets.Count > 0)
+                            evicted = ls._associatedTargets[0];
+                        ls.TryToAddTarget(targetObj);
+                    }
+
+                    if (ls.HasLaserDesignationSucceeded(targetObj, ammoObj))
+                    {
+                        __instance.GuidingDesignator.Value = ls;
+                        ammoObj._laserDesignatorOnTheLaunchPlatform = true;
+                        break;
+                    }
+
+                    if (!wasAssociated && ls._associatedTargets != null)
+                    {
+                        ls._associatedTargets.Remove(targetObj);
+                        if (evicted != null && !ls._associatedTargets.Contains(evicted))
+                            ls._associatedTargets.Insert(0, evicted);
+                    }
+                }
+            }
+
+            if (__instance.GuidingDesignator.Value != null)
+                ammoObj.ConnectionLost.Value = false;
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Caps LaserHoming missiles (AGM-123, AGM-65E, Kh-25L/29L, etc.) to own operable
+    /// laser designator range when neither an external taskforce designator nor a mission
+    /// _isLasedByTrigger designator is active (matching vanilla's Bomb-only cap).
+    /// </summary>
+    [HarmonyPatch(typeof(ObjectBase), "GetWeaponSeekerLimit")]
+    internal static class ObjectBaseLaserMissileRangeCapPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(
+            ObjectBase __instance,
+            ObjectBase targetObject,
+            Ammunition ammo,
+            AmmunitionParameters.GuidanceType guidanceType,
+            ref float __result)
+        {
+            if (!SeekerPlugin.IsActive || __instance == null || ammo?._ap == null)
+                return;
+
+            if (guidanceType != AmmunitionParameters.GuidanceType.LaserHoming ||
+                ammo._ap._type != Ammunition.Type.Missile ||
+                ammo._ap._midCourseCorrection.AllowsLauncherGuidance)
+            {
+                return;
+            }
+
+            if (targetObject != null && targetObject._isLasedByTrigger)
+                return;
+
+            if (targetObject != null &&
+                __instance._taskforce?._sensorSystemsLink != null &&
+                __instance._taskforce._sensorSystemsLink.findLaserDesignatorFromTaskForceLink(targetObject) != null)
+            {
+                return;
+            }
+
+            float ownRangeU = __instance.BestOperableLaserDesignatorRange();
+            float passiveRangeU = ammo._ap._seekerPassiveRange > 0f
+                ? ammo._ap._seekerPassiveRange
+                : SeekerStateManager.ResolveLaserProfile(ammo._ap).FallbackPassiveRangeNm * SpearUnits.UnityPerNmi;
+
+            __result = Mathf.Min(passiveRangeU, ownRangeU);
+        }
+    }
+
+    /// <summary>
+    /// Relaxes WeaponSystemHardpoint.CheckRange()'s strict nose-cone _seekerFOV * 0.5f check
+    /// to a forward ballistic/glide release basket strictly for LOAL laser-guided bombs
+    /// (Paveway I/II/III, KAB-500L/1500L, etc.). LOBL munitions (AGM-65E, non-DL TV bombs)
+    /// retain vanilla's strict seeker FOV check.
+    /// </summary>
+    [HarmonyPatch(typeof(WeaponSystemHardpoint), "CheckRange")]
+    internal static class WeaponSystemHardpointCheckRangePatch
+    {
+        private static readonly MethodInfo MethodVector3Angle =
+            AccessTools.Method(typeof(Vector3), nameof(Vector3.Angle), new[] { typeof(Vector3), typeof(Vector3) });
+        private static readonly MethodInfo MethodEffectiveAngle =
+            AccessTools.Method(typeof(WeaponSystemHardpointCheckRangePatch), nameof(EffectiveBombFovAngle));
+
+        [HarmonyTranspiler]
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            var codes = new List<CodeInstruction>(instructions);
+            int replaced = 0;
+
+            for (int i = 0; i < codes.Count; i++)
+            {
+                if (codes[i].Calls(MethodVector3Angle))
+                {
+                    codes[i].opcode = OpCodes.Call;
+                    codes[i].operand = MethodEffectiveAngle;
+                    codes.Insert(i, new CodeInstruction(OpCodes.Ldarg_1)); // targetPosition
+                    codes.Insert(i, new CodeInstruction(OpCodes.Ldarg_0)); // this (WeaponSystemHardpoint)
+                    replaced++;
+                    break;
+                }
+            }
+
+            if (replaced == 0 && SeekerPlugin.Log != null)
+                SeekerPlugin.Log.LogWarning("[Seeker] CheckRange Vector3.Angle site not found; LOAL bomb basket transpiler skipped.");
+
+            return codes;
+        }
+
+        private static float EffectiveBombFovAngle(
+            Vector3 from,
+            Vector3 to,
+            WeaponSystemHardpoint instance,
+            Vector3 targetPosition)
+        {
+            float rawAngleDeg = Vector3.Angle(from, to);
+            if (!SeekerPlugin.IsActive || instance == null || instance._baseObject == null || instance._ammoForEngage?._ap == null)
+                return rawAngleDeg;
+
+            AmmunitionParameters ap = instance._ammoForEngage._ap;
+            if (ap._type != Ammunition.Type.Bomb)
+                return rawAngleDeg;
+
+            if (ap.GuidanceTypeForTarget(instance._targetObject) != AmmunitionParameters.GuidanceType.LaserHoming)
+                return rawAngleDeg;
+
+            if (!SeekerStateManager.OpticalClassifier.IsLoalLaserBomb(ap._ammunitionFileName, isBomb: true))
+                return rawAngleDeg;
+
+            Vector3 ownerPos = instance._baseObject.transform.position;
+            float dx = targetPosition.x - ownerPos.x;
+            float dz = targetPosition.z - ownerPos.z;
+            float horizDistM = Mathf.Sqrt(dx * dx + dz * dz) * SpearUnits.MetersPerUnity;
+            float altOverTargetM = Mathf.Max(0f, (ownerPos.y - Mathf.Max(0f, targetPosition.y)) * SpearUnits.MetersPerUnity);
+            float speedMps = instance._baseObject._velocityInUnity * SpearUnits.MetersPerUnity;
+            float nominalMaxM = ap._launchRangesInUnity.y * SpearUnits.MetersPerUnity;
+            float glideRatio = AiWeatherStrikeMath.ResolveBombGlideRatio(ap._ammunitionFileName, isGuided: true);
+
+            return AiWeatherStrikeMath.IsWithinLoalBombReleaseBasket(
+                rawAngleDeg, horizDistM, altOverTargetM, speedMps, nominalMaxM, glideRatio)
+                ? 0f
+                : 180f;
+        }
+    }
+
     internal static class LaserSeekerHelpers
     {
         private readonly struct FailureKey : IEquatable<FailureKey>
@@ -796,6 +1154,96 @@ namespace SPEAR.Seeker.Patches
                 SeekerStateManager.LaserPodMaskedEvents++;
             else if (category == OpticalStatusFlags.WeatherAttenuated)
                 SeekerStateManager.LaserWeatherBlockedEvents++;
+        }
+
+        /// <summary>
+        /// Zero-allocation pre-launch query checking whether a unit carries an operable,
+        /// powered-on laser designator with a free channel (or already painting target)
+        /// that can lase target through current range, horizon, night, cloud deck, weather,
+        /// and 12-deg ventral pod-masking constraints. Leaves _isLasedByTrigger untouched.
+        /// </summary>
+        internal static bool CanUnitDesignateTarget(
+            ObjectBase designatorUnit,
+            ObjectBase target,
+            out OpticalStatusFlags flags,
+            out SensorSystemLaserDesignator bestPod)
+        {
+            flags = OpticalStatusFlags.None;
+            bestPod = null;
+
+            if (designatorUnit == null || target == null || designatorUnit.IsDestroyed || target.IsDestroyed)
+                return false;
+
+            List<SensorSystemLaserDesignator> laserSystems = designatorUnit._obp?._laserSystems;
+            if (laserSystems == null || laserSystems.Count == 0)
+                return false;
+
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            Vector3 targetPos = target.transform.position;
+            if (!designatorUnit.isAirTarget())
+                targetPos.y += 0.024f;
+            float tgtAltM = Mathf.Max(0f, targetPos.y * SpearUnits.MetersPerUnity);
+
+            bool foundExisting = false;
+            float bestRangeU = -1f;
+            OpticalStatusFlags combinedBlockFlags = OpticalStatusFlags.None;
+
+            for (int i = 0; i < laserSystems.Count; i++)
+            {
+                SensorSystemLaserDesignator pod = laserSystems[i];
+                if (pod == null || pod.IsDestroyed || pod.Inoperable.Value || !pod.IsOn.Value || pod._mountObject == null)
+                    continue;
+
+                bool alreadyOnTarget = pod._associatedTargets != null && pod._associatedTargets.Contains(target);
+                int maxChannels = pod._targetChannels > 0 ? pod._targetChannels : 1;
+                int usedChannels = pod._associatedTargets != null ? pod._associatedTargets.Count : 0;
+                if (!alreadyOnTarget && usedChannels >= maxChannels)
+                    continue;
+
+                Vector3 desPos = pod.SensorPosition;
+                float distU = Vector3.Distance(targetPos, desPos);
+                if (distU > pod._maxRange)
+                    continue;
+
+                float horizonU = RadarCalculator.getRadarHorizon(
+                    desPos.y, target.VisibleAltitude, visual: true, Utils.TerrainAltForHorizon(designatorUnit, target));
+                float flatDistU = Vector3.Distance(new Vector3(desPos.x, targetPos.y, desPos.z), targetPos);
+                if (flatDistU > horizonU)
+                    continue;
+
+                if (IsPodMasked(designatorUnit, desPos, targetPos))
+                {
+                    combinedBlockFlags |= OpticalStatusFlags.PodMasked;
+                    continue;
+                }
+
+                float slantM = distU * SpearUnits.MetersPerUnity;
+                float desAltM = Mathf.Max(0f, desPos.y * SpearUnits.MetersPerUnity);
+                LaserLinkEvalResult eval = OpticalSeekerPhysicsMath.EvaluateDesignatorLeg(
+                    slantM, desAltM, tgtAltM, pod._nightCapable, in env);
+                if (!eval.Allowed)
+                {
+                    combinedBlockFlags |= eval.Flags;
+                    continue;
+                }
+
+                bool takeThis = bestPod == null ||
+                                (alreadyOnTarget && !foundExisting) ||
+                                (alreadyOnTarget == foundExisting && pod._maxRange > bestRangeU);
+                if (takeThis)
+                {
+                    bestPod = pod;
+                    foundExisting = alreadyOnTarget;
+                    bestRangeU = pod._maxRange;
+                    flags = eval.Flags;
+                }
+            }
+
+            if (bestPod != null)
+                return true;
+
+            flags = combinedBlockFlags;
+            return false;
         }
 
         internal static void ClearFailure(int ownerUid, int targetUid, int weaponUid = 0)

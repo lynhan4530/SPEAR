@@ -30,6 +30,7 @@ CheckAiEngagementMath();
 CheckAiAwsMath();
 CheckAiEvasionMath();
 CheckAiSignatureAndDefenseMath();
+CheckAiWeatherStrikeMath();
 
 static void CheckExternalProfiles()
 {
@@ -2489,6 +2490,151 @@ static void CheckAiSignatureAndDefenseMath()
     long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
     Expect(sink > 0f && allocBytes == 0, $"AiSignatureAndDefenseMath allocated {allocBytes} bytes.");
     Console.WriteLine($"PASS: AiSignatureAndDefenseMath rules, wind bias, NOE floor, and 100k batch ({allocBytes} bytes)");
+}
+
+static void CheckAiWeatherStrikeMath()
+{
+    var clear = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Clear, sunlightIntensity: 1.0f);
+    var broken = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Broken, cloudBaseMeters: 600f, cloudTopMeters: 1800f, sunlightIntensity: 1.0f);
+    var overcastHigh = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 1200f, cloudTopMeters: 2800f, sunlightIntensity: 1.0f);
+    var overcastLow = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 220f, cloudTopMeters: 1800f, sunlightIntensity: 1.0f);
+    var night = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Clear, sunlightIntensity: 0.10f);
+
+    // 1. Weather/night loadout classification
+    Expect(AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName("StrikePrecision") &&
+           AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName("AntiShipPrecision") &&
+           AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName("GuidedStrike") &&
+           !AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName("Strike") &&
+           !AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName("AntiShip"),
+        "Precision strike loadout names mismatch.");
+
+    Expect(AiWeatherStrikeMath.ClassifyLoadoutWeatherFeasibility(false, false, in overcastLow, 300f, 0f) == OpticalLoadoutWeatherStatus.AllWeather,
+        "All-weather loadouts must remain usable in low overcast.");
+    Expect(AiWeatherStrikeMath.ClassifyLoadoutWeatherFeasibility(true, true, in overcastHigh, 300f, 0f) == OpticalLoadoutWeatherStatus.OpticalFeasibleBelowDeck,
+        "High overcast with safe floor must permit below-deck optical launch.");
+    Expect(AiWeatherStrikeMath.ClassifyLoadoutWeatherFeasibility(true, true, in overcastLow, 300f, 0f) == OpticalLoadoutWeatherStatus.OpticalBlockedByCloudFloor,
+        "Low overcast below min launch floor must block optical launch.");
+    Expect(AiWeatherStrikeMath.ClassifyLoadoutWeatherFeasibility(true, false, in night, 300f, 0f) == OpticalLoadoutWeatherStatus.OpticalBlockedByNight,
+        "Day-only optical loadout must be blocked at night.");
+    Expect(AiWeatherStrikeMath.ClassifyLoadoutWeatherFeasibility(true, true, in night, 300f, 0f) == OpticalLoadoutWeatherStatus.OpticalFeasibleBelowDeck,
+        "Night-capable optical loadout must remain feasible at night.");
+
+    // 2. Cloud-deck floor & altitude clamping
+    var deckHigh = AiWeatherStrikeMath.EvaluateWeatherCloudFloor(in overcastHigh, 300f, 50f);
+    Expect(deckHigh.RequiresBelowDeck && deckHigh.CanReleaseBelowDeck &&
+           MathF.Abs(deckHigh.MaxSafeReleaseAltMeters - 1080f) < 0.01f &&
+           MathF.Abs(deckHigh.MinSafeReleaseAltMeters - 350f) < 0.01f,
+        $"Unexpected high overcast floor: min={deckHigh.MinSafeReleaseAltMeters}, max={deckHigh.MaxSafeReleaseAltMeters}");
+
+    var deckLow = AiWeatherStrikeMath.EvaluateWeatherCloudFloor(in overcastLow, 300f, 50f);
+    Expect(deckLow.RequiresBelowDeck && !deckLow.CanReleaseBelowDeck,
+        "Low overcast must mark below-deck release infeasible.");
+
+    Expect(AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(4000f, in clear, 300f) == 4000f &&
+           AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(4000f, in broken, 300f) == 4000f,
+        "Clear and Broken skies must not clamp altitude.");
+    Expect(MathF.Abs(AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(4000f, in overcastHigh, 300f) - 1080f) < 0.01f,
+        "Overcast must clamp altitude below cloud base minus clearance.");
+    Expect(AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(700f, in overcastHigh, 300f) == 700f,
+        "Altitude already below overcast ceiling must remain unchanged.");
+    Expect(AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(4000f, in overcastLow, 300f) == 4000f,
+        "Unsafe low overcast corridor must not clamp aircraft below floor.");
+
+    // 3. Glide-weapon standoff envelopes
+    float ldPaveway2 = AiWeatherStrikeMath.ResolveBombGlideRatio("usn_gbu-12", isGuided: true);
+    float ldPaveway3 = AiWeatherStrikeMath.ResolveBombGlideRatio("usn_gbu-24", isGuided: true);
+    float ldWalleye = AiWeatherStrikeMath.ResolveBombGlideRatio("usn_walleye2", isGuided: true);
+    float ldDumb = AiWeatherStrikeMath.ResolveBombGlideRatio("usn_mk82", isGuided: false);
+    Expect(ldDumb == 0f && ldPaveway2 > 1.5f && ldPaveway3 > ldPaveway2 && ldWalleye > ldPaveway2,
+        $"Unexpected glide ratios: dumb={ldDumb}, pw2={ldPaveway2}, pw3={ldPaveway3}, walleye={ldWalleye}");
+
+    var envLow = AiWeatherStrikeMath.ComputeGlideWeaponEnvelope(600f, 230f, 37000f, ldPaveway3, 150f, 12000f);
+    var envHigh = AiWeatherStrikeMath.ComputeGlideWeaponEnvelope(9000f, 230f, 37000f, ldPaveway3, 150f, 12000f);
+    Expect(envLow.EffectiveMaxReleaseRangeMeters < envHigh.EffectiveMaxReleaseRangeMeters &&
+           envHigh.EffectiveMaxReleaseRangeMeters <= 37000f &&
+           envLow.EffectiveMaxReleaseRangeMeters > envLow.BallisticThrowMeters,
+        $"Glide envelope scaling wrong: low={envLow.EffectiveMaxReleaseRangeMeters}, high={envHigh.EffectiveMaxReleaseRangeMeters}");
+    var envZero = AiWeatherStrikeMath.ComputeGlideWeaponEnvelope(0f, 230f, 37000f, ldPaveway3, 150f, 12000f);
+    Expect(envZero.EffectiveMaxReleaseRangeMeters == 0f, "Zero altitude must yield zero glide range.");
+
+    // 4. LOAL ballistic/glide release basket
+    Expect(AiWeatherStrikeMath.IsWithinLoalBombReleaseBasket(28f, 3500f, 3000f, 230f, 18520f, ldPaveway2),
+        "LOAL LGB inside 35-deg forward basket and envelope must be allowed.");
+    Expect(!AiWeatherStrikeMath.IsWithinLoalBombReleaseBasket(42f, 3500f, 3000f, 230f, 18520f, ldPaveway2),
+        "LOAL LGB outside 35-deg basket must be rejected.");
+    Expect(!AiWeatherStrikeMath.IsWithinLoalBombReleaseBasket(10f, 12000f, 500f, 230f, 18520f, ldPaveway2),
+        "LOAL LGB far beyond low-altitude glide envelope must be rejected.");
+    Expect(!AiWeatherStrikeMath.IsWithinLoalBombReleaseBasket(float.NaN, 2000f, 2000f, 230f, 18520f, ldPaveway2),
+        "NaN off-boresight angle must be rejected.");
+
+    // 5. Non-overfly Laser Guard standoff geometry (12-deg ventral pod mask)
+    var orbitOverfly = AiWeatherStrikeMath.ComputeLaserGuardStandoffOrbit(
+        ownX: 400f, ownAltMeters: 3000f, ownZ: 0f,
+        fwdX: -1f, fwdZ: 0f, prefX: -1f, prefZ: 0f,
+        targetX: 0f, targetAltMeters: 0f, targetZ: 0f,
+        maxPodRangeMeters: 18520f, currentLocalDirY: -0.5f);
+    Expect(orbitOverfly.Valid && orbitOverfly.OutsideVentralMask && orbitOverfly.WithinPodRange &&
+           orbitOverfly.SteerX > 400f, // pushes outward past minStandoff instead of overflying
+        $"Overfly guard must push outward from target: valid={orbitOverfly.Valid}, steerX={orbitOverfly.SteerX}, minR={orbitOverfly.MinStandoffMeters}");
+
+    var orbitTooFar = AiWeatherStrikeMath.ComputeLaserGuardStandoffOrbit(
+        ownX: 25000f, ownAltMeters: 3000f, ownZ: 0f,
+        fwdX: 1f, fwdZ: 0f, prefX: 1f, prefZ: 0f,
+        targetX: 0f, targetAltMeters: 0f, targetZ: 0f,
+        maxPodRangeMeters: 18520f, currentLocalDirY: -0.1f);
+    Expect(orbitTooFar.Valid && !orbitTooFar.WithinPodRange && orbitTooFar.SteerX < 25000f,
+        "Out-of-range guard must pull back inside 90% pod range.");
+
+    var orbitMasked = AiWeatherStrikeMath.ComputeLaserGuardStandoffOrbit(
+        ownX: 10000f, ownAltMeters: 3000f, ownZ: 0f,
+        fwdX: 0f, fwdZ: 1f, prefX: 0f, prefZ: 1f,
+        targetX: 0f, targetAltMeters: 0f, targetZ: 0f,
+        maxPodRangeMeters: 18520f, currentLocalDirY: 0.30f); // > sin(12 deg) = 0.2079
+    Expect(orbitMasked.Valid && !orbitMasked.OutsideVentralMask && orbitMasked.SteerX < 10000f,
+        "Masked ventral pod (>12 deg) must turn strictly inward toward target to unmask belly.");
+
+    // 6. Buddy-lasing candidate priority & hard exclusions
+    var wingman = new BuddyLaseCandidate(true, true, 12000f, 18520f, 1, false, false, false);
+    var nearbyAi = new BuddyLaseCandidate(true, false, 11500f, 18520f, 2, false, false, false);
+    var playerUnit = new BuddyLaseCandidate(true, true, 11000f, 18520f, 2, true, false, false);
+    var evading = new BuddyLaseCandidate(true, true, 11000f, 18520f, 2, false, true, false);
+    var selfDes = new BuddyLaseCandidate(true, true, 11000f, 18520f, 2, false, false, true);
+    var noChannel = new BuddyLaseCandidate(true, true, 11000f, 18520f, 0, false, false, false);
+    var outOfRange = new BuddyLaseCandidate(true, true, 22000f, 18520f, 2, false, false, false);
+
+    float sWing = AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in wingman);
+    float sOther = AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in nearbyAi);
+    Expect(sWing < sOther, "Same AirStrike/formation wingman must beat nearby non-group AI buddy.");
+    Expect(float.IsPositiveInfinity(AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in playerUnit)) &&
+           float.IsPositiveInfinity(AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in evading)) &&
+           float.IsPositiveInfinity(AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in selfDes)) &&
+           float.IsPositiveInfinity(AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in noChannel)) &&
+           float.IsPositiveInfinity(AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in outOfRange)),
+        "Hard exclusions (player, evading/RTB/Bingo, self-des, no free channel, out of range) must return +Infinity.");
+
+    // 7. Zero-GC check across 100k iterations
+    float RunBatch()
+    {
+        float acc = 0f;
+        for (int i = 0; i < 100_000; i++)
+        {
+            acc += AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(3500f, in overcastHigh, 300f);
+            var env = AiWeatherStrikeMath.ComputeGlideWeaponEnvelope(3000f, 230f, 18520f, ldPaveway2, 150f, 12000f);
+            acc += env.EffectiveMaxReleaseRangeMeters;
+            if (AiWeatherStrikeMath.IsWithinLoalBombReleaseBasket(20f, 4000f, 3000f, 230f, 18520f, ldPaveway2))
+                acc += 1f;
+            var orb = AiWeatherStrikeMath.ComputeLaserGuardStandoffOrbit(10000f, 3000f, 0f, 0f, 1f, 0f, 1f, 0f, 0f, 0f, 18520f, -0.2f);
+            acc += orb.SteerX + orb.SteerZ;
+            acc += AiWeatherStrikeMath.ScoreBuddyLaseCandidate(in wingman);
+        }
+        return acc;
+    }
+    RunBatch();
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    float sink = RunBatch();
+    long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+    Expect(sink > 0f && allocBytes == 0, $"AiWeatherStrikeMath allocated {allocBytes} bytes.");
+    Console.WriteLine($"PASS: AiWeatherStrikeMath weather/cloud/LOAL/glide/standoff/buddy and 100k batch ({allocBytes} bytes)");
 }
 
 static void Expect(bool condition, string message)

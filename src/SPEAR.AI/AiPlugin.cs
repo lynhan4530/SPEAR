@@ -53,6 +53,8 @@ namespace SPEAR.Ai
             Patches.CountermeasureGatingPatch.ResetFlareBudget();
             Patches.SignatureDisciplinePatch.Reset();
             Patches.EwStandoffAndAntiArmPatch.Reset();
+            Patches.WeatherStrikePatch.Reset();
+            Patches.LaserGuardAndBuddyPatch.Reset();
         }
 
         internal static void Shutdown()
@@ -68,6 +70,8 @@ namespace SPEAR.Ai
             Patches.CountermeasureGatingPatch.ResetFlareBudget();
             Patches.SignatureDisciplinePatch.Reset();
             Patches.EwStandoffAndAntiArmPatch.Reset();
+            Patches.WeatherStrikePatch.Reset();
+            Patches.LaserGuardAndBuddyPatch.Reset();
 
             if (_hostObject != null)
             {
