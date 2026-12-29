@@ -46,5 +46,6 @@
     <Reference Include="Unity.Entities" HintPath="$(ManagedDir)\Unity.Entities.dll" Private="false" />
     <Reference Include="Unity.Collections" HintPath="$(ManagedDir)\Unity.Collections.dll" Private="false" />
     <Reference Include="Unity.Mathematics" HintPath="$(ManagedDir)\Unity.Mathematics.dll" Private="false" />
+    <Reference Include="Unity.Burst" HintPath="$(ManagedDir)\Unity.Burst.dll" Private="false" />
   </ItemGroup>
 </Project>

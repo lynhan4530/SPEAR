@@ -1,0 +1,412 @@
+using System;
+
+namespace SPEAR.Core
+{
+    public enum SeadAction
+    {
+        LoiterHold = 0,
+        EngageStandoff = 1,
+        PullBackOutsideWez = 2,
+        RetreatWinchester = 3,
+        RetreatBingo = 4,
+        RetreatLoiterExpired = 5
+    }
+
+    public readonly struct SeadLoiterDecision
+    {
+        public readonly SeadAction Action;
+        public readonly float DesiredStandoffNm;
+        public readonly bool ShouldFireArm;
+
+        public SeadLoiterDecision(SeadAction action, float desiredStandoffNm, bool shouldFireArm)
+        {
+            Action = action;
+            DesiredStandoffNm = desiredStandoffNm;
+            ShouldFireArm = shouldFireArm;
+        }
+    }
+
+    /// <summary>
+    /// Pure, zero-allocation math for standoff SEAD tactics, strike fighter escort sizing
+    /// and screening geometry, standoff jammer arc spacing, line-circle intersection fixes,
+    /// TMA uncertainty evaluation, offset AEW stationing, and AI tanker refueling triggers.
+    /// </summary>
+    public static class AiSupportAndStrikeMath
+    {
+        public const double DefaultSeadMaxLoiterSec = 300.0;
+        public const float DefaultSeadStandoffBufferNm = 4.0f;
+        public const float MinSeadStandoffNm = 18.0f;
+        public const float DefaultSeadArmFireRangeFactor = 0.92f;
+        public const float DefaultSeadArmDesiredRangeFactor = 0.85f;
+        public const float DefaultSeadWezPullbackHysteresisNm = 2.0f;
+
+        public const float DefaultJammerArcWideDeg = 120.0f;
+        public const float DefaultJammerArcPairDeg = 60.0f;
+        public const float MinJammerArcDeg = 10.0f;
+        public const float MaxJammerArcDeg = 160.0f;
+
+        public const float MetersToNmiFactor = 0.0005399568f;
+        public const float DefaultTmaUncertaintyThresholdNm = 20.0f;
+        public const float DefaultTmaSigmaMultiplier = 4.0f;
+
+        public const float DefaultAewOffsetAngleDeg = 155.0f;
+        public const float DefaultAewCapRadiusFraction = 0.30f;
+        public const float MinAewOffsetRangeNm = 18.0f;
+        public const float MaxAewOffsetRangeNm = 40.0f;
+
+        public const float DefaultTankerCapRadiusFraction = 0.25f;
+        public const float MinTankerOrbitRangeNm = 15.0f;
+        public const float MaxTankerOrbitRangeNm = 35.0f;
+        public const float DefaultPreBingoMarginFraction = 0.22f;
+        public const float MinPreBingoMarginFraction = 0.20f;
+        public const float MaxPreBingoMarginFraction = 0.25f;
+
+        public const float DefaultEscortInterceptRangeNm = 45.0f;
+
+        /// <summary>
+        /// Evaluates whether an emitter radar is actively radiating and eligible for honest ESM/RWR targeting.
+        /// Never returns true for silent, inoperable, or destroyed radars.
+        /// </summary>
+        public static bool IsActivelyEmittingSamOrFcr(
+            bool radarIsOn,
+            bool isInoperable,
+            bool isDestroyed,
+            bool isTargetingOrFcr,
+            bool hasSamRole)
+        {
+            if (!radarIsOn || isInoperable || isDestroyed)
+                return false;
+
+            return isTargetingOrFcr || hasSamRole;
+        }
+
+        /// <summary>
+        /// Computes honest standoff SEAD action and bounded desired standoff range.
+        /// Capped by Winchester (0 ARMs), Bingo/low fuel, and bounded loiter duration.
+        /// </summary>
+        public static SeadLoiterDecision ComputeSeadLoiterDecision(
+            double elapsedLoiterSec,
+            double maxLoiterSec,
+            bool hasArmsRemaining,
+            bool isBingoOrLowFuel,
+            bool hasEmittingTarget,
+            float distToEmitterNm,
+            float estSamWezNm,
+            float armMaxRangeNm)
+        {
+            if (!hasArmsRemaining)
+                return new SeadLoiterDecision(SeadAction.RetreatWinchester, 0f, false);
+
+            if (isBingoOrLowFuel)
+                return new SeadLoiterDecision(SeadAction.RetreatBingo, 0f, false);
+
+            double safeMaxLoiter = (!double.IsNaN(maxLoiterSec) && !double.IsInfinity(maxLoiterSec) && maxLoiterSec > 0.0)
+                ? maxLoiterSec
+                : DefaultSeadMaxLoiterSec;
+            double safeElapsed = (!double.IsNaN(elapsedLoiterSec) && !double.IsInfinity(elapsedLoiterSec) && elapsedLoiterSec >= 0.0)
+                ? elapsedLoiterSec
+                : 0.0;
+
+            if (safeElapsed >= safeMaxLoiter)
+                return new SeadLoiterDecision(SeadAction.RetreatLoiterExpired, 0f, false);
+
+            float safeWez = (float.IsFinite(estSamWezNm) && estSamWezNm > 0f)
+                ? Clamp(estSamWezNm, AiSignatureAndDefenseMath.MinStandoffWezNm, AiSignatureAndDefenseMath.MaxStandoffWezNm)
+                : AiSignatureAndDefenseMath.DefaultShipWezFallbackNm;
+            float safeFloorNm = MathF.Max(safeWez + DefaultSeadStandoffBufferNm, MinSeadStandoffNm);
+            float safeArmMax = (float.IsFinite(armMaxRangeNm) && armMaxRangeNm > 0f) ? armMaxRangeNm : 0f;
+
+            float desiredStandoffNm;
+            if (safeArmMax >= safeFloorNm)
+            {
+                float maxLaunchStandoff = safeArmMax * DefaultSeadArmFireRangeFactor;
+                float nominal = safeArmMax * DefaultSeadArmDesiredRangeFactor;
+                desiredStandoffNm = Clamp(nominal, safeFloorNm, MathF.Max(safeFloorNm, maxLaunchStandoff));
+            }
+            else if (safeArmMax > 0f)
+            {
+                // Outranged by threat SAM: hold best-achievable standoff near ARM max range, never orbit deep inside WEZ.
+                desiredStandoffNm = safeArmMax * DefaultSeadArmFireRangeFactor;
+            }
+            else
+            {
+                desiredStandoffNm = safeFloorNm + 4.0f;
+            }
+
+            if (!hasEmittingTarget)
+                return new SeadLoiterDecision(SeadAction.LoiterHold, MathF.Max(desiredStandoffNm, safeFloorNm), false);
+
+            float safeDist = (float.IsFinite(distToEmitterNm) && distToEmitterNm >= 0f)
+                ? distToEmitterNm
+                : desiredStandoffNm + 10.0f;
+
+            // If inside estimated SAM WEZ and ARM cannot launch beyond WEZ safely, still take best shot if in ARM range while egressing.
+            bool inArmEnvelope = safeArmMax > 0f && safeDist <= safeArmMax * 0.98f;
+            if (safeDist < safeFloorNm - DefaultSeadWezPullbackHysteresisNm)
+                return new SeadLoiterDecision(SeadAction.PullBackOutsideWez, MathF.Max(desiredStandoffNm, safeFloorNm), inArmEnvelope);
+
+            if (inArmEnvelope)
+                return new SeadLoiterDecision(SeadAction.EngageStandoff, desiredStandoffNm, true);
+
+            return new SeadLoiterDecision(SeadAction.LoiterHold, desiredStandoffNm, false);
+        }
+
+        /// <summary>
+        /// Computes how far ahead of the parent strike target a supporting SEAD flight
+        /// should stage along the ingress axis.
+        /// </summary>
+        public static float ComputeSeadLeadStandoffNm(float estSamWezNm, float armMaxRangeNm)
+        {
+            float safeWez = (float.IsFinite(estSamWezNm) && estSamWezNm > 0f)
+                ? Clamp(estSamWezNm, AiSignatureAndDefenseMath.MinStandoffWezNm, AiSignatureAndDefenseMath.MaxStandoffWezNm)
+                : AiSignatureAndDefenseMath.DefaultShipWezFallbackNm;
+            float safeFloor = MathF.Max(safeWez + DefaultSeadStandoffBufferNm, MinSeadStandoffNm);
+            if (float.IsFinite(armMaxRangeNm) && armMaxRangeNm >= safeFloor)
+                return Clamp(armMaxRangeNm * DefaultSeadArmDesiredRangeFactor, safeFloor, armMaxRangeNm * DefaultSeadArmFireRangeFactor);
+            return safeFloor + 4.0f;
+        }
+
+        /// <summary>
+        /// Computes desired fighter escort count for a strike package:
+        /// 0 when no enemy air/carrier threat is plausible, 2 for &lt;6-aircraft strikes,
+        /// and 4 for &gt;=6-aircraft strikes.
+        /// </summary>
+        public static int ComputeEscortPackageSize(
+            int attackAircraftCount,
+            bool enemyAirThreatPlausible,
+            bool strikeEligibleForEscort = true)
+        {
+            if (!strikeEligibleForEscort || !enemyAirThreatPlausible || attackAircraftCount <= 0)
+                return 0;
+
+            return attackAircraftCount >= 6 ? 4 : 2;
+        }
+
+        /// <summary>
+        /// Computes forward/flank screening offsets in nautical miles relative to the strike leader
+        /// so escorts fly outside the bomber Vic formation.
+        /// </summary>
+        public static void ComputeEscortScreenOffsetNm(
+            int escortIndex,
+            out float forwardNm,
+            out float lateralNm)
+        {
+            if (escortIndex < 0)
+                escortIndex = 0;
+
+            int pair = escortIndex / 2;
+            float side = (escortIndex % 2 == 0) ? -1f : 1f;
+
+            if (pair == 0)
+            {
+                forwardNm = 5.0f;
+                lateralNm = side * 2.5f;
+            }
+            else if (pair == 1)
+            {
+                forwardNm = 2.0f;
+                lateralNm = side * 5.0f;
+            }
+            else
+            {
+                forwardNm = MathF.Max(0.5f, 2.0f - (pair - 1) * 0.75f);
+                lateralNm = side * (5.0f + (pair - 1) * 1.5f);
+            }
+        }
+
+        /// <summary>
+        /// Safe jammer arc bearing calculation fixing vanilla's _arcSize / (Count - 1)
+        /// division-by-zero / Infinity bug when only 1 jammer is alive.
+        /// </summary>
+        public static float ComputeJammerArcBearingDeg(
+            int index,
+            int count,
+            float approachHeadingDeg,
+            float totalArcDeg = DefaultJammerArcWideDeg)
+        {
+            float safeHeading = float.IsFinite(approachHeadingDeg) ? approachHeadingDeg : 0f;
+            if (count <= 1)
+                return AiSignatureAndDefenseMath.Wrap360(safeHeading + 180f);
+
+            float arc = (count == 2)
+                ? DefaultJammerArcPairDeg
+                : Clamp(float.IsFinite(totalArcDeg) ? totalArcDeg : DefaultJammerArcWideDeg, MinJammerArcDeg, MaxJammerArcDeg);
+
+            int safeIdx = index < 0 ? 0 : (index >= count ? count - 1 : index);
+            float startOffset = 180f + arc * 0.5f;
+            float step = arc / (count - 1);
+            return AiSignatureAndDefenseMath.Wrap360(safeHeading + startOffset - step * safeIdx);
+        }
+
+        /// <summary>
+        /// Computes safe standoff orbit distance for JammerAttack reusing Wave 3B's
+        /// shared EW standoff math (eliminating the hardcoded 20 nmi suicide orbit).
+        /// </summary>
+        public static EwStandoffDecision ComputeJammerOrbitDecision(
+            bool hasRwrLockOrLaunch,
+            float distToThreatNm,
+            float estSamWezNm,
+            float jammerMaxRangeNm)
+        {
+            return AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
+                hasRwrLockOrLaunch,
+                distToThreatNm,
+                estSamWezNm,
+                jammerMaxRangeNm);
+        }
+
+        /// <summary>
+        /// Computes the closest line-circle intersection distance when intersections are already
+        /// expressed relative to ownPosition (FindLineCircleIntersections with useOriginForIntersection = true).
+        /// Fixes vanilla's double-subtraction of ownPosition.
+        /// </summary>
+        public static float ComputeClosestIntersectionDistance(
+            int intersectionCount,
+            float i1xRel,
+            float i1zRel,
+            float i2xRel,
+            float i2zRel)
+        {
+            if (intersectionCount <= 0)
+                return -1f;
+
+            float sqr1 = i1xRel * i1xRel + i1zRel * i1zRel;
+            if (intersectionCount == 1)
+                return float.IsFinite(sqr1) ? MathF.Sqrt(MathF.Max(0f, sqr1)) : -1f;
+
+            float sqr2 = i2xRel * i2xRel + i2zRel * i2zRel;
+            float chosenSqr;
+            if (!float.IsFinite(sqr1))
+                chosenSqr = sqr2;
+            else if (!float.IsFinite(sqr2))
+                chosenSqr = sqr1;
+            else
+                chosenSqr = sqr1 < sqr2 ? sqr1 : sqr2;
+
+            return float.IsFinite(chosenSqr) ? MathF.Sqrt(MathF.Max(0f, chosenSqr)) : -1f;
+        }
+
+        /// <summary>
+        /// Computes the 4-sigma scaled TMA position uncertainty radius in nautical miles,
+        /// matching BombingRun.cs: sqrt(majorStdDev^2 * kFieldData) * 4 * 0.0005399568.
+        /// </summary>
+        public static float EvaluateTmaPositionUncertaintyNm(double majorStdDev, float kFieldData)
+        {
+            if (double.IsNaN(majorStdDev) || double.IsInfinity(majorStdDev))
+                return float.PositiveInfinity;
+            if (!float.IsFinite(kFieldData) || kFieldData < 0f)
+                return float.PositiveInfinity;
+
+            float stdF = (float)majorStdDev;
+            float varScaled = stdF * stdF * kFieldData;
+            if (!float.IsFinite(varScaled) || varScaled < 0f)
+                return float.PositiveInfinity;
+
+            return MathF.Sqrt(varScaled) * DefaultTmaSigmaMultiplier * MetersToNmiFactor;
+        }
+
+        /// <summary>
+        /// Computes aft/lateral offset AEW station relative to threat bearing so high-value
+        /// radar aircraft remain behind the CAP screen while preserving radar horizon coverage.
+        /// </summary>
+        public static void ComputeOffsetAewStation(
+            float threatBearingDeg,
+            float capRadiusNm,
+            out float stationBearingDeg,
+            out float stationRangeNm,
+            float offsetAngleDeg = DefaultAewOffsetAngleDeg)
+        {
+            float safeCapNm = (float.IsFinite(capRadiusNm) && capRadiusNm > 0f) ? capRadiusNm : 60f;
+            float safeOffset = float.IsFinite(offsetAngleDeg) ? Clamp(offsetAngleDeg, 135f, 180f) : DefaultAewOffsetAngleDeg;
+
+            stationRangeNm = Clamp(safeCapNm * DefaultAewCapRadiusFraction, MinAewOffsetRangeNm, MaxAewOffsetRangeNm);
+            if (!float.IsFinite(threatBearingDeg) || threatBearingDeg > 360f)
+            {
+                stationBearingDeg = 180f;
+                return;
+            }
+
+            stationBearingDeg = AiSignatureAndDefenseMath.Wrap360(threatBearingDeg + safeOffset);
+        }
+
+        /// <summary>
+        /// Computes safe tanker holding orbit aft of the fleet/threat axis.
+        /// </summary>
+        public static void ComputeTankerOrbitOffsetNm(
+            float threatBearingDeg,
+            float capRadiusNm,
+            out float orbitBearingDeg,
+            out float orbitRangeNm)
+        {
+            float safeCapNm = (float.IsFinite(capRadiusNm) && capRadiusNm > 0f) ? capRadiusNm : 60f;
+            orbitRangeNm = Clamp(safeCapNm * DefaultTankerCapRadiusFraction, MinTankerOrbitRangeNm, MaxTankerOrbitRangeNm);
+            if (!float.IsFinite(threatBearingDeg) || threatBearingDeg > 360f)
+            {
+                orbitBearingDeg = 180f;
+                return;
+            }
+
+            orbitBearingDeg = AiSignatureAndDefenseMath.Wrap360(threatBearingDeg + 180f);
+        }
+
+        /// <summary>
+        /// Checks whether an AI aircraft should proactively divert to a compatible airborne tanker
+        /// with ~20%-25% reserve fuel margin before hitting BingoFuel.
+        /// Never hijacks player units or interrupts active missile evasion.
+        /// </summary>
+        public static bool ShouldTriggerPreBingoRefuel(
+            float currentFuelKg,
+            float reserveFuelKg,
+            float maxFuelKg,
+            bool isInFlight,
+            bool isUnlimitedFuel,
+            bool isPlayerObject,
+            bool isEvading,
+            bool isRefueling,
+            bool hasCompatibleTanker,
+            float marginFraction = DefaultPreBingoMarginFraction)
+        {
+            if (isPlayerObject || isEvading || isRefueling || !isInFlight || isUnlimitedFuel || !hasCompatibleTanker)
+                return false;
+
+            if (!float.IsFinite(currentFuelKg) || !float.IsFinite(maxFuelKg) || maxFuelKg <= 0f)
+                return false;
+
+            float safeReserve = (float.IsFinite(reserveFuelKg) && reserveFuelKg > 0f) ? reserveFuelKg : 0f;
+            float clampedMargin = float.IsFinite(marginFraction)
+                ? Clamp(marginFraction, MinPreBingoMarginFraction, MaxPreBingoMarginFraction)
+                : DefaultPreBingoMarginFraction;
+
+            float thresholdKg;
+            if (safeReserve > 0f && maxFuelKg > safeReserve)
+                thresholdKg = safeReserve + (maxFuelKg - safeReserve) * clampedMargin;
+            else if (safeReserve > 0f)
+                thresholdKg = safeReserve * (1f + clampedMargin);
+            else
+                thresholdKg = maxFuelKg * clampedMargin;
+
+            return currentFuelKg <= thresholdKg && currentFuelKg > safeReserve * 0.1f;
+        }
+
+        /// <summary>
+        /// Auto-launches at most 1 AI tanker when a taskforce has active AirStrike/CAP aircraft,
+        /// no airborne tanker, no pending tanker launch, and an embarked tanker loadout.
+        /// </summary>
+        public static bool ShouldLaunchAiTanker(
+            int activeStrikeOrCapCount,
+            int airborneFriendlyTankerCount,
+            int pendingTankerLaunchCount,
+            bool hasEmbarkedTankerLoadout)
+        {
+            return activeStrikeOrCapCount > 0 &&
+                   airborneFriendlyTankerCount == 0 &&
+                   pendingTankerLaunchCount == 0 &&
+                   hasEmbarkedTankerLoadout;
+        }
+
+        private static float Clamp(float v, float min, float max)
+        {
+            return v < min ? min : (v > max ? max : v);
+        }
+    }
+}

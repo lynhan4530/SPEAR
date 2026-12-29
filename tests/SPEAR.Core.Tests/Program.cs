@@ -31,6 +31,7 @@ CheckAiAwsMath();
 CheckAiEvasionMath();
 CheckAiSignatureAndDefenseMath();
 CheckAiWeatherStrikeMath();
+CheckAiSupportAndStrikeMath();
 
 static void CheckExternalProfiles()
 {
@@ -2641,6 +2642,164 @@ static void CheckAiWeatherStrikeMath()
     long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
     Expect(sink > 0f && allocBytes == 0, $"AiWeatherStrikeMath allocated {allocBytes} bytes.");
     Console.WriteLine($"PASS: AiWeatherStrikeMath weather/cloud/LOAL/glide/standoff/buddy and 100k batch ({allocBytes} bytes)");
+}
+
+static void CheckAiSupportAndStrikeMath()
+{
+    // 1. Active emitter gating (never silent/inoperable/destroyed radars)
+    Expect(AiSupportAndStrikeMath.IsActivelyEmittingSamOrFcr(true, false, false, true, false),
+        "Active FCR/targeting radar must be eligible for SEAD.");
+    Expect(AiSupportAndStrikeMath.IsActivelyEmittingSamOrFcr(true, false, false, false, true),
+        "Active SAM/AAW search radar must be eligible for SEAD.");
+    Expect(!AiSupportAndStrikeMath.IsActivelyEmittingSamOrFcr(false, false, false, true, true),
+        "Silent radar must never be targeted by SEAD.");
+    Expect(!AiSupportAndStrikeMath.IsActivelyEmittingSamOrFcr(true, true, false, true, true),
+        "Inoperable radar must never be targeted by SEAD.");
+    Expect(!AiSupportAndStrikeMath.IsActivelyEmittingSamOrFcr(true, false, true, true, true),
+        "Destroyed radar must never be targeted by SEAD.");
+    Expect(!AiSupportAndStrikeMath.IsActivelyEmittingSamOrFcr(true, false, false, false, false),
+        "Non-SAM, non-FCR radar must not trigger SAM SEAD targeting.");
+
+    // 2. SEAD standoff, loiter window, Winchester & Bingo
+    var dWin = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, hasArmsRemaining: false, isBingoOrLowFuel: false, hasEmittingTarget: true, 40f, 28f, 60f);
+    Expect(dWin.Action == SeadAction.RetreatWinchester && !dWin.ShouldFireArm, "0 ARMs must trigger RetreatWinchester.");
+
+    var dBingo = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, hasArmsRemaining: true, isBingoOrLowFuel: true, hasEmittingTarget: true, 40f, 28f, 60f);
+    Expect(dBingo.Action == SeadAction.RetreatBingo && !dBingo.ShouldFireArm, "Bingo fuel must trigger RetreatBingo.");
+
+    var dExp = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(300, 300, hasArmsRemaining: true, isBingoOrLowFuel: false, hasEmittingTarget: false, 40f, 28f, 60f);
+    Expect(dExp.Action == SeadAction.RetreatLoiterExpired && !dExp.ShouldFireArm, "Expired loiter window must retreat.");
+
+    var dStandoff = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, true, 48f, 28f, 60f);
+    Expect(dStandoff.Action == SeadAction.EngageStandoff && dStandoff.ShouldFireArm && dStandoff.DesiredStandoffNm >= 32f && dStandoff.DesiredStandoffNm <= 56f,
+        $"SEAD standoff engagement expected outside WEZ: action={dStandoff.Action}, standoff={dStandoff.DesiredStandoffNm}");
+
+    var dInside = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, true, 18f, 28f, 60f);
+    Expect(dInside.Action == SeadAction.PullBackOutsideWez && dInside.ShouldFireArm && dInside.DesiredStandoffNm >= 32f,
+        "Inside estimated WEZ must pull back outside WEZ while firing if in ARM envelope.");
+
+    var dOutranged = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, true, 24f, 60f, 28f);
+    Expect(dOutranged.Action == SeadAction.PullBackOutsideWez && dOutranged.DesiredStandoffNm >= 60f,
+        "Outranged SEAD must never loiter inside lethal SAM WEZ.");
+
+    // 3. Escort package sizing & screening geometry (outside bomber Vic)
+    Expect(AiSupportAndStrikeMath.ComputeEscortPackageSize(4, enemyAirThreatPlausible: false) == 0,
+        "No enemy air threat must assign 0 escorts.");
+    Expect(AiSupportAndStrikeMath.ComputeEscortPackageSize(4, enemyAirThreatPlausible: true) == 2,
+        "<6-aircraft strike with air threat must assign 2 escorts.");
+    Expect(AiSupportAndStrikeMath.ComputeEscortPackageSize(6, enemyAirThreatPlausible: true) == 4,
+        ">=6-aircraft strike with air threat must assign 4 escorts.");
+    Expect(AiSupportAndStrikeMath.ComputeEscortPackageSize(8, enemyAirThreatPlausible: true, strikeEligibleForEscort: false) == 0,
+        "Ineligible strike type must assign 0 escorts.");
+
+    AiSupportAndStrikeMath.ComputeEscortScreenOffsetNm(0, out float f0, out float l0);
+    AiSupportAndStrikeMath.ComputeEscortScreenOffsetNm(1, out float f1, out float l1);
+    AiSupportAndStrikeMath.ComputeEscortScreenOffsetNm(2, out float f2, out float l2);
+    AiSupportAndStrikeMath.ComputeEscortScreenOffsetNm(3, out float f3, out float l3);
+    Expect(f0 >= 4f && f1 >= 4f && MathF.Abs(l0 + l1) < 0.01f && l0 < 0f && l1 > 0f &&
+           f2 > 0f && f3 > 0f && MathF.Abs(l2) > MathF.Abs(l0) && MathF.Abs(l2 + l3) < 0.01f,
+        "Escort screen offsets must place lead pair forward and second pair wider on flanks.");
+
+    // 4. JammerAttack Count == 1 regression (vanilla _arcSize / (Count - 1) bug) & standoff reuse
+    float bSingle = AiSupportAndStrikeMath.ComputeJammerArcBearingDeg(0, 1, 90f, 120f);
+    Expect(float.IsFinite(bSingle) && MathF.Abs(bSingle - 270f) < 0.01f,
+        $"Single jammer bearing must be finite reciprocal (270 deg), got {bSingle}");
+
+    float bPair0 = AiSupportAndStrikeMath.ComputeJammerArcBearingDeg(0, 2, 0f, 120f);
+    float bPair1 = AiSupportAndStrikeMath.ComputeJammerArcBearingDeg(1, 2, 0f, 120f);
+    Expect(MathF.Abs(bPair0 - 210f) < 0.01f && MathF.Abs(bPair1 - 150f) < 0.01f,
+        $"Pair jammer bearings must span 60 deg (210, 150), got ({bPair0}, {bPair1})");
+
+    float bTri0 = AiSupportAndStrikeMath.ComputeJammerArcBearingDeg(0, 3, 0f, 120f);
+    float bTri1 = AiSupportAndStrikeMath.ComputeJammerArcBearingDeg(1, 3, 0f, 120f);
+    float bTri2 = AiSupportAndStrikeMath.ComputeJammerArcBearingDeg(2, 3, 0f, 120f);
+    Expect(MathF.Abs(bTri0 - 240f) < 0.01f && MathF.Abs(bTri1 - 180f) < 0.01f && MathF.Abs(bTri2 - 120f) < 0.01f,
+        $"3-jammer bearings must span 120 deg (240, 180, 120), got ({bTri0}, {bTri1}, {bTri2})");
+
+    var jDec = AiSupportAndStrikeMath.ComputeJammerOrbitDecision(false, 20f, 35f, 80f);
+    Expect(jDec.DesiredStandoffNm >= 41f && jDec.Action == EwStandoffAction.ShiftBack,
+        $"Jammer must reject 20 nmi suicide orbit against 35 nmi WEZ: action={jDec.Action}, standoff={jDec.DesiredStandoffNm}");
+
+    // 5. GetClosestIntersectionDistance double-subtraction regression
+    // Two relative intersections at distance 10 and 30 from ownPosition (even when ownPosition is far from world origin!).
+    float d2 = AiSupportAndStrikeMath.ComputeClosestIntersectionDistance(2, 30f, 0f, 0f, 10f);
+    float d1 = AiSupportAndStrikeMath.ComputeClosestIntersectionDistance(1, 3f, 4f, float.PositiveInfinity, float.PositiveInfinity);
+    float d0 = AiSupportAndStrikeMath.ComputeClosestIntersectionDistance(0, 0f, 0f, 0f, 0f);
+    Expect(MathF.Abs(d2 - 10f) < 0.001f && MathF.Abs(d1 - 5f) < 0.001f && d0 < 0f,
+        $"Closest intersection relative distances wrong: d2={d2}, d1={d1}, d0={d0}");
+
+    // 6. TMA MajorStdDev 4-sigma formula (matches BombingRun.cs)
+    float tmaNm = AiSupportAndStrikeMath.EvaluateTmaPositionUncertaintyNm(1000.0, 9.0f);
+    float expectedTmaNm = MathF.Sqrt(1000f * 1000f * 9f) * 4f * 0.0005399568f;
+    Expect(MathF.Abs(tmaNm - expectedTmaNm) < 0.001f && tmaNm > 6f,
+        $"TMA 4-sigma uncertainty mismatch: got={tmaNm}, expected={expectedTmaNm}");
+    Expect(float.IsPositiveInfinity(AiSupportAndStrikeMath.EvaluateTmaPositionUncertaintyNm(double.NaN, 1f)) &&
+           float.IsPositiveInfinity(AiSupportAndStrikeMath.EvaluateTmaPositionUncertaintyNm(100.0, -1f)),
+        "NaN MajorStdDev or negative KField must fail closed (+Infinity).");
+
+    // 7. Offset AEW station (135-180 deg aft/lateral, clamped 18-40 nm)
+    AiSupportAndStrikeMath.ComputeOffsetAewStation(40f, 120f, out float aewBrg, out float aewRng);
+    float aewOffThreat = MathF.Abs(AiSignatureAndDefenseMath.WrapDelta180(aewBrg - 40f));
+    Expect(aewOffThreat >= 135f && aewOffThreat <= 180f && aewRng >= 18f && aewRng <= 40f,
+        $"AEW must station 135-180 deg aft/lateral at 18-40 nm: brg={aewBrg}, off={aewOffThreat}, rng={aewRng}");
+    AiSupportAndStrikeMath.ComputeOffsetAewStation(999f, 30f, out float aewUnkBrg, out float aewUnkRng);
+    Expect(MathF.Abs(aewUnkBrg - 180f) < 0.01f && MathF.Abs(aewUnkRng - 18f) < 0.01f,
+        $"Unknown threat bearing AEW fallback wrong: brg={aewUnkBrg}, rng={aewUnkRng}");
+
+    // 8. Tanker orbit, auto-launch gate, and pre-bingo trigger
+    AiSupportAndStrikeMath.ComputeTankerOrbitOffsetNm(60f, 100f, out float tkBrg, out float tkRng);
+    Expect(MathF.Abs(tkBrg - 240f) < 0.01f && tkRng >= 15f && tkRng <= 35f,
+        $"Tanker orbit must sit aft of threat axis: brg={tkBrg}, rng={tkRng}");
+
+    Expect(AiSupportAndStrikeMath.ShouldLaunchAiTanker(2, 0, 0, true),
+        "Should launch 1 tanker when strike/CAP active and tanker loadout available.");
+    Expect(!AiSupportAndStrikeMath.ShouldLaunchAiTanker(2, 1, 0, true) &&
+           !AiSupportAndStrikeMath.ShouldLaunchAiTanker(2, 0, 1, true) &&
+           !AiSupportAndStrikeMath.ShouldLaunchAiTanker(0, 0, 0, true) &&
+           !AiSupportAndStrikeMath.ShouldLaunchAiTanker(2, 0, 0, false),
+        "Must never over-launch tanker or launch without active mission/loadout.");
+
+    // Reserve=1000, Max=5000, 22% margin => threshold = 1000 + 4000*0.22 = 1880 kg.
+    Expect(AiSupportAndStrikeMath.ShouldTriggerPreBingoRefuel(1800f, 1000f, 5000f, true, false, false, false, false, true),
+        "AI aircraft inside 22% pre-bingo reserve margin with compatible tanker must divert.");
+    Expect(!AiSupportAndStrikeMath.ShouldTriggerPreBingoRefuel(2500f, 1000f, 5000f, true, false, false, false, false, true),
+        "AI aircraft well above pre-bingo margin must not divert.");
+    Expect(!AiSupportAndStrikeMath.ShouldTriggerPreBingoRefuel(1500f, 1000f, 5000f, true, false, true, false, false, true),
+        "Pre-bingo AI trigger must never hijack player aircraft.");
+    Expect(!AiSupportAndStrikeMath.ShouldTriggerPreBingoRefuel(1500f, 1000f, 5000f, true, false, false, true, false, true),
+        "Pre-bingo AI trigger must never interrupt missile evasion.");
+    Expect(!AiSupportAndStrikeMath.ShouldTriggerPreBingoRefuel(1500f, 1000f, 5000f, true, false, false, false, false, false),
+        "Pre-bingo AI trigger must require compatible tanker.");
+    Expect(!AiSupportAndStrikeMath.ShouldTriggerPreBingoRefuel(1500f, 1000f, 5000f, true, true, false, false, false, true),
+        "Unlimited-fuel aircraft must not trigger pre-bingo refuel.");
+
+    // 9. Zero-GC check across 100k iterations
+    float RunBatch()
+    {
+        float acc = 0f;
+        for (int i = 0; i < 100_000; i++)
+        {
+            var sd = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(30, 300, true, false, true, 42f, 28f, 60f);
+            acc += sd.DesiredStandoffNm;
+            acc += AiSupportAndStrikeMath.ComputeEscortPackageSize(6, true);
+            AiSupportAndStrikeMath.ComputeEscortScreenOffsetNm(i & 3, out float ef, out float el);
+            acc += ef + el;
+            acc += AiSupportAndStrikeMath.ComputeJammerArcBearingDeg(i % 3, 3, 45f);
+            acc += AiSupportAndStrikeMath.ComputeClosestIntersectionDistance(2, 30f, 1f, 10f, 2f);
+            acc += AiSupportAndStrikeMath.EvaluateTmaPositionUncertaintyNm(1000.0, 9f);
+            AiSupportAndStrikeMath.ComputeOffsetAewStation(45f, 100f, out float ab, out float ar);
+            acc += ab + ar;
+            if (AiSupportAndStrikeMath.ShouldTriggerPreBingoRefuel(1600f, 1000f, 5000f, true, false, false, false, false, true))
+                acc += 1f;
+        }
+        return acc;
+    }
+    RunBatch();
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    float sink = RunBatch();
+    long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+    Expect(sink > 0f && allocBytes == 0, $"AiSupportAndStrikeMath allocated {allocBytes} bytes.");
+    Console.WriteLine($"PASS: AiSupportAndStrikeMath SEAD/escort/jammer/geometry/AEW/tanker and 100k batch ({allocBytes} bytes)");
 }
 
 static void Expect(bool condition, string message)
