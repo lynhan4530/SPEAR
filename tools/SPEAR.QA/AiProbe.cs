@@ -1427,12 +1427,35 @@ namespace SPEAR.QA
                         }
                     }
                 }
+                int pendingTankers = 0;
+                var pendingTankerDetails = new List<string>();
+                if (fd.FlightDeckTasks != null)
+                {
+                    for (int i = 0; i < fd.FlightDeckTasks.Count; i++)
+                    {
+                        FlightDeckTask t = fd.FlightDeckTasks[i];
+                        if (t == null || t._isCancelled || t._isRTB || t.VehicleType == null) continue;
+                        int li = t is PendingLaunchTask plt ? plt._loadoutIndex : (t._ltp != null ? t._ltp._loadoutIndex : -1);
+                        string ln = (li >= 0 && t.VehicleType.Loadouts != null && li < t.VehicleType.Loadouts.Count)
+                            ? t.VehicleType.Loadouts[li]?.Name ?? ""
+                            : "";
+                        bool isRoleTanker = t.VehicleType._unitRoles != null && t.VehicleType._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Tanker);
+                        bool canTank = !string.IsNullOrEmpty(ln) && AerialRefuelingCapability.ForAircraft(t.VehicleType._fileName, ln).CanTank;
+                        if (isRoleTanker || canTank)
+                        {
+                            pendingTankers++;
+                            pendingTankerDetails.Add($"{t.VehicleType._fileName}:{ln} ({t._ltp?._missionType})");
+                        }
+                    }
+                }
                 flightDeckSupport = new
                 {
                     threatBearing = fd._threatBearing,
                     currentCapRadiusNm = fd._currentCAPRadius / UnityPerNmi,
                     aewStations,
                     airborneTankers,
+                    pendingTankers,
+                    pendingTankerDetails,
                     flightDeckTaskCount = fd.FlightDeckTasks?.Count ?? 0
                 };
             }
@@ -1531,13 +1554,17 @@ namespace SPEAR.QA
             float utilsDist = Utils.GetClosestIntersectionDistance(own, 0f, threat, 20f);
 
             float aiDist = float.NaN;
-            ObjectBase anyUnit = null;
-            if (Singleton<ObjectsManager>.Instance?._listOfAllObjects != null &&
-                Singleton<ObjectsManager>.Instance._listOfAllObjects.Count > 0)
+            if (Singleton<ObjectsManager>.Instance?._listOfAllObjects != null)
             {
-                anyUnit = Singleton<ObjectsManager>.Instance._listOfAllObjects[0];
-                if (anyUnit?._ai != null)
-                    aiDist = anyUnit._ai.GetClosestIntersectionDistance(own, 0f, threat, 20f);
+                var objs = Singleton<ObjectsManager>.Instance._listOfAllObjects;
+                for (int i = 0; i < objs.Count; i++)
+                {
+                    if (objs[i]?._ai != null)
+                    {
+                        aiDist = objs[i]._ai.GetClosestIntersectionDistance(own, 0f, threat, 20f);
+                        break;
+                    }
+                }
             }
 
             return new
