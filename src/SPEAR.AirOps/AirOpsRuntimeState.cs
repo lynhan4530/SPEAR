@@ -56,7 +56,14 @@ namespace SPEAR.AirOps
         private static readonly ConditionalWeakTable<AirStrike, AirOpsStrikeTag> _strikeTags = new ConditionalWeakTable<AirStrike, AirOpsStrikeTag>();
         private static readonly Dictionary<int, AirOpsStrikeTag> _strikeTagsById = new Dictionary<int, AirOpsStrikeTag>(32);
         private static readonly Dictionary<int, PairedSectionMember> _pairedByUnitUid = new Dictionary<int, PairedSectionMember>(32);
+        private static readonly ConditionalWeakTable<LaunchTaskParameters, PairedSectionMemberBox> _pairedByLtp =
+            new ConditionalWeakTable<LaunchTaskParameters, PairedSectionMemberBox>();
         private static double _lastMissionTime = -1.0;
+
+        private sealed class PairedSectionMemberBox
+        {
+            public PairedSectionMember Info;
+        }
 
         internal static void Reset()
         {
@@ -254,6 +261,25 @@ namespace SPEAR.AirOps
             if (strike._id > 0 && _strikeTagsById.TryGetValue(strike._id, out AirOpsStrikeTag byId))
                 return byId.RequiresTanker;
 
+            return false;
+        }
+
+        internal static void RegisterPairedLead(LaunchTaskParameters ltp, in PairedSectionMember info)
+        {
+            if (ltp == null)
+                return;
+            _pairedByLtp.Remove(ltp);
+            _pairedByLtp.Add(ltp, new PairedSectionMemberBox { Info = info });
+        }
+
+        internal static bool TryGetPairedLead(LaunchTaskParameters ltp, out PairedSectionMember info)
+        {
+            if (ltp != null && _pairedByLtp.TryGetValue(ltp, out PairedSectionMemberBox box) && box != null)
+            {
+                info = box.Info;
+                return true;
+            }
+            info = default;
             return false;
         }
 

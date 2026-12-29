@@ -146,8 +146,9 @@ namespace SPEAR.AirOps.Patches
                 _scratchRtb[i].setOrder(Order.Type.ReturnToBase, airbase, displayOrderText: true);
             _scratchRtb.Clear();
 
-            // Global _launchCount fix: count PendingLaunchTask.LaunchCount instead of 1 per task.
-            currentCap += CountPendingTasksForMission(deck, FlightDeckTask.MissionType.CAP);
+            // Global _launchCount fix: count PendingLaunchTask.LaunchCount instead of 1 per task,
+            // and never double-count a spawned LaunchTask whose aircraft is already in Formation.Stations.
+            currentCap += CountPendingTasksForMission(airbase, deck, FlightDeckTask.MissionType.CAP);
 
             int desiredCap;
             if (isPlayer)
@@ -230,6 +231,9 @@ namespace SPEAR.AirOps.Patches
                         if (task?._ltp != null && task._ltp._missionType == FlightDeckTask.MissionType.MPA &&
                             task.VehicleType != null && task.VehicleType._type != VehicleType.Helicopter)
                         {
+                            if (task is LaunchTask && task.Vehicle != null && airbase?.Formation?.GetStationForUnit(task.Vehicle) != null)
+                                continue;
+
                             count += AirOpsCapAndAlertMath.CountTaskAircraft(
                                 task is PendingLaunchTask,
                                 task is PendingLaunchTask plt ? plt.LaunchCount : 1);
@@ -365,7 +369,7 @@ namespace SPEAR.AirOps.Patches
                 _scratchRtb[i].setOrder(Order.Type.ReturnToBase, airbase, displayOrderText: true);
             _scratchRtb.Clear();
 
-            interceptCount += CountPendingTasksForMission(deck, FlightDeckTask.MissionType.Intercept);
+            interceptCount += CountPendingTasksForMission(airbase, deck, FlightDeckTask.MissionType.Intercept);
 
             float threatScore = 0f;
             if (hasAirThreats)
@@ -391,8 +395,8 @@ namespace SPEAR.AirOps.Patches
                     }
                 }
 
-                // Scale pending task air combat score by LaunchCount.
-                friendlyScore += SumPendingTaskAirCombatScore(deck);
+                // Scale pending task air combat score by LaunchCount (skipping already-stationed LaunchTasks).
+                friendlyScore += SumPendingTaskAirCombatScore(airbase, deck);
 
                 int minDefenders = (threats.Count + 1) / 2;
                 int launchedThisPass = 0;
@@ -630,10 +634,19 @@ namespace SPEAR.AirOps.Patches
 
             ObjectBase unit = fdt.Vehicle;
             ObjectBase airbase = RefSpawnAirbase != null ? RefSpawnAirbase(__instance) : fdt._flightDeck?._baseObject;
-            if (unit != null && airbase != null && AirOpsRuntimeState.TryConsumePairedSection(unit.UniqueID, out PairedSectionMember pairInfo))
+            if (unit != null && airbase != null)
             {
-                AssignPairedWingmanStation(unit, airbase, pairInfo);
-                return false;
+                if (AirOpsRuntimeState.TryGetPairedLead(fdt._ltp, out PairedSectionMember ltpPairInfo) &&
+                    ltpPairInfo.LeadUid != unit.UniqueID)
+                {
+                    AssignPairedWingmanStation(unit, airbase, ltpPairInfo);
+                    return false;
+                }
+                if (AirOpsRuntimeState.TryConsumePairedSection(unit.UniqueID, out PairedSectionMember pairInfo))
+                {
+                    AssignPairedWingmanStation(unit, airbase, pairInfo);
+                    return false;
+                }
             }
 
             if (unit != null && airbase != null && unit.Formation != null &&
@@ -661,10 +674,19 @@ namespace SPEAR.AirOps.Patches
             FlightDeckTask fdt = RefSpawnFlightDeckTask(__instance);
             ObjectBase unit = fdt?.Vehicle;
             ObjectBase airbase = RefSpawnAirbase != null ? RefSpawnAirbase(__instance) : fdt?._flightDeck?._baseObject;
-            if (unit != null && airbase != null && AirOpsRuntimeState.TryConsumePairedSection(unit.UniqueID, out PairedSectionMember pairInfo))
+            if (unit != null && airbase != null)
             {
-                AssignPairedWingmanStation(unit, airbase, pairInfo);
-                return false;
+                if (AirOpsRuntimeState.TryGetPairedLead(fdt._ltp, out PairedSectionMember ltpPairInfo) &&
+                    ltpPairInfo.LeadUid != unit.UniqueID)
+                {
+                    AssignPairedWingmanStation(unit, airbase, ltpPairInfo);
+                    return false;
+                }
+                if (AirOpsRuntimeState.TryConsumePairedSection(unit.UniqueID, out PairedSectionMember pairInfo))
+                {
+                    AssignPairedWingmanStation(unit, airbase, pairInfo);
+                    return false;
+                }
             }
 
             if (unit != null && unit.Formation != null &&
@@ -681,6 +703,7 @@ namespace SPEAR.AirOps.Patches
         [HarmonyPostfix]
         private static void SpawnSetupCapLaunchPostfix(Spawn __instance)
         {
+            RecordLeadForMultiShipLtp(__instance, StationRole.CAP);
             PairAlreadyAirborneWingmen(__instance);
         }
 
@@ -688,7 +711,50 @@ namespace SPEAR.AirOps.Patches
         [HarmonyPostfix]
         private static void SpawnSetupInterceptLaunchPostfix(Spawn __instance)
         {
+            RecordLeadForMultiShipLtp(__instance, StationRole.Intercept);
             PairAlreadyAirborneWingmen(__instance);
+        }
+
+        private static void RecordLeadForMultiShipLtp(Spawn spawn, StationRole role)
+        {
+            if (!AirOpsPlugin.IsActive || spawn == null || RefSpawnFlightDeckTask == null)
+                return;
+
+            FlightDeckTask fdt = RefSpawnFlightDeckTask(spawn);
+            if (fdt?._ltp == null || fdt._ltp._airStrike != null || fdt._ltp._launchCount < 2 || fdt.Vehicle == null)
+                return;
+
+            if (AirOpsRuntimeState.TryGetPairedLead(fdt._ltp, out _))
+                return;
+
+            ObjectBase unit = fdt.Vehicle;
+            ObjectBase airbase = RefSpawnAirbase != null ? RefSpawnAirbase(spawn) : fdt._flightDeck?._baseObject;
+            if (airbase?.Formation == null)
+                return;
+
+            Station leadStation = airbase.Formation.GetStationForUnit(unit);
+            if (leadStation == null)
+                return;
+
+            float baseBearing = fdt._flightDeck != null && fdt._flightDeck._threatBearing <= 360f ? fdt._flightDeck._threatBearing : 0f;
+            float baseRange = fdt._flightDeck != null
+                ? (fdt._flightDeck._baseObject is LandUnit && fdt._flightDeck._threatBearing > 360f
+                    ? 275.59497f
+                    : Globals._mpaRangeFractionOfCAP * fdt._flightDeck._currentCAPRadius)
+                : 0f;
+            float altUnity = leadStation.StationPosition.y > 0f
+                ? leadStation.StationPosition.y
+                : (unit is Aircraft ac && ac.Ap != null ? ac.Ap._cruiseAltitudeFeet : 25000f) * FeetToUnityY;
+
+            AirOpsRuntimeState.RegisterPairedLead(fdt._ltp, new PairedSectionMember
+            {
+                LeadUid = unit.UniqueID,
+                Role = role,
+                BaseBearingDeg = baseBearing,
+                BaseRangeUnity = baseRange,
+                AltUnity = altUnity,
+                RotatesWithLeader = leadStation.rotationOverride.rotates
+            });
         }
 
         private static void PairAlreadyAirborneWingmen(Spawn spawn)
@@ -727,11 +793,19 @@ namespace SPEAR.AirOps.Patches
                 return;
 
             ObjectBase unit = fdt.Vehicle;
-            if (!AirOpsRuntimeState.TryConsumePairedSection(unit.UniqueID, out PairedSectionMember info))
-                return;
-
             ObjectBase airbase = RefSpawnAirbase != null ? RefSpawnAirbase(__instance) : fdt._flightDeck?._baseObject;
             if (airbase == null || airbase.IsDestroyed)
+                return;
+
+            if (AirOpsRuntimeState.TryGetPairedLead(fdt._ltp, out PairedSectionMember ltpInfo) &&
+                ltpInfo.LeadUid != unit.UniqueID &&
+                airbase.Formation?.GetStationForUnit(unit) == null)
+            {
+                AssignPairedWingmanStation(unit, airbase, ltpInfo);
+                return;
+            }
+
+            if (!AirOpsRuntimeState.TryConsumePairedSection(unit.UniqueID, out PairedSectionMember info))
                 return;
 
             AssignPairedWingmanStation(unit, airbase, info);
@@ -802,7 +876,7 @@ namespace SPEAR.AirOps.Patches
             return null;
         }
 
-        private static int CountPendingTasksForMission(FlightDeck deck, FlightDeckTask.MissionType missionType)
+        private static int CountPendingTasksForMission(ObjectBase airbase, FlightDeck deck, FlightDeckTask.MissionType missionType)
         {
             if (deck?.FlightDeckTasks == null)
                 return 0;
@@ -816,6 +890,10 @@ namespace SPEAR.AirOps.Patches
                 if (task._ltp._missionType != missionType)
                     continue;
 
+                // Never double-count a LaunchTask whose spawned aircraft is already counted in Formation.Stations.
+                if (task is LaunchTask && task.Vehicle != null && airbase?.Formation?.GetStationForUnit(task.Vehicle) != null)
+                    continue;
+
                 total += AirOpsCapAndAlertMath.CountTaskAircraft(
                     task is PendingLaunchTask,
                     task is PendingLaunchTask plt ? plt.LaunchCount : 1);
@@ -823,7 +901,7 @@ namespace SPEAR.AirOps.Patches
             return total;
         }
 
-        private static float SumPendingTaskAirCombatScore(FlightDeck deck)
+        private static float SumPendingTaskAirCombatScore(ObjectBase airbase, FlightDeck deck)
         {
             if (deck?.FlightDeckTasks == null)
                 return 0f;
@@ -836,6 +914,8 @@ namespace SPEAR.AirOps.Patches
                     continue;
                 if (task._ltp._missionType != FlightDeckTask.MissionType.CAP &&
                     task._ltp._missionType != FlightDeckTask.MissionType.Intercept)
+                    continue;
+                if (task is LaunchTask && task.Vehicle != null && airbase?.Formation?.GetStationForUnit(task.Vehicle) != null)
                     continue;
 
                 SimpleObjectParameters sop = Utils.GetSOP("aircraft", task.VehicleType._fileName);
@@ -886,8 +966,8 @@ namespace SPEAR.AirOps.Patches
                 }
             }
 
-            int pending = CountPendingTasksForMission(deck, FlightDeckTask.MissionType.CAP) +
-                          CountPendingTasksForMission(deck, FlightDeckTask.MissionType.Intercept);
+            int pending = CountPendingTasksForMission(airbase, deck, FlightDeckTask.MissionType.CAP) +
+                          CountPendingTasksForMission(airbase, deck, FlightDeckTask.MissionType.Intercept);
             totalFighters = deckFighters + airborneFighters + pending;
         }
 

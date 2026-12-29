@@ -96,6 +96,12 @@ namespace SPEAR.QA
                         resultJson = method?.Invoke(null, null) as string ?? "{\"active\":false,\"error\":\"AirOpsPlugin not found\"}";
                         return true;
                     }
+                case "get_airops_details":
+                    result = AirOpsProbe.RunDetails(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
+                case "trigger_airops_eval":
+                    result = AirOpsProbe.RunEval(JsonConvert.DeserializeObject<AirOpsEvalPayload>(json, ProbeHelpers.JsonSettings) ?? new AirOpsEvalPayload());
+                    break;
                 default:
                     return false;
             }
