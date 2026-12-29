@@ -19,11 +19,22 @@ namespace SPEAR.Ai
             public SpeedRequest CommandedRequest;
         }
 
+        internal struct LastSaturationSnapshot
+        {
+            public bool Valid;
+            public int TargetId;
+            public int CommittedRounds;
+            public float CommittedMissileValue;
+            public float CommittedTorpedoValue;
+            public int CommittedAshmRounds;
+        }
+
         private static readonly Dictionary<int, double> _chaffThreatFirstSeen = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, double> _defensiveJamFirstSeen = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, double> _evasionThreatLastSeen = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, EvasionSpeedSnapshot> _evasionSpeeds = new Dictionary<int, EvasionSpeedSnapshot>(64);
         private static readonly Dictionary<int, double> _evasionEntryFirstSeen = new Dictionary<int, double>(64);
+        private static readonly Dictionary<int, LastSaturationSnapshot> _lastSaturation = new Dictionary<int, LastSaturationSnapshot>(128);
         private static readonly List<int> _removeScratch = new List<int>(16);
 
         // Main-thread reusable scratch buffers (zero-GC hot paths).
@@ -39,6 +50,7 @@ namespace SPEAR.Ai
             _evasionThreatLastSeen.Clear();
             _evasionSpeeds.Clear();
             _evasionEntryFirstSeen.Clear();
+            _lastSaturation.Clear();
             _removeScratch.Clear();
             ScratchRadarWarnings.Clear();
             ScratchTracklessWarnings.Clear();
@@ -158,6 +170,7 @@ namespace SPEAR.Ai
             _evasionThreatLastSeen.Remove(uid);
             _evasionEntryFirstSeen.Remove(uid);
             _evasionSpeeds.Remove(uid);
+            _lastSaturation.Remove(uid);
 
             // Chaff mounts are keyed by (unit.UniqueID << 8) ^ (mountIndex & 0xFF) — prune matching prefix.
             _removeScratch.Clear();
@@ -169,6 +182,34 @@ namespace SPEAR.Ai
             for (int i = 0; i < _removeScratch.Count; i++)
                 _chaffThreatFirstSeen.Remove(_removeScratch[i]);
             _removeScratch.Clear();
+        }
+
+        internal static void RecordLastSaturation(
+            int unitId,
+            int targetId,
+            int committedRounds,
+            float committedMissileValue,
+            float committedTorpedoValue,
+            int committedAshmRounds)
+        {
+            _lastSaturation[unitId] = new LastSaturationSnapshot
+            {
+                Valid = true,
+                TargetId = targetId,
+                CommittedRounds = committedRounds,
+                CommittedMissileValue = committedMissileValue,
+                CommittedTorpedoValue = committedTorpedoValue,
+                CommittedAshmRounds = committedAshmRounds
+            };
+        }
+
+        internal static bool TryGetLastSaturation(int unitId, int targetId, out LastSaturationSnapshot snapshot)
+        {
+            if (_lastSaturation.TryGetValue(unitId, out snapshot) && snapshot.Valid && snapshot.TargetId == targetId)
+                return true;
+
+            snapshot = default;
+            return false;
         }
 
         internal static int MakeMountKey(ObjectBase host, int mountIndex)

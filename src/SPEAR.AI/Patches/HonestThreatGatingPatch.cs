@@ -655,7 +655,7 @@ namespace SPEAR.Ai.Patches
                 AxisConeDeg, AxisMaxLateralCpaUnity);
         }
 
-        private static Vessel FindClosestFriendlyVesselAlongAxis(ObjectBase observer, Missile missile)
+        internal static Vessel FindClosestFriendlyVesselAlongAxis(ObjectBase observer, Missile missile)
         {
             Taskforce tf = observer?._taskforce;
             if (tf?._taskforceUnits == null || missile == null)
