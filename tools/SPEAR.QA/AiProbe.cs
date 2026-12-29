@@ -1580,6 +1580,146 @@ namespace SPEAR.QA
             };
         }
 
+        internal static object RunProbeAswState(UnitQueryPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "probe_asw_state");
+            Assembly game = ProbeHelpers.FindSpearGameAssembly();
+            Type aswStateType = game?.GetType("SPEAR.Ai.AiAswRuntimeState", false);
+
+            string stateName = unit.StateMachine?.CurrentStateName ?? "Null";
+            string previousStateName = unit.StateMachine?.PreviousStateName ?? "Null";
+
+            float? setRudderAngle = null;
+            float? currentRudderAngle = null;
+            if (unit is Vessel v)
+            {
+                setRudderAngle = v.getSetRudderAngle();
+                currentRudderAngle = v.getCurrentRudderAngle();
+            }
+            else if (unit is Submarine s)
+            {
+                setRudderAngle = s.getSetRudderAngle();
+                currentRudderAngle = s.getCurrentRudderAngle();
+            }
+
+            bool hasCourseCommand = unit.CourseCommand?.Value != null;
+            float? demandedCourseDeg = null;
+            if (hasCourseCommand)
+            {
+                try { demandedCourseDeg = unit.CourseCommand.Value.GetDemandedCourse(unit); }
+                catch { }
+            }
+
+            bool ownsBaffleCourse = false;
+            int ownedBaffleCourseCount = 0;
+            int activeTorpedoEvasionCount = 0;
+            object torpedoEvasionObs = null;
+
+            if (aswStateType != null)
+            {
+                ownedBaffleCourseCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "OwnedBaffleCourseCount") ?? 0);
+                activeTorpedoEvasionCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "TorpedoEvasionCount") ?? 0);
+
+                MethodInfo hasOwnedMethod = ProbeHelpers.FindStaticMethod(aswStateType, "HasOwnedBaffleCourse", 1);
+                if (hasOwnedMethod != null)
+                {
+                    try { ownsBaffleCourse = hasOwnedMethod.Invoke(null, new object[] { unit }) is bool b && b; }
+                    catch { }
+                }
+
+                object torpDictObj = ProbeHelpers.GetStaticMember(aswStateType, "_torpedoEvasions");
+                if (torpDictObj is IDictionary torpDict && torpDict.Contains(unit.UniqueID))
+                {
+                    object obs = torpDict[unit.UniqueID];
+                    if (obs != null)
+                    {
+                        torpedoEvasionObs = new
+                        {
+                            active = ProbeHelpers.GetBool(obs, "Active"),
+                            torpedoId = ProbeHelpers.GetInt(obs, "TorpedoId"),
+                            firstObservedTime = ProbeHelpers.GetDouble(obs, "FirstObservedTime"),
+                            lastNoisemakerTime = ProbeHelpers.GetDouble(obs, "LastNoisemakerTime"),
+                            nonClosingSinceTime = ProbeHelpers.GetDouble(obs, "NonClosingSinceTime"),
+                            lastIsClosing = ProbeHelpers.GetBool(obs, "LastIsClosing"),
+                            lastEstimatedRangeNm = ProbeHelpers.GetFloat(obs, "LastEstimatedRangeNm"),
+                            lastActivePing = ProbeHelpers.GetBool(obs, "LastActivePing"),
+                            turnBiasDeg = ProbeHelpers.GetFloat(obs, "TurnBiasDeg"),
+                            panicMode = ProbeHelpers.GetBool(obs, "PanicMode"),
+                            useDeepTestDepth = ProbeHelpers.GetBool(obs, "UseDeepTestDepth"),
+                            seabedClamped = ProbeHelpers.GetBool(obs, "SeabedClamped")
+                        };
+                    }
+                }
+            }
+
+            bool? safeToGoShallow = null;
+            bool? subPanicMode = null;
+            if (unit is Submarine sub)
+            {
+                try { safeToGoShallow = sub.SafeToGoShallow(); }
+                catch { }
+                if (sub._state_torpedoEvasion != null)
+                    subPanicMode = sub._state_torpedoEvasion._panicMode;
+            }
+
+            bool? believesSpotted = null;
+            bool? safeToFireCruiseMissile = null;
+            bool? launchLikelySeen = null;
+            float? nearestThreatDistanceNm = null;
+            int enemiesInvestigatingCount = 0;
+            if (unit._ai != null)
+            {
+                try { believesSpotted = unit._ai.BelievesSpotted(); } catch { }
+                try { safeToFireCruiseMissile = unit._ai.SafeToFireCruiseMissile(); } catch { }
+                try { launchLikelySeen = unit._ai.LaunchLikelySeen(); } catch { }
+                try { nearestThreatDistanceNm = unit._ai.NearestThreatDistanceNM(); } catch { }
+                enemiesInvestigatingCount = unit._ai._enemiesInvestigatingThisUnit?.Count ?? 0;
+            }
+
+            bool anyActiveSonarOn = false;
+            if (unit._obp?._activeSonarSystems != null)
+            {
+                for (int i = 0; i < unit._obp._activeSonarSystems.Count; i++)
+                {
+                    if (unit._obp._activeSonarSystems[i]?._sonar?.IsActive?.Value == true)
+                    {
+                        anyActiveSonarOn = true;
+                        break;
+                    }
+                }
+            }
+
+            return new
+            {
+                unitId = unit.UniqueID,
+                unitName = unit.DisplayNameFull ?? unit.DisplayNameShort ?? string.Empty,
+                stateName,
+                previousStateName,
+                currentOrderText = unit.CurrentOrderText?.Value ?? string.Empty,
+                emcon = unit.Emcon?.Value ?? false,
+                anyActiveSonarOn,
+                followingFormation = unit.FollowingFormation,
+                sprintAndDriftDoctrine = unit.SprintAndDriftDoctrine?.Value ?? false,
+                headingDeg = unit.transform.eulerAngles.y,
+                setRudderAngle,
+                currentRudderAngle,
+                desiredAltitudeFeet = unit.DesiredAltitude != null ? (float?)(unit.DesiredAltitude.Value * UnityToFeet) : null,
+                hasCourseCommand,
+                demandedCourseDeg,
+                ownsBaffleCourse,
+                ownedBaffleCourseCount,
+                activeTorpedoEvasionCount,
+                subPanicMode,
+                torpedoEvasionObs,
+                safeToGoShallow,
+                believesSpotted,
+                safeToFireCruiseMissile,
+                launchLikelySeen,
+                nearestThreatDistanceNm,
+                enemiesInvestigatingCount
+            };
+        }
+
         private static double? TryGetDictDouble(IDictionary dict, int key)
         {
             if (dict == null || !dict.Contains(key))

@@ -32,6 +32,7 @@ CheckAiEvasionMath();
 CheckAiSignatureAndDefenseMath();
 CheckAiWeatherStrikeMath();
 CheckAiSupportAndStrikeMath();
+CheckAiAswMath();
 
 static void CheckExternalProfiles()
 {
@@ -2818,6 +2819,167 @@ static void CheckAiSupportAndStrikeMath()
     long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
     Expect(sink > 0f && allocBytes == 0, $"AiSupportAndStrikeMath allocated {allocBytes} bytes.");
     Console.WriteLine($"PASS: AiSupportAndStrikeMath SEAD/escort/jammer/geometry/AEW/tanker and 100k batch ({allocBytes} bytes)");
+}
+
+static void CheckAiAswMath()
+{
+    // 1. Symmetric rudder damping (fixes 8x slower port turn bug)
+    float[] angles = { -30f, -10f, -5f, -3f, -1.5f, -0.5f, 0f, 0.5f, 1.5f, 3f, 5f, 10f, 30f };
+    foreach (float deg in angles)
+    {
+        float rFormSprint = AiAswMath.ComputeSymmetricRudderDeg(deg, 25f, 4f, 4f, 8f);
+        float rFormSprintNeg = AiAswMath.ComputeSymmetricRudderDeg(-deg, 25f, 4f, 4f, 8f);
+        Expect(MathF.Abs(rFormSprint + rFormSprintNeg) < 1e-5f,
+            $"FormationSprint rudder must be symmetric at {deg} deg: {rFormSprint} vs {rFormSprintNeg}");
+
+        float rFormDrift = AiAswMath.ComputeSymmetricRudderDeg(deg, 25f, 2f, 4f, 8f);
+        float rFormDriftNeg = AiAswMath.ComputeSymmetricRudderDeg(-deg, 25f, 2f, 4f, 8f);
+        Expect(MathF.Abs(rFormDrift + rFormDriftNeg) < 1e-5f,
+            $"FormationDrift rudder must be symmetric at {deg} deg: {rFormDrift} vs {rFormDriftNeg}");
+    }
+
+    // Regression: -30 deg port turn must produce -7.5 deg (NOT -7.5/8 = -0.9375 deg!)
+    float port30 = AiAswMath.ComputeSymmetricRudderDeg(-30f, 25f, 4f, 4f, 8f);
+    float stbd30 = AiAswMath.ComputeSymmetricRudderDeg(30f, 25f, 4f, 4f, 8f);
+    Expect(MathF.Abs(port30 - (-7.5f)) < 1e-4f && MathF.Abs(stbd30 - 7.5f) < 1e-4f,
+        $"30 deg turns must be +/-7.5 deg, got port={port30}, stbd={stbd30}");
+
+    // Inside damping band (<4 deg): -3 deg => (-3/4)/8 = -0.09375 (below 0.25 deadband floor)
+    float port3 = AiAswMath.ComputeSymmetricRudderDeg(-3f, 25f, 4f, 4f, 8f);
+    Expect(MathF.Abs(port3 - (-3f / 32f)) < 1e-5f,
+        $"Inside damping band -3 deg should be -0.09375, got {port3}");
+
+    // Outside 2 deg damping band: -3 deg => -3/4 = -0.75 => deadband floor snaps to -1.0
+    float driftPort3 = AiAswMath.ComputeSymmetricRudderDeg(-3f, 25f, 2f, 4f, 8f);
+    float driftStbd3 = AiAswMath.ComputeSymmetricRudderDeg(3f, 25f, 2f, 4f, 8f);
+    Expect(MathF.Abs(driftPort3 - (-1f)) < 1e-5f && MathF.Abs(driftStbd3 - 1f) < 1e-5f,
+        $"Deadband floor 0.25..1.0 must snap symmetrically to +/-1.0: port={driftPort3}, stbd={driftStbd3}");
+
+    // NaN / Infinity / invalid params safety
+    Expect(AiAswMath.ComputeSymmetricRudderDeg(float.NaN, 25f, 4f) == 0f &&
+           AiAswMath.ComputeSymmetricRudderDeg(float.PositiveInfinity, 25f, 4f) == 0f &&
+           AiAswMath.ComputeSymmetricRudderDeg(10f, -5f, 4f) == 0f &&
+           AiAswMath.ComputeSymmetricRudderDeg(10f, 25f, 4f, 0f) == 0f,
+        "Non-finite or invalid rudder parameters must return 0.");
+
+    // 2. Closing trend hysteresis
+    Expect(AiAswMath.EvaluateClosingTrend(2.5f, 2.4f, false) == true, "Range drop > hysteresis must mark closing.");
+    Expect(AiAswMath.EvaluateClosingTrend(2.4f, 2.5f, true) == false, "Range increase > hysteresis must mark opening.");
+    Expect(AiAswMath.EvaluateClosingTrend(2.5f, 2.495f, false) == false, "Sub-hysteresis jitter must preserve prior state.");
+    Expect(AiAswMath.EvaluateClosingTrend(float.NaN, 2.0f, true) == true, "NaN sample must preserve prior state.");
+
+    // 3. Surface torpedo evasion (strictly observable)
+    var surfClose = AiAswMath.EvaluateSurfaceTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: 20f, estimatedRangeNm: 1.2f,
+        isClosing: true, isActivePing: true, nonClosingElapsedSec: 0f);
+    Expect(surfClose.Telegraph == 5 && surfClose.ShouldAttemptNoisemaker && !surfClose.ShouldFinish && surfClose.RudderDeg < 0f,
+        $"Close starboard torpedo must trigger flank, port turn, noisemaker, no exit: tele={surfClose.Telegraph}, rud={surfClose.RudderDeg}");
+
+    var surfOpenCruise = AiAswMath.EvaluateSurfaceTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: -120f, estimatedRangeNm: 3.5f,
+        isClosing: false, isActivePing: false, nonClosingElapsedSec: 45f);
+    Expect(surfOpenCruise.Telegraph == 3 && !surfOpenCruise.ShouldAttemptNoisemaker && !surfOpenCruise.ShouldFinish,
+        $"Opening >3 nmi before sustained timer must cruise without exiting: tele={surfOpenCruise.Telegraph}, fin={surfOpenCruise.ShouldFinish}");
+
+    var surfExit = AiAswMath.EvaluateSurfaceTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: -120f, estimatedRangeNm: 3.5f,
+        isClosing: false, isActivePing: false, nonClosingElapsedSec: 121f);
+    Expect(surfExit.ShouldFinish && surfExit.Telegraph == 3,
+        "Sustained non-closing beyond safe range must finish surface evasion.");
+
+    var surfLost = AiAswMath.EvaluateSurfaceTorpedoEvasion(
+        hasTrack: false, bearingOffBowDeg: 0f, estimatedRangeNm: float.NaN,
+        isClosing: false, isActivePing: false, nonClosingElapsedSec: 125f);
+    Expect(surfLost.ShouldFinish && surfLost.RudderDeg == 0f && !surfLost.ShouldAttemptNoisemaker,
+        "Lost track past sustained timeout must finish cleanly.");
+
+    // Crossing bearing-rate tie-breaker near dead ahead (+rate => torpedo crossing starboard => turn port)
+    var surfDeadAheadRate = AiAswMath.EvaluateSurfaceTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: 0f, estimatedRangeNm: 1.0f,
+        isClosing: true, isActivePing: false, nonClosingElapsedSec: 0f, crossingBearingRateDegPerSec: 1.5f);
+    Expect(surfDeadAheadRate.RudderDeg < 0f,
+        $"Dead-ahead torpedo crossing starboard must bias port turn: rud={surfDeadAheadRate.RudderDeg}");
+
+    // 4. Submarine torpedo evasion (own-bathythermograph depth + 100 ft seabed floor)
+    float layerUnity = -200f * AiAswMath.FeetToUnity;
+    float deepSeabedUnity = -2000f * AiAswMath.FeetToUnity;
+    float shallowSeabedUnity = -250f * AiAswMath.FeetToUnity;
+
+    // Above layer => preset 5 (below layer), not clamped in deep water
+    var subAboveLayer = AiAswMath.EvaluateSubmarineTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: 30f, estimatedRangeNm: 1.5f,
+        isClosing: true, isActivePing: false, nonClosingElapsedSec: 0f, noisemakerTurnBiasDeg: 0f,
+        ownAltUnity: -100f * AiAswMath.FeetToUnity, ownLayerHeightUnity: layerUnity,
+        presetDepth5Feet: 300f, presetDepth6Feet: 900f, seabedHeightUnity: deepSeabedUnity);
+    Expect(!subAboveLayer.UseDeepTestDepth && !subAboveLayer.ShouldClampSeabed &&
+           subAboveLayer.Telegraph == 5 && subAboveLayer.PanicMode && subAboveLayer.ShouldAttemptNoisemaker &&
+           MathF.Abs(subAboveLayer.SafeTargetAltUnity - (-300f * AiAswMath.FeetToUnity)) < 1e-4f,
+        $"Sub above layer must pick preset 5 & flank stern-to: deep={subAboveLayer.UseDeepTestDepth}, clamp={subAboveLayer.ShouldClampSeabed}");
+
+    // Already below layer => preset 6 (deep/test depth)
+    var subBelowLayer = AiAswMath.EvaluateSubmarineTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: -40f, estimatedRangeNm: 2.5f,
+        isClosing: false, isActivePing: false, nonClosingElapsedSec: 10f, noisemakerTurnBiasDeg: 0f,
+        ownAltUnity: -300f * AiAswMath.FeetToUnity, ownLayerHeightUnity: layerUnity,
+        presetDepth5Feet: 300f, presetDepth6Feet: 900f, seabedHeightUnity: deepSeabedUnity);
+    Expect(subBelowLayer.UseDeepTestDepth && !subBelowLayer.ShouldClampSeabed &&
+           subBelowLayer.Telegraph == 4 && !subBelowLayer.PanicMode && !subBelowLayer.ShouldAttemptNoisemaker && !subBelowLayer.ShouldFinish,
+        $"Sub below layer & opening >2 nmi must pick preset 6, beam sprint tele 4, non-panic: deep={subBelowLayer.UseDeepTestDepth}, tele={subBelowLayer.Telegraph}");
+
+    // No thermal layer (layerHeight >= 0) => preset 6, clamped >= seabed + 100 ft (-150 ft in 250 ft water!)
+    var subShallowClamp = AiAswMath.EvaluateSubmarineTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: 10f, estimatedRangeNm: 1.0f,
+        isClosing: true, isActivePing: true, nonClosingElapsedSec: 0f, noisemakerTurnBiasDeg: 20f,
+        ownAltUnity: -80f * AiAswMath.FeetToUnity, ownLayerHeightUnity: 0f,
+        presetDepth5Feet: 300f, presetDepth6Feet: 900f, seabedHeightUnity: shallowSeabedUnity);
+    float expectedFloor = shallowSeabedUnity + 100f * AiAswMath.FeetToUnity;
+    Expect(subShallowClamp.UseDeepTestDepth && subShallowClamp.ShouldClampSeabed &&
+           MathF.Abs(subShallowClamp.SafeTargetAltUnity - expectedFloor) < 1e-5f,
+        $"Sub in 250 ft water must clamp to seabed+100 ft (-150 ft): got={subShallowClamp.SafeTargetAltUnity}, expected={expectedFloor}");
+
+    // Sustained non-closing exit >= 60 s
+    var subExit = AiAswMath.EvaluateSubmarineTorpedoEvasion(
+        hasTrack: true, bearingOffBowDeg: 170f, estimatedRangeNm: 3.0f,
+        isClosing: false, isActivePing: false, nonClosingElapsedSec: 61f, noisemakerTurnBiasDeg: 0f,
+        ownAltUnity: -300f * AiAswMath.FeetToUnity, ownLayerHeightUnity: layerUnity,
+        presetDepth5Feet: 300f, presetDepth6Feet: 900f, seabedHeightUnity: deepSeabedUnity);
+    Expect(subExit.ShouldFinish && !subExit.PanicMode,
+        "Submarine sustained non-closing >= 60 s beyond 2 nmi must finish evasion.");
+
+    // 5. IsLaunchLikelySeenFromTrack boundaries
+    Expect(AiAswMath.IsLaunchLikelySeenFromTrack(true, 49.9f), "Air < 50 nmi must see launch.");
+    Expect(!AiAswMath.IsLaunchLikelySeenFromTrack(true, 50.0f) && !AiAswMath.IsLaunchLikelySeenFromTrack(true, 50.1f),
+        "Air >= 50 nmi must not see launch.");
+    Expect(AiAswMath.IsLaunchLikelySeenFromTrack(false, 24.9f), "Vessel < 25 nmi must see launch.");
+    Expect(!AiAswMath.IsLaunchLikelySeenFromTrack(false, 25.0f) && !AiAswMath.IsLaunchLikelySeenFromTrack(false, 25.1f),
+        "Vessel >= 25 nmi must not see launch.");
+    Expect(!AiAswMath.IsLaunchLikelySeenFromTrack(true, float.NaN) && !AiAswMath.IsLaunchLikelySeenFromTrack(false, -1f),
+        "NaN / negative range must return false.");
+
+    // 6. Zero-GC check across 100k iterations
+    float RunAswBatch()
+    {
+        float acc = 0f;
+        for (int i = 0; i < 100_000; i++)
+        {
+            acc += AiAswMath.ComputeSymmetricRudderDeg((i & 63) - 32f, 25f, 4f, 4f, 8f);
+            var s = AiAswMath.EvaluateSurfaceTorpedoEvasion(true, 25f, 1.5f, true, false, 0f);
+            acc += s.RudderDeg + s.Telegraph;
+            var sub = AiAswMath.EvaluateSubmarineTorpedoEvasion(
+                true, -35f, 1.8f, true, true, 0f, 20f,
+                -100f * AiAswMath.FeetToUnity, layerUnity, 300f, 900f, shallowSeabedUnity);
+            acc += sub.RudderDeg + sub.SafeTargetAltUnity;
+            if (AiAswMath.IsLaunchLikelySeenFromTrack((i & 1) == 0, 20f))
+                acc += 1f;
+        }
+        return acc;
+    }
+    RunAswBatch();
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    float sink = RunAswBatch();
+    long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+    Expect(!float.IsNaN(sink) && allocBytes == 0, $"AiAswMath allocated {allocBytes} bytes.");
+    Console.WriteLine($"PASS: AiAswMath symmetric rudder, surface/sub evasion, depth clamp, launch visibility and 100k batch ({allocBytes} bytes)");
 }
 
 static void Expect(bool condition, string message)

@@ -79,6 +79,9 @@ namespace SPEAR.QA
                 case "probe_strike_fixes":
                     result = AiProbe.RunProbeStrikeFixes();
                     break;
+                case "probe_asw_state":
+                    result = AiProbe.RunProbeAswState(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
                 default:
                     return false;
             }

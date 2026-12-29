@@ -49,6 +49,7 @@ namespace SPEAR.Ai
         {
             AiRuntimeState.Reset();
             AiAwsRuntimeState.Reset();
+            AiAswRuntimeState.Reset();
             AiAawcCoordinator.Reset();
             Patches.CountermeasureGatingPatch.ResetFlareBudget();
             Patches.SignatureDisciplinePatch.Reset();
@@ -68,6 +69,7 @@ namespace SPEAR.Ai
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             AiRuntimeState.Reset();
             AiAwsRuntimeState.Reset();
+            AiAswRuntimeState.Reset();
             AiAawcCoordinator.Reset();
             AiAwsRuntimeState.UnbindConfig();
             Patches.CountermeasureGatingPatch.ResetFlareBudget();

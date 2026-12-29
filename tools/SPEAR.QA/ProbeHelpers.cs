@@ -77,6 +77,12 @@ namespace SPEAR.QA
             return v != null ? Convert.ToSingle(v) : 0f;
         }
 
+        internal static double GetDouble(object instance, string name)
+        {
+            object v = GetMember(instance, name);
+            return v != null ? Convert.ToDouble(v) : 0.0;
+        }
+
         internal static bool GetBool(object instance, string name)
         {
             return GetMember(instance, name) is bool b && b;
