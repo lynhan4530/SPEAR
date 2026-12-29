@@ -1,5 +1,25 @@
 # SPEAR changelog
 
+## 0.39.0.0 — SPEAR.AI Wave 2B: Native AWS Doctrine UI, SLS/SSL/SSS, FEZ/MEZ & AAWC (`Part of #93`)
+
+- **Pure-C# AWS doctrine math & offline tests** (`src/SPEAR.Core/AiAwsMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):
+  - Added zero-GC helpers for AWS Doctrine Modes (`Auto-Special`, `Auto-Semi-Auto`, `Auto-SM`, `Manual`), Tier 4–5 Act-phase hesitation reduction (`0.5x` Acquisition, `0.25x` floor `0.5 s` engage delay), per-threat `SLS`/`SSL`/`SSS` wave cadence and resolution margins (closing TTI + non-closing aircraft `85%` effective SAM range), FEZ/MEZ airspace deconfliction, `5°` + `1.5 nm` / `1.0 nm` friendly-fighter SARH/ARH corridor safety guard, and Area-AAW Coordinator election, `6 s` C2 handover, load-balancing, and self-defense leaker override (`0 B` GC across 50k iterations).
+- **Native Tactical Doctrine UI & persistence** (`src/SPEAR.AI/Doctrine/SpearAwsDoctrine.cs`, `src/SPEAR.AI/Patches/AwsDoctrineUiPatch.cs`):
+  - Registered a single runtime Noesis `DataTemplate` keyed by `typeof(SpearDoctrineDropdownItem)` inside `TacticalDoctrineContentView.Resources`, inserting **Air Defense / AWS** right after `Auto-Engage` across Global, Formation, and Unit tabs (visible for Vessels, LandUnits, Aircraft).
+  - Controls & defaults: AWS Doctrine Mode (`Auto-Special`), Fast / Sea-Skimmer Salvo (`SSL`), Subsonic AShM Salvo (`SLS`), Hostile Aircraft Salvo (`SLS`), FEZ / MEZ Deconfliction (`MEZ / FEZ Split`), MEZ Radius (`30` nm, clamped `5..150`), and Area-AAW Coordinator (`Auto (Best AAWC)`, `Off`, plus live vessels preserving saved names across reloads).
+  - Persists player Global defaults to `options.ini` `[Tactics]` (`Spear*`) and Formation/Unit overrides to mission/save `.ini` (`TacticalDoctrine_Spear*`), with `ResetToDefaults` support and preserved AI taskforce defaults / mission overrides. Removed throwaway `DoctrineUiPrototypePatch.cs`.
+- **AWS Doctrine Modes, TAO Semi-Auto Hotkey & Wave Cadence** (`src/SPEAR.AI/AiAwsRuntimeState.cs`, `src/SPEAR.AI/Patches/AwsModeAndDeconflictionPatch.cs`, `src/SPEAR.AI/Patches/HonestThreatGatingPatch.cs`, `src/SPEAR.AI/Patches/DeconflictionAndSalvoPatch.cs`):
+  - `Auto-Special` / `Auto-SM` (missiles) apply Tier 4–5 Act-phase discounts (`Priority.High` on `ReactionTime.Acquisition` before `SPEAR.EW` jamming penalty; `_takenEngageTask`-gated `HandleEngageTasks` `_engageDelay`).
+  - `Auto-Semi-Auto` (all air/missile threats) and `Auto-SM` (aircraft) auto-prep/slew launchers, raise 15 s rate-limited alerts, and hold autonomous SAM launch until manual order or configurable `Ctrl+Shift+A` (`[AI] SemiAutoAuthorizeKey`) persistent `(shipId, targetId)` TAO authorization.
+  - `Manual` disables autonomous AAW SAM prep & launch while leaving AShMs, guns, and CIWS on vanilla WRA / `WeaponStatus`.
+  - Generalized `CanWaitForPlayerAawSalvoResolution` and `RuleShotSize` / `TargetSaturated` for player and AI vessels across both missiles and aircraft, keeping `SLS`/`SSL`/`SSS` wave cadence distinct from `[stable]` WRA total saturation ceilings.
+- **FEZ / MEZ Airspace Deconfliction & Area-AAW Coordinator** (`src/SPEAR.AI/AiAawcCoordinator.cs`):
+  - Vampires are always exempt from FEZ/MEZ holds and friendly-fighter corridor guards; effective CAP-exclusion MEZ clamps to `min(MezRadiusNm, formationMaxOperableWraAllowedSamRangeNm)` and checks the union of active `MEZ / FEZ Split` and `Hold Outside MEZ` formations.
+  - `Joint (Free)` counts friendly fighter AAMs in flight in `CheckIfAlreadyHandled` for datalinked ships.
+  - Added 0.75 s cached, zero-GC AAWC electing one coordinator per Formation (standalone Tier 4–5 ships link within `40 nm`), scoring by `SPEAR.CEC` Tier, `_aawCapability`, operable director channels, and hull role (`CG > DDG > FFG`), with `6 s` C2 handover window, primary + secondary capacity-aware allocation from the AAWC's plotting table, and self-defense / unavailable-primary leaker overrides.
+- **Verification** (`tests/manual/SPEAR-AI-02B-AwsFezAawc.{ini,md}`):
+  - Full offline suite passes (`SPEAR.Core.Tests` `0 B` GC, domain naming hygiene clean); release build packaged & deployed to local Steam `[stable]`. Manual QA pending.
+
 ## 0.38.0.0 — SPEAR.AI Wave 2A: Deconfliction, Residual Salvos, TEWA & Vanilla Fixes (`PR #99`, Part of `#93`)
 
 - **Pure-C# engagement math & offline tests** (`src/SPEAR.Core/AiEngagementMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):

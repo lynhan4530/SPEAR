@@ -5,6 +5,7 @@ using BepInEx.Logging;
 using DynamicEwMod.Patches;
 using HarmonyLib;
 using SPEAR.Game;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace SPEAR.Ai
@@ -17,6 +18,7 @@ namespace SPEAR.Ai
         internal static readonly List<string> PatchErrors = new List<string>();
 
         private static Harmony _harmony;
+        private static GameObject _hostObject;
 
         internal static void InitializeCore(ManualLogSource logger, ConfigFile config)
         {
@@ -24,9 +26,17 @@ namespace SPEAR.Ai
                 return;
 
             Log = logger;
+            AiAwsRuntimeState.BindConfig(config);
             _harmony = PillarHooks.Install("AI", OwnerId, typeof(AiPlugin), logger, PatchErrors);
             if (_harmony == null)
+            {
+                AiAwsRuntimeState.UnbindConfig();
                 return;
+            }
+
+            _hostObject = new GameObject("SPEAR.AI.RuntimeHost");
+            Object.DontDestroyOnLoad(_hostObject);
+            _hostObject.AddComponent<AiAwsHotkeyBehaviour>();
 
             WarningOverhaulPatch.DelegateEvasionToAi = true;
             SceneManager.sceneUnloaded += OnSceneUnloaded;
@@ -37,6 +47,8 @@ namespace SPEAR.Ai
         private static void OnSceneUnloaded(Scene scene)
         {
             AiRuntimeState.Reset();
+            AiAwsRuntimeState.Reset();
+            AiAawcCoordinator.Reset();
             Patches.CountermeasureGatingPatch.ResetFlareBudget();
         }
 
@@ -46,7 +58,16 @@ namespace SPEAR.Ai
             WarningOverhaulPatch.DelegateEvasionToAi = false;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             AiRuntimeState.Reset();
+            AiAwsRuntimeState.Reset();
+            AiAawcCoordinator.Reset();
+            AiAwsRuntimeState.UnbindConfig();
             Patches.CountermeasureGatingPatch.ResetFlareBudget();
+
+            if (_hostObject != null)
+            {
+                Object.Destroy(_hostObject);
+                _hostObject = null;
+            }
 
             if (_harmony != null)
             {

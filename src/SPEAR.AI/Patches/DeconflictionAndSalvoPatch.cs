@@ -157,6 +157,9 @@ namespace SPEAR.Ai.Patches
             bool recordNormal = !onlyUsePD && !ignoreAutomatic;
             bool targetIsAir = targetObject.isAirTarget();
             bool hostIsAir = host.IsAirUnit;
+            Doctrine.AwsDoctrineSnapshot hostAwsDoc = Doctrine.SpearAwsDoctrineManager.Resolve(host);
+            bool countFriendlyAams = !hostIsAir && targetIsAir &&
+                                     AiAwsMath.ShouldCountFriendlyAamInJointMode(hostAwsDoc.FezMezMode, !cannotDeconflict);
 
             AutoEngageRules.SaturationGoal goal = default;
             bool goalReady = false;
@@ -179,7 +182,7 @@ namespace SPEAR.Ai.Patches
                         continue;
                     if (ignoreAutomatic && wb._weaponSystem?._vwp != null && wb._weaponSystem._vwp._automatic)
                         continue;
-                    if (!hostIsAir && targetIsAir && wb._launchPlatform != null && wb._launchPlatform.IsAirUnit)
+                    if (!hostIsAir && targetIsAir && !countFriendlyAams && wb._launchPlatform != null && wb._launchPlatform.IsAirUnit)
                         continue;
 
                     if (wb is RBU)
@@ -237,7 +240,7 @@ namespace SPEAR.Ai.Patches
                 ObjectBase unit = units[i];
                 if (unit == null || unit.IsDestroyed || unit.transform == null)
                     continue;
-                if (!hostIsAir && unit.IsAirUnit && targetIsAir)
+                if (!hostIsAir && unit.IsAirUnit && targetIsAir && !countFriendlyAams)
                     continue;
                 if (!shareWeaponsLink && unit != host)
                     continue;
@@ -469,13 +472,31 @@ namespace SPEAR.Ai.Patches
             }
 
             if (goal.IsSet)
-                return AutoEngageRules.SaturationGoalMet(in goal, host, targetObject, committedRounds, ownShotsOnly);
+            {
+                bool goalMet = AutoEngageRules.SaturationGoalMet(in goal, host, targetObject, committedRounds, ownShotsOnly);
+                if (goalMet)
+                    return true;
+
+                // Honor SLS/SSL/SSS wave cadence while committed shots are in flight below the WRA saturation ceiling.
+                if (committedRounds > 0 && host is Vessel && targetObject.isAirTarget())
+                {
+                    SalvoFiringPolicy wraPolicy = HonestThreatGatingPatch.ResolveSalvoPolicy(host, targetObject);
+                    if (wraPolicy != SalvoFiringPolicy.Sss &&
+                        HonestThreatGatingPatch.CanWaitForAawSalvoResolution(
+                            host, targetObject, wraPolicy, ai.MaxRangeForObject(targetObject)))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
 
             bool missileHandled = AiEngagementMath.IsSaturationMet(rawMissileValue, missileOffset, targetObject.MissilesToSaturateValue);
-            if (!missileHandled && host.IsPlayerObject && host is Vessel && targetObject is Missile incomingMissile &&
-                CallCanWaitForAawSalvo != null)
+            if (!missileHandled && host is Vessel && targetObject.isAirTarget())
             {
-                missileHandled = CallCanWaitForAawSalvo(ai, incomingMissile);
+                SalvoFiringPolicy policy = HonestThreatGatingPatch.ResolveSalvoPolicy(host, targetObject);
+                missileHandled = HonestThreatGatingPatch.CanWaitForAawSalvoResolution(
+                    host, targetObject, policy, ai.MaxRangeForObject(targetObject));
             }
 
             if (missileHandled)
@@ -553,6 +574,40 @@ namespace SPEAR.Ai.Patches
             return codes;
         }
 
+        [HarmonyPatch(typeof(AI), "RuleShotSize")]
+        [HarmonyPostfix]
+        private static void RuleShotSizeWaveCapPostfix(
+            AI __instance,
+            ObjectBase targetObject,
+            Ammunition ammo,
+            string ammoName,
+            ref int __result)
+        {
+            if (!AiPlugin.IsActive || __instance == null || RefAiBaseObject == null ||
+                targetObject == null || ammo?._ap == null || __result <= 0)
+                return;
+
+            ObjectBase host = RefAiBaseObject(__instance);
+            if (!(host is Vessel) || !targetObject.isAirTarget() || ammo._ap._type != Ammunition.Type.Missile)
+                return;
+
+            SalvoFiringPolicy policy = HonestThreatGatingPatch.ResolveSalvoPolicy(host, targetObject);
+            int readyAmmo = host.getAmmunitionAmountByName(ammoName);
+            int channelCap = readyAmmo;
+            if (ammo._ap._requiresGuidance && CallGuidedSalvoPerTarget != null)
+                channelCap = Math.Max(1, CallGuidedSalvoPerTarget(__instance, ammoName, ammo._ap));
+
+            int desiredCeiling = Math.Max(1, Mathf.CeilToInt(targetObject.MissilesToSaturateValue));
+            if (policy == SalvoFiringPolicy.Sss)
+            {
+                __result = AiAwsMath.ComputeWaveShotCap(policy, Math.Max(__result, Math.Min(desiredCeiling, readyAmmo)), channelCap);
+            }
+            else
+            {
+                __result = AiAwsMath.ComputeWaveShotCap(policy, Math.Max(__result, desiredCeiling), channelCap);
+            }
+        }
+
         private static int? ResolveSaturationOrDefaultSalvo(
             ObjectBase shooter,
             AmmunitionParameters ap,
@@ -576,11 +631,16 @@ namespace SPEAR.Ai.Patches
                     if (ap._requiresGuidance && shooter._ai != null && CallGuidedSalvoPerTarget != null)
                         channelCap = Math.Max(1, CallGuidedSalvoPerTarget(shooter._ai, ap._ammunitionFileName, ap));
 
-                    return AiEngagementMath.ComputeDefaultAirResidualSalvo(
+                    int residual = AiEngagementMath.ComputeDefaultAirResidualSalvo(
                         target.MissilesToSaturateValue,
                         committedVal,
                         channelCap,
                         readyAmmo);
+                    if (residual <= 0)
+                        return 0;
+
+                    SalvoFiringPolicy policy = HonestThreatGatingPatch.ResolveSalvoPolicy(shooter, target);
+                    return AiAwsMath.ComputeWaveShotCap(policy, residual, channelCap);
                 }
 
                 // Dedicated primary ASuW missiles only: never dump secondary-mode AAW SAMs (e.g. SA-N-6)

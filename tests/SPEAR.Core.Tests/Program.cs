@@ -26,6 +26,7 @@ CheckCompositeKeyTable();
 CheckRadarChaffMathCullingParity();
 CheckAiSafetyMath();
 CheckAiEngagementMath();
+CheckAiAwsMath();
 
 static void CheckExternalProfiles()
 {
@@ -1922,6 +1923,153 @@ static void CheckAiEngagementMath()
     long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
     Expect(picked == 50_000 && bytes == 0, $"AiEngagementMath TEWA loop allocated {bytes} bytes (picked={picked}).");
     Console.WriteLine($"PASS: AiEngagementMath deconfliction, residual salvos, TEWA layered SAM, gun guard, telegraphs, alerts & 50k zero-GC ({bytes} bytes)");
+}
+
+static void CheckAiAwsMath()
+{
+    // 1. Parsing, formatting & clamping
+    Expect(AiAwsMath.ClampMezRadiusNm(-5) == 5, "MEZ clamp min 5.");
+    Expect(AiAwsMath.ClampMezRadiusNm(30) == 30, "MEZ in-range preserved.");
+    Expect(AiAwsMath.ClampMezRadiusNm(250) == 150, "MEZ clamp max 150.");
+    Expect(AiAwsMath.ParseAwsMode("Auto-Special") == AwsDoctrineMode.AutoSpecial, "Parse Auto-Special.");
+    Expect(AiAwsMath.ParseAwsMode("Auto-Semi-Auto") == AwsDoctrineMode.AutoSemiAuto, "Parse Auto-Semi-Auto.");
+    Expect(AiAwsMath.ParseAwsMode("Auto-SM") == AwsDoctrineMode.AutoSm, "Parse Auto-SM.");
+    Expect(AiAwsMath.ParseAwsMode("Manual") == AwsDoctrineMode.Manual, "Parse Manual.");
+    Expect(AiAwsMath.ParseAwsMode("unknown") == AwsDoctrineMode.AutoSpecial, "Unknown AWS mode defaults to Auto-Special.");
+    Expect(AiAwsMath.ParseSalvoPolicy("SLS (Shoot-Look-Shoot)", SalvoFiringPolicy.Ssl) == SalvoFiringPolicy.Sls, "Parse SLS label.");
+    Expect(AiAwsMath.ParseSalvoPolicy("SSL", SalvoFiringPolicy.Sls) == SalvoFiringPolicy.Ssl, "Parse SSL.");
+    Expect(AiAwsMath.ParseSalvoPolicy("SSS (Continuous)", SalvoFiringPolicy.Sls) == SalvoFiringPolicy.Sss, "Parse SSS.");
+    Expect(AiAwsMath.ParseFezMezMode("Joint (Free)") == FezMezMode.JointFree, "Parse Joint.");
+    Expect(AiAwsMath.ParseFezMezMode("MEZ / FEZ Split") == FezMezMode.MezFezSplit, "Parse Split.");
+    Expect(AiAwsMath.ParseFezMezMode("Hold Outside MEZ") == FezMezMode.HoldOutsideMez, "Parse Hold Outside MEZ.");
+    Expect(AiAwsMath.MakeTargetClearanceKey(101, 202) != AiAwsMath.MakeTargetClearanceKey(101, 203), "Distinct clearance keys.");
+    Expect(AiAwsMath.MakeTargetClearanceKey(1, -1) != AiAwsMath.MakeTargetClearanceKey(2, -1), "Clearance key sign-safe.");
+
+    // 2. AWS Doctrine Modes & Act-phase hesitation
+    Expect(AiAwsMath.ShouldAutoPrepSam(AwsDoctrineMode.AutoSpecial, true), "Auto-Special preps SAMs.");
+    Expect(AiAwsMath.ShouldAutoPrepSam(AwsDoctrineMode.AutoSemiAuto, true), "Auto-Semi-Auto preps SAMs.");
+    Expect(AiAwsMath.ShouldAutoPrepSam(AwsDoctrineMode.AutoSm, true), "Auto-SM preps SAMs.");
+    Expect(!AiAwsMath.ShouldAutoPrepSam(AwsDoctrineMode.Manual, true), "Manual disables autonomous SAM prep.");
+    Expect(AiAwsMath.ShouldAutoPrepSam(AwsDoctrineMode.Manual, false), "Manual never disables non-SAM prep.");
+
+    Expect(AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.AutoSpecial, true, true, false, out bool h1) && !h1, "Auto-Special launches vs missile.");
+    Expect(AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.AutoSpecial, true, false, false, out h1) && !h1, "Auto-Special launches vs aircraft.");
+    Expect(AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.AutoSm, true, true, false, out h1) && !h1, "Auto-SM launches vs missile.");
+    Expect(!AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.AutoSm, true, false, false, out h1) && h1, "Auto-SM holds & alerts vs aircraft.");
+    Expect(AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.AutoSm, true, false, true, out h1) && !h1, "Auto-SM fires vs authorized aircraft.");
+    Expect(!AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.AutoSemiAuto, true, true, false, out h1) && h1, "Auto-Semi-Auto holds vampires until authorized.");
+    Expect(AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.AutoSemiAuto, true, true, true, out h1) && !h1, "Auto-Semi-Auto fires vs authorized vampire.");
+    Expect(!AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.Manual, true, true, true, out h1) && !h1, "Manual never auto-launches SAMs.");
+    Expect(AiAwsMath.ShouldAutoLaunchSam(AwsDoctrineMode.Manual, false, false, false, out h1) && !h1, "Manual does not block AShMs/guns/CIWS.");
+
+    // Tier 4-5 Act-phase hesitation discount
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialAcquisition(4.0f, AwsDoctrineMode.AutoSpecial, 4, false, true, true) - 2.0f) < 1e-4f, "Tier 4 Auto-Special gets 0.5x Acquisition.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialAcquisition(4.0f, AwsDoctrineMode.AutoSpecial, 3, false, true, true) - 4.0f) < 1e-4f, "Tier 3 never gets Auto-Special discount.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialAcquisition(4.0f, AwsDoctrineMode.AutoSpecial, 5, true, true, true) - 4.0f) < 1e-4f, "C2-isolated Tier 5 never gets discount.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialAcquisition(4.0f, AwsDoctrineMode.AutoSm, 5, false, true, true) - 2.0f) < 1e-4f, "Tier 5 Auto-SM gets 0.5x vs missiles.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialAcquisition(4.0f, AwsDoctrineMode.AutoSm, 5, false, true, false) - 4.0f) < 1e-4f, "Tier 5 Auto-SM gets no discount vs aircraft.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialAcquisition(4.0f, AwsDoctrineMode.AutoSpecial, 5, false, false, false) - 4.0f) < 1e-4f, "Surface target gets no Auto-Special discount.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialEngageDelay(4.0f, AwsDoctrineMode.AutoSpecial, 4, false, true, false) - 1.0f) < 1e-4f, "4.0s * 0.25 = 1.0s.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialEngageDelay(1.2f, AwsDoctrineMode.AutoSpecial, 4, false, true, true) - 0.5f) < 1e-4f, "1.2s * 0.25 floors at 0.5s.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialEngageDelay(0.3f, AwsDoctrineMode.AutoSpecial, 4, false, true, true) - 0.3f) < 1e-4f, "0.3s below floor is never slowed.");
+    Expect(Math.Abs(AiAwsMath.ComputeAutoSpecialEngageDelay(4.0f, AwsDoctrineMode.AutoSpecial, 2, false, true, true) - 4.0f) < 1e-4f, "Tier 2 keeps full delay.");
+
+    // 3. Per-threat classification & SLS/SSL/SSS wave cadence
+    Expect(AiAwsMath.ClassifyAirThreat(true, 1100f, 5000f) == AirThreatClass.FastOrSeaSkimmer, "Mach 1.6 missile is Fast/Skimmer.");
+    Expect(AiAwsMath.ClassifyAirThreat(true, 550f, 80f) == AirThreatClass.FastOrSeaSkimmer, "Subsonic 80 ft skimmer is Fast/Skimmer.");
+    Expect(AiAwsMath.ClassifyAirThreat(true, 550f, 1500f) == AirThreatClass.SubsonicAshm, "Subsonic 1500 ft missile is Subsonic AShM.");
+    Expect(AiAwsMath.ClassifyAirThreat(false, 1200f, 30000f) == AirThreatClass.HostileAircraft, "Aircraft classified correctly.");
+
+    Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Sls, 4, 4) == 1, "SLS caps wave to 1.");
+    Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Ssl, 4, 4) == 2, "SSL caps wave to 2.");
+    Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Ssl, 1, 4) == 1, "SSL respects residual 1.");
+    Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Sss, 4, 4) == 4, "SSS fires full residual.");
+    Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Sss, 4, 2) == 2, "SSS respects channel cap.");
+    Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Sls, 0, 2) == 0, "Zero residual fires 0.");
+
+    // Closing & non-closing resolution margins
+    Expect(AiAwsMath.ShouldHoldForClosingSalvoResolution(SalvoFiringPolicy.Sls, true, 60f, 15f, 5f, 20f), "Hold when TTI 60 > 15+5+20+5.");
+    Expect(!AiAwsMath.ShouldHoldForClosingSalvoResolution(SalvoFiringPolicy.Sls, true, 40f, 15f, 5f, 20f), "Escalate when TTI 40 <= 45.");
+    Expect(!AiAwsMath.ShouldHoldForClosingSalvoResolution(SalvoFiringPolicy.Sss, true, 120f, 10f, 2f, 10f), "SSS never holds.");
+    Expect(!AiAwsMath.ShouldHoldForClosingSalvoResolution(SalvoFiringPolicy.Sls, false, 120f, 10f, 2f, 10f), "No interceptor never holds.");
+    Expect(AiAwsMath.ShouldHoldForNonClosingAircraftResolution(SalvoFiringPolicy.Sls, true, 30f, 40f), "Hold orbiting aircraft at 30/40 (75% <= 85%).");
+    Expect(!AiAwsMath.ShouldHoldForNonClosingAircraftResolution(SalvoFiringPolicy.Ssl, true, 36f, 40f), "Escalate receding aircraft at 36/40 (90% > 85%).");
+    Expect(!AiAwsMath.ShouldHoldForNonClosingAircraftResolution(SalvoFiringPolicy.Sls, true, float.NaN, 40f), "NaN projected dist escalates.");
+
+    // 4. FEZ / MEZ airspace deconfliction & friendly-fighter corridor guard
+    Expect(Math.Abs(AiAwsMath.ComputeEffectiveMezRadiusNm(30f, 8f) - 8f) < 1e-4f, "Effective MEZ clamps to 8 nm PD-SAM.");
+    Expect(Math.Abs(AiAwsMath.ComputeEffectiveMezRadiusNm(30f, 0f)) < 1e-4f, "Winchester/EMCON/Hold collapses effective MEZ to 0.");
+    Expect(Math.Abs(AiAwsMath.ComputeEffectiveMezRadiusNm(30f, 60f) - 30f) < 1e-4f, "Configured 30 nm caps 60 nm SAM.");
+
+    Expect(AiAwsMath.ShouldCountFriendlyAamInJointMode(FezMezMode.JointFree, true), "Joint + datalink counts friendly AAMs.");
+    Expect(!AiAwsMath.ShouldCountFriendlyAamInJointMode(FezMezMode.JointFree, false), "Joint without datalink does not count friendly AAMs.");
+    Expect(!AiAwsMath.ShouldCountFriendlyAamInJointMode(FezMezMode.MezFezSplit, true), "Split mode does not count friendly AAMs in ship check.");
+
+    Expect(!AiAwsMath.ShouldShipHoldAircraftForFezMez(FezMezMode.HoldOutsideMez, true, 80f, 30f, true), "Vampires ALWAYS exempt from Hold Outside MEZ.");
+    Expect(!AiAwsMath.ShouldShipHoldAircraftForFezMez(FezMezMode.MezFezSplit, true, 80f, 30f, true), "Vampires ALWAYS exempt from Split.");
+    Expect(AiAwsMath.ShouldShipHoldAircraftForFezMez(FezMezMode.MezFezSplit, false, 45f, 30f, true), "Split holds outside aircraft when CAP covers.");
+    Expect(!AiAwsMath.ShouldShipHoldAircraftForFezMez(FezMezMode.MezFezSplit, false, 45f, 30f, false), "Split engages uncovered outside aircraft.");
+    Expect(!AiAwsMath.ShouldShipHoldAircraftForFezMez(FezMezMode.MezFezSplit, false, 20f, 30f, true), "Split engages inside MEZ.");
+    Expect(AiAwsMath.ShouldShipHoldAircraftForFezMez(FezMezMode.HoldOutsideMez, false, 45f, 30f, false), "Hold Outside MEZ strictly holds even uncovered.");
+    Expect(!AiAwsMath.ShouldShipHoldAircraftForFezMez(FezMezMode.JointFree, false, 45f, 30f, true), "Joint never holds aircraft.");
+
+    Expect(AiAwsMath.ShouldCapAvoidInsideMez(FezMezMode.MezFezSplit, false, false, 20f, 30f), "CAP avoids bandit inside effective MEZ.");
+    Expect(AiAwsMath.ShouldCapAvoidInsideMez(FezMezMode.HoldOutsideMez, false, false, 20f, 30f), "CAP avoids bandit inside Hold Outside MEZ effective radius.");
+    Expect(!AiAwsMath.ShouldCapAvoidInsideMez(FezMezMode.MezFezSplit, true, false, 20f, 30f), "Manual CAP order exempt.");
+    Expect(!AiAwsMath.ShouldCapAvoidInsideMez(FezMezMode.MezFezSplit, false, true, 20f, 30f), "CAP self-defense exempt.");
+    Expect(!AiAwsMath.ShouldCapAvoidInsideMez(FezMezMode.MezFezSplit, false, false, 20f, 0f), "Zero effective MEZ never excludes CAP.");
+    Expect(!AiAwsMath.ShouldCapAvoidInsideMez(FezMezMode.JointFree, false, false, 20f, 30f), "Joint never excludes CAP.");
+
+    // Friendly-fighter corridor safety guard (5 deg cone + 1.5 nm, 1.0 nm merge, vampire exempt)
+    Expect(AiAwsMath.IsFriendlyAircraftInSamCorridor(false, true, 0f, 30f, 1.0f, 20f), "Friendly inside 5 deg cone closer than target blocks SARH/ARH.");
+    Expect(AiAwsMath.IsFriendlyAircraftInSamCorridor(false, true, 0f, 30f, 0.5f, 31.2f), "Friendly within +1.5 nm behind target in 5 deg cone blocks.");
+    Expect(!AiAwsMath.IsFriendlyAircraftInSamCorridor(false, true, 0f, 30f, 0.5f, 35f), "Friendly well behind target (>1.5 nm) outside cone does not block.");
+    Expect(AiAwsMath.IsFriendlyAircraftInSamCorridor(false, true, 0f, 30f, 0.8f, 30.2f), "Friendly within 1.0 nm close merge blocks.");
+    Expect(!AiAwsMath.IsFriendlyAircraftInSamCorridor(false, true, 0f, 30f, 8f, 25f), "Friendly well off-bearing does not block.");
+    Expect(!AiAwsMath.IsFriendlyAircraftInSamCorridor(true, true, 0f, 30f, 0.2f, 20f), "Vampires ALWAYS exempt from corridor guard.");
+    Expect(!AiAwsMath.IsFriendlyAircraftInSamCorridor(false, false, 0f, 30f, 0.2f, 20f), "Non-radar-guided SAM exempt.");
+
+    // 5. Area-AAW Coordinator election, handover, allocation & self-defense override
+    Expect(AiAwsMath.GetHullRoleScore("CG") > AiAwsMath.GetHullRoleScore("DDG") &&
+           AiAwsMath.GetHullRoleScore("DDG") > AiAwsMath.GetHullRoleScore("FFG"), "Hull role CG > DDG > FFG.");
+    var cg = new AawcElectionInput(1, true, true, false, 5, 2, 10, 4, AiAwsMath.GetHullRoleScore("CG"));
+    var ddg = new AawcElectionInput(2, true, true, false, 4, 1, 8, 3, AiAwsMath.GetHullRoleScore("DDG"));
+    var isolated = new AawcElectionInput(3, true, true, true, 5, 2, 10, 4, AiAwsMath.GetHullRoleScore("CG"));
+    var tier3 = new AawcElectionInput(4, true, true, false, 3, 2, 10, 4, AiAwsMath.GetHullRoleScore("CG"));
+    Expect(AiAwsMath.ComputeAawcElectionScore(in cg) > AiAwsMath.ComputeAawcElectionScore(in ddg), "CEC Tier1 CG beats Tier2 DDG.");
+    Expect(!AiAwsMath.IsEligibleForAawc(in isolated), "C2-isolated vessel ineligible.");
+    Expect(!AiAwsMath.IsEligibleForAawc(in tier3), "Tier 3 vessel ineligible.");
+
+    Expect(!AiAwsMath.IsHandoverComplete(100.0, 105.5), "5.5s < 6s handover still active.");
+    Expect(AiAwsMath.IsHandoverComplete(100.0, 106.0), "6.0s handover complete.");
+
+    var idleConsort = new AawcConsortInput(1, true, true, 0.6f, 15f, 0, 2);
+    var busyConsort = new AawcConsortInput(2, true, true, 0.6f, 15f, 3, 2);
+    Expect(AiAwsMath.ComputeConsortAssignmentScore(in idleConsort) > AiAwsMath.ComputeConsortAssignmentScore(in busyConsort),
+        "Idle consort beats overloaded consort for load balancing.");
+    Expect(AiAwsMath.NeedsSecondaryConsort(4, 2), "Required 4 > capacity 2 triggers secondary consort.");
+    Expect(!AiAwsMath.NeedsSecondaryConsort(2, 2), "Required 2 <= capacity 2 needs no secondary.");
+
+    Expect(AiAwsMath.ShouldConsortYieldToAawc(true, false, false, false), "Non-assigned consort yields outside PD.");
+    Expect(!AiAwsMath.ShouldConsortYieldToAawc(true, false, true, false), "Self-defense leaker overrides AAWC yield.");
+    Expect(!AiAwsMath.ShouldConsortYieldToAawc(true, false, false, true), "Unavailable assigned shooter overrides yield.");
+    Expect(!AiAwsMath.ShouldConsortYieldToAawc(true, true, false, false), "Assigned shooter does not yield.");
+    Expect(AiAwsMath.IsWithinSelfDefenseEnvelope(true, 8f, 40f), "Closing target <=10 nm triggers self-defense.");
+    Expect(AiAwsMath.IsWithinSelfDefenseEnvelope(true, 15f, 18f), "Closing target TTI <=20s triggers self-defense.");
+    Expect(!AiAwsMath.IsWithinSelfDefenseEnvelope(false, 5f, 5f), "Receding target does not trigger self-defense.");
+
+    // 6. Zero-GC hot-path check
+    long before = GC.GetAllocatedBytesForCurrentThread();
+    int acc = 0;
+    for (int i = 0; i < 50_000; i++)
+    {
+        acc += AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Ssl, 4, 2);
+        if (AiAwsMath.IsFriendlyAircraftInSamCorridor(false, true, 0f, 30f, 1.0f, 20f)) acc++;
+        acc += AiAwsMath.ShouldConsortYieldToAawc(true, false, false, false) ? 1 : 0;
+    }
+    long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+    Expect(acc == 200_000 && bytes == 0, $"AiAwsMath hot loop allocated {bytes} bytes (acc={acc}).");
+    Console.WriteLine($"PASS: AiAwsMath AWS modes, Act-phase discount, SLS/SSL/SSS, FEZ/MEZ, corridor guard, AAWC & 50k zero-GC ({bytes} bytes)");
 }
 
 static string? FindRepoFile(params string[] parts)

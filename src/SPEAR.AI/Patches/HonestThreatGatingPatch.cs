@@ -508,7 +508,7 @@ namespace SPEAR.Ai.Patches
         }
 
         // -----------------------------------------------------------------
-        // 4. Honest target-axis corridor for AAW SLS, CAP intercept & PD fallback
+        // 4. Honest target-axis corridor for AAW SLS/SSL/SSS, CAP intercept & PD fallback
         // -----------------------------------------------------------------
         [HarmonyPatch(typeof(AI), "CanWaitForPlayerAawSalvoResolution")]
         [HarmonyPrefix]
@@ -520,29 +520,58 @@ namespace SPEAR.Ai.Patches
             if (!AiPlugin.IsActive || __instance == null || RefAiBaseObject == null)
                 return true;
 
-            __result = false;
             ObjectBase host = RefAiBaseObject(__instance);
-            if (host?._taskforce == null || incomingMissile == null || incomingMissile.IsDestroyed || incomingMissile.IsDefeatedShot)
+            if (host == null || incomingMissile == null)
+            {
+                __result = false;
+                return false;
+            }
+
+            SalvoFiringPolicy policy = ResolveSalvoPolicy(host, incomingMissile);
+            float effectiveSamRange = host._ai != null ? host._ai.MaxRangeForObject(incomingMissile) : 0f;
+            __result = CanWaitForAawSalvoResolution(host, incomingMissile, policy, effectiveSamRange);
+            return false;
+        }
+
+        internal static SalvoFiringPolicy ResolveSalvoPolicy(ObjectBase host, ObjectBase target)
+        {
+            Doctrine.AwsDoctrineSnapshot doc = Doctrine.SpearAwsDoctrineManager.Resolve(host);
+            bool isMissileOrWeapon = target != null && target.isWeapon();
+            float speedKts = target != null ? target._velocityInKnots : 0f;
+            float altFeet = target != null ? target.AltitudeOverClutter / 0.00453571f : 0f;
+            AirThreatClass threatClass = AiAwsMath.ClassifyAirThreat(isMissileOrWeapon, speedKts, altFeet);
+            return AiAwsMath.ResolveSalvoPolicyForThreat(
+                threatClass,
+                doc.FastSkimmerPolicy,
+                doc.SubsonicAshmPolicy,
+                doc.AircraftPolicy);
+        }
+
+        internal static bool CanWaitForAawSalvoResolution(
+            ObjectBase host,
+            ObjectBase target,
+            SalvoFiringPolicy policy,
+            float effectiveSamMaxRangeUnity)
+        {
+            if (policy == SalvoFiringPolicy.Sss || host?._taskforce == null ||
+                target == null || target.IsDestroyed || !target.isAirTarget())
                 return false;
 
-            if (!AiObservationHelper.IsMissileObservable(host, incomingMissile))
-                return false;
+            bool isMissile = target is Missile incomingMissile;
+            if (isMissile)
+            {
+                Missile m = (Missile)target;
+                if (m.IsDefeatedShot || !AiObservationHelper.IsMissileObservable(host, m))
+                    return false;
+            }
 
-            ObjectBase projectedTarget = FindClosestFriendlyVesselAlongAxis(host, incomingMissile);
-            if (projectedTarget == null || incomingMissile._velocityInUnity <= 1e-5f)
-                return false;
-
-            float tti = Vector3.Distance(incomingMissile.transform.position, projectedTarget.transform.position) /
-                        incomingMissile._velocityInUnity;
-            if (tti <= 0f)
-                return false;
-
-            // Only hold fire if a friendly surface interceptor already committed to this missile has enough margin.
-            List<WeaponBase> incoming = incomingMissile._incomingWeapons;
+            // Require at least one live friendly surface interceptor already committed to this target.
+            List<WeaponBase> incoming = target._incomingWeapons;
             if (incoming == null || incoming.Count == 0)
                 return false;
 
-            float fastestReady = 0f;
+            float maxResolutionSec = 0f;
+            float nextFlyoutSec = 0f;
             bool hasLiveInterceptor = false;
             for (int i = 0; i < incoming.Count; i++)
             {
@@ -554,24 +583,104 @@ namespace SPEAR.Ai.Patches
                     continue;
                 }
 
-                float interceptSpeed = wb._velocityInUnity > 1e-3f ? wb._velocityInUnity : wb._ap._maxVelocityInKnots * 0.0076554087f;
-                float closing = interceptSpeed + incomingMissile._velocityInUnity;
+                float interceptSpeed = wb._velocityInUnity > 1e-3f
+                    ? wb._velocityInUnity
+                    : wb._ap._maxVelocityInKnots * 0.0076554087f;
+                float closing = interceptSpeed + Mathf.Max(0f, target._velocityInUnity);
                 if (closing <= 1e-4f)
                     continue;
 
-                float dist = Vector3.Distance(wb.transform.position, incomingMissile.transform.position);
+                float dist = Vector3.Distance(wb.transform.position, target.transform.position);
                 float resTime = dist / closing;
-                if (resTime > fastestReady)
-                    fastestReady = resTime;
+                if (resTime > maxResolutionSec)
+                    maxResolutionSec = resTime;
+
+                float hostDist = Vector3.Distance(host.transform.position, target.transform.position);
+                float flyEst = hostDist / closing;
+                if (nextFlyoutSec <= 0f || flyEst < nextFlyoutSec)
+                    nextFlyoutSec = flyEst;
+
                 hasLiveInterceptor = true;
             }
 
             if (!hasLiveInterceptor)
                 return false;
 
-            // Require 5 s shoot-look-shoot margin before impact.
-            __result = tti > fastestReady + 5.0f;
-            return false;
+            // Estimate fastest ready time from host's operable SAM launchers (conservative fallback 3s).
+            float fastestReadySec = 3.0f;
+            if (host._obp?._launcherWeapons != null)
+            {
+                float best = float.PositiveInfinity;
+                var launchers = host._obp._launcherWeapons;
+                for (int i = 0; i < launchers.Count; i++)
+                {
+                    WeaponSystemLauncher wsl = launchers[i];
+                    if (wsl == null || wsl.Inoperable.Value || wsl._isOffline || wsl._vwp == null)
+                        continue;
+                    float r = wsl._isReloading ? Mathf.Max(0f, wsl._remainingReloadTime) : 2.0f;
+                    if (r < best)
+                        best = r;
+                }
+                if (!float.IsInfinity(best))
+                    fastestReadySec = best;
+            }
+
+            if (isMissile)
+            {
+                Missile m = (Missile)target;
+                Vessel projectedTarget = FindClosestFriendlyVesselAlongAxis(host, m);
+                ObjectBase axisVessel = projectedTarget != null ? (ObjectBase)projectedTarget : host;
+                if (m._velocityInUnity <= 1e-5f)
+                    return false;
+
+                Vector3 toVessel = axisVessel.transform.position - m.transform.position;
+                float dist = toVessel.magnitude;
+                float closing = dist > 1e-4f
+                    ? Vector3.Dot(m._velocityVecInUnity - axisVessel._velocityVecInUnity, toVessel / dist)
+                    : 0f;
+                if (closing <= 1e-5f)
+                    return false;
+
+                float tti = dist / closing;
+                return AiAwsMath.ShouldHoldForClosingSalvoResolution(
+                    policy,
+                    hasLiveSurfaceInterceptor: true,
+                    targetTtiSec: tti,
+                    interceptResolutionSec: maxResolutionSec,
+                    fastestLauncherReadySec: fastestReadySec,
+                    nextFlyoutSec: nextFlyoutSec,
+                    bufferSec: AiAwsMath.SalvoResolutionBufferSec);
+            }
+
+            // Hostile aircraft: closing uses TTI margin; non-closing/orbiting/receding checks 85% effective SAM max range.
+            Vector3 toHost = host.transform.position - target.transform.position;
+            float distToHost = toHost.magnitude;
+            float closingToHost = distToHost > 1e-4f
+                ? Vector3.Dot(target._velocityVecInUnity - host._velocityVecInUnity, toHost / distToHost)
+                : 0f;
+
+            if (closingToHost > 0.05f)
+            {
+                float tti = distToHost / closingToHost;
+                return AiAwsMath.ShouldHoldForClosingSalvoResolution(
+                    policy,
+                    hasLiveSurfaceInterceptor: true,
+                    targetTtiSec: tti,
+                    interceptResolutionSec: maxResolutionSec,
+                    fastestLauncherReadySec: fastestReadySec,
+                    nextFlyoutSec: nextFlyoutSec,
+                    bufferSec: AiAwsMath.SalvoResolutionBufferSec);
+            }
+
+            float assessmentWindowSec = maxResolutionSec + fastestReadySec + AiAwsMath.SalvoResolutionBufferSec;
+            Vector3 projectedPos = target.transform.position + target._velocityVecInUnity * assessmentWindowSec;
+            float projectedDistNm = Vector3.Distance(host.transform.position, projectedPos) / UnityPerNmi;
+            float effMaxRangeNm = effectiveSamMaxRangeUnity / UnityPerNmi;
+            return AiAwsMath.ShouldHoldForNonClosingAircraftResolution(
+                policy,
+                hasLiveSurfaceInterceptor: true,
+                projectedDistAtResolutionNm: projectedDistNm,
+                effectiveSamMaxRangeNm: effMaxRangeNm);
         }
 
         [HarmonyPatch(typeof(ObjectBase), "GetAamMissileInterceptPriority")]
