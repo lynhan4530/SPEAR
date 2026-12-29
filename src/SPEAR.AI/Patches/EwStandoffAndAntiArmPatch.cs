@@ -87,6 +87,10 @@ namespace SPEAR.Ai.Patches
             if (!(owner is Aircraft ac) || !ac._isInFlight || !owner.HasRole(ObjectBaseParameters.UnitRoles.EW))
                 return true;
 
+            // Do not hijack strike waypoints while a Jam support flight is still assembling or transiting.
+            if (EwRacetrackManager.IsInAirStrikeAssemblyOrTransition(ac))
+                return false;
+
             SensorSystemECM primaryEcm = FindPrimaryOffensiveEcm(owner);
             if (primaryEcm == null)
                 return false;
@@ -379,28 +383,7 @@ namespace SPEAR.Ai.Patches
         /// </summary>
         private static float ReadStaticSamMaxRangeNm(ObjectBase identifiedTarget)
         {
-            var launchers = identifiedTarget?._obp?._launcherWeapons;
-            if (launchers == null)
-                return 0f;
-
-            float maxNm = 0f;
-            for (int i = 0; i < launchers.Count; i++)
-            {
-                WeaponSystemLauncher launcher = launchers[i];
-                AmmunitionParameters ap = launcher?._ammunitionOnWeapon?._ap;
-                if (ap == null || ap._type != Ammunition.Type.Missile)
-                    continue;
-
-                bool isSam = ap._targetType == Ammunition.Target.AAW ||
-                             (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.AAW);
-                if (!isSam)
-                    continue;
-
-                float rangeNm = ap._maxLaunchRangeInMiles;
-                if (float.IsFinite(rangeNm) && rangeNm > maxNm)
-                    maxNm = rangeNm;
-            }
-            return maxNm;
+            return SeadAndEscortPatch.ReadStaticSamMaxRangeNm(identifiedTarget);
         }
     }
 }

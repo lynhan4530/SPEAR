@@ -26,6 +26,8 @@ namespace SPEAR.AirOps.Patches
             CreateFieldRef<AssembleAndDepart, AirStrike>("_airStrike");
         private static readonly AccessTools.FieldRef<AssigningAircraft, AirStrike> RefAssigningAirStrike =
             CreateFieldRef<AssigningAircraft, AirStrike>("_airStrike");
+        private static readonly AccessTools.FieldRef<WaitForSupportStrike, AirStrike> RefWaitSupportAirStrike =
+            CreateFieldRef<WaitForSupportStrike, AirStrike>("_airStrike");
 
         private static bool _inScriptedTriggerCreate;
 
@@ -145,6 +147,46 @@ namespace SPEAR.AirOps.Patches
             return false;
         }
 
+        [HarmonyPatch(typeof(WaitForSupportStrike), nameof(WaitForSupportStrike.onEnter))]
+        [HarmonyPostfix]
+        private static void WaitForSupportStrikeOnEnterPostfix(WaitForSupportStrike __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || RefWaitSupportAirStrike == null)
+                return;
+
+            AirStrike strike = RefWaitSupportAirStrike(__instance);
+            if (strike == null || strike._loadedFromSave || strike._isSupportingAirstrike)
+                return;
+            if (strike._type != AirStrike.Type.SEAD)
+                return;
+            if (strike._ownTaskforce == null || strike._ownTaskforce == Globals._playerTaskforce ||
+                AirOpsRuntimeState.IsScriptedStrike(strike))
+            {
+                return;
+            }
+
+            if (strike._supportingAirstrikes != null)
+            {
+                for (int i = 0; i < strike._supportingAirstrikes.Count; i++)
+                {
+                    if (strike._supportingAirstrikes[i]?._type == AirStrike.Type.Jam)
+                        return;
+                }
+            }
+
+            if (!HasPlausibleAreaSamThreat(strike))
+                return;
+
+            int availableEw = CountAvailableEwAircraftOnBases(strike);
+            if (availableEw < 1)
+                return;
+
+            int additional = availableEw >= 2 ? 1 : 0;
+            __instance.CreateSupportAirStrike(AirStrike.Type.Jam, additional);
+            AirOpsPlugin.Log?.LogInfo(
+                $"[AirOps] AirStrike {strike._id} (SEAD): attaching Type.Jam support ({additional + 1} EW aircraft requested, {availableEw} available).");
+        }
+
         [HarmonyPatch(typeof(AssigningAircraft), nameof(AssigningAircraft.onEnter))]
         [HarmonyPostfix]
         private static void AssigningAircraftOnEnterPostfix(AssigningAircraft __instance)
@@ -153,15 +195,24 @@ namespace SPEAR.AirOps.Patches
                 return;
 
             AirStrike strike = RefAssigningAirStrike(__instance);
-            if (strike == null || strike._type != AirStrike.Type.SEAD || strike._loadedFromSave)
+            if (strike == null || strike._loadedFromSave)
                 return;
 
-            if (AirOpsRuntimeState.TryGetRequestedSeadAircraft(strike, out int requested) &&
-                requested > strike._airstrikeVehiclesToLaunch)
+            if (strike._type == AirStrike.Type.SEAD)
             {
-                int capped = requested <= strike._maxVehicles ? requested : strike._maxVehicles;
-                if (capped > strike._airstrikeVehiclesToLaunch)
-                    strike._airstrikeVehiclesToLaunch = capped;
+                if (AirOpsRuntimeState.TryGetRequestedSeadAircraft(strike, out int requested) &&
+                    requested > strike._airstrikeVehiclesToLaunch)
+                {
+                    int capped = requested <= strike._maxVehicles ? requested : strike._maxVehicles;
+                    if (capped > strike._airstrikeVehiclesToLaunch)
+                        strike._airstrikeVehiclesToLaunch = capped;
+                }
+            }
+            else if (strike._type == AirStrike.Type.Jam && strike._parentAirStrike?._type == AirStrike.Type.SEAD)
+            {
+                int availableEw = CountAvailableEwAircraftOnBases(strike);
+                if (availableEw >= 1 && strike._airstrikeVehiclesToLaunch > availableEw)
+                    strike._airstrikeVehiclesToLaunch = availableEw;
             }
         }
 
@@ -209,6 +260,73 @@ namespace SPEAR.AirOps.Patches
                 AirOpsRuntimeState.MarkScripted(__instance);
             else if (isAtoPlanned)
                 AirOpsRuntimeState.MarkAtoPlanned(__instance, requiresTanker, reason: "loaded");
+        }
+
+        private static bool HasPlausibleAreaSamThreat(AirStrike strike)
+        {
+            PlottingTable table = strike?._ownTaskforce?.PlottingTable;
+            if (table?.LocalVehicles == null)
+                return false;
+
+            float searchRangeUnity = Math.Max(strike._airstrikeRadius, 120f * AirOpsReachMath.UnityPerNmi);
+            float searchRangeSq = searchRangeUnity * searchRangeUnity;
+            UnityEngine.Vector3 tgtUnity = Utils.longLatToLocalV3(strike._targetGeoPos, Globals._currentCenterTile);
+            foreach (KeyValuePair<ObjectBase, Vehicle> kv in table.LocalVehicles)
+            {
+                ObjectBase candidate = kv.Key;
+                Vehicle track = kv.Value;
+                if (candidate == null || candidate.IsDestroyed || track == null || track.IsDormant.Value || !track.IsClassified ||
+                    !track.KnownUnityPosition.HasValue)
+                    continue;
+                if (candidate._taskforce == null || candidate._taskforce == strike._ownTaskforce ||
+                    strike._ownTaskforce.RelationshipTo(candidate._taskforce) != RelationsState.Hostile)
+                    continue;
+
+                if ((track.KnownUnityPosition.Value - tgtUnity).sqrMagnitude > searchRangeSq)
+                    continue;
+
+                AirOpsSamThreatTier tier;
+                if (track.Identified.Value)
+                {
+                    float rangeNm = ReadMaxAirDefenseRangeNM(candidate);
+                    tier = AirOpsStrikePlanMath.ClassifySamRangeNm(rangeNm);
+                }
+                else
+                {
+                    bool isCivilian = candidate is Vessel v && v.VP != null && v.VP._isCivilian;
+                    tier = AirOpsStrikePlanMath.ClassifyContactSamTier(
+                        isIdentified: false, isClassified: true, isCivilianOrAuxiliary: isCivilian, identifiedMaxSamRangeNm: 0f);
+                }
+
+                if (tier >= AirOpsSamThreatTier.MediumAreaSam)
+                    return true;
+            }
+            return false;
+        }
+
+        private static int CountAvailableEwAircraftOnBases(AirStrike strike)
+        {
+            if (strike?._participatingAirBases == null)
+                return 0;
+
+            int total = 0;
+            for (int i = 0; i < strike._participatingAirBases.Count; i++)
+            {
+                ObjectBase ab = strike._participatingAirBases[i];
+                if (ab == null || ab.IsDestroyed)
+                    continue;
+                List<(VehicleTypeOnBoard, int)> list = ab.FlightDeckGetUnitAndNumberForLoadout(
+                    "EW", VehicleTypeOnBoard.PermittedUsage.Airstrike,
+                    strike._allowLarge, strike._allowSmall, strike._allowVeryLarge);
+                if (list == null)
+                    continue;
+                for (int j = 0; j < list.Count; j++)
+                {
+                    if (list[j].Item2 > 0)
+                        total += list[j].Item2;
+                }
+            }
+            return total;
         }
 
         private static float ReadMaxAirDefenseRangeNM(ObjectBase obj)

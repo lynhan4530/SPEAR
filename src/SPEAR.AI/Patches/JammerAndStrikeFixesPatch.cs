@@ -477,22 +477,7 @@ namespace SPEAR.Ai.Patches
 
         private static float ReadStaticSamMaxRangeNm(ObjectBase identifiedTarget)
         {
-            var launchers = identifiedTarget?._obp?._launcherWeapons;
-            if (launchers == null)
-                return 0f;
-
-            float maxNm = 0f;
-            for (int i = 0; i < launchers.Count; i++)
-            {
-                AmmunitionParameters ap = launchers[i]?._ammunitionOnWeapon?._ap;
-                if (ap == null || ap._type != Ammunition.Type.Missile)
-                    continue;
-                bool isSam = ap._targetType == Ammunition.Target.AAW ||
-                             (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.AAW);
-                if (isSam && float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles > maxNm)
-                    maxNm = ap._maxLaunchRangeInMiles;
-            }
-            return maxNm;
+            return SeadAndEscortPatch.ReadStaticSamMaxRangeNm(identifiedTarget);
         }
 
         private static bool HasActiveRwrLockOrLaunch(Aircraft ac)

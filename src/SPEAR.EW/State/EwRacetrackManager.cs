@@ -1105,6 +1105,26 @@ namespace DynamicEwMod.State
                 cfg.AnchorMode = RacetrackAnchorMode.FixedMapPoint;
         }
 
+        public static bool IsInAirStrikeAssemblyOrTransition(Aircraft ac)
+        {
+            var strikes = ac?._taskforce?._airStrikes;
+            if (strikes == null)
+                return false;
+
+            for (int i = 0; i < strikes.Count; i++)
+            {
+                AirStrike s = strikes[i];
+                if (s == null || s._isFinished || s._retreating || s._attackAircraft == null)
+                    continue;
+                if (!s._attackAircraft.Contains(ac))
+                    continue;
+                IState st = s.StateMachine?.CurrentState;
+                if (st is AirStrikeStates.AssembleAndDepart || st is AirStrikeStates.Transition)
+                    return true;
+            }
+            return false;
+        }
+
         public static bool ShouldEnterRacetrack(Aircraft ac)
         {
             if (!EwConfig.EnableMod || !EwConfig.EnableRacetrackOrbit || ac == null || ac.IsDestroyed || !ac._isInFlight || !ac.HasControl)
@@ -1125,6 +1145,9 @@ namespace DynamicEwMod.State
                 return false;
 
             if (ac._patrolZone != null)
+                return false;
+
+            if (IsInAirStrikeAssemblyOrTransition(ac))
                 return false;
 
             if (ac.Altitude.Value < 1000f)

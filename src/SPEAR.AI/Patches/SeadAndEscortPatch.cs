@@ -129,6 +129,9 @@ namespace SPEAR.Ai.Patches
             float armMaxNm = GetMaxArmRangeNm(strike, out _);
             float estWezNm = EstimateTargetAreaSamWezNm(strike);
             float standoffNm = AiSupportAndStrikeMath.ComputeSeadLeadStandoffNm(estWezNm, armMaxNm);
+            float safeFloor = MathF.Max(estWezNm + AiSupportAndStrikeMath.DefaultSeadStandoffBufferNm, AiSupportAndStrikeMath.MinSeadStandoffNm);
+            bool marginalPressInOnEnter = armMaxNm > 0f && armMaxNm < safeFloor &&
+                                          armMaxNm >= estWezNm * AirOpsStrikePlanMath.MinArmStandoffRatioForHeavySam;
             GeoPosition anchor = strike._targetGeoPos.GeoOffsetByDistanceOnHeading(
                 standoffNm, AiSignatureAndDefenseMath.Wrap360(heading + 180f));
 
@@ -140,7 +143,10 @@ namespace SPEAR.Ai.Patches
                     if (unit == null || unit.IsDestroyed || unit._playerCommandOverride)
                         continue;
 
-                    GeoPosition wp = anchor;
+                    GeoPosition wp = marginalPressInOnEnter
+                        ? strike._targetGeoPos.GeoOffsetByDistanceOnHeading(
+                            standoffNm, strike._targetGeoPos.HeadingToPosition(unit._geoPosition))
+                        : anchor;
                     if (unit is Aircraft ac && ac.Ap != null)
                         wp._height = Mathf.Max(20000f, ac.Ap._cruiseAltitudeFeet) * FeetToUnityY;
                     else
@@ -306,6 +312,19 @@ namespace SPEAR.Ai.Patches
                     unitArmMaxNm > 0f ? unitArmMaxNm : maxArmNm,
                     hasJammer);
 
+                // Allow marginal press-in flights time to finish climbing & closing the last 20-30 nmi from flank entry.
+                float effArmMaxNm = unitArmMaxNm > 0f ? unitArmMaxNm : maxArmNm;
+                float effSafeFloorNm = MathF.Max(estWezNm + AiSupportAndStrikeMath.DefaultSeadStandoffBufferNm, AiSupportAndStrikeMath.MinSeadStandoffNm);
+                if (hasArms && hasEmitting && !bearingOnly &&
+                    effArmMaxNm > 0f && effArmMaxNm < effSafeFloorNm &&
+                    effArmMaxNm >= estWezNm * AirOpsStrikePlanMath.MinArmStandoffRatioForHeavySam &&
+                    distNm > effArmMaxNm * 0.98f &&
+                    state.LoiterEndTime < state.LoiterStartTime + 600.0)
+                {
+                    state.LoiterEndTime = state.LoiterStartTime + 600.0;
+                    _seadStates[strike._id] = state;
+                }
+
                 if (decision.Action == SeadAction.RetreatWinchester ||
                     decision.Action == SeadAction.RetreatBingo ||
                     decision.Action == SeadAction.RetreatLoiterExpired)
@@ -327,17 +346,31 @@ namespace SPEAR.Ai.Patches
                     ActivateOffensiveJamming(unit, hasEmitting && !bearingOnly ? emitter : null, strike._targetGeoPos);
                 }
 
-                // Position standoff waypoint along safe arc outside WEZ.
-                if (unit.GetNumberOfWaypoints() == 0 || decision.Action == SeadAction.PullBackOutsideWez)
+                // Position standoff waypoint along safe arc outside WEZ, or press in when a viable marginal ARM is still outside launch range.
+                bool pressingInForMarginalShot = decision.Action == SeadAction.EngageStandoff &&
+                                                 !decision.ShouldFireArm &&
+                                                 hasEmitting && !bearingOnly &&
+                                                 distNm > decision.DesiredStandoffNm + 2.0f;
+                if (unit.GetNumberOfWaypoints() == 0 || decision.Action == SeadAction.PullBackOutsideWez || pressingInForMarginalShot)
                 {
                     GeoPosition anchorCenter = (hasEmitting && !bearingOnly)
                         ? Utils.worldPositionFromUnityToLongLat(emitterKnownPos, Globals._currentCenterTile)
                         : strike._targetGeoPos;
 
                     float lateralDeg = (i % 2 == 0 ? -15f : 15f) * ((i / 2) + 1);
-                    float orbitBearing = (hasEmitting && bearingOnly && float.IsFinite(rwrBearingDeg))
-                        ? AiSignatureAndDefenseMath.Wrap360(rwrBearingDeg + 180f + lateralDeg)
-                        : AiSignatureAndDefenseMath.Wrap360(state.ApproachHeadingDeg + 180f + lateralDeg);
+                    float orbitBearing;
+                    if (pressingInForMarginalShot)
+                    {
+                        orbitBearing = anchorCenter.HeadingToPosition(unit._geoPosition);
+                    }
+                    else if (hasEmitting && bearingOnly && float.IsFinite(rwrBearingDeg))
+                    {
+                        orbitBearing = AiSignatureAndDefenseMath.Wrap360(rwrBearingDeg + 180f + lateralDeg);
+                    }
+                    else
+                    {
+                        orbitBearing = AiSignatureAndDefenseMath.Wrap360(state.ApproachHeadingDeg + 180f + lateralDeg);
+                    }
 
                     GeoPosition wp = (hasEmitting && bearingOnly)
                         ? unit._geoPosition.GeoOffsetByDistanceOnHeading(15f, orbitBearing)
@@ -1171,13 +1204,43 @@ namespace SPEAR.Ai.Patches
             return found > 0f ? found : worstWezNm;
         }
 
-        private static float ReadStaticSamMaxRangeNm(ObjectBase identifiedTarget)
+        internal static float ReadStaticSamMaxRangeNm(ObjectBase identifiedTarget)
         {
-            var launchers = identifiedTarget?._obp?._launcherWeapons;
-            if (launchers == null)
+            if (identifiedTarget == null)
                 return 0f;
 
             float maxNm = 0f;
+
+            // 1. Static catalog ammo types present on the identified platform (keys only — never read live counts).
+            if (identifiedTarget.AmmunitionAmountDictionary != null)
+            {
+                foreach (string ammoName in identifiedTarget.AmmunitionAmountDictionary.Keys)
+                {
+                    if (string.IsNullOrEmpty(ammoName))
+                        continue;
+                    AmmunitionParameters ap = identifiedTarget.getAmmunitionByName(ammoName)?._ap;
+                    if (ap == null || ap._type != Ammunition.Type.Missile)
+                        continue;
+                    bool isSam = ap._targetType == Ammunition.Target.AAW ||
+                                 (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.AAW);
+                    if (!isSam)
+                        continue;
+                    float rangeNm = (float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles > 0f)
+                        ? ap._maxLaunchRangeInMiles
+                        : ap._launchRangesInUnity.y * (1f / UnityPerNmi);
+                    if (float.IsFinite(rangeNm) && rangeNm > maxNm)
+                        maxNm = rangeNm;
+                }
+            }
+
+            if (maxNm > 0f)
+                return maxNm;
+
+            // 2. Fallback to preloaded launcher weapons (non-VLS rail/box launchers).
+            var launchers = identifiedTarget._obp?._launcherWeapons;
+            if (launchers == null)
+                return 0f;
+
             for (int i = 0; i < launchers.Count; i++)
             {
                 AmmunitionParameters ap = launchers[i]?._ammunitionOnWeapon?._ap;

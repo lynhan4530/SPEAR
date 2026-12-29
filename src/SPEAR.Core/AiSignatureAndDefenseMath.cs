@@ -157,7 +157,7 @@ namespace SPEAR.Core
 
             float safeFloor = MathF.Max(safeWez + 6.0f, 22.0f);
             float safeCeil = MathF.Max(safeJamMax * 0.85f, safeFloor);
-            float nominal = Clamp(safeJamMax * 0.55f, safeFloor, safeCeil);
+            float nominal = Clamp(MathF.Min(safeJamMax * 0.55f, safeFloor + 30.0f), safeFloor, safeCeil);
             bool tightPreset = safeJamMax < 45.0f || nominal < 28.0f;
 
             // Active RWR lock/launch inside or near estimated WEZ forces pullback to a bounded standoff target

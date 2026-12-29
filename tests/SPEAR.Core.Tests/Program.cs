@@ -2434,6 +2434,12 @@ static void CheckAiSignatureAndDefenseMath()
         hasRwrLockOrLaunch: false, distToThreatNm: 85f, estWezNm: 25f, jammerMaxRangeNm: 90f);
     Expect(shiftForward.Action == EwStandoffAction.ShiftForward, $"Expected ShiftForward, got {shiftForward.Action}.");
 
+    // Long-range jammer (e.g. Azaliya_OECM ~540 nmi) must stay within WEZ + 36 nmi effective SOJ band, never 297 nmi.
+    var longRangeSoj = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
+        hasRwrLockOrLaunch: false, distToThreatNm: 140f, estWezNm: 90f, jammerMaxRangeNm: 540f);
+    Expect(longRangeSoj.DesiredStandoffNm >= 96f && longRangeSoj.DesiredStandoffNm <= 126.01f,
+        $"Long-range jammer nominal standoff must cap near WEZ+36 nmi, got {longRangeSoj.DesiredStandoffNm:0.0} nmi.");
+
     // 5. Ship chaff-seduction wind turn
     float calmPort = AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(0f, 0f, 0f, 15f, 285f);
     float calmStbd = AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(0f, 0f, 0f, 15f, 75f);
@@ -2701,6 +2707,33 @@ static void CheckAiSupportAndStrikeMath()
     var dOutranged = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, true, 24f, 60f, 28f);
     Expect(dOutranged.Action == SeadAction.PullBackOutsideWez && dOutranged.DesiredStandoffNm >= 60f,
         "Outranged SEAD must never loiter inside lethal SAM WEZ.");
+
+    // Severely outranged SEAD even beyond WEZ must stay outside WEZ.
+    var dOutrangedFar = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, true, 70f, 60f, 28f);
+    Expect(dOutrangedFar.Action == SeadAction.LoiterHold && !dOutrangedFar.ShouldFireArm && dOutrangedFar.DesiredStandoffNm >= 64f,
+        $"Severely outranged SEAD outside WEZ must hold safe: action={dOutrangedFar.Action}, standoff={dOutrangedFar.DesiredStandoffNm}");
+
+    // Marginal viable ARM (86 nmi Kh-58 vs 90 nmi SM-2): press in from 91 nmi flank offset, fire + egress at 80 nmi, hold safe when silent.
+    var dMarginalPressIn = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, true, 91f, 90f, 86f);
+    Expect(dMarginalPressIn.Action == SeadAction.EngageStandoff && !dMarginalPressIn.ShouldFireArm &&
+           MathF.Abs(dMarginalPressIn.DesiredStandoffNm - 86f * AiSupportAndStrikeMath.DefaultMarginalArmPressInFactor) < 0.01f,
+        $"Marginal viable ARM outside launch envelope must press in: action={dMarginalPressIn.Action}, fire={dMarginalPressIn.ShouldFireArm}, standoff={dMarginalPressIn.DesiredStandoffNm}");
+
+    var dMarginalShootAndScoot = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, true, 80f, 90f, 86f);
+    Expect(dMarginalShootAndScoot.Action == SeadAction.PullBackOutsideWez && dMarginalShootAndScoot.ShouldFireArm &&
+           dMarginalShootAndScoot.DesiredStandoffNm >= 94f,
+        $"Marginal viable ARM inside launch envelope must fire and egress: action={dMarginalShootAndScoot.Action}, fire={dMarginalShootAndScoot.ShouldFireArm}, standoff={dMarginalShootAndScoot.DesiredStandoffNm}");
+
+    var dMarginalSilent = AiSupportAndStrikeMath.ComputeSeadLoiterDecision(20, 300, true, false, false, 91f, 90f, 86f);
+    Expect(dMarginalSilent.Action == SeadAction.LoiterHold && !dMarginalSilent.ShouldFireArm && dMarginalSilent.DesiredStandoffNm >= 94f,
+        $"Marginal viable ARM without live emitter must hold outside silent WEZ: action={dMarginalSilent.Action}, standoff={dMarginalSilent.DesiredStandoffNm}");
+
+    float marginalLead = AiSupportAndStrikeMath.ComputeSeadLeadStandoffNm(90f, 86f);
+    Expect(MathF.Abs(marginalLead - 86f * AiSupportAndStrikeMath.DefaultMarginalArmPressInFactor) < 0.01f,
+        $"Marginal viable SEAD lead standoff must stage at press-in ARM range, got {marginalLead}");
+    float severelyOutrangedLead = AiSupportAndStrikeMath.ComputeSeadLeadStandoffNm(60f, 28f);
+    Expect(severelyOutrangedLead >= 64f,
+        $"Severely outranged SEAD lead standoff must remain outside WEZ, got {severelyOutrangedLead}");
 
     // 3. Escort package sizing & screening geometry (outside bomber Vic)
     Expect(AiSupportAndStrikeMath.ComputeEscortPackageSize(4, enemyAirThreatPlausible: false) == 0,

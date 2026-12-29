@@ -38,6 +38,7 @@ namespace SPEAR.Core
         public const float MinSeadStandoffNm = 18.0f;
         public const float DefaultSeadArmFireRangeFactor = 0.92f;
         public const float DefaultSeadArmDesiredRangeFactor = 0.85f;
+        public const float DefaultMarginalArmPressInFactor = 0.88f;
         public const float DefaultSeadWezPullbackHysteresisNm = 2.0f;
 
         public const float DefaultJammerArcWideDeg = 120.0f;
@@ -140,6 +141,9 @@ namespace SPEAR.Core
                 return new SeadLoiterDecision(SeadAction.LoiterHold, ewStandoff, false);
             }
 
+            bool isMarginalViableArm = safeArmMax > 0f &&
+                                       safeArmMax < safeFloorNm &&
+                                       safeArmMax >= safeWez * AirOpsStrikePlanMath.MinArmStandoffRatioForHeavySam;
             float desiredStandoffNm;
             if (safeArmMax >= safeFloorNm)
             {
@@ -147,10 +151,15 @@ namespace SPEAR.Core
                 float nominal = safeArmMax * DefaultSeadArmDesiredRangeFactor;
                 desiredStandoffNm = Clamp(nominal, safeFloorNm, MathF.Max(safeFloorNm, maxLaunchStandoff));
             }
+            else if (isMarginalViableArm)
+            {
+                // Viable marginal ARM (e.g. 86 nmi Kh-58 vs 90 nmi SM-2): press in to outer ARM envelope to fire, then shoot-and-scoot egress.
+                desiredStandoffNm = safeArmMax * DefaultMarginalArmPressInFactor;
+            }
             else if (safeArmMax > 0f)
             {
-                // Outranged by threat SAM: hold best-achievable standoff near ARM max range, never orbit deep inside WEZ.
-                desiredStandoffNm = safeArmMax * DefaultSeadArmFireRangeFactor;
+                // Severely outranged by threat SAM: hold outside WEZ, never loiter inside lethal SAM envelope.
+                desiredStandoffNm = safeFloorNm + 4.0f;
             }
             else
             {
@@ -166,6 +175,12 @@ namespace SPEAR.Core
 
             // If inside estimated SAM WEZ and ARM cannot launch beyond WEZ safely, still take best shot if in ARM range while egressing.
             bool inArmEnvelope = safeArmMax > 0f && safeDist <= safeArmMax * 0.98f;
+            if (isMarginalViableArm && !inArmEnvelope)
+            {
+                // Close from flank/entry offset into the outer ARM launch envelope rather than timing out outside range.
+                return new SeadLoiterDecision(SeadAction.EngageStandoff, desiredStandoffNm, false);
+            }
+
             if (safeDist < safeFloorNm - DefaultSeadWezPullbackHysteresisNm)
                 return new SeadLoiterDecision(SeadAction.PullBackOutsideWez, MathF.Max(desiredStandoffNm, safeFloorNm), inArmEnvelope);
 
@@ -187,6 +202,8 @@ namespace SPEAR.Core
             float safeFloor = MathF.Max(safeWez + DefaultSeadStandoffBufferNm, MinSeadStandoffNm);
             if (float.IsFinite(armMaxRangeNm) && armMaxRangeNm >= safeFloor)
                 return Clamp(armMaxRangeNm * DefaultSeadArmDesiredRangeFactor, safeFloor, armMaxRangeNm * DefaultSeadArmFireRangeFactor);
+            if (float.IsFinite(armMaxRangeNm) && armMaxRangeNm > 0f && armMaxRangeNm >= safeWez * AirOpsStrikePlanMath.MinArmStandoffRatioForHeavySam)
+                return armMaxRangeNm * DefaultMarginalArmPressInFactor;
             return safeFloor + 4.0f;
         }
 
