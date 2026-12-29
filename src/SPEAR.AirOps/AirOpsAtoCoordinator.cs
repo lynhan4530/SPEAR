@@ -87,10 +87,10 @@ namespace SPEAR.AirOps
             for (int i = 0; i < _scratchCandidates.Count; i++)
             {
                 ObjectBase seed = _scratchCandidates[i];
-                if (!plottingTable.LocalVehicles.TryGetValue(seed, out Vehicle seedTrack) || seedTrack == null)
+                if (!plottingTable.LocalVehicles.TryGetValue(seed, out Vehicle seedTrack) || seedTrack == null || !seedTrack.KnownUnityPosition.HasValue)
                     continue;
 
-                Vector3 seedPos = seedTrack.KnownUnityPosition ?? seed.transform.position;
+                Vector3 seedPos = seedTrack.KnownUnityPosition.Value;
                 float distNm = Vector3.Distance(airbase.transform.position, seedPos) * AirOpsReachMath.NmiPerUnity;
                 if (distNm <= 0f || float.IsNaN(distNm) || float.IsInfinity(distNm))
                     continue;
@@ -117,10 +117,10 @@ namespace SPEAR.AirOps
                     if (other._taskforce != seed._taskforce)
                         continue;
 
-                    if (!plottingTable.LocalVehicles.TryGetValue(other, out Vehicle otherTrack) || otherTrack == null)
+                    if (!plottingTable.LocalVehicles.TryGetValue(other, out Vehicle otherTrack) || otherTrack == null || !otherTrack.KnownUnityPosition.HasValue)
                         continue;
 
-                    Vector3 otherPos = otherTrack.KnownUnityPosition ?? other.transform.position;
+                    Vector3 otherPos = otherTrack.KnownUnityPosition.Value;
                     float sepNm = Vector3.Distance(seedPos, otherPos) * AirOpsReachMath.NmiPerUnity;
                     if (sepNm > AirOpsStrikePlanMath.MaxClusterRadiusNm)
                         continue;
@@ -138,10 +138,9 @@ namespace SPEAR.AirOps
 
                 EvaluateDeckCapabilities(
                     airbase, deck, tf, distNm, isDark,
-                    out bool hasBomb, out AirOpsReachResult bombReach,
-                    out bool hasMissile, out float maxMissileStandoffNm, out AirOpsReachResult missileReach,
-                    out bool hasArm, out float maxArmRangeNm, out int seadAircraftCount, out AirOpsReachResult seadReach,
-                    out ObjectBase tankerBase, out VehicleTypeOnBoard tankerVtob, out Loadout tankerLoadout, out Squadron tankerSq);
+                    out bool hasBomb, out AirOpsReachResult bombReach, out TankerLaunchOption bombTanker,
+                    out bool hasMissile, out float maxMissileStandoffNm, out AirOpsReachResult missileReach, out TankerLaunchOption missileTanker,
+                    out bool hasArm, out float maxArmRangeNm, out int seadAircraftCount, out AirOpsReachResult seadReach, out TankerLaunchOption seadTanker);
 
                 if (!hasBomb && !hasMissile && !hasArm)
                 {
@@ -177,20 +176,21 @@ namespace SPEAR.AirOps
                 AirOpsReachResult chosenReach = decision.SelectedKind == AirOpsStrikeKind.Missile
                     ? missileReach
                     : (decision.SelectedKind == AirOpsStrikeKind.Sead ? seadReach : bombReach);
+                TankerLaunchOption chosenTanker = decision.SelectedKind == AirOpsStrikeKind.Missile
+                    ? missileTanker
+                    : (decision.SelectedKind == AirOpsStrikeKind.Sead ? seadTanker : bombTanker);
 
                 bestSeed = seed;
-                bestTargetGeoPos = seedTrack.KnownUnityPosition.HasValue
-                    ? Utils.worldPositionFromUnityToLongLat(seedTrack.KnownUnityPosition.Value, Globals._currentCenterTile)
-                    : seed._geoPosition;
+                bestTargetGeoPos = Utils.worldPositionFromUnityToLongLat(seedPos, Globals._currentCenterTile);
                 bestPriority = priority;
                 bestDistNm = distNm;
                 bestDecision = decision;
                 bestReach = chosenReach;
                 bestClusterRadiusNm = clusterRadiusNm;
-                bestTankerBase = tankerBase;
-                bestTankerVtob = tankerVtob;
-                bestTankerLoadout = tankerLoadout;
-                bestTankerSq = tankerSq;
+                bestTankerBase = chosenTanker.Base;
+                bestTankerVtob = chosenTanker.Vtob;
+                bestTankerLoadout = chosenTanker.Loadout;
+                bestTankerSq = chosenTanker.Squadron;
             }
 
             _scratchCandidates.Clear();
@@ -526,6 +526,14 @@ namespace SPEAR.AirOps
             return false;
         }
 
+        private struct TankerLaunchOption
+        {
+            public ObjectBase Base;
+            public VehicleTypeOnBoard Vtob;
+            public Loadout Loadout;
+            public Squadron Squadron;
+        }
+
         private static void EvaluateDeckCapabilities(
             ObjectBase airbase,
             FlightDeck deck,
@@ -534,31 +542,29 @@ namespace SPEAR.AirOps
             bool isDark,
             out bool hasBomb,
             out AirOpsReachResult bombReach,
+            out TankerLaunchOption bombTanker,
             out bool hasMissile,
             out float maxMissileStandoffNm,
             out AirOpsReachResult missileReach,
+            out TankerLaunchOption missileTanker,
             out bool hasArm,
             out float maxArmRangeNm,
             out int seadAircraftCount,
             out AirOpsReachResult seadReach,
-            out ObjectBase tankerBase,
-            out VehicleTypeOnBoard tankerVtob,
-            out Loadout tankerLoadout,
-            out Squadron tankerSq)
+            out TankerLaunchOption seadTanker)
         {
             hasBomb = false;
             bombReach = default;
+            bombTanker = default;
             hasMissile = false;
             maxMissileStandoffNm = 0f;
             missileReach = default;
+            missileTanker = default;
             hasArm = false;
             maxArmRangeNm = 0f;
             seadAircraftCount = 0;
             seadReach = default;
-            tankerBase = null;
-            tankerVtob = null;
-            tankerLoadout = null;
-            tankerSq = null;
+            seadTanker = default;
 
             if (deck?._vehiclesOnBoard == null)
                 return;
@@ -612,13 +618,9 @@ namespace SPEAR.AirOps
                         {
                             hasBomb = true;
                             bombReach = r;
-                            if (r.NeedsEmbarkedTankerLaunch && tankerVtob == null)
-                            {
-                                tankerBase = tBase;
-                                tankerVtob = tVtob;
-                                tankerLoadout = tLoadout;
-                                tankerSq = tSq;
-                            }
+                            bombTanker = r.NeedsEmbarkedTankerLaunch
+                                ? new TankerLaunchOption { Base = tBase, Vtob = tVtob, Loadout = tLoadout, Squadron = tSq }
+                                : default;
                         }
                     }
 
@@ -633,13 +635,9 @@ namespace SPEAR.AirOps
                             hasMissile = true;
                             maxMissileStandoffNm = prof.MaxStandoffWeaponNm;
                             missileReach = r;
-                            if (r.NeedsEmbarkedTankerLaunch && tankerVtob == null)
-                            {
-                                tankerBase = tBase;
-                                tankerVtob = tVtob;
-                                tankerLoadout = tLoadout;
-                                tankerSq = tSq;
-                            }
+                            missileTanker = r.NeedsEmbarkedTankerLaunch
+                                ? new TankerLaunchOption { Base = tBase, Vtob = tVtob, Loadout = tLoadout, Squadron = tSq }
+                                : default;
                         }
                     }
 
@@ -657,13 +655,9 @@ namespace SPEAR.AirOps
                             {
                                 maxArmRangeNm = prof.MaxArmRangeNm;
                                 seadReach = r;
-                            }
-                            if (r.NeedsEmbarkedTankerLaunch && tankerVtob == null)
-                            {
-                                tankerBase = tBase;
-                                tankerVtob = tVtob;
-                                tankerLoadout = tLoadout;
-                                tankerSq = tSq;
+                                seadTanker = r.NeedsEmbarkedTankerLaunch
+                                    ? new TankerLaunchOption { Base = tBase, Vtob = tVtob, Loadout = tLoadout, Squadron = tSq }
+                                    : default;
                             }
                         }
                     }

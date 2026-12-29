@@ -200,8 +200,25 @@ namespace SPEAR.AirOps.Patches
             if (maxReady <= 0)
                 return 0;
 
-            int launchPoints = deck._launchPoints != null ? deck._launchPoints.Count : 1;
+            int launchPoints = CountFixedWingLaunchPoints(deck);
             return AirOpsCapAndAlertMath.ComputeStrikeSectionSize(remaining, maxReady, launchPoints);
+        }
+
+        private static int CountFixedWingLaunchPoints(FlightDeck deck)
+        {
+            if (deck?._launchPoints == null || deck._launchPoints.Count == 0)
+                return 1;
+
+            int rollingCount = 0;
+            for (int i = 0; i < deck._launchPoints.Count; i++)
+            {
+                LaunchPoint lp = deck._launchPoints[i];
+                if (lp != null && FlightDeck.IsRollingLaunch(lp))
+                    rollingCount++;
+            }
+
+            // Pure-VTOL/helo decks have 0 rolling catapult/ski-jump points -> cap at 2-ship sections.
+            return rollingCount > 0 ? rollingCount : 1;
         }
 
         private static LaunchTaskParameters CloneParameters(LaunchTaskParameters src, int launchCount)

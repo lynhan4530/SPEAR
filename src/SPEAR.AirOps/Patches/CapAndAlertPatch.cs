@@ -275,6 +275,9 @@ namespace SPEAR.AirOps.Patches
                 if (key == null || key.IsDestroyed || !key.HasControl || track == null || track.IsDormant.Value)
                     continue;
 
+                if (!isPlayer && !track.KnownUnityPosition.HasValue)
+                    continue;
+
                 Vector3 threatPos = track.KnownUnityPosition ?? key.transform.position;
                 Vector3 toBase = basePos - threatPos;
                 float dist = toBase.magnitude;

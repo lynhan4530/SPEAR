@@ -124,6 +124,16 @@ internal static class AirOpsTests
         Expect(!nanTarget.IsReachable && !negTarget.IsReachable && !zeroPlane.IsReachable && !infPlane.IsReachable,
             "NaN/negative/zero/Inf reach inputs must return unreachable.");
 
+        // Alternative & edge reach cases
+        Expect(AirOpsReachMath.ComputeUsableCombatRadiusNm(100f, 0.1f) == 50f, "Tactical margin must clamp min to 0.50.");
+        Expect(AirOpsReachMath.ComputeUsableCombatRadiusNm(100f, 2.5f) == 100f, "Tactical margin must clamp max to 1.00.");
+        Expect(AirOpsReachMath.ComputeSingleLegTankerBonusNm(300f, 10000f, 0f, 2) == 0f, "Zero burn rate must return 0 bonus.");
+        Expect(AirOpsReachMath.ComputeSingleLegTankerBonusNm(300f, 10000f, 5f, 0) == 0f, "Zero packageCount must return 0 bonus.");
+        var zeroDist = AirOpsReachMath.EvaluateStrikeReach(new AirOpsReachInput(0f, 200f, 0f));
+        Expect(zeroDist.IsReachable && !zeroDist.RequiresTanker, "Zero distance with valid aircraft must be reachable.");
+        var standoffOnly = AirOpsReachMath.EvaluateStrikeReach(new AirOpsReachInput(50f, 0f, 60f));
+        Expect(standoffOnly.IsReachable && !standoffOnly.RequiresTanker, "Valid standoff weapon inside range must be reachable.");
+
         Console.WriteLine("PASS: AirOpsReachMath organic radius, 1-leg egress tanker, giveaway/1.55x caps, NaN/bounds");
     }
 
@@ -226,6 +236,42 @@ internal static class AirOpsTests
         Expect(seadCd >= 600f && seadCd <= 900f, $"SEAD cooldown out of range: {seadCd}");
         Expect(alphaCd >= 1500f && alphaCd <= 2400f, $"Alpha cooldown out of range: {alphaCd}");
 
+        // Alternative & edge cases: high-value standoff opt-in, short AGM rejected vs Heavy/Medium SAM, ready-inventory cooldown
+        var hvStandoff = AirOpsStrikePlanMath.SelectStrikePlan(new AirOpsStrikePlanInput(
+            AirOpsSamThreatTier.PointDefense, 10f, AirOpsTargetPriority.HighValue, true,
+            hasViableBomb: true, hasViableMissile: true, maxMissileStandoffNm: 60f,
+            hasViableArmLoadout: false, maxArmRangeNm: 0f, availableSeadAircraft: 0,
+            aiPluginActive: true, favorStandoffOnHighValue: true));
+        Expect(hvStandoff.SelectedKind == AirOpsStrikeKind.Missile, "High-value standoff preference must select Missile when viable.");
+
+        var noWeapons = AirOpsStrikePlanMath.SelectStrikePlan(new AirOpsStrikePlanInput(
+            AirOpsSamThreatTier.None, 0f, AirOpsTargetPriority.Auxiliary, true,
+            hasViableBomb: false, hasViableMissile: false, maxMissileStandoffNm: 0f,
+            hasViableArmLoadout: false, maxArmRangeNm: 0f, availableSeadAircraft: 0, aiPluginActive: true));
+        Expect(noWeapons.Scrubbed && noWeapons.SelectedKind == AirOpsStrikeKind.None, "No viable Bomb or Missile must scrub.");
+
+        var shortAgmHeavy = AirOpsStrikePlanMath.SelectStrikePlan(new AirOpsStrikePlanInput(
+            AirOpsSamThreatTier.HeavyAreaSam, 65f, AirOpsTargetPriority.MajorSurface, true,
+            hasViableBomb: true, hasViableMissile: true, maxMissileStandoffNm: 20f,
+            hasViableArmLoadout: true, maxArmRangeNm: 50f, availableSeadAircraft: 4, aiPluginActive: true));
+        Expect(shortAgmHeavy.SelectedKind == AirOpsStrikeKind.Sead, "Short 20 nmi AGM must NOT count as standoff vs 65 nmi HeavyAreaSam.");
+
+        var shortAgmMed = AirOpsStrikePlanMath.SelectStrikePlan(new AirOpsStrikePlanInput(
+            AirOpsSamThreatTier.MediumAreaSam, 22f, AirOpsTargetPriority.Escort, true,
+            hasViableBomb: true, hasViableMissile: true, maxMissileStandoffNm: 15f,
+            hasViableArmLoadout: true, maxArmRangeNm: 25f, availableSeadAircraft: 2,
+            aiPluginActive: true, canAttachSeadAndJamSupport: true));
+        Expect(shortAgmMed.SelectedKind == AirOpsStrikeKind.Bomb && shortAgmMed.PreferSeadJamBomb,
+            "Short 15 nmi AGM (<18 nmi floor) vs MediumAreaSam must fall back to SEAD+Jam+Bomb.");
+
+        Expect(AirOpsStrikePlanMath.SanitizeTimingsMultiplier(float.NaN) == 1f
+            && AirOpsStrikePlanMath.SanitizeTimingsMultiplier(-3f) == 1f
+            && AirOpsStrikePlanMath.SanitizeTimingsMultiplier(0f) == 1f,
+            "Invalid timings multiplier must sanitize to 1.");
+        float alphaReady = AirOpsStrikePlanMath.ComputeDynamicCooldownSec(AirOpsCooldownTier.AlphaStrike, 1f, remainingReadyStrikeAircraft: 12, plannedLaunchCount: 4);
+        float alphaDepleted = AirOpsStrikePlanMath.ComputeDynamicCooldownSec(AirOpsCooldownTier.AlphaStrike, 1f, remainingReadyStrikeAircraft: 0, plannedLaunchCount: 4);
+        Expect(alphaReady == 1500f && alphaDepleted == 2400f, $"Expected ready=1500 / depleted=2400, got {alphaReady} / {alphaDepleted}.");
+
         Console.WriteLine("PASS: AirOpsStrikePlanMath SAM cutoffs, unidentified conservatism, SEAD gate, scrub, clustering, cooldowns");
     }
 
@@ -283,6 +329,20 @@ internal static class AirOpsTests
         Expect(AirOpsCapAndAlertMath.IsKinematicsThreatInbound(1500f, 2000f, 800f, 35f), "Closing within 60 deg inside defense zone is inbound.");
         Expect(!AirOpsCapAndAlertMath.IsKinematicsThreatInbound(1500f, 2000f, 800f, 95f), "Passing tangent outside close radius is NOT inbound.");
         Expect(!AirOpsCapAndAlertMath.IsKinematicsThreatInbound(2500f, 2000f, 800f, 0f), "Outside defense zone is NOT inbound.");
+
+        // Alternative & edge cases
+        Expect(AirOpsCapAndAlertMath.ComputeAlert5Quota(5, 5) == 0, "5 fighters -> quota 0.");
+        Expect(AirOpsCapAndAlertMath.ComputeAlert5Quota(6, 2) == 2, "6 fighters with 2 on deck -> quota 2.");
+        Expect(AirOpsCapAndAlertMath.ComputeAlert5Quota(7, 2) == 2, "7 fighters with 2 on deck -> quota 2.");
+        Expect(AirOpsCapAndAlertMath.ComputeAlert5Quota(16, 1) == 0, "16 fighters with only 1 on deck -> quota 0.");
+        Expect(AirOpsCapAndAlertMath.ComputeDesiredCap(0, 1, 1, true) == 1, "Odd sustainable cap=1 must clamp to 1.");
+        Expect(AirOpsCapAndAlertMath.ComputeDesiredCap(0, 0, 8, true, basePeacetimeCap: 0) == 0, "Zero threats with 0 baseline -> 0.");
+        Expect(AirOpsCapAndAlertMath.ComputeStrikeSectionSize(5, 3, 4) == 3, "5 remaining with 3 ready on large deck -> 3-ship.");
+        Expect(AirOpsCapAndAlertMath.ComputeStrikeSectionSize(0, 4, 4) == 0, "0 remaining -> 0.");
+        Expect(!AirOpsCapAndAlertMath.IsKinematicsThreatInbound(float.NaN, 2000f, 800f, 0f)
+            && !AirOpsCapAndAlertMath.IsKinematicsThreatInbound(100f, 0f, 50f, 0f)
+            && !AirOpsCapAndAlertMath.IsKinematicsThreatInbound(-10f, 2000f, 800f, 0f),
+            "Invalid kinematics inputs must return false.");
 
         Console.WriteLine("PASS: AirOpsCapAndAlertMath launch counts, Alert-5 quotas, AShM CAP bug fix, sections, kinematics");
     }
