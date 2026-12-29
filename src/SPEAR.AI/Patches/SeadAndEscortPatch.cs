@@ -518,7 +518,14 @@ namespace SPEAR.Ai.Patches
                 if (deck._vehiclesOnBoard == null)
                     continue;
 
-                for (int v = 0; v < deck._vehiclesOnBoard.Count && launched < desiredCount; v++)
+                int routineBudget = SPEAR.AirOps.AirOpsPlugin.IsActive
+                    ? SPEAR.AirOps.Patches.CapAndAlertPatch.GetAvailableRoutineFighters(airbase)
+                    : int.MaxValue;
+                if (routineBudget <= 0)
+                    continue;
+
+                int launchedOnBase = 0;
+                for (int v = 0; v < deck._vehiclesOnBoard.Count && launched < desiredCount && launchedOnBase < routineBudget; v++)
                 {
                     VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[v];
                     if (vtob == null || vtob._objectType != ObjectBase.ObjectType.Aircraft || vtob.Numbers < 1 || vtob.Loadouts == null)
@@ -540,7 +547,7 @@ namespace SPEAR.Ai.Patches
                     if (sq == null || sq.Callsigns == null || sq.Callsigns.Count == 0)
                         continue;
 
-                    while (launched < desiredCount && sq.Numbers > 0 && chosen.Available.Value >= 1 && vtob.Numbers > 0)
+                    while (launched < desiredCount && launchedOnBase < routineBudget && sq.Numbers > 0 && chosen.Available.Value >= 1 && vtob.Numbers > 0)
                     {
                         var ltp = new LaunchTaskParameters
                         {
@@ -556,6 +563,7 @@ namespace SPEAR.Ai.Patches
 
                         strike._escortFightersToLaunch++;
                         launched++;
+                        launchedOnBase++;
                     }
                 }
             }

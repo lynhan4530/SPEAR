@@ -35,3 +35,18 @@ Checked directly against `.game-ref/Seapower-Scripts/Seapower/FlightDeck.cs`, `A
 - Enforce verified naval aviation & NATOPS flight-deck limits (WOD, crosswind, Case I/II/III, RAST sea-state envelopes, store drag, bring-back weight) without arcade bypasses.
 - Zero `.ini` modifications to Vanilla or Workshop aircraft/carriers; derive flight-deck capabilities, RAST equipment, and store drag indices at runtime.
 - Do not add cross-mod compatibility with *ExtendedGuidance*.
+
+## `[stable]` AI Carrier & ATO Baseline Notes (2026-12-29, Issue #118)
+
+Audited directly against `.game-ref/stable/Seapower-Scripts/` (`0.9.3-261216b+`):
+- **Reused native APIs:** `FuelPlanning.CombatRadiusKm` (via `LoadoutSummary.GetCombatRadiusNmi` & `TryGetAircraftFuelPlanningData`), `AerialRefuelingEquipment.TryGetCompatibleSystem`, `AerialRefuelBudget.UnclaimedKg`, `TacticalDoctrine.AircraftFuelRange` (`AllowTankerReliance`), `FlightDeck._flightDeckTasksToPrioritise`, and `FlightDeck._aiPreparationData`.
+- **Implemented (`SPEAR.AirOps` Wave 1A):**
+  - Pure Unity-free contracts & math in `src/SPEAR.Core/`: `AirOpsDeckGate.cs` (forward seam for future wind/sea-state/cyclic gates), `AirOpsReachMath.cs` (0.85 tactical margin, 1-leg egress tanker cap ≤ 1.55×), `AirOpsStrikePlanMath.cs` (10 nmi `PointDefense` cutoff, 35 nmi `MediumAreaSam`, conservative unidentified warship doctrine, ARM-vs-SAM & 4-ship mass SEAD gate, AShM conservation, suicide scrub, 5–25 nmi adaptive clustering, dynamic cooldown tiers), `AirOpsCapAndAlertMath.cs` (global `_launchCount` counting, Alert-5 quota & replenishment discipline, AShM-only CAP bug fix, honest inbound kinematics, 2/4-ship section sizing).
+  - Thin Harmony patches in `src/SPEAR.AirOps/Patches/`: `AtoStrikePlanningPatch.cs` (AI-only `AI.CheckAirstrikeLaunch`, `Trigger.CreateAirStrike` scripted tagging + save/load persistence, `AirStrike.GetMaxAirDefenseRangeCoveringTargetNM` FoW fix, embarked tanker launch & `AllowTankerReliance`), `CapAndAlertPatch.cs` (global `_launchCount` fix, honest `MaintainAirDefence`, Alert-5 reserve/preemption/readiness, 2-ship CAP/Intercept with paired carrier `Formation.Stations`, mirrored escort-CAP bypass), `MultiShipLaunchPatch.cs` (cloned `LaunchTaskParameters` per task, 2/4-ship strike sections).
+  - Direct C# Alert-5 reserve guard in `src/SPEAR.AI/Patches/SeadAndEscortPatch.cs` (`LaunchAircraftEscortPostfix`).
+  - QA probe: `AirOpsPlugin.GetQaSnapshotJson()` exposed as `get_airops_report` in `tools/SPEAR.QA/SpearQaProbeEntry.cs`.
+- **Pitfalls documented:**
+  - `UnitFormation.AddUnit(lead)` disbands Lead's 2-ship `Vic` formation, clearing `wingman.IsFormationWingman` — wingman pairing must capture `Vic` members *before* calling `AddUnit(lead)` in `SetupCAPLaunch`/`SetupInterceptLaunch` and restore paired stations in `Spawn.onExit`.
+  - `FlightDeck.SetThreatBearingStationPosition` alternates odd CAP stations down to `15,000 ft` — paired 2-ship sections must explicitly hold the same altitude with `~0.75 nmi` lateral offset.
+  - `AirStrikeStates.Launch` mutates a single `LaunchTaskParameters` across multiple tasks — always clone per task.
+  - `AirOpsStrikePlanMath.SelectStrikePlan` must return constant string literals (no interpolated strings) to keep hot evaluations at **0 B GC**.

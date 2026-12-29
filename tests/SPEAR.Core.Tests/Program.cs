@@ -33,6 +33,7 @@ CheckAiSignatureAndDefenseMath();
 CheckAiWeatherStrikeMath();
 CheckAiSupportAndStrikeMath();
 CheckAiAswMath();
+AirOpsTests.RunAll();
 
 static void CheckExternalProfiles()
 {
