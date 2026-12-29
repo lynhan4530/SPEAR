@@ -202,17 +202,16 @@ namespace SPEAR.Ai.Patches
             if (ReplacedIcons.TryGetValue(vanillaIcon, out _))
                 return;
 
+            // Always tint from headerTb.Foreground (vanilla AutoEngage Path may be stroke-only with Transparent Fill).
             Brush iconBrush = headerTb.Foreground;
             float iconSize = 15f;
-            if (vanillaIcon is Noesis.Path vp && vp.Fill != null)
-                iconBrush = vp.Fill;
             if (vanillaIcon is FrameworkElement vfeSize)
             {
                 float measured = (float)Math.Max(vfeSize.ActualWidth, vfeSize.ActualHeight);
                 if (measured <= 0f)
                     measured = (float)Math.Max(vfeSize.Width, vfeSize.Height);
                 if (!float.IsNaN(measured) && measured >= 10f && measured <= 28f)
-                    iconSize = measured;
+                    iconSize = Math.Min(measured, 16f);
             }
 
             Noesis.Path spearIcon = SPEAR.Game.SpearBrandIcon.CreateNoesisMonoIcon(
