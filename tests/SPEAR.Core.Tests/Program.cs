@@ -2409,8 +2409,18 @@ static void CheckAiSignatureAndDefenseMath()
 
     var pullback = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
         hasRwrLockOrLaunch: true, distToThreatNm: 30f, estWezNm: 40f, jammerMaxRangeNm: 55f);
-    Expect(pullback.Action == EwStandoffAction.EmergencyPullback && pullback.DesiredStandoffNm >= 50f,
-        $"Expected EmergencyPullback >= 50 nm, got {pullback.Action} @ {pullback.DesiredStandoffNm:0.0} nm.");
+    Expect(pullback.Action == EwStandoffAction.EmergencyPullback && MathF.Abs(pullback.DesiredStandoffNm - 50f) < 0.01f,
+        $"Expected EmergencyPullback == 50 nm (bounded, no ratchet), got {pullback.Action} @ {pullback.DesiredStandoffNm:0.0} nm.");
+
+    var pullbackRepeat = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
+        hasRwrLockOrLaunch: true, distToThreatNm: 42f, estWezNm: 40f, jammerMaxRangeNm: 55f);
+    Expect(pullbackRepeat.Action == EwStandoffAction.EmergencyPullback && MathF.Abs(pullbackRepeat.DesiredStandoffNm - 50f) < 0.01f,
+        $"Repeated EmergencyPullback must stay bounded at WEZ+10 (got {pullbackRepeat.DesiredStandoffNm:0.0} nm).");
+
+    var pullbackSatisfied = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
+        hasRwrLockOrLaunch: true, distToThreatNm: 50f, estWezNm: 40f, jammerMaxRangeNm: 55f);
+    Expect(pullbackSatisfied.Action == EwStandoffAction.Hold,
+        $"Once at/beyond WEZ+10 nm, pullback must hold instead of marching outward (got {pullbackSatisfied.Action}).");
 
     var hold = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
         hasRwrLockOrLaunch: false, distToThreatNm: 50f, estWezNm: 30f, jammerMaxRangeNm: 90f);

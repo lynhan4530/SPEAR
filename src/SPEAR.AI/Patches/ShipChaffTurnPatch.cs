@@ -26,6 +26,8 @@ namespace SPEAR.Ai.Patches
         private readonly SetCourse _courseOrder = new SetCourse(0f);
         private double _lastEvalTime = -1000.0;
         private double _lastThreatSeenTime = -1000.0;
+        private float _targetCourseDeg;
+        private bool _hasTargetCourse;
         private int _missileId;
         private int _chaffTriggeredForMissileId;
         private bool _ownsCourseCommand;
@@ -40,6 +42,7 @@ namespace SPEAR.Ai.Patches
             base.IsFinished = false;
             _lastEvalTime = -1000.0;
             _lastThreatSeenTime = GameTime.missionElapsedTime;
+            _hasTargetCourse = false;
             _ownsCourseCommand = false;
             _chaffTriggeredForMissileId = 0;
 
@@ -62,34 +65,59 @@ namespace SPEAR.Ai.Patches
             }
 
             double now = GameTime.missionElapsedTime;
-            if (now - _lastEvalTime < EvalIntervalSec)
-                return;
-            _lastEvalTime = now;
-
-            Missile threat = ShipChaffTurnPatch.FindUrgentRfOrUnknownMissile(_vessel);
-            if (threat == null)
+            if (now - _lastEvalTime >= EvalIntervalSec)
             {
-                if (now - _lastThreatSeenTime >= CoastSec)
-                    base.IsFinished = true;
-                return;
+                _lastEvalTime = now;
+
+                Missile threat = ShipChaffTurnPatch.FindUrgentRfOrUnknownMissile(_vessel);
+                if (threat == null)
+                {
+                    if (now - _lastThreatSeenTime >= CoastSec)
+                    {
+                        base.IsFinished = true;
+                        return;
+                    }
+                }
+                else
+                {
+                    _lastThreatSeenTime = now;
+                    if (_missileId != threat.UniqueID)
+                        _missileId = threat.UniqueID;
+
+                    UpdateCourseAndChaff(threat, now);
+                }
             }
 
-            _lastThreatSeenTime = now;
-            if (_missileId != threat.UniqueID)
-                _missileId = threat.UniqueID;
-
-            UpdateCourseAndChaff(threat, now);
+            // Apply proportional rudder directly every fixed tick (Vessel.OnFixedUpdate does not
+            // drive CourseCommand on custom states; matches VesselStates.TorpedoEvasion).
+            if (_hasTargetCourse)
+                ApplyRudderToward(_targetCourseDeg);
         }
 
         public override void onExit()
         {
-            if (_vessel != null && _ownsCourseCommand && ReferenceEquals(_vessel.CourseCommand.Value, _courseOrder))
+            if (_vessel != null)
             {
-                _vessel.CourseCommand.Value = null;
+                _vessel.setRudderAngle(0f);
+                if (_ownsCourseCommand && ReferenceEquals(_vessel.CourseCommand.Value, _courseOrder))
+                    _vessel.CourseCommand.Value = null;
             }
+            _hasTargetCourse = false;
             _ownsCourseCommand = false;
             _missileId = 0;
             base.onExit();
+        }
+
+        private void ApplyRudderToward(float desiredCourseDeg)
+        {
+            float err = AiSignatureAndDefenseMath.WrapDelta180(desiredCourseDeg - _vessel.Heading.Value);
+            float rudder = Mathf.Clamp(err, -25f, 25f);
+            float abs = MathF.Abs(rudder);
+            if (abs < 0.25f)
+                rudder = 0f;
+            else if (abs < 1f)
+                rudder = MathF.Sign(rudder);
+            _vessel.setRudderAngle(rudder);
         }
 
         private void UpdateCourseAndChaff(Missile missile, double now)
@@ -115,12 +143,15 @@ namespace SPEAR.Ai.Patches
                 _vessel._velocityInKnots,
                 _vessel.Heading.Value);
 
+            _targetCourseDeg = targetCourseDeg;
+            _hasTargetCourse = true;
             _courseOrder.Course.Value = targetCourseDeg;
             if (!ReferenceEquals(_vessel.CourseCommand.Value, _courseOrder))
             {
                 _vessel.CourseCommand.Value = _courseOrder;
                 _ownsCourseCommand = true;
             }
+            ApplyRudderToward(targetCourseDeg);
 
             // Trigger ship chaff once per missile ID once approaching broadside (or immediately inside 2 nm),
             // and only latch after confirming a dispenser is ready so reload/cooldown windows don't burn the trigger.

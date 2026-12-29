@@ -49,6 +49,12 @@ namespace SPEAR.QA
                 case "set_speed_lock":
                     result = AiProbe.RunSetSpeedLock(JsonConvert.DeserializeObject<SetSpeedLockPayload>(json, ProbeHelpers.JsonSettings) ?? new SetSpeedLockPayload());
                     break;
+                case "set_player_override":
+                    result = AiProbe.RunSetPlayerOverride(JsonConvert.DeserializeObject<SetPlayerOverridePayload>(json, ProbeHelpers.JsonSettings) ?? new SetPlayerOverridePayload());
+                    break;
+                case "set_aircraft_telegraph":
+                    result = AiProbe.RunSetAircraftTelegraph(JsonConvert.DeserializeObject<SetAircraftTelegraphPayload>(json, ProbeHelpers.JsonSettings) ?? new SetAircraftTelegraphPayload());
+                    break;
                 default:
                     return false;
             }

@@ -21,6 +21,20 @@ namespace SPEAR.QA
         public bool AllowCombatSpeedControl { get; set; }
     }
 
+    internal sealed class SetPlayerOverridePayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public bool Override { get; set; }
+    }
+
+    internal sealed class SetAircraftTelegraphPayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public int Telegraph1Based { get; set; }
+    }
+
     internal static class AiProbe
     {
         private const double HandoverDurationSec = 6.0;
@@ -128,6 +142,15 @@ namespace SPEAR.QA
             // Evasion tactic, IR thermal, speed-lock, SpeedRequest & CM telemetry
             object evasion = BuildEvasionTelemetry(game, unit);
             object evasionStateCounts = BuildEvasionStateCounts(game);
+            object signatureDiscipline = BuildSignatureDisciplineTelemetry(game, unit);
+            bool delegateJammerPositioningToAi = ProbeHelpers.GetStaticBool(
+                game.GetType("DynamicEwMod.Patches.RacetrackOrbitPatch", false),
+                "DelegateJammerPositioningToAi");
+            object ewRacetrack = BuildEwRacetrackTelemetry(game, unit);
+            object antiArmBlink = BuildAntiArmBlinkTelemetry(game, unit);
+            object shipChaffTurn = BuildShipChaffTurnTelemetry(game, unit);
+            object heloEvasion = BuildHeloEvasionTelemetry(game, unit);
+            object defenseCacheCounts = BuildDefenseCacheCounts(game);
 
             return new
             {
@@ -135,6 +158,7 @@ namespace SPEAR.QA
                 unitName = unit.DisplayNameFull ?? unit.DisplayNameShort ?? string.Empty,
                 aiActive,
                 patchErrors,
+                delegateJammerPositioningToAi,
                 canDeconflictTargets = canDeconflict,
                 datalinkTier,
                 isC2Isolated,
@@ -159,7 +183,47 @@ namespace SPEAR.QA
                 pendingSemiAutoCount = pendingTargets.Count,
                 pendingSemiAutoTargets = pendingTargets,
                 evasion,
-                evasionStateCounts
+                evasionStateCounts,
+                signatureDiscipline,
+                ewRacetrack,
+                antiArmBlink,
+                shipChaffTurn,
+                heloEvasion,
+                defenseCacheCounts
+            };
+        }
+
+        internal static object RunSetPlayerOverride(SetPlayerOverridePayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "set_player_override");
+            unit._playerCommandOverride = req != null && req.Override;
+            return new
+            {
+                unitId = unit.UniqueID,
+                unitName = unit.DisplayNameFull ?? unit.DisplayNameShort ?? string.Empty,
+                playerCommandOverride = unit._playerCommandOverride,
+                currentState = unit.StateMachine?.CurrentState?.GetType().Name ?? string.Empty
+            };
+        }
+
+        internal static object RunSetAircraftTelegraph(SetAircraftTelegraphPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "set_aircraft_telegraph");
+            if (!(unit is Aircraft ac))
+                throw new InvalidOperationException($"Unit '{unit.DisplayNameFull}' is not an aircraft.");
+
+            int step = req != null ? req.Telegraph1Based : 1;
+            ac.setTelegraph(step);
+            SpeedRequest sr = ac.Speed != null ? ac.Speed.Request : default;
+            return new
+            {
+                unitId = ac.UniqueID,
+                unitName = ac.DisplayNameFull ?? ac.DisplayNameShort ?? string.Empty,
+                telegraph = ac._telegraph,
+                maxDryStep = ac.Ap != null ? (int?)FuelPlanning.MaxDryStep(ac.Ap) : null,
+                speedRequestKind = sr.Kind.ToString(),
+                speedRequestValue = sr.Value,
+                speedRequestStep = sr.Step
             };
         }
 
@@ -602,6 +666,223 @@ namespace SPEAR.QA
                 lastSeen = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(rt, "_evasionThreatLastSeen")),
                 entryFirstSeen = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(rt, "_evasionEntryFirstSeen")),
                 autoFlareBudgetEntries = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(cmPatch, "_autoFlaresAgainst"))
+            };
+        }
+
+        private static object BuildSignatureDisciplineTelemetry(Assembly game, ObjectBase unit)
+        {
+            Type rcsMgr = game.GetType("DynamicRcsMod.Core.DynamicRcsManager", false);
+            bool hasProfile = false;
+            bool isStealthAirframe = false;
+            int internalBayCount = 0;
+            bool lastBayOpen = false;
+            bool lastBayPhysicallyOpen = false;
+            float lastBayHoldRemaining = 0f;
+
+            IDictionary profiles = ProbeHelpers.GetStaticMember(rcsMgr, "Profiles") as IDictionary;
+            if (profiles != null && profiles.Contains(unit.UniqueID))
+            {
+                object p = profiles[unit.UniqueID];
+                if (p != null)
+                {
+                    hasProfile = true;
+                    isStealthAirframe = ProbeHelpers.GetBool(p, "IsStealthAirframe");
+                    internalBayCount = ProbeHelpers.CountEnumerable(ProbeHelpers.GetMember(p, "InternalBaySystems"));
+                    lastBayOpen = ProbeHelpers.GetBool(p, "LastBayOpen");
+                    lastBayPhysicallyOpen = ProbeHelpers.GetBool(p, "LastBayPhysicallyOpen");
+                    lastBayHoldRemaining = ProbeHelpers.GetFloat(p, "LastBayHoldRemaining");
+                }
+            }
+
+            MethodInfo isBayMethod = ProbeHelpers.FindStaticMethod(rcsMgr, "IsInternalBay", 1);
+            var hardpoints = new List<object>();
+            List<WeaponSystemHardpoint> hps = unit._obp?._hardpointWeapons;
+            if (hps != null)
+            {
+                for (int i = 0; i < hps.Count; i++)
+                {
+                    WeaponSystemHardpoint hp = hps[i];
+                    if (hp == null) continue;
+                    bool isBay = false;
+                    if (isBayMethod != null)
+                    {
+                        try { isBay = isBayMethod.Invoke(null, new object[] { hp }) is bool b && b; } catch { }
+                    }
+                    float maxRangeUnity = hp._takenEngageTask != null ? hp._takenEngageTask.MaxRange : 0f;
+                    hardpoints.Add(new
+                    {
+                        sectionName = hp._sectionName ?? string.Empty,
+                        systemName = hp._systemName ?? string.Empty,
+                        isInternalBay = isBay,
+                        systemState = hp._systemState.ToString(),
+                        engageState = hp._engageState.ToString(),
+                        distanceToTargetNm = hp._distanceToTarget / 27.559496f,
+                        maxRangeNm = maxRangeUnity / 27.559496f
+                    });
+                }
+            }
+
+            return new
+            {
+                hasRcsProfile = hasProfile,
+                isStealthAirframe,
+                internalBayCount,
+                lastBayOpen,
+                lastBayPhysicallyOpen,
+                lastBayHoldRemaining,
+                hardpoints
+            };
+        }
+
+        private static object BuildEwRacetrackTelemetry(Assembly game, ObjectBase unit)
+        {
+            if (!(unit is Aircraft ac))
+                return null;
+
+            Type rtMgr = game.GetType("DynamicEwMod.State.EwRacetrackManager", false);
+            MethodInfo tryGetCfg = ProbeHelpers.FindStaticMethod(rtMgr, "TryGetConfig", 2);
+            if (tryGetCfg == null)
+                return null;
+
+            object[] args = new object[] { ac, null };
+            bool found = false;
+            try { found = tryGetCfg.Invoke(null, args) is bool b && b; } catch { }
+            if (!found || args[1] == null)
+                return new { hasConfig = false };
+
+            object cfg = args[1];
+            object centerObj = ProbeHelpers.GetMember(cfg, "CenterUnity");
+            float[] center = null;
+            if (centerObj is UnityEngine.Vector3 v)
+                center = new[] { v.x, v.y, v.z };
+
+            return new
+            {
+                hasConfig = true,
+                enabledAtLastWaypoint = ProbeHelpers.GetBool(cfg, "EnabledAtLastWaypoint"),
+                isGroupActiveInRacetrack = ProbeHelpers.GetBool(cfg, "IsGroupActiveInRacetrack"),
+                hasLiveCenter = ProbeHelpers.GetBool(cfg, "HasLiveCenter"),
+                preset = ProbeHelpers.GetString(cfg, "Preset"),
+                orientationMode = ProbeHelpers.GetString(cfg, "OrientationMode"),
+                centerUnity = center,
+                waypointCount = ac.GetNumberOfWaypoints()
+            };
+        }
+
+        private static object BuildAntiArmBlinkTelemetry(Assembly game, ObjectBase unit)
+        {
+            Type patch = game.GetType("SPEAR.Ai.Patches.EwStandoffAndAntiArmPatch", false);
+            IDictionary states = ProbeHelpers.GetStaticMember(patch, "_blinkStates") as IDictionary;
+            if (states == null || !states.Contains(unit.UniqueID))
+                return new { active = false, disabledCount = 0 };
+
+            object s = states[unit.UniqueID];
+            if (s == null)
+                return new { active = false, disabledCount = 0 };
+
+            var names = new List<string>();
+            if (ProbeHelpers.GetMember(s, "DisabledByUs") is IList disabled)
+            {
+                for (int i = 0; i < disabled.Count; i++)
+                {
+                    if (disabled[i] is SensorSystemRadar r)
+                        names.Add(r._systemName ?? r.GetType().Name);
+                }
+            }
+
+            return new
+            {
+                active = ProbeHelpers.GetBool(s, "Active"),
+                cycleStartTime = Convert.ToDouble(ProbeHelpers.GetMember(s, "CycleStartTime") ?? 0.0),
+                lastArmSeenTime = Convert.ToDouble(ProbeHelpers.GetMember(s, "LastArmSeenTime") ?? 0.0),
+                disabledCount = names.Count,
+                disabledRadars = names
+            };
+        }
+
+        private static object BuildShipChaffTurnTelemetry(Assembly game, ObjectBase unit)
+        {
+            if (!(unit is Vessel vessel))
+                return null;
+
+            float windOriginDeg = 0f;
+            float windSpeedKt = 0f;
+            if (Singleton<CloudsManager>.InstanceExists())
+            {
+                CloudsManager cm = Singleton<CloudsManager>.Instance;
+                windOriginDeg = cm.GetWindOriginAzimuth();
+                windSpeedKt = cm.GetWindSpeedInKnots();
+            }
+
+            ICourseCommand cc = vessel.CourseCommand?.Value;
+            float? demandedCourseDeg = null;
+            if (cc is SetCourse sc)
+                demandedCourseDeg = sc.Course.Value;
+
+            IState cur = vessel.StateMachine?.CurrentState;
+            bool inChaffState = cur != null && cur.GetType().Name == "ShipChaffSeductionTurn";
+
+            return new
+            {
+                inChaffTurnState = inChaffState,
+                headingDeg = vessel.Heading.Value,
+                speedKnots = vessel._velocityInKnots,
+                performingAirOps = vessel._performingAirOps,
+                courseCommandType = cc != null ? cc.GetType().Name : string.Empty,
+                demandedCourseDeg,
+                windOriginDeg,
+                windSpeedKt,
+                missileId = inChaffState ? (int?)ProbeHelpers.GetInt(cur, "_missileId") : null,
+                chaffTriggeredForMissileId = inChaffState ? (int?)ProbeHelpers.GetInt(cur, "_chaffTriggeredForMissileId") : null,
+                ownsCourseCommand = inChaffState ? (bool?)ProbeHelpers.GetBool(cur, "_ownsCourseCommand") : null
+            };
+        }
+
+        private static object BuildHeloEvasionTelemetry(Assembly game, ObjectBase unit)
+        {
+            if (!(unit is Helicopter helo))
+                return null;
+
+            float altMeters = helo.getHeightInMeters();
+            float terrainMeters = 0f;
+            try
+            {
+                float tU = TerrainUtils.GetHeightAt(helo._geoPosition, log: false, isCalledFromJob: false, demPeak: true);
+                if (float.IsFinite(tU) && tU > 0f)
+                    terrainMeters = tU / 0.0148809375f;
+            }
+            catch { }
+
+            IState cur = helo.StateMachine?.CurrentState;
+            bool inHeloEvade = cur != null && cur.GetType().Name == "HeloMissileEvasion";
+
+            return new
+            {
+                inHeloEvasionState = inHeloEvade,
+                isInFlight = helo._isInFlight,
+                altMeters,
+                terrainMeters,
+                aglMeters = Math.Max(0f, altMeters - terrainMeters),
+                desiredAltMeters = helo.DesiredAltitude.Value / 0.0148809375f,
+                headingDeg = helo.Heading.Value,
+                missileId = inHeloEvade ? (int?)ProbeHelpers.GetInt(cur, "_missileId") : null,
+                cmFiredForMissileId = inHeloEvade ? (int?)ProbeHelpers.GetInt(cur, "_cmFiredForMissileId") : null,
+                savedAltUnity = inHeloEvade ? (float?)ProbeHelpers.GetFloat(cur, "_savedAltUnity") : null,
+                savedCmdPosValid = inHeloEvade ? (bool?)ProbeHelpers.GetBool(cur, "_savedCmdPosValid") : null
+            };
+        }
+
+        private static object BuildDefenseCacheCounts(Assembly game)
+        {
+            Type sig = game.GetType("SPEAR.Ai.Patches.SignatureDisciplinePatch", false);
+            Type ew = game.GetType("SPEAR.Ai.Patches.EwStandoffAndAntiArmPatch", false);
+            return new
+            {
+                signatureLastCheck = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(sig, "_lastCheckTime")),
+                antiArmLastCheck = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_lastAntiArmCheckTime")),
+                antiArmBlinkStates = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_blinkStates")),
+                antiArmPool = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_statePool")),
+                ewLastShift = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_lastStandoffShiftTime"))
             };
         }
 

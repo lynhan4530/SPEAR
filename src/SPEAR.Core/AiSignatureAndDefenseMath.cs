@@ -160,11 +160,14 @@ namespace SPEAR.Core
             float nominal = Clamp(safeJamMax * 0.55f, safeFloor, safeCeil);
             bool tightPreset = safeJamMax < 45.0f || nominal < 28.0f;
 
-            // Active RWR lock/launch inside or near estimated WEZ forces immediate pullback; survivability beats jammer range.
+            // Active RWR lock/launch inside or near estimated WEZ forces pullback to a bounded standoff target
+            // (never ratchet outward by safeDist + 8 forever on repeated ticks).
             if (hasRwrLockOrLaunch && safeDist <= safeWez * 1.15f)
             {
-                float pullbackNm = MathF.Max(safeWez + 10.0f, safeDist + 8.0f);
-                return new EwStandoffDecision(EwStandoffAction.EmergencyPullback, pullbackNm, tightPreset);
+                float targetPullbackNm = safeWez + 10.0f;
+                if (safeDist < targetPullbackNm - 1.0f)
+                    return new EwStandoffDecision(EwStandoffAction.EmergencyPullback, targetPullbackNm, tightPreset);
+                return new EwStandoffDecision(EwStandoffAction.Hold, targetPullbackNm, tightPreset);
             }
 
             if (safeDist < nominal - 8.0f)

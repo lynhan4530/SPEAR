@@ -31,6 +31,7 @@ namespace SPEAR.Ai.Patches
         private const float BlinkMaxWindowSeconds = 45.0f;
         private const float NormalShiftDeltaNm = 6.0f;
         private const float PullbackShiftDeltaNm = 4.0f;
+        private const double MinShiftCooldownSec = 6.0;
 
         private sealed class AntiArmBlinkState
         {
@@ -47,6 +48,7 @@ namespace SPEAR.Ai.Patches
 
         private static readonly Dictionary<int, AntiArmBlinkState> _blinkStates = new Dictionary<int, AntiArmBlinkState>(32);
         private static readonly Dictionary<int, double> _lastAntiArmCheckTime = new Dictionary<int, double>(64);
+        private static readonly Dictionary<int, double> _lastStandoffShiftTime = new Dictionary<int, double>(32);
         private static readonly List<AntiArmBlinkState> _statePool = new List<AntiArmBlinkState>(16);
         private static double _lastGlobalTime = -1.0;
 
@@ -70,12 +72,14 @@ namespace SPEAR.Ai.Patches
             }
             _blinkStates.Clear();
             _lastAntiArmCheckTime.Clear();
+            _lastStandoffShiftTime.Clear();
             _lastGlobalTime = -1.0;
         }
 
         internal static void RemoveUnit(int unitId)
         {
             _lastAntiArmCheckTime.Remove(unitId);
+            _lastStandoffShiftTime.Remove(unitId);
             if (_blinkStates.TryGetValue(unitId, out AntiArmBlinkState s))
             {
                 _blinkStates.Remove(unitId);
@@ -108,7 +112,9 @@ namespace SPEAR.Ai.Patches
             if (__instance == null || RefAiBaseObject == null || RefAiJammerPosCheckTime == null)
                 return true;
 
-            RefAiJammerPosCheckTime(__instance) = GameTime.missionElapsedTime + JammerEvalIntervalSec;
+            double now = GameTime.missionElapsedTime;
+            CheckClockReset(now);
+            RefAiJammerPosCheckTime(__instance) = now + JammerEvalIntervalSec;
 
             ObjectBase owner = RefAiBaseObject(__instance);
             if (owner == null || owner.IsDestroyed || owner._taskforce == Globals._playerTaskforce)
@@ -219,19 +225,24 @@ namespace SPEAR.Ai.Patches
                      decision.Action == EwStandoffAction.ShiftBack ||
                      decision.Action == EwStandoffAction.ShiftForward)
             {
+                bool shiftReady = !_lastStandoffShiftTime.TryGetValue(ac.UniqueID, out double lastShift) ||
+                                  (now - lastShift) >= MinShiftCooldownSec;
                 float minDelta = decision.Action == EwStandoffAction.EmergencyPullback
                     ? PullbackShiftDeltaNm
                     : NormalShiftDeltaNm;
                 float deltaCenterNm = Vector3.Distance(cfg.CenterUnity, desiredAnchor) * RacetrackAndShotCallerMath.UnityToNmi;
-                if (deltaCenterNm >= minDelta)
+                if (shiftReady && deltaCenterNm >= minDelta)
                 {
                     GeoPosition anchorGeo = Utils.worldPositionFromUnityToLongLat(desiredAnchor, Globals._currentCenterTile);
                     anchorGeo._height = desiredAnchor.y;
                     cfg.CenterUnity = desiredAnchor;
                     cfg.AnchorAltitudeUnity = desiredAnchor.y;
                     cfg.HasLiveCenter = true;
+                    _lastStandoffShiftTime[ac.UniqueID] = now;
 
                     EwRacetrackManager.OnExitRacetrack(ac, isPermanentExit: false);
+                    // Replace stale shift waypoints instead of appending unboundedly.
+                    ac.RemoveWaypoints();
                     ac.setWaypointTask(anchorGeo, "EwAiStandoffShift", WaypointData.WaypointHeightState.Number);
                 }
             }
