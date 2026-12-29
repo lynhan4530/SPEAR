@@ -155,7 +155,8 @@ namespace SPEAR.Core
             {
                 if (!f.IsAirborne)
                     return AswAssetClass.None;
-                if (f.HasActiveStrikeLoadout && !f.IsMpaOrAswRole)
+                // Exclude strike-loaded helicopters unless carrying dedicated ASW buoys/ordnance.
+                if (f.HasActiveStrikeLoadout && !f.HasSonobuoys && !f.HasAswOrdnance)
                     return AswAssetClass.None;
                 if (f.HasSonar || f.HasDippingOrTowedSonar || f.HasSonobuoys || f.HasAswOrdnance)
                     return AswAssetClass.Helicopter;
@@ -168,7 +169,10 @@ namespace SPEAR.Core
                     return AswAssetClass.None;
                 if (f.HasActiveStrikeLoadout && !f.IsMpaRole)
                     return AswAssetClass.None;
-                if (f.IsMpaRole || (f.IsMpaOrAswRole && (f.HasSonobuoys || f.HasAswOrdnance)) || f.HasSonobuoys)
+                // Require actual ASW equipment (buoys, torpedoes/depth charges, or dipping/towed sonar)
+                // so an unarmed/ferry or pure-AShM MPA cannot outrank an armed ASW screen vessel.
+                bool hasAswKit = f.HasSonobuoys || f.HasAswOrdnance || f.HasDippingOrTowedSonar;
+                if (hasAswKit && (f.IsMpaRole || f.IsMpaOrAswRole || f.HasSonobuoys))
                     return AswAssetClass.MpaAircraft;
                 return AswAssetClass.None;
             }
@@ -275,7 +279,28 @@ namespace SPEAR.Core
             float distToWaypointUnity,
             float orbitRadiusUnity)
         {
-            if (isPlayerObject || !hasControl || playerOverride || !isMpaRole)
+            return ShouldEnterAiMpaMaritimePatrol(
+                isPlayerObject,
+                hasControl,
+                playerOverride,
+                isMpaRole,
+                isExcludedRole: false,
+                isRtbOrRefuelOrAttack: false,
+                distToWaypointUnity,
+                orbitRadiusUnity);
+        }
+
+        public static bool ShouldEnterAiMpaMaritimePatrol(
+            bool isPlayerObject,
+            bool hasControl,
+            bool playerOverride,
+            bool isMpaRole,
+            bool isExcludedRole,
+            bool isRtbOrRefuelOrAttack,
+            float distToWaypointUnity,
+            float orbitRadiusUnity)
+        {
+            if (isPlayerObject || !hasControl || playerOverride || !isMpaRole || isExcludedRole || isRtbOrRefuelOrAttack)
                 return false;
             if (!IsFinite(distToWaypointUnity) || !IsFinite(orbitRadiusUnity) || orbitRadiusUnity <= 0f)
                 return false;
@@ -323,15 +348,21 @@ namespace SPEAR.Core
         }
 
         /// <summary>
-        /// Clamps sonobuoy launch altitude to a valid finite band at or above minSafeAltUnity.
+        /// Clamps sonobuoy launch altitude to a valid finite band within [minSafeAltUnity, maxCeilingUnity].
         /// </summary>
         public static float ClampSonobuoyDropAltitudeUnity(
             float minLaunchAltUnity,
             float maxLaunchAltUnity,
             float minSafeAltUnity,
-            float fallbackAltUnity)
+            float fallbackAltUnity,
+            float maxCeilingUnity = 0f)
         {
             float floor = IsFinite(minSafeAltUnity) && minSafeAltUnity > 0f ? minSafeAltUnity : 0f;
+            float hasCeil = IsFinite(maxCeilingUnity) && maxCeilingUnity > 0f ? 1f : 0f;
+            float ceil = hasCeil > 0f ? maxCeilingUnity * 0.90f : 0f;
+            if (hasCeil > 0f && ceil < floor)
+                ceil = floor;
+
             float fallback = IsFinite(fallbackAltUnity) && fallbackAltUnity > floor ? fallbackAltUnity : floor;
 
             bool minValid = IsFinite(minLaunchAltUnity) && minLaunchAltUnity > 0f;
@@ -357,7 +388,11 @@ namespace SPEAR.Core
                 alt = fallback;
             }
 
-            return alt < floor ? floor : alt;
+            if (alt < floor)
+                alt = floor;
+            if (hasCeil > 0f && alt > ceil)
+                alt = ceil;
+            return alt;
         }
 
         public static float ComputeSonobuoyCooldownSec(float ammoLifeTimeSec, float defaultIntervalSec)

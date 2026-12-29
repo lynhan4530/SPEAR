@@ -122,6 +122,10 @@ namespace SPEAR.Ai
             public bool LastSonobuoyActive;
             public int TotalSonobuoyDrops;
             public double LastDropTime;
+            public bool HasPassiveDropTime;
+            public double LastPassiveDropTime;
+            public bool HasActiveDropTime;
+            public double LastActiveDropTime;
         }
 
         internal struct TorpedoEvasionObs
@@ -540,6 +544,55 @@ namespace SPEAR.Ai
             tel.LastSonobuoyActive = isActive;
             tel.TotalSonobuoyDrops += count;
             tel.LastDropTime = now;
+            if (isActive)
+            {
+                tel.HasActiveDropTime = true;
+                tel.LastActiveDropTime = now;
+            }
+            else
+            {
+                tel.HasPassiveDropTime = true;
+                tel.LastPassiveDropTime = now;
+            }
+            _patrolTelemetry[unitId] = tel;
+        }
+
+        internal static bool IsSonobuoyCooldownElapsed(int unitId, bool isActive, double now, float cooldownSec)
+        {
+            if (unitId == 0 || !_patrolTelemetry.TryGetValue(unitId, out MaritimePatrolTelemetry tel))
+                return true;
+
+            if (isActive)
+            {
+                if (!tel.HasActiveDropTime)
+                    return true;
+                return now - tel.LastActiveDropTime >= cooldownSec;
+            }
+
+            if (!tel.HasPassiveDropTime)
+                return true;
+            return now - tel.LastPassiveDropTime >= cooldownSec;
+        }
+
+        internal static bool IsAnySonobuoyCooldownElapsed(int unitId, double now, float cooldownSec)
+        {
+            if (unitId == 0 || !_patrolTelemetry.TryGetValue(unitId, out MaritimePatrolTelemetry tel))
+                return true;
+            if (!tel.HasPassiveDropTime && !tel.HasActiveDropTime)
+                return true;
+            double last = tel.LastDropTime;
+            return now - last >= cooldownSec;
+        }
+
+        internal static void ResetSonobuoyCooldowns(int unitId)
+        {
+            if (unitId == 0 || !_patrolTelemetry.TryGetValue(unitId, out MaritimePatrolTelemetry tel))
+                return;
+            tel.HasPassiveDropTime = false;
+            tel.HasActiveDropTime = false;
+            tel.LastPassiveDropTime = 0.0;
+            tel.LastActiveDropTime = 0.0;
+            tel.LastDropTime = -9999.0;
             _patrolTelemetry[unitId] = tel;
         }
 

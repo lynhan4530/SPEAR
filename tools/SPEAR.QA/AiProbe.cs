@@ -2352,6 +2352,11 @@ namespace SPEAR.QA
             }
             if (req.FastForwardDropCooldown == true)
             {
+                if (aswStateType != null)
+                {
+                    MethodInfo resetCd = ProbeHelpers.FindStaticMethod(aswStateType, "ResetSonobuoyCooldowns", 1);
+                    resetCd?.Invoke(null, new object[] { unit.UniqueID });
+                }
                 object cur = unit.StateMachine?.CurrentState;
                 if (cur is AircraftStates.MaritimePatrol acMp)
                 {

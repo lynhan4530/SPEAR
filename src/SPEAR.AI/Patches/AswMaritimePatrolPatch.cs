@@ -162,9 +162,22 @@ namespace SPEAR.Ai.Patches
             if (aircraft == null || aircraft.IsDestroyed || !aircraft._isInFlight || aircraft._obp == null)
                 return false;
 
-            bool isMpaRole = aircraft.Ap != null &&
-                             aircraft.Ap._unitRoles != null &&
-                             aircraft.Ap._unitRoles.Contains(ObjectBaseParameters.UnitRoles.MPA);
+            var roles = aircraft.Ap?._unitRoles;
+            bool isMpaRole = roles != null && roles.Contains(ObjectBaseParameters.UnitRoles.MPA);
+            bool isExcludedRole = roles != null &&
+                                  (roles.Contains(ObjectBaseParameters.UnitRoles.AEW) ||
+                                   roles.Contains(ObjectBaseParameters.UnitRoles.Tanker) ||
+                                   roles.Contains(ObjectBaseParameters.UnitRoles.Fighter));
+
+            Order.Type orderType = aircraft.CurrentOrder?.Value != null
+                ? aircraft.CurrentOrder.Value.OrderType
+                : Order.Type.None;
+            bool isRtbOrRefuelOrAttack =
+                Order.IsFlightDeckRecoveryOrder(orderType) ||
+                orderType == Order.Type.Refuel ||
+                orderType == Order.Type.Attack ||
+                aircraft.ActiveRefuelTask != null;
+
             float orbitRadius = (aircraft.Ap != null && aircraft.Ap._wingSpan > 0f && !float.IsNaN(aircraft.Ap._wingSpan))
                 ? 150f * aircraft.Ap._wingSpan * 0.0148809375f
                 : DefaultMpaOrbitRadiusUnity;
@@ -191,6 +204,8 @@ namespace SPEAR.Ai.Patches
                 aircraft.HasControl,
                 aircraft._playerCommandOverride,
                 isMpaRole,
+                isExcludedRole,
+                isRtbOrRefuelOrAttack,
                 dist,
                 orbitRadius);
         }
@@ -215,7 +230,7 @@ namespace SPEAR.Ai.Patches
             __instance.IsFinished = false;
             __instance.mpaStateMachine = new StateMachine();
             BuildAircraftMpaStates(__instance, aircraft);
-            aircraft.setTelegraph(4);
+            aircraft.setTelegraph(GetPatrolTelegraph(aircraft, isHelicopter: false));
             EnableSurfaceSearchRadarsIfAllowed(aircraft);
             aircraft._lastBaseState = __instance;
             AiAswRuntimeState.SetPatrolSubState(aircraft.UniqueID, __instance.mpaStateMachine.CurrentStateName);
@@ -305,7 +320,8 @@ namespace SPEAR.Ai.Patches
                 {
                     if (sm.CurrentState == null || sm.CurrentState.Priority <= layPassive.Priority)
                         return false;
-                    if (GameTime.missionElapsedTime - layPassive.lastDropTime < layPassive.dropInterval)
+                    // Persisted cooldown prevents Aligning -> Default -> MaritimePatrol re-entry spam.
+                    if (!AiAswRuntimeState.IsSonobuoyCooldownElapsed(aircraft.UniqueID, isActive: false, GameTime.missionElapsedTime, layPassive.dropInterval))
                         return false;
                     int pCount = aircraft.getAmmunitionAmountByName(passiveRef);
                     int aCount = hasActive ? aircraft.getAmmunitionAmountByName(activeRef) : 0;
@@ -336,7 +352,7 @@ namespace SPEAR.Ai.Patches
                 {
                     if (sm.CurrentState == null || sm.CurrentState.Priority <= layActive.Priority)
                         return false;
-                    if (GameTime.missionElapsedTime - layActive.lastDropTime < layActive.dropInterval)
+                    if (!AiAswRuntimeState.IsSonobuoyCooldownElapsed(aircraft.UniqueID, isActive: true, GameTime.missionElapsedTime, layActive.dropInterval))
                         return false;
                     int pCount = hasPassive ? aircraft.getAmmunitionAmountByName(passiveRef) : 0;
                     int aCount = aircraft.getAmmunitionAmountByName(activeRef);
@@ -430,11 +446,13 @@ namespace SPEAR.Ai.Patches
             float minFloor = (aircraft.Ap?._presetAltitudes != null && aircraft.Ap._presetAltitudes.Length > 0)
                 ? aircraft.Ap._presetAltitudes[0]
                 : MinMpaAltUnity;
+            float maxCeiling = aircraft.Ap != null ? aircraft.Ap._ceiling : 0f;
             aircraft.DesiredAltitude.Value = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(
                 ammo._ap._launchAltitudesInUnity.x,
                 ammo._ap._launchAltitudesInUnity.y,
                 minFloor,
-                aircraft.DesiredAltitude.Value);
+                aircraft.DesiredAltitude.Value,
+                maxCeiling);
 
             Vector3 dropAxis = GetSafeDropAxis(aircraft);
             float offset = -0.5f * SonobuoySpacingUnity * salvoSize;
@@ -659,7 +677,7 @@ namespace SPEAR.Ai.Patches
             __instance._hasTowedSonar = helo.HasTowedSonar();
             __instance.mpaStateMachine = new StateMachine();
             BuildHelicopterMpaStates(__instance, helo);
-            helo.setTelegraph(4);
+            helo.setTelegraph(GetPatrolTelegraph(helo, isHelicopter: true));
             EnableSurfaceSearchRadarsIfAllowed(helo);
             helo._lastBaseState = __instance;
             AiAswRuntimeState.SetPatrolSubState(helo.UniqueID, __instance.mpaStateMachine.CurrentStateName);
@@ -772,7 +790,7 @@ namespace SPEAR.Ai.Patches
                 {
                     if (sm.CurrentState == null || sm.CurrentState.Priority <= layPassive.Priority)
                         return false;
-                    if (GameTime.missionElapsedTime - parent.lastDropTime < cooldown)
+                    if (!AiAswRuntimeState.IsSonobuoyCooldownElapsed(helo.UniqueID, isActive: false, GameTime.missionElapsedTime, cooldown))
                         return false;
                     int pCount = helo.getAmmunitionAmountByName(passiveRef);
                     int aCount = hasActive ? helo.getAmmunitionAmountByName(activeRef) : 0;
@@ -803,7 +821,7 @@ namespace SPEAR.Ai.Patches
                 {
                     if (sm.CurrentState == null || sm.CurrentState.Priority <= layActive.Priority)
                         return false;
-                    if (GameTime.missionElapsedTime - parent.lastDropTime < cooldown)
+                    if (!AiAswRuntimeState.IsSonobuoyCooldownElapsed(helo.UniqueID, isActive: true, GameTime.missionElapsedTime, cooldown))
                         return false;
                     int pCount = hasPassive ? helo.getAmmunitionAmountByName(passiveRef) : 0;
                     int aCount = helo.getAmmunitionAmountByName(activeRef);
@@ -1073,11 +1091,13 @@ namespace SPEAR.Ai.Patches
             float minFloor = (helo._hp?._presetAltitudes != null && helo._hp._presetAltitudes.Length > 0)
                 ? helo._hp._presetAltitudes[0]
                 : 0.1814284f;
+            float maxCeiling = helo._hp != null ? helo._hp._ceiling : helo._ceiling;
             helo.DesiredAltitude.Value = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(
                 ammo._ap._launchAltitudesInUnity.x,
                 ammo._ap._launchAltitudesInUnity.y,
                 minFloor,
-                helo.DesiredAltitude.Value);
+                helo.DesiredAltitude.Value,
+                maxCeiling);
 
             Vector3 dropAxis = GetSafeDropAxis(helo);
             float offset = -0.5f * SonobuoySpacingUnity * salvoSize;
@@ -1158,7 +1178,7 @@ namespace SPEAR.Ai.Patches
             if (RefIdSubVehicle != null)
                 RefIdSubVehicle(__instance) = vehicle;
 
-            if (vehicle == null)
+            if (vehicle == null || !vehicle.KnownUnityPosition.HasValue)
             {
                 __instance.IsFinished = true;
                 return false;
@@ -1205,7 +1225,8 @@ namespace SPEAR.Ai.Patches
             if (aircraft == null || vehicle == null || target == null || target.IsDestroyed ||
                 aircraft.CurrentOrder?.Value == null ||
                 aircraft.CurrentOrder.Value.OrderType != Order.Type.Identify ||
-                vehicle.CurrentRelationship() != RelationsState.Unknown)
+                vehicle.CurrentRelationship() != RelationsState.Unknown ||
+                !vehicle.KnownUnityPosition.HasValue)
             {
                 __instance.IsFinished = true;
                 return false;
@@ -1279,7 +1300,7 @@ namespace SPEAR.Ai.Patches
             if (RefIdSurfVehicle != null)
                 RefIdSurfVehicle(__instance) = vehicle;
 
-            if (vehicle == null)
+            if (vehicle == null || !vehicle.KnownUnityPosition.HasValue)
             {
                 __instance.IsFinished = true;
                 return false;
@@ -1330,7 +1351,8 @@ namespace SPEAR.Ai.Patches
             if (aircraft == null || vehicle == null || target == null || target.IsDestroyed ||
                 aircraft.CurrentOrder?.Value == null ||
                 aircraft.CurrentOrder.Value.OrderType != Order.Type.Identify ||
-                vehicle.CurrentRelationship() != RelationsState.Unknown)
+                vehicle.CurrentRelationship() != RelationsState.Unknown ||
+                !vehicle.KnownUnityPosition.HasValue)
             {
                 __instance.IsFinished = true;
                 return false;
@@ -1381,6 +1403,21 @@ namespace SPEAR.Ai.Patches
         // -----------------------------------------------------------------
         // Zero-GC helpers
         // -----------------------------------------------------------------
+        private static int GetPatrolTelegraph(ObjectBase unit, bool isHelicopter)
+        {
+            int fallback = 2;
+            if (unit?.TacticalDoctrine == null)
+                return fallback;
+
+            int resolved = isHelicopter
+                ? unit.TacticalDoctrine.HelicopterLoiterTelegraph.ResolvedValue
+                : unit.TacticalDoctrine.AircraftLoiterTelegraph.ResolvedValue;
+
+            if (resolved < 0 || resolved > 3)
+                return fallback;
+            return resolved;
+        }
+
         private static void EnableSurfaceSearchRadarsIfAllowed(ObjectBase unit)
         {
             if (unit?._obp?._surfaceSearchRadars == null || unit._obp._surfaceSearchRadars.Count == 0)

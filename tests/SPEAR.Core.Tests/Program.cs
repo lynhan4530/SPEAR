@@ -3061,6 +3061,14 @@ static void CheckAiAswAssignmentMath()
     Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(14, isVessel: true, hasSonar: true, alreadyInvestigating: true)) == AswAssetClass.None, "Already investigating unit must be excluded.");
     Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(15, isVessel: true, hasSonar: true, distSq: float.NaN)) == AswAssetClass.None, "NaN distance must be excluded.");
     Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(16, isVessel: true, hasSonar: false)) == AswAssetClass.None, "Vessel without sonar must be excluded.");
+    // Regression: unarmed/ferry MPA (no buoys, no ASW ordnance, no dipping/towed) must NOT outrank armed destroyer.
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(18, isAc: true, isMpaOrAswRole: true, isMpaRole: true, hasBuoys: false, hasAswOrd: false, hasDipping: false)) == AswAssetClass.None,
+        "Unarmed/ferry MPA without ASW kit must be excluded.");
+    // Regression: strike-loaded dual-role ASW helo with dipping sonar but NO buoys/ASW torpedoes must be excluded.
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(19, isHelo: true, isMpaOrAswRole: true, hasSonar: true, hasDipping: true, hasStrikeLoadout: true, hasBuoys: false, hasAswOrd: false)) == AswAssetClass.None,
+        "Strike-loaded helo without buoys or ASW ordnance must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(20, isHelo: true, isMpaOrAswRole: true, hasSonar: true, hasDipping: true, hasStrikeLoadout: true, hasBuoys: true)) == AswAssetClass.Helicopter,
+        "Dual-role helo carrying ASW buoys stays eligible.");
     // Sonobuoy-only helo (no dipping sonar) must still qualify!
     Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(17, isHelo: true, hasDipping: false, hasBuoys: true)) == AswAssetClass.Helicopter, "Sonobuoy-only helo (SH-2F) must qualify.");
 
@@ -3096,6 +3104,8 @@ static void CheckAiAswAssignmentMath()
     Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, true, true, 20f, 50f), "PlayerOverride MPA blocked.");
     Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, false, false, 20f, 50f), "Non-MPA aircraft blocked.");
     Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, false, true, 60f, 50f), "MPA outside 1.1x orbit radius waits.");
+    Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, false, true, isExcludedRole: true, isRtbOrRefuelOrAttack: false, 10f, 50f), "AEW/Tanker/Fighter dual-tagged MPA blocked.");
+    Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, false, true, isExcludedRole: false, isRtbOrRefuelOrAttack: true, 10f, 50f), "RTB/Refuel/Attack MPA blocked.");
 
     // 6. Speed clamps (including SH-2F 138 kt < hardcoded 150 kt!), altitude, cooldown & salvo
     float sh2fSpeed = AiAswAssignmentMath.ClampSonobuoyDropSpeedKnots(150f, 0f, 138f, isHelicopter: true);
@@ -3113,6 +3123,10 @@ static void CheckAiAswAssignmentMath()
     Expect(MathF.Abs(altInverted - 15f) < 0.01f, $"Inverted launch band must average cleanly, got {altInverted}.");
     float altNaN = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(float.NaN, -1f, 2f, 5f);
     Expect(MathF.Abs(altNaN - 5f) < 0.01f, $"Invalid launch band falls back cleanly, got {altNaN}.");
+    float altCeil = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(10f, 200f, 0.87f, 5f, maxCeilingUnity: 72f);
+    Expect(MathF.Abs(altCeil - 64.8f) < 0.01f, $"High Workshop buoy band must clamp to 0.90*ceiling=64.8, got {altCeil}.");
+    float altCeilBelowFloor = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(10f, 200f, 5f, 5f, maxCeilingUnity: 2f);
+    Expect(MathF.Abs(altCeilBelowFloor - 5f) < 0.01f, $"Ceiling below floor must stay >= minSafeAltUnity, got {altCeilBelowFloor}.");
 
     Expect(MathF.Abs(AiAswAssignmentMath.ComputeSonobuoyCooldownSec(2400f, 1300f) - 1300f) < 0.01f, "Helo cooldown takes min(lifetime, default).");
     Expect(MathF.Abs(AiAswAssignmentMath.ComputeSonobuoyCooldownSec(10f, 0f) - 60f) < 0.01f, "Cooldown floors at 60 s.");

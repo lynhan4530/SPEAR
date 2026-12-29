@@ -99,15 +99,15 @@ namespace SPEAR.Ai.Patches
 
             PruneStaleAssignments(tf, table);
 
-            int idleEligibleCount = CountEligibleFormationAssets(__instance);
-            if (idleEligibleCount <= 0)
-                return false;
-
             foreach (KeyValuePair<ObjectBase, Vehicle> kv in table.LocalVehicles)
             {
                 ObjectBase target = kv.Key;
                 Vehicle veh = kv.Value;
                 if (!IsValidSubmarineTrack(tf, target, veh, out Vector3 knownPos))
+                    continue;
+
+                int inRangeEligible = CountEligibleFormationAssetsInRange(__instance, knownPos);
+                if (inRangeEligible <= 0)
                     continue;
 
                 RelationsState rel = veh.CurrentRelationship();
@@ -117,7 +117,7 @@ namespace SPEAR.Ai.Patches
                 while (AiAswAssignmentMath.CanAssignMoreInvestigators(
                     currentCount,
                     isConfirmedHostile,
-                    idleEligibleCount >= 2))
+                    inRangeEligible >= 2))
                 {
                     ObjectBase best = FindBestFormationCandidate(__instance, knownPos);
                     if (best == null)
@@ -127,9 +127,9 @@ namespace SPEAR.Ai.Patches
                         break;
 
                     currentCount++;
-                    idleEligibleCount--;
-                    if (idleEligibleCount <= 0)
-                        return false;
+                    inRangeEligible--;
+                    if (inRangeEligible <= 0)
+                        break;
                 }
             }
 
@@ -139,7 +139,7 @@ namespace SPEAR.Ai.Patches
         private static bool IsValidSubmarineTrack(Taskforce tf, ObjectBase target, Vehicle veh, out Vector3 knownPos)
         {
             knownPos = Vector3.zero;
-            if (tf == null || target == null || target.IsDestroyed || !(target is Submarine))
+            if (tf == null || target == null || target.IsDestroyed || !(target is Submarine) || target._taskforce == null)
                 return false;
             if (target._taskforce == tf || tf.RelationshipTo(target._taskforce) == RelationsState.Friendly)
                 return false;
@@ -204,7 +204,9 @@ namespace SPEAR.Ai.Patches
                         if (obj.UniqueID == targetUid &&
                             table.LocalVehicles.TryGetValue(obj, out Vehicle v) &&
                             v != null &&
-                            v.KnownUnityPosition.HasValue)
+                            v.KnownUnityPosition.HasValue &&
+                            v.CurrentRelationship() != RelationsState.Friendly &&
+                            v.CurrentRelationship() != RelationsState.Neutral)
                         {
                             stillTracked = true;
                         }
@@ -248,7 +250,7 @@ namespace SPEAR.Ai.Patches
             return count;
         }
 
-        private static int CountEligibleFormationAssets(UnitFormation formation)
+        private static int CountEligibleFormationAssetsInRange(UnitFormation formation, Vector3 knownSubPos)
         {
             var stations = formation.Stations;
             int count = 0;
@@ -257,7 +259,10 @@ namespace SPEAR.Ai.Patches
                 Station st = stations[i];
                 if (!CanFormationConsiderStation(st))
                     continue;
-                AswCandidateFacts facts = BuildCandidateFacts(st.UnitObject, 0f);
+                float distSq = (st.UnitObject.transform.position - knownSubPos).sqrMagnitude;
+                if (distSq > FormationAswMaxRangeSqUnity)
+                    continue;
+                AswCandidateFacts facts = BuildCandidateFacts(st.UnitObject, distSq);
                 if (AiAswAssignmentMath.ClassifyCandidate(in facts) != AswAssetClass.None)
                     count++;
             }
