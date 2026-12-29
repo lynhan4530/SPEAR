@@ -35,6 +35,39 @@ namespace SPEAR.QA
         public int Telegraph1Based { get; set; }
     }
 
+    internal sealed class OpticalGateQueryPayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public int? TargetUnitId { get; set; }
+        public string TargetUnitName { get; set; }
+        public string AmmoId { get; set; }
+    }
+
+    internal sealed class SetCloudHeightsPayload
+    {
+        public float CloudBaseMeters { get; set; }
+        public float CloudTopMeters { get; set; }
+        public string CloudsCoverage { get; set; }
+    }
+
+    internal sealed class SetBombProfilePayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public string Profile { get; set; }
+    }
+
+    internal sealed class SpawnTestAirStrikePayload
+    {
+        public int? BaseUnitId { get; set; }
+        public string BaseUnitName { get; set; }
+        public int? TargetUnitId { get; set; }
+        public string TargetUnitName { get; set; }
+        public string StrikeType { get; set; } = "Bomb";
+        public string[] ForceLoadouts { get; set; }
+    }
+
     internal static class AiProbe
     {
         private const double HandoverDurationSec = 6.0;
@@ -150,6 +183,7 @@ namespace SPEAR.QA
             object shipChaffTurn = BuildShipChaffTurnTelemetry(game, unit);
             object heloEvasion = BuildHeloEvasionTelemetry(game, unit);
             object defenseCacheCounts = BuildDefenseCacheCounts(game);
+            object laserAndStrike = BuildLaserAndStrikeTelemetry(game, unit);
 
             return new
             {
@@ -187,7 +221,8 @@ namespace SPEAR.QA
                 ewRacetrack,
                 shipChaffTurn,
                 heloEvasion,
-                defenseCacheCounts
+                defenseCacheCounts,
+                laserAndStrike
             };
         }
 
@@ -843,10 +878,403 @@ namespace SPEAR.QA
         {
             Type sig = game.GetType("SPEAR.Ai.Patches.SignatureDisciplinePatch", false);
             Type ew = game.GetType("SPEAR.Ai.Patches.EwStandoffAndAntiArmPatch", false);
+            Type wx = game.GetType("SPEAR.Ai.Patches.WeatherStrikePatch", false);
+            Type buddy = game.GetType("SPEAR.Ai.Patches.LaserGuardAndBuddyPatch", false);
             return new
             {
                 signatureLastCheck = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(sig, "_lastCheckTime")),
-                ewLastShift = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_lastStandoffShiftTime"))
+                ewLastShift = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_lastStandoffShiftTime")),
+                weatherAmmoFactsCache = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(wx, "_ammoFactsCache")),
+                buddyAssignments = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(buddy, "_buddyAssignments")),
+                buddyLastSearch = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(buddy, "_lastBuddySearchTime"))
+            };
+        }
+
+        private static object BuildLaserAndStrikeTelemetry(Assembly game, ObjectBase unit)
+        {
+            const float MetersPerUnity = 67.200066f;
+            const float UnityPerNmi = 27.559496f;
+
+            string clouds = Singleton<SeaPower.Environment>.InstanceExists()
+                ? Singleton<SeaPower.Environment>.Instance.CloudsCoverage ?? string.Empty
+                : string.Empty;
+            float cloudBaseM = 0f;
+            float cloudTopM = 0f;
+            if (Singleton<CloudsManager>.InstanceExists())
+            {
+                CloudParameters cp = Singleton<CloudsManager>.Instance.getCloudParameters();
+                if (cp != null)
+                {
+                    cloudBaseM = cp._cloudLayerBlendStartHeight * MetersPerUnity;
+                    cloudTopM = cp._cloudLayerBlendEndHeight * MetersPerUnity;
+                }
+            }
+            float sunlight = Singleton<DynamicSky>.InstanceExists()
+                ? Singleton<DynamicSky>.Instance.getSunlightIntensity()
+                : 1f;
+
+            var laserPods = new List<object>();
+            if (unit._obp?._laserSystems != null)
+            {
+                for (int i = 0; i < unit._obp._laserSystems.Count; i++)
+                {
+                    SensorSystemLaserDesignator ld = unit._obp._laserSystems[i];
+                    if (ld == null) continue;
+                    var tIds = new List<int>();
+                    var tNames = new List<string>();
+                    if (ld._associatedTargets != null)
+                    {
+                        for (int t = 0; t < ld._associatedTargets.Count; t++)
+                        {
+                            ObjectBase tgt = ld._associatedTargets[t];
+                            if (tgt == null) continue;
+                            tIds.Add(tgt.UniqueID);
+                            tNames.Add(tgt.DisplayNameShort ?? string.Empty);
+                        }
+                    }
+                    laserPods.Add(new
+                    {
+                        systemName = ld._systemName ?? string.Empty,
+                        isOn = ld.IsOn.Value,
+                        inoperable = ld.Inoperable.Value,
+                        isDestroyed = ld.IsDestroyed,
+                        nightCapable = ld._nightCapable,
+                        maxRangeNm = ld._maxRange / UnityPerNmi,
+                        targetChannels = ld._targetChannels,
+                        associatedCount = tIds.Count,
+                        associatedTargetIds = tIds,
+                        associatedTargetNames = tNames
+                    });
+                }
+            }
+
+            Aircraft ac = unit as Aircraft;
+            bool cmdPosOverride = ac?.Motioncontroller != null && ac.Motioncontroller.commandPositionOverride;
+            float[] cmdPosWorld = null;
+            if (ac?.Motioncontroller != null)
+            {
+                UnityEngine.Vector3 cp = ac.Motioncontroller.CommandPosition;
+                cmdPosWorld = new[] { cp.x, cp.y, cp.z };
+            }
+
+            string escSubState = null;
+            if (ac?.StateMachine?.CurrentState is AircraftStates.EngageSurfaceContact esc)
+            {
+                escSubState = esc.escStateMachine?.CurrentStateName;
+            }
+
+            bool isSelfDesignating = false;
+            if (unit._alignmentTasks != null)
+            {
+                for (int i = 0; i < unit._alignmentTasks.Count; i++)
+                {
+                    AlignUnitToTarget task = unit._alignmentTasks[i];
+                    if (task != null && task._isGuidingWeapon && task._guidedWeapon != null && task._guidedWeapon.IsSelfDesignatedLaserShot)
+                    {
+                        isSelfDesignating = true;
+                        break;
+                    }
+                }
+            }
+
+            object activeBuddy = null;
+            Type buddyType = game.GetType("SPEAR.Ai.Patches.LaserGuardAndBuddyPatch", false);
+            if (ProbeHelpers.GetStaticMember(buddyType, "_buddyAssignments") is IDictionary buddyDict &&
+                buddyDict.Contains(unit.UniqueID))
+            {
+                object a = buddyDict[unit.UniqueID];
+                if (a != null)
+                {
+                    SensorSystemLaserDesignator pod = ProbeHelpers.GetMember(a, "Pod") as SensorSystemLaserDesignator;
+                    activeBuddy = new
+                    {
+                        targetUnitId = ProbeHelpers.GetInt(a, "TargetUnitId"),
+                        podName = pod?._systemName ?? string.Empty,
+                        lastWeaponSeenTime = Convert.ToDouble(ProbeHelpers.GetMember(a, "LastWeaponSeenTime") ?? 0.0)
+                    };
+                }
+            }
+
+            var strikes = new List<object>();
+            if (unit._taskforce?._airStrikes != null)
+            {
+                for (int i = 0; i < unit._taskforce._airStrikes.Count; i++)
+                {
+                    AirStrike s = unit._taskforce._airStrikes[i];
+                    if (s == null) continue;
+                    strikes.Add(new
+                    {
+                        id = s._id,
+                        type = s._type.ToString(),
+                        isFinished = s._isFinished,
+                        chosenLoadout = s._airstrikeChosenLoadout ?? string.Empty,
+                        loadoutsPool = s._airstrikeLoadoutsPool != null ? new List<string>(s._airstrikeLoadoutsPool) : new List<string>(),
+                        attackAircraftCount = s._attackAircraft?.Count ?? 0,
+                        state = s.StateMachine?.CurrentState?.GetType().Name ?? string.Empty
+                    });
+                }
+            }
+
+            return new
+            {
+                clouds,
+                cloudBaseMeters = cloudBaseM,
+                cloudTopMeters = cloudTopM,
+                sunlightIntensity = sunlight,
+                altMeters = unit.getHeightInMeters(),
+                desiredAltMeters = unit.DesiredAltitude.Value * MetersPerUnity,
+                commandPositionOverride = cmdPosOverride,
+                commandPositionWorld = cmdPosWorld,
+                escSubState,
+                bombAttackProfile = ac != null ? ac.AircraftBombAttackProfileDoctrine.Value.ToString() : null,
+                isSelfDesignating,
+                bestPodRangeNm = unit.BestOperableLaserDesignatorRange() / UnityPerNmi,
+                laserPods,
+                activeBuddy,
+                taskforceAirStrikes = strikes
+            };
+        }
+
+        internal static object RunProbeOpticalGate(OpticalGateQueryPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "probe_optical_gate unit");
+            ObjectBase target = ProbeHelpers.FindUnitOrThrow(req?.TargetUnitId, req?.TargetUnitName, "probe_optical_gate target");
+            Assembly game = ProbeHelpers.FindSpearGameAssembly();
+            if (game == null)
+                throw new InvalidOperationException("SPEAR.Game assembly not loaded.");
+
+            const float MetersPerUnity = 67.200066f;
+            const float UnityPerNmi = 27.559496f;
+
+            // Compute exact localDirY relative to 12-deg ventral mask (sin(12 deg) = 0.2079117).
+            UnityEngine.Vector3 toTarget = target.transform.position - unit.transform.position;
+            float distNm = toTarget.magnitude / UnityPerNmi;
+            float localDirY = toTarget.sqrMagnitude > 1e-6f
+                ? unit.transform.InverseTransformDirection(toTarget.normalized).y
+                : 0f;
+            bool isMasked = unit.isAirTarget() && localDirY > 0.2079117f;
+
+            bool canDesignate = false;
+            string desFlags = "None";
+            string bestPodName = null;
+            Type laserHelpers = game.GetType("SPEAR.Seeker.Patches.LaserSeekerHelpers", false);
+            MethodInfo canDesMethod = ProbeHelpers.FindStaticMethod(laserHelpers, "CanUnitDesignateTarget", 4);
+            if (canDesMethod != null)
+            {
+                object[] args = new object[] { unit, target, null, null };
+                try
+                {
+                    canDesignate = canDesMethod.Invoke(null, args) is bool b && b;
+                    desFlags = args[2]?.ToString() ?? "None";
+                    if (args[3] is SensorSystemLaserDesignator ld)
+                        bestPodName = ld._systemName;
+                }
+                catch { }
+            }
+
+            bool? canTvEngage = null;
+            string tvFlags = null;
+            float? tvContrast = null;
+            float? seekerLimitNm = null;
+            bool? isLoalBomb = null;
+            if (!string.IsNullOrWhiteSpace(req?.AmmoId))
+            {
+                Ammunition ammo = unit.getAmmunitionByName(req.AmmoId.Trim());
+                AmmunitionParameters ap = ammo?._ap;
+                if (ap != null)
+                {
+                    MethodInfo limitMethod = typeof(ObjectBase).GetMethod("GetWeaponSeekerLimit", ProbeHelpers.AnyFlags);
+                    if (limitMethod != null)
+                    {
+                        try
+                        {
+                            var guid = ap.GuidanceTypeForTarget(target);
+                            object limObj = limitMethod.Invoke(unit, new object[] { target, ammo, guid });
+                            if (limObj is float limU)
+                                seekerLimitNm = limU > 1e6f ? (float?)float.PositiveInfinity : limU / UnityPerNmi;
+                        }
+                        catch { }
+                    }
+
+                    Type seekerMgr = game.GetType("SPEAR.Seeker.State.SeekerStateManager", false);
+                    object optCls = ProbeHelpers.GetStaticMember(seekerMgr, "OpticalClassifier");
+                    MethodInfo isLoalMethod = optCls?.GetType().GetMethod("IsLoalLaserBomb", ProbeHelpers.AnyFlags);
+                    if (isLoalMethod != null)
+                    {
+                        try
+                        {
+                            isLoalBomb = isLoalMethod.Invoke(optCls, new object[] { ap._ammunitionFileName, ap._type == Ammunition.Type.Bomb }) is bool lb && lb;
+                        }
+                        catch { }
+                    }
+
+                    Type tvHelpers = game.GetType("SPEAR.Seeker.Patches.TvSeekerHelpers", false);
+                    MethodInfo canTvMethod = ProbeHelpers.FindStaticMethod(tvHelpers, "CanTvAmmoEngageTarget", 5);
+                    if (canTvMethod != null)
+                    {
+                        object[] args = new object[] { unit, ap, target, null, null };
+                        try
+                        {
+                            canTvEngage = canTvMethod.Invoke(null, args) is bool tb && tb;
+                            tvFlags = args[3]?.ToString() ?? "None";
+                            tvContrast = args[4] != null ? (float?)Convert.ToSingle(args[4]) : null;
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            return new
+            {
+                unitId = unit.UniqueID,
+                targetUnitId = target.UniqueID,
+                distNm,
+                altDiffMeters = (unit.transform.position.y - target.transform.position.y) * MetersPerUnity,
+                localDirY,
+                isPodMasked12Deg = isMasked,
+                canUnitDesignateTarget = canDesignate,
+                designatorFlags = desFlags,
+                bestPodName,
+                bestPodRangeNm = unit.BestOperableLaserDesignatorRange() / UnityPerNmi,
+                ammoId = req?.AmmoId,
+                weaponSeekerLimitNm = seekerLimitNm.HasValue && float.IsInfinity(seekerLimitNm.Value) ? (float?)99999f : seekerLimitNm,
+                weaponSeekerLimitInfinite = seekerLimitNm.HasValue && float.IsInfinity(seekerLimitNm.Value),
+                isLoalLaserBomb = isLoalBomb,
+                canTvAmmoEngageTarget = canTvEngage,
+                tvFlags,
+                tvContrastMultiplier = tvContrast
+            };
+        }
+
+        internal static object RunSetCloudHeights(SetCloudHeightsPayload req)
+        {
+            const float MetersPerUnity = 67.200066f;
+            const float UnityPerMeter = 0.0148809375f;
+
+            if (!string.IsNullOrWhiteSpace(req?.CloudsCoverage) && Singleton<SeaPower.Environment>.InstanceExists())
+            {
+                Singleton<SeaPower.Environment>.Instance.changeCloudsCoverage(req.CloudsCoverage.Trim());
+                if (Singleton<DynamicSky>.InstanceExists())
+                    Singleton<DynamicSky>.Instance.ForceUpdate();
+            }
+
+            if (Singleton<CloudsManager>.InstanceExists())
+            {
+                CloudParameters cp = Singleton<CloudsManager>.Instance.getCloudParameters();
+                if (cp != null && req != null && req.CloudBaseMeters > 0f)
+                {
+                    float topM = req.CloudTopMeters > req.CloudBaseMeters + 50f ? req.CloudTopMeters : req.CloudBaseMeters + 1200f;
+                    cp._cloudLayerBlendStartHeight = req.CloudBaseMeters * UnityPerMeter;
+                    cp._cloudLayerBlendEndHeight = topM * UnityPerMeter;
+                }
+            }
+
+            // Force SPEAR.Seeker environment snapshot refresh immediately.
+            Assembly game = ProbeHelpers.FindSpearGameAssembly();
+            Type mgr = game?.GetType("SPEAR.Seeker.State.SeekerStateManager", false);
+            FieldInfo envTimeFi = mgr?.GetField("_cachedEnvTime", ProbeHelpers.AnyFlags);
+            envTimeFi?.SetValue(null, double.NegativeInfinity);
+            MethodInfo capMi = ProbeHelpers.FindStaticMethod(mgr, "CaptureEnvironmentSnapshot", 1);
+            capMi?.Invoke(null, new object[] { true });
+
+            float actualBaseM = 0f;
+            float actualTopM = 0f;
+            if (Singleton<CloudsManager>.InstanceExists())
+            {
+                CloudParameters cp = Singleton<CloudsManager>.Instance.getCloudParameters();
+                if (cp != null)
+                {
+                    actualBaseM = cp._cloudLayerBlendStartHeight * MetersPerUnity;
+                    actualTopM = cp._cloudLayerBlendEndHeight * MetersPerUnity;
+                }
+            }
+
+            return new
+            {
+                clouds = Singleton<SeaPower.Environment>.InstanceExists() ? Singleton<SeaPower.Environment>.Instance.CloudsCoverage : string.Empty,
+                cloudBaseMeters = actualBaseM,
+                cloudTopMeters = actualTopM
+            };
+        }
+
+        internal static object RunSetBombProfile(SetBombProfilePayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "set_bomb_profile");
+            if (!(unit is Aircraft ac))
+                throw new InvalidOperationException($"Unit '{unit.DisplayNameFull}' is not an aircraft.");
+
+            if (!Enum.TryParse(req?.Profile ?? "Automatic", ignoreCase: true, out TacticalDoctrine.AircraftBombAttackProfile profile))
+                throw new ArgumentException($"Invalid bomb attack profile '{req?.Profile}'.");
+
+            ac.AircraftBombAttackProfileDoctrine.Value = profile;
+            return new
+            {
+                unitId = ac.UniqueID,
+                unitName = ac.DisplayNameShort ?? string.Empty,
+                bombAttackProfile = ac.AircraftBombAttackProfileDoctrine.Value.ToString()
+            };
+        }
+
+        internal static object RunSpawnTestAirStrike(SpawnTestAirStrikePayload req)
+        {
+            ObjectBase airbase = ProbeHelpers.FindUnitOrThrow(req?.BaseUnitId, req?.BaseUnitName, "spawn_test_airstrike base");
+            ObjectBase target = ProbeHelpers.FindUnitOrThrow(req?.TargetUnitId, req?.TargetUnitName, "spawn_test_airstrike target");
+
+            if (!Enum.TryParse(req?.StrikeType ?? "Bomb", ignoreCase: true, out AirStrike.Type strikeType))
+                throw new ArgumentException($"Invalid strikeType '{req?.StrikeType}'.");
+
+            var strike = new AirStrike();
+            strike._type = strikeType;
+            strike._participatingAirBases.Add(airbase);
+            strike._initialTargets.Add(target);
+            strike._targetGeoPos = target._geoPosition;
+            strike._ownTaskforce = airbase._taskforce;
+            strike._targetTaskforce = target._taskforce;
+            if (req?.ForceLoadouts != null)
+            {
+                for (int i = 0; i < req.ForceLoadouts.Length; i++)
+                {
+                    if (!string.IsNullOrWhiteSpace(req.ForceLoadouts[i]))
+                        strike._forceloadouts.Add(req.ForceLoadouts[i].Trim());
+                }
+            }
+
+            strike.init();
+            airbase._taskforce?._airStrikes?.Add(strike);
+            return new
+            {
+                id = strike._id,
+                type = strike._type.ToString(),
+                isFinished = strike._isFinished,
+                chosenLoadout = strike._airstrikeChosenLoadout ?? string.Empty,
+                loadoutsPool = strike._airstrikeLoadoutsPool != null ? new List<string>(strike._airstrikeLoadoutsPool) : new List<string>(),
+                state = strike.StateMachine?.CurrentState?.GetType().Name ?? string.Empty
+            };
+        }
+
+        internal static object RunTestAssignBuddy(OpticalGateQueryPayload req)
+        {
+            ObjectBase shooter = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "test_assign_buddy shooter");
+            ObjectBase target = ProbeHelpers.FindUnitOrThrow(req?.TargetUnitId, req?.TargetUnitName, "test_assign_buddy target");
+            Assembly game = ProbeHelpers.FindSpearGameAssembly();
+            Type buddyType = game?.GetType("SPEAR.Ai.Patches.LaserGuardAndBuddyPatch", false);
+            MethodInfo tryAssign = ProbeHelpers.FindStaticMethod(buddyType, "TryAssignBuddyDesignator", 4);
+            if (tryAssign == null)
+                throw new InvalidOperationException("LaserGuardAndBuddyPatch.TryAssignBuddyDesignator not found.");
+
+            object[] args = new object[] { shooter, target, GameTime.missionElapsedTime, null };
+            bool assigned = tryAssign.Invoke(null, args) is bool b && b;
+            SensorSystemLaserDesignator pod = args[3] as SensorSystemLaserDesignator;
+
+            return new
+            {
+                assigned,
+                shooterUnitId = shooter.UniqueID,
+                targetUnitId = target.UniqueID,
+                buddyUnitId = pod?._baseObject?.UniqueID,
+                buddyUnitName = pod?._baseObject?.DisplayNameShort,
+                podName = pod?._systemName,
+                totalBuddyAssignments = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(buddyType, "_buddyAssignments"))
             };
         }
 

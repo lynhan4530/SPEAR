@@ -55,6 +55,21 @@ namespace SPEAR.QA
                 case "set_aircraft_telegraph":
                     result = AiProbe.RunSetAircraftTelegraph(JsonConvert.DeserializeObject<SetAircraftTelegraphPayload>(json, ProbeHelpers.JsonSettings) ?? new SetAircraftTelegraphPayload());
                     break;
+                case "probe_optical_gate":
+                    result = AiProbe.RunProbeOpticalGate(JsonConvert.DeserializeObject<OpticalGateQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new OpticalGateQueryPayload());
+                    break;
+                case "set_cloud_heights":
+                    result = AiProbe.RunSetCloudHeights(JsonConvert.DeserializeObject<SetCloudHeightsPayload>(json, ProbeHelpers.JsonSettings) ?? new SetCloudHeightsPayload());
+                    break;
+                case "set_bomb_profile":
+                    result = AiProbe.RunSetBombProfile(JsonConvert.DeserializeObject<SetBombProfilePayload>(json, ProbeHelpers.JsonSettings) ?? new SetBombProfilePayload());
+                    break;
+                case "spawn_test_airstrike":
+                    result = AiProbe.RunSpawnTestAirStrike(JsonConvert.DeserializeObject<SpawnTestAirStrikePayload>(json, ProbeHelpers.JsonSettings) ?? new SpawnTestAirStrikePayload());
+                    break;
+                case "test_assign_buddy":
+                    result = AiProbe.RunTestAssignBuddy(JsonConvert.DeserializeObject<OpticalGateQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new OpticalGateQueryPayload());
+                    break;
                 default:
                     return false;
             }

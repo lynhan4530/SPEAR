@@ -124,8 +124,9 @@ namespace SPEAR.Ai.Patches
                     _scratchBlocked.Add(loadoutName);
             }
 
-            // If we found zero aircraft matching any pool name yet (e.g. bases temporarily busy/empty),
-            // still drop known precision-only names when all-weather names are in the pool.
+            // If we found zero aircraft matching any pool name yet (e.g. bases temporarily busy/empty
+            // or flight deck not yet populated), still drop known precision-only names when all-weather
+            // names exist — and cancel precision-only pools if overcast leaves no safe below-deck floor.
             if (_scratchAllWeather.Count == 0 && _scratchFeasibleOptical.Count == 0 && _scratchBlocked.Count == 0)
             {
                 bool hasNonPrecision = false;
@@ -143,6 +144,23 @@ namespace SPEAR.Ai.Patches
                     {
                         if (AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName(pool[i]))
                             pool.RemoveAt(i);
+                    }
+                    return;
+                }
+
+                if (isOvercast)
+                {
+                    WeatherAltitudeDecision deck = AiWeatherStrikeMath.EvaluateWeatherCloudFloor(
+                        in env, minLaunchAltMeters: 60.96f, terrainOrSeaAltMeters: maxTargetTerrainM);
+                    if (!deck.CanReleaseBelowDeck)
+                    {
+                        pool.Clear();
+                        strike.Finish();
+                        if (AiPlugin.Log != null)
+                        {
+                            AiPlugin.Log.LogInfo(
+                                $"[AI] AirStrike {strike._id}: cancelled — precision-only pool blocked by overcast ceiling (base={env.CloudBaseMeters:F0} m).");
+                        }
                     }
                 }
                 return;

@@ -52,11 +52,16 @@ namespace SPEAR.QA
                 {
                     object r = kv.Value;
                     if (r == null) continue;
+                    string sourceName = ProbeHelpers.GetString(r, "SourceName");
                     opticalRecords.Add(new
                     {
                         weaponUid = ProbeHelpers.GetInt(r, "WeaponUid"),
                         ammoName = ProbeHelpers.GetString(r, "AmmoName"),
-                        guidanceKind = ProbeHelpers.GetString(r, "GuidanceKind"),
+                        sourceName,
+                        guidanceKind = sourceName,
+                        slantRangeNm = ProbeHelpers.GetFloat(r, "SlantRangeNm"),
+                        transmittance = ProbeHelpers.GetFloat(r, "Transmittance"),
+                        rawFlags = ProbeHelpers.GetString(r, "Flags"),
                         flags = BuildOpticalFlags(r),
                         offBoresightDeg = ProbeHelpers.GetFloat(r, "OffBoresightDeg"),
                         isGimbalLimited = ProbeHelpers.GetBool(r, "GimbalLimited"),
@@ -173,6 +178,17 @@ namespace SPEAR.QA
             if (ProbeHelpers.GetBool(r, "LastBlocked")) flags.Add("Blocked");
             if (ProbeHelpers.GetBool(r, "GimbalLimited")) flags.Add("GimbalLimited");
             if (ProbeHelpers.GetBool(r, "Coasting")) flags.Add("Coasting");
+            string rawFlags = ProbeHelpers.GetString(r, "Flags");
+            if (!string.IsNullOrEmpty(rawFlags) && !string.Equals(rawFlags, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                string[] parts = rawFlags.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    string p = parts[i].Trim();
+                    if (p.Length > 0 && !flags.Contains(p))
+                        flags.Add(p);
+                }
+            }
             return string.Join(",", flags);
         }
     }

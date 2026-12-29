@@ -36,7 +36,7 @@ Before claiming any test suite or manual QA sheet can be automated, audit every 
    - **Coupled cross-pillar side effects:** downstream values read by sibling pillars (e.g., throttle/thermal, RCS, datalink, soft-kill counts/cooldowns) so assertions verify real physics coupling, not just top-level state.
    - **Lifecycle / leak counts:** expose internal runtime dictionary/cache sizes so `OnDestroy` and scene-reload cleanup can be asserted directly.
    - **QA-only control hooks:** when a game property is read-only or lacks a bridge command, toggle its backing field via reflection inside `SPEAR.QA` (never add test backdoors to `SPEAR.Game.dll`), verifying exact field names and indexing (e.g., 0- vs 1-indexed telegraph) against `.game-ref/stable/Seapower-Scripts/` first.
-4. **Separate-repo stop-and-inform rule:** **Do not modify `G:\Project\SeaPowerAgyMCP` silently during a SPEAR task.** If a required fix or generic engine command genuinely lives in `SeaPowerAgyMCP`, stop and inform the user with the exact file/line and workaround (e.g., `UnitControlHandlers.cs:236-237` currently overwrites `SpeedRequest.Telegraph` with a 1-indexed argument — prefer `speedKnots`/`speedMach` or verify `SpeedRequest.Step` directly via a `SPEAR.QA` probe until fixed there).
+4. **Separate-repo stop-and-inform rule:** **Do not modify `G:\Project\SeaPowerAgyMCP` silently during a SPEAR task.** If a required fix or generic engine command genuinely lives in `SeaPowerAgyMCP`, stop and inform the user with the exact file/line and workaround.
 
 ## Guardrails
 

@@ -2530,6 +2530,12 @@ static void CheckAiWeatherStrikeMath()
     Expect(deckLow.RequiresBelowDeck && !deckLow.CanReleaseBelowDeck,
         "Low overcast must mark below-deck release infeasible.");
 
+    // Regression: precision-only pool with default 200 ft (60.96 m) min launch alt under 150 m overcast deck
+    var overcastVeryLow = EnvironmentSnapshot.FromSeaState(2, clouds: CloudCoverKind.Overcast, cloudBaseMeters: 150f, cloudTopMeters: 1800f, sunlightIntensity: 1.0f);
+    var deckVeryLow = AiWeatherStrikeMath.EvaluateWeatherCloudFloor(in overcastVeryLow, 60.96f, 0f);
+    Expect(deckVeryLow.RequiresBelowDeck && !deckVeryLow.CanReleaseBelowDeck,
+        "150 m overcast deck must cancel precision-only strike pool even at default 200 ft min launch altitude.");
+
     Expect(AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(4000f, in clear, 300f) == 4000f &&
            AiWeatherStrikeMath.ClampAltitudeBelowCloudDeck(4000f, in broken, 300f) == 4000f,
         "Clear and Broken skies must not clamp altitude.");
