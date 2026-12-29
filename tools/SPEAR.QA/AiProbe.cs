@@ -1654,14 +1654,46 @@ namespace SPEAR.QA
             int ownedBaffleCourseCount = 0;
             int activeTorpedoEvasionCount = 0;
             int stateMachineHookCount = 0;
+            int aswAssignmentTrackCount = 0;
+            int aswAssignedUnitCount = 0;
+            int? assignedTargetUnitId = null;
+            string maritimePatrolSubState = null;
+            string lastSonobuoyType = null;
+            bool lastSonobuoyActive = false;
+            int totalSonobuoyDrops = 0;
+            double lastSonobuoyDropTime = -1.0;
             object torpedoEvasionObs = null;
 
             if (aswStateType != null)
             {
                 ownedBaffleCourseCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "OwnedBaffleCourseCount") ?? 0);
                 activeTorpedoEvasionCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "TorpedoEvasionCount") ?? 0);
+                aswAssignmentTrackCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "AswAssignmentTrackCount") ?? 0);
+                aswAssignedUnitCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "AswAssignedUnitCount") ?? 0);
                 object hooksObj = ProbeHelpers.GetStaticMember(aswStateType, "_stateMachineHooks");
                 stateMachineHookCount = ProbeHelpers.CountEnumerable(hooksObj);
+
+                object assignedDictObj = ProbeHelpers.GetStaticMember(aswStateType, "_unitAssignedTarget");
+                if (assignedDictObj is IDictionary assignedDict && assignedDict.Contains(unit.UniqueID))
+                {
+                    object keyObj = assignedDict[unit.UniqueID];
+                    if (keyObj != null)
+                        assignedTargetUnitId = ProbeHelpers.GetInt(keyObj, "TargetUnitId");
+                }
+
+                object patrolDictObj = ProbeHelpers.GetStaticMember(aswStateType, "_patrolTelemetry");
+                if (patrolDictObj is IDictionary patrolDict && patrolDict.Contains(unit.UniqueID))
+                {
+                    object telObj = patrolDict[unit.UniqueID];
+                    if (telObj != null)
+                    {
+                        maritimePatrolSubState = ProbeHelpers.GetString(telObj, "ActiveSubState");
+                        lastSonobuoyType = ProbeHelpers.GetString(telObj, "LastSonobuoyType");
+                        lastSonobuoyActive = ProbeHelpers.GetBool(telObj, "LastSonobuoyActive");
+                        totalSonobuoyDrops = ProbeHelpers.GetInt(telObj, "TotalSonobuoyDrops");
+                        lastSonobuoyDropTime = ProbeHelpers.GetDouble(telObj, "LastDropTime");
+                    }
+                }
 
                 MethodInfo hasOwnedMethod = ProbeHelpers.FindStaticMethod(aswStateType, "HasOwnedBaffleCourse", 1);
                 if (hasOwnedMethod != null)
@@ -1876,6 +1908,17 @@ namespace SPEAR.QA
                 ownedBaffleCourseCount,
                 activeTorpedoEvasionCount,
                 stateMachineHookCount,
+                useExperimentalAircraftAI = Globals.useExperimentalAircraftAI,
+                aswAssignmentTrackCount,
+                aswAssignedUnitCount,
+                assignedTargetUnitId,
+                maritimePatrolSubState,
+                lastSonobuoyType,
+                lastSonobuoyActive,
+                totalSonobuoyDrops,
+                lastSonobuoyDropTime,
+                apHeadingGain = (unit is Aircraft acGain && acGain.Ap != null) ? (float?)acGain.Ap._headingGain : null,
+                apBankGain = (unit is Aircraft acBank && acBank.Ap != null) ? (float?)acBank.Ap._bankGain : null,
                 threateningTorpedoId,
                 hasPlottedTorpedoTrack,
                 isTorpedoActivePinging,

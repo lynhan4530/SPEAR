@@ -33,6 +33,7 @@ CheckAiSignatureAndDefenseMath();
 CheckAiWeatherStrikeMath();
 CheckAiSupportAndStrikeMath();
 CheckAiAswMath();
+CheckAiAswAssignmentMath();
 
 static void CheckExternalProfiles()
 {
@@ -2980,6 +2981,165 @@ static void CheckAiAswMath()
     long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
     Expect(!float.IsNaN(sink) && allocBytes == 0, $"AiAswMath allocated {allocBytes} bytes.");
     Console.WriteLine($"PASS: AiAswMath symmetric rudder, surface/sub evasion, depth clamp, launch visibility and 100k batch ({allocBytes} bytes)");
+}
+
+static void CheckAiAswAssignmentMath()
+{
+    static AswCandidateFacts MakeCandidate(
+        int id,
+        bool isHelo = false,
+        bool isAc = false,
+        bool isVessel = false,
+        bool isSub = false,
+        bool isAlive = true,
+        bool hasControl = true,
+        bool isPlayer = false,
+        bool isPlayerOverride = false,
+        bool isAirborne = true,
+        bool isEvading = false,
+        bool isRtb = false,
+        bool isBusy = false,
+        bool alreadyInvestigating = false,
+        bool isCarrierHvu = false,
+        bool isAew = false,
+        bool isTanker = false,
+        bool isFighter = false,
+        bool isMpaOrAswRole = false,
+        bool isMpaRole = false,
+        bool isAttackSubRole = false,
+        bool hasStrikeLoadout = false,
+        bool hasSonar = false,
+        bool hasDipping = false,
+        bool hasBuoys = false,
+        bool hasAswOrd = false,
+        float distSq = 100f)
+    {
+        return new AswCandidateFacts(
+            id, isHelo, isAc, isVessel, isSub,
+            isAlive, hasControl, isPlayer, isPlayerOverride, isAirborne,
+            isEvading, isRtb, isBusy, alreadyInvestigating,
+            isCarrierHvu, isAew, isTanker, isFighter,
+            isMpaOrAswRole, isMpaRole, isAttackSubRole, hasStrikeLoadout,
+            hasSonar, hasDipping, hasBuoys, hasAswOrd, distSq);
+    }
+
+    // 1. Priority ordering: Helo -> MPA -> Screen Vessel -> Sub
+    var helo = MakeCandidate(10, isHelo: true, hasDipping: true, distSq: 5000f);
+    var mpa = MakeCandidate(20, isAc: true, isMpaOrAswRole: true, isMpaRole: true, hasBuoys: true, distSq: 1000f);
+    var vessel = MakeCandidate(30, isVessel: true, hasSonar: true, distSq: 100f);
+    var sub = MakeCandidate(40, isSub: true, isAttackSubRole: true, hasSonar: true, distSq: 10f);
+
+    var cHelo = AiAswAssignmentMath.ClassifyCandidate(in helo);
+    var cMpa = AiAswAssignmentMath.ClassifyCandidate(in mpa);
+    var cVessel = AiAswAssignmentMath.ClassifyCandidate(in vessel);
+    var cSub = AiAswAssignmentMath.ClassifyCandidate(in sub);
+    Expect(cHelo == AswAssetClass.Helicopter && cMpa == AswAssetClass.MpaAircraft &&
+           cVessel == AswAssetClass.ScreenVessel && cSub == AswAssetClass.Submarine,
+        "Expected exact priority classifications for Helo/MPA/Vessel/Sub.");
+    Expect(AiAswAssignmentMath.Outranks(cHelo, 5000f, 10, cMpa, 1000f, 20), "Helo must outrank MPA.");
+    Expect(AiAswAssignmentMath.Outranks(cMpa, 1000f, 20, cVessel, 100f, 30), "MPA must outrank Screen Vessel.");
+    Expect(AiAswAssignmentMath.Outranks(cVessel, 100f, 30, cSub, 10f, 40), "Screen Vessel must outrank Sub.");
+    Expect(!AiAswAssignmentMath.Outranks(cSub, 10f, 40, cHelo, 5000f, 10), "Sub must not outrank Helo.");
+
+    // Same class distance + deterministic UnitId tie-break
+    Expect(AiAswAssignmentMath.Outranks(cVessel, 50f, 99, cVessel, 100f, 1), "Closer vessel must win.");
+    Expect(AiAswAssignmentMath.Outranks(cVessel, 50f, 1, cVessel, 50f, 2), "Lower UnitId tie-break must win.");
+
+    // 2. Exclusions (Carrier/CVS/CVL/ASuW_VLR, AEW, Tanker, Fighter, Strike, SSBN, Evading, RTB, PlayerOverride, grounded, dead)
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(1, isVessel: true, hasSonar: true, isCarrierHvu: true)) == AswAssetClass.None, "Carrier/CVS/CVL/ASuW_VLR must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(2, isAc: true, isAew: true, hasBuoys: true)) == AswAssetClass.None, "AEW must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(3, isAc: true, isTanker: true, hasBuoys: true)) == AswAssetClass.None, "Tanker must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(4, isAc: true, isFighter: true, hasAswOrd: true)) == AswAssetClass.None, "Fighter/CAP must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(5, isAc: true, hasStrikeLoadout: true, hasAswOrd: true)) == AswAssetClass.None, "Active strike-loaded non-MPA must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(6, isAc: true, isMpaOrAswRole: true, isMpaRole: true, hasStrikeLoadout: true, hasBuoys: true)) == AswAssetClass.MpaAircraft, "Dedicated MPA with buoys + ASuW missiles stays eligible.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(7, isSub: true, isAttackSubRole: false, hasSonar: true)) == AswAssetClass.None, "SSB/SSBN must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(8, isHelo: true, hasBuoys: true, isEvading: true)) == AswAssetClass.None, "Evading unit must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(9, isHelo: true, hasBuoys: true, isRtb: true)) == AswAssetClass.None, "RTB/Bingo unit must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(11, isHelo: true, hasBuoys: true, isPlayerOverride: true)) == AswAssetClass.None, "PlayerOverride unit must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(12, isHelo: true, hasBuoys: true, isPlayer: true)) == AswAssetClass.None, "Player-owned unit must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(13, isHelo: true, hasBuoys: true, isAirborne: false)) == AswAssetClass.None, "Grounded helo must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(14, isVessel: true, hasSonar: true, alreadyInvestigating: true)) == AswAssetClass.None, "Already investigating unit must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(15, isVessel: true, hasSonar: true, distSq: float.NaN)) == AswAssetClass.None, "NaN distance must be excluded.");
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(16, isVessel: true, hasSonar: false)) == AswAssetClass.None, "Vessel without sonar must be excluded.");
+    // Sonobuoy-only helo (no dipping sonar) must still qualify!
+    Expect(AiAswAssignmentMath.ClassifyCandidate(MakeCandidate(17, isHelo: true, hasDipping: false, hasBuoys: true)) == AswAssetClass.Helicopter, "Sonobuoy-only helo (SH-2F) must qualify.");
+
+    // 3. Taskforce-scoped cap (1-2 investigators per track)
+    Expect(AiAswAssignmentMath.ComputeInvestigatorCap(isConfirmedHostile: false, hasExtraIdleAssets: true) == 1, "Unknown track caps at 1.");
+    Expect(AiAswAssignmentMath.ComputeInvestigatorCap(isConfirmedHostile: true, hasExtraIdleAssets: false) == 1, "Confirmed hostile without extra idle assets caps at 1.");
+    Expect(AiAswAssignmentMath.ComputeInvestigatorCap(isConfirmedHostile: true, hasExtraIdleAssets: true) == 2, "Confirmed hostile with extra idle assets allows 2.");
+    Expect(AiAswAssignmentMath.CanAssignMoreInvestigators(0, false, false), "0 -> 1 allowed.");
+    Expect(!AiAswAssignmentMath.CanAssignMoreInvestigators(1, false, true), "1 -> 2 blocked on unconfirmed.");
+    Expect(AiAswAssignmentMath.CanAssignMoreInvestigators(1, true, true), "1 -> 2 allowed on confirmed hostile with spare.");
+    Expect(!AiAswAssignmentMath.CanAssignMoreInvestigators(2, true, true), "2 -> 3 always blocked.");
+
+    // 4. Passive-first -> active sonobuoy fallback + EMCON / Hold / PlayerOverride
+    Expect(AiAswAssignmentMath.SelectSonobuoy(true, 4, true, 4, emconActive: true, weaponsHold: false, playerOverride: false) == SonobuoySelection.Passive,
+        "Passive sonobuoy allowed even under EMCON.");
+    Expect(AiAswAssignmentMath.SelectSonobuoy(true, 0, true, 4, emconActive: false, weaponsHold: false, playerOverride: false) == SonobuoySelection.Active,
+        "Active sonobuoy fallback when passive exhausted and EMCON off.");
+    Expect(AiAswAssignmentMath.SelectSonobuoy(true, 0, true, 4, emconActive: true, weaponsHold: false, playerOverride: false) == SonobuoySelection.None,
+        "Active sonobuoy blocked under EMCON.");
+    Expect(AiAswAssignmentMath.SelectSonobuoy(true, 4, true, 4, emconActive: false, weaponsHold: true, playerOverride: false) == SonobuoySelection.None,
+        "Weapons Hold blocks all sonobuoys.");
+    Expect(AiAswAssignmentMath.SelectSonobuoy(true, 4, true, 4, emconActive: false, weaponsHold: false, playerOverride: true) == SonobuoySelection.None,
+        "PlayerOverride blocks all sonobuoys.");
+
+    // 5. Surface-search radar & AI-only MPA patrol transition gates
+    Expect(AiAswAssignmentMath.ShouldEnableSurfaceSearchRadar(false, false, false), "Radar allowed when EMCON off, not excluded, not overridden.");
+    Expect(!AiAswAssignmentMath.ShouldEnableSurfaceSearchRadar(true, false, false), "EMCON blocks surface radar.");
+    Expect(!AiAswAssignmentMath.ShouldEnableSurfaceSearchRadar(false, true, false), "_excludeFromAIRadarRoutine blocks surface radar.");
+    Expect(!AiAswAssignmentMath.ShouldEnableSurfaceSearchRadar(false, false, true), "PlayerOverride blocks surface radar.");
+
+    Expect(AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, false, true, 20f, 50f), "AI MPA within 1.1x orbit enters patrol.");
+    Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(true, true, false, true, 20f, 50f), "Player MPA blocked (experimental flag stays false).");
+    Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, true, true, 20f, 50f), "PlayerOverride MPA blocked.");
+    Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, false, false, 20f, 50f), "Non-MPA aircraft blocked.");
+    Expect(!AiAswAssignmentMath.ShouldEnterAiMpaMaritimePatrol(false, true, false, true, 60f, 50f), "MPA outside 1.1x orbit radius waits.");
+
+    // 6. Speed clamps (including SH-2F 138 kt < hardcoded 150 kt!), altitude, cooldown & salvo
+    float sh2fSpeed = AiAswAssignmentMath.ClampSonobuoyDropSpeedKnots(150f, 0f, 138f, isHelicopter: true);
+    Expect(MathF.Abs(sh2fSpeed - 124.2f) < 0.01f, $"SH-2F drop speed must clamp to 0.90*138=124.2 kt, got {sh2fSpeed}.");
+    float p3cSpeed = AiAswAssignmentMath.ClampSonobuoyDropSpeedKnots(150f, 105f, 270f, isHelicopter: false);
+    Expect(MathF.Abs(p3cSpeed - 150f) < 0.01f, $"P-3C drop speed stays 150 kt, got {p3cSpeed}.");
+    float highStallSpeed = AiAswAssignmentMath.ClampSonobuoyDropSpeedKnots(120f, 140f, 300f, isHelicopter: false);
+    Expect(MathF.Abs(highStallSpeed - 161f) < 0.01f, $"Fixed-wing stall margin 1.15*140=161 kt, got {highStallSpeed}.");
+    float nanSpeed = AiAswAssignmentMath.ClampSonobuoyDropSpeedKnots(float.NaN, float.NaN, 120f, isHelicopter: true);
+    Expect(MathF.Abs(nanSpeed - 108f) < 0.01f, $"NaN desired clamps to safe envelope 108 kt, got {nanSpeed}.");
+
+    float altOk = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(3.7f, 29.4f, 0.87f, 5f);
+    Expect(MathF.Abs(altOk - 16.55f) < 0.01f, $"Expected midpoint alt 16.55, got {altOk}.");
+    float altInverted = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(20f, 10f, 0.87f, 5f);
+    Expect(MathF.Abs(altInverted - 15f) < 0.01f, $"Inverted launch band must average cleanly, got {altInverted}.");
+    float altNaN = AiAswAssignmentMath.ClampSonobuoyDropAltitudeUnity(float.NaN, -1f, 2f, 5f);
+    Expect(MathF.Abs(altNaN - 5f) < 0.01f, $"Invalid launch band falls back cleanly, got {altNaN}.");
+
+    Expect(MathF.Abs(AiAswAssignmentMath.ComputeSonobuoyCooldownSec(2400f, 1300f) - 1300f) < 0.01f, "Helo cooldown takes min(lifetime, default).");
+    Expect(MathF.Abs(AiAswAssignmentMath.ComputeSonobuoyCooldownSec(10f, 0f) - 60f) < 0.01f, "Cooldown floors at 60 s.");
+    Expect(AiAswAssignmentMath.ComputeSafeSalvoUpperBound(0) == 0 &&
+           AiAswAssignmentMath.ComputeSafeSalvoUpperBound(2) == 2 &&
+           AiAswAssignmentMath.ComputeSafeSalvoUpperBound(12) == 5,
+        "Salvo upper bound clamping failed.");
+
+    // 7. Zero-GC check across 100k iterations
+    int RunAssignBatch()
+    {
+        int acc = 0;
+        for (int i = 0; i < 100_000; i++)
+        {
+            var cls = AiAswAssignmentMath.ClassifyCandidate(in mpa);
+            if (AiAswAssignmentMath.Outranks(cHelo, 5000f, 10, cls, 1000f, 20)) acc++;
+            if (AiAswAssignmentMath.SelectSonobuoy(true, i & 1, true, 4, (i & 2) != 0, false, false) != SonobuoySelection.None) acc++;
+            acc += (int)AiAswAssignmentMath.ClampSonobuoyDropSpeedKnots(150f, 0f, 138f, true);
+        }
+        return acc;
+    }
+    RunAssignBatch();
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    int sink = RunAssignBatch();
+    long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+    Expect(sink > 0 && allocBytes == 0, $"AiAswAssignmentMath allocated {allocBytes} bytes.");
+    Console.WriteLine($"PASS: AiAswAssignmentMath priority, exclusions, cap, sonobuoy fallback, clamps and 100k batch ({allocBytes} bytes)");
 }
 
 static void Expect(bool condition, string message)
