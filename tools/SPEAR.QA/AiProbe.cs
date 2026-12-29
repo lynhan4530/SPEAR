@@ -80,6 +80,25 @@ namespace SPEAR.QA
         public float? FuelKg { get; set; }
     }
 
+    internal sealed class SetAswTestStatePayload
+    {
+        public int? UnitId { get; set; }
+        public string UnitName { get; set; }
+        public bool? SprintAndDriftDoctrine { get; set; }
+        public bool? BafflesClearingDoctrine { get; set; }
+        public double? FastForwardStateStartSec { get; set; }
+        public double? LastBafflesClearingTimeOffsetSec { get; set; }
+        public int? InjectDummyInvestigatorUnitId { get; set; }
+        public bool? ClearDummyInvestigators { get; set; }
+        public int? ObjectToClassifyUnitId { get; set; }
+        public int? ObjectToIdentifyUnitId { get; set; }
+        public int? ObjectToAttackUnitId { get; set; }
+        public string StationRole { get; set; }
+        public string ForceStateName { get; set; }
+        public float? ClearInternalContactUnitId { get; set; }
+        public bool? ClearThreateningTorpedo { get; set; }
+    }
+
     internal sealed class ExpendArmsPayload
     {
         public int? UnitId { get; set; }
@@ -1585,6 +1604,7 @@ namespace SPEAR.QA
             ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "probe_asw_state");
             Assembly game = ProbeHelpers.FindSpearGameAssembly();
             Type aswStateType = game?.GetType("SPEAR.Ai.AiAswRuntimeState", false);
+            Type torpPatchType = game?.GetType("SPEAR.Ai.Patches.AswTorpedoEvasionPatch", false);
 
             string stateName = unit.StateMachine?.CurrentStateName ?? "Null";
             string previousStateName = unit.StateMachine?.PreviousStateName ?? "Null";
@@ -1602,23 +1622,46 @@ namespace SPEAR.QA
                 currentRudderAngle = s.getCurrentRudderAngle();
             }
 
+            int telegraph = 0;
+            try { telegraph = unit.getTelegraph(); } catch { }
+            float speedKnots = unit._velocityInKnots;
+
             bool hasCourseCommand = unit.CourseCommand?.Value != null;
             float? demandedCourseDeg = null;
+            float? deltaHeadingDeg = null;
             if (hasCourseCommand)
             {
-                try { demandedCourseDeg = unit.CourseCommand.Value.GetDemandedCourse(unit); }
+                try
+                {
+                    demandedCourseDeg = unit.CourseCommand.Value.GetDemandedCourse(unit);
+                    deltaHeadingDeg = Utils.WrapAngle(demandedCourseDeg.Value - unit.transform.eulerAngles.y);
+                }
                 catch { }
+            }
+
+            float? commandPositionHeadingDeg = null;
+            float? commandPositionRangeNm = null;
+            if (unit.CommandPosition.HasValue && unit.Position.HasValue)
+            {
+                var hr = unit.Position.Value.HeadingRangeMeters(unit.CommandPosition.Value);
+                commandPositionHeadingDeg = hr.heading;
+                commandPositionRangeNm = hr.range * 0.0005399568f;
+                if (!deltaHeadingDeg.HasValue)
+                    deltaHeadingDeg = Utils.WrapAngle(hr.heading - unit.transform.eulerAngles.y);
             }
 
             bool ownsBaffleCourse = false;
             int ownedBaffleCourseCount = 0;
             int activeTorpedoEvasionCount = 0;
+            int stateMachineHookCount = 0;
             object torpedoEvasionObs = null;
 
             if (aswStateType != null)
             {
                 ownedBaffleCourseCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "OwnedBaffleCourseCount") ?? 0);
                 activeTorpedoEvasionCount = Convert.ToInt32(ProbeHelpers.GetStaticMember(aswStateType, "TorpedoEvasionCount") ?? 0);
+                object hooksObj = ProbeHelpers.GetStaticMember(aswStateType, "_stateMachineHooks");
+                stateMachineHookCount = ProbeHelpers.CountEnumerable(hooksObj);
 
                 MethodInfo hasOwnedMethod = ProbeHelpers.FindStaticMethod(aswStateType, "HasOwnedBaffleCourse", 1);
                 if (hasOwnedMethod != null)
@@ -1633,6 +1676,8 @@ namespace SPEAR.QA
                     object obs = torpDict[unit.UniqueID];
                     if (obs != null)
                     {
+                        bool hasEntryAlt = ProbeHelpers.GetBool(obs, "HasEntryAlt");
+                        float entryAltUnity = ProbeHelpers.GetFloat(obs, "EntryAltUnity");
                         torpedoEvasionObs = new
                         {
                             active = ProbeHelpers.GetBool(obs, "Active"),
@@ -1645,6 +1690,8 @@ namespace SPEAR.QA
                             lastActivePing = ProbeHelpers.GetBool(obs, "LastActivePing"),
                             turnBiasDeg = ProbeHelpers.GetFloat(obs, "TurnBiasDeg"),
                             panicMode = ProbeHelpers.GetBool(obs, "PanicMode"),
+                            hasEntryAlt,
+                            entryAltFeet = hasEntryAlt ? (float?)(entryAltUnity * UnityToFeet) : null,
                             useDeepTestDepth = ProbeHelpers.GetBool(obs, "UseDeepTestDepth"),
                             seabedClamped = ProbeHelpers.GetBool(obs, "SeabedClamped")
                         };
@@ -1652,14 +1699,33 @@ namespace SPEAR.QA
                 }
             }
 
+            float ownLayerHeightUnity = 0f;
+            try
+            {
+                if (Singleton<SeaPower.Environment>.Instance != null)
+                    ownLayerHeightUnity = Singleton<SeaPower.Environment>.Instance.getLayerHeight(unit._geoPosition);
+            }
+            catch { }
+            float seabedHeightUnity = 0f;
+            try { seabedHeightUnity = TerrainUtils.GetHeightAt(unit._geoPosition); } catch { }
+
             bool? safeToGoShallow = null;
             bool? subPanicMode = null;
+            int? currentPresetDepth = null;
+            int? presetDepth5Feet = null;
+            int? presetDepth6Feet = null;
+            double? lastBaffleClearTime = null;
+            double? lastBafflesClearingTime = null;
             if (unit is Submarine sub)
             {
-                try { safeToGoShallow = sub.SafeToGoShallow(); }
-                catch { }
+                try { safeToGoShallow = sub.SafeToGoShallow(); } catch { }
                 if (sub._state_torpedoEvasion != null)
                     subPanicMode = sub._state_torpedoEvasion._panicMode;
+                currentPresetDepth = sub._currentPresetDepth;
+                try { presetDepth5Feet = sub.GetPresetDepthFeet(5); } catch { }
+                try { presetDepth6Feet = sub.GetPresetDepthFeet(6); } catch { }
+                lastBaffleClearTime = sub._lastBaffleClearTime;
+                lastBafflesClearingTime = sub._lastBafflesClearingTime;
             }
 
             bool? believesSpotted = null;
@@ -1667,6 +1733,11 @@ namespace SPEAR.QA
             bool? launchLikelySeen = null;
             float? nearestThreatDistanceNm = null;
             int enemiesInvestigatingCount = 0;
+            int internalContactsCount = 0;
+            int? objectToAttackId = null;
+            int? objectToClassifyId = null;
+            int? objectToIdentifyId = null;
+            bool excludeFromAiRadarRoutine = false;
             if (unit._ai != null)
             {
                 try { believesSpotted = unit._ai.BelievesSpotted(); } catch { }
@@ -1674,7 +1745,60 @@ namespace SPEAR.QA
                 try { launchLikelySeen = unit._ai.LaunchLikelySeen(); } catch { }
                 try { nearestThreatDistanceNm = unit._ai.NearestThreatDistanceNM(); } catch { }
                 enemiesInvestigatingCount = unit._ai._enemiesInvestigatingThisUnit?.Count ?? 0;
+                internalContactsCount = unit._ai._internalContacts?.Count ?? 0;
+                objectToAttackId = unit._ai._objectToAttack?.UniqueID;
+                objectToClassifyId = unit._ai._objectToClassify?.UniqueID;
+                objectToIdentifyId = unit._ai._objectToIdentify?.UniqueID;
+                excludeFromAiRadarRoutine = unit._ai._excludeFromAIRadarRoutine;
             }
+
+            int plottedHostileCount = 0;
+            if (unit._taskforce?.PlottingTable?.LocalVehicles != null)
+            {
+                foreach (KeyValuePair<ObjectBase, Vehicle> kv in unit._taskforce.PlottingTable.LocalVehicles)
+                {
+                    if (kv.Key != null && !kv.Key.IsDestroyed && kv.Value != null &&
+                        kv.Value.KnownUnityPosition.HasValue && kv.Value.CurrentRelationship() == RelationsState.Hostile)
+                    {
+                        plottedHostileCount++;
+                    }
+                }
+            }
+
+            Torpedo thTorp = unit.ThreatingTorpedo;
+            int? threateningTorpedoId = thTorp != null && !thTorp.IsDestroyed ? (int?)thTorp.UniqueID : null;
+            bool hasPlottedTorpedoTrack = false;
+            if (thTorp != null && !thTorp.IsDestroyed && unit._taskforce?.PlottingTable != null)
+            {
+                Vehicle tv = unit._taskforce.PlottingTable.VehicleForObject(thTorp);
+                hasPlottedTorpedoTrack = tv != null && tv.KnownUnityPosition.HasValue;
+            }
+            bool isTorpedoActivePinging = false;
+            if (thTorp != null && torpPatchType != null)
+            {
+                MethodInfo pingMethod = ProbeHelpers.FindStaticMethod(torpPatchType, "IsTorpedoAudiblyActivePinging", 1);
+                if (pingMethod != null)
+                {
+                    try { isTorpedoActivePinging = pingMethod.Invoke(null, new object[] { thTorp }) is bool pb && pb; }
+                    catch { }
+                }
+            }
+
+            int noisemakerAmmoRemaining = 0;
+            if (unit.AmmunitionNameToAmmunitionDictionary != null && unit.AmmunitionAmountDictionary != null)
+            {
+                foreach (KeyValuePair<string, Ammunition> kv in unit.AmmunitionNameToAmmunitionDictionary)
+                {
+                    if (kv.Value?._ap != null && kv.Value._ap._type == Ammunition.Type.Noisemaker &&
+                        unit.AmmunitionAmountDictionary.TryGetValue(kv.Key, out int amt) && amt > 0)
+                    {
+                        noisemakerAmmoRemaining += amt;
+                    }
+                }
+            }
+
+            float softKillDelaySec = 0f;
+            try { softKillDelaySec = ReactionTime.SoftKill(unit); } catch { }
 
             bool anyActiveSonarOn = false;
             if (unit._obp?._activeSonarSystems != null)
@@ -1689,26 +1813,74 @@ namespace SPEAR.QA
                 }
             }
 
+            bool hasTowedSonar = false;
+            bool anyTowedSonarOn = false;
+            try { hasTowedSonar = unit.HasTowedSonar(); } catch { }
+            if (unit._obp?._towedSonarSystems != null)
+            {
+                for (int i = 0; i < unit._obp._towedSonarSystems.Count; i++)
+                {
+                    var ts = unit._obp._towedSonarSystems[i];
+                    if (ts != null && (ts.IsOn.Value || ts._wasSetOn))
+                    {
+                        anyTowedSonarOn = true;
+                        break;
+                    }
+                }
+            }
+
+            bool canAutoBreakEmcon = true;
+            try { canAutoBreakEmcon = unit.CanAutomaticallyBreakForcedEmcon(); } catch { }
+
+            string formationRole = null;
+            try { formationRole = unit.FormationStation?.Role.ToString(); } catch { }
+
             return new
             {
+                missionElapsedTime = GameTime.missionElapsedTime,
                 unitId = unit.UniqueID,
                 unitName = unit.DisplayNameFull ?? unit.DisplayNameShort ?? string.Empty,
                 stateName,
                 previousStateName,
                 currentOrderText = unit.CurrentOrderText?.Value ?? string.Empty,
                 emcon = unit.Emcon?.Value ?? false,
+                excludeFromAiRadarRoutine,
+                canAutomaticallyBreakForcedEmcon = canAutoBreakEmcon,
                 anyActiveSonarOn,
+                hasTowedSonar,
+                anyTowedSonarOn,
                 followingFormation = unit.FollowingFormation,
+                formationRole,
                 sprintAndDriftDoctrine = unit.SprintAndDriftDoctrine?.Value ?? false,
+                bafflesClearingDoctrine = unit.BafflesClearingDoctrine?.Value ?? false,
+                telegraph,
+                speedKnots,
                 headingDeg = unit.transform.eulerAngles.y,
                 setRudderAngle,
                 currentRudderAngle,
+                commandPositionHeadingDeg,
+                commandPositionRangeNm,
+                deltaHeadingDeg,
+                ownAltitudeFeet = unit.transform.position.y * UnityToFeet,
                 desiredAltitudeFeet = unit.DesiredAltitude != null ? (float?)(unit.DesiredAltitude.Value * UnityToFeet) : null,
+                ownLayerHeightFeet = ownLayerHeightUnity * UnityToFeet,
+                seabedHeightFeet = seabedHeightUnity * UnityToFeet,
+                currentPresetDepth,
+                presetDepth5Feet,
+                presetDepth6Feet,
+                lastBaffleClearTime,
+                lastBafflesClearingTime,
                 hasCourseCommand,
                 demandedCourseDeg,
                 ownsBaffleCourse,
                 ownedBaffleCourseCount,
                 activeTorpedoEvasionCount,
+                stateMachineHookCount,
+                threateningTorpedoId,
+                hasPlottedTorpedoTrack,
+                isTorpedoActivePinging,
+                noisemakerAmmoRemaining,
+                softKillDelaySec,
                 subPanicMode,
                 torpedoEvasionObs,
                 safeToGoShallow,
@@ -1716,8 +1888,249 @@ namespace SPEAR.QA
                 safeToFireCruiseMissile,
                 launchLikelySeen,
                 nearestThreatDistanceNm,
-                enemiesInvestigatingCount
+                enemiesInvestigatingCount,
+                internalContactsCount,
+                plottedHostileCount,
+                objectToAttackId,
+                objectToClassifyId,
+                objectToIdentifyId
             };
+        }
+
+        internal static object RunSetAswTestState(SetAswTestStatePayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "set_asw_test_state");
+            List<string> applied = new List<string>();
+
+            if (req.SprintAndDriftDoctrine.HasValue && unit.SprintAndDriftDoctrine != null)
+            {
+                unit.SprintAndDriftDoctrine.Value = req.SprintAndDriftDoctrine.Value;
+                applied.Add($"SprintAndDriftDoctrine={req.SprintAndDriftDoctrine.Value}");
+            }
+            if (req.BafflesClearingDoctrine.HasValue && unit.BafflesClearingDoctrine != null)
+            {
+                unit.BafflesClearingDoctrine.Value = req.BafflesClearingDoctrine.Value;
+                applied.Add($"BafflesClearingDoctrine={req.BafflesClearingDoctrine.Value}");
+            }
+            if (req.LastBafflesClearingTimeOffsetSec.HasValue && unit is Submarine sub)
+            {
+                sub._lastBafflesClearingTime = GameTime.missionElapsedTime + req.LastBafflesClearingTimeOffsetSec.Value;
+                applied.Add($"_lastBafflesClearingTime={sub._lastBafflesClearingTime:F1}");
+            }
+            if (req.FastForwardStateStartSec.HasValue && unit.StateMachine?.CurrentState != null)
+            {
+                IState cur = unit.StateMachine.CurrentState;
+                FieldInfo startField = cur.GetType().GetField("_startTime", ProbeHelpers.AnyFlags);
+                if (startField != null && startField.FieldType == typeof(double))
+                {
+                    double newStart = GameTime.missionElapsedTime - req.FastForwardStateStartSec.Value;
+                    startField.SetValue(cur, newStart);
+                    applied.Add($"{cur.GetType().Name}._startTime-={req.FastForwardStateStartSec.Value:F1}s");
+                }
+            }
+            if (req.ClearDummyInvestigators == true && unit._ai?._enemiesInvestigatingThisUnit != null)
+            {
+                unit._ai._enemiesInvestigatingThisUnit.Clear();
+                applied.Add("Cleared _enemiesInvestigatingThisUnit");
+            }
+            if (req.InjectDummyInvestigatorUnitId.HasValue && unit._ai?._enemiesInvestigatingThisUnit != null)
+            {
+                ObjectBase dummy = ProbeHelpers.FindUnitOrThrow(req.InjectDummyInvestigatorUnitId.Value, null, "inject_dummy_investigator");
+                if (!unit._ai._enemiesInvestigatingThisUnit.Contains(dummy))
+                    unit._ai._enemiesInvestigatingThisUnit.Add(dummy);
+                applied.Add($"Injected investigator {dummy.UniqueID}");
+            }
+            if (req.ObjectToClassifyUnitId.HasValue && unit._ai != null)
+            {
+                unit._ai._objectToClassify = req.ObjectToClassifyUnitId.Value == 0
+                    ? null
+                    : ProbeHelpers.FindUnitOrThrow(req.ObjectToClassifyUnitId.Value, null, "set_object_to_classify");
+                applied.Add($"_objectToClassify={req.ObjectToClassifyUnitId.Value}");
+            }
+            if (req.ObjectToIdentifyUnitId.HasValue && unit._ai != null)
+            {
+                unit._ai._objectToIdentify = req.ObjectToIdentifyUnitId.Value == 0
+                    ? null
+                    : ProbeHelpers.FindUnitOrThrow(req.ObjectToIdentifyUnitId.Value, null, "set_object_to_identify");
+                applied.Add($"_objectToIdentify={req.ObjectToIdentifyUnitId.Value}");
+            }
+            if (req.ObjectToAttackUnitId.HasValue && unit._ai != null)
+            {
+                unit._ai._objectToAttack = req.ObjectToAttackUnitId.Value == 0
+                    ? null
+                    : ProbeHelpers.FindUnitOrThrow(req.ObjectToAttackUnitId.Value, null, "set_object_to_attack");
+                applied.Add($"_objectToAttack={req.ObjectToAttackUnitId.Value}");
+            }
+            if (!string.IsNullOrWhiteSpace(req.StationRole) && unit.FormationStation != null)
+            {
+                if (Enum.TryParse<StationRole>(req.StationRole, true, out StationRole role))
+                {
+                    unit.FormationStation.Role = role;
+                    applied.Add($"FormationStation.Role={role}");
+                }
+            }
+            if (req.ClearThreateningTorpedo == true)
+            {
+                unit.ThreatingTorpedo = null;
+                applied.Add("ThreatingTorpedo=null");
+            }
+            if (!string.IsNullOrWhiteSpace(req.ForceStateName) && unit.StateMachine != null)
+            {
+                unit.StateMachine.SetStateByName(req.ForceStateName);
+                applied.Add($"ForceState={unit.StateMachine.CurrentStateName}");
+            }
+
+            return new
+            {
+                unitId = unit.UniqueID,
+                stateName = unit.StateMachine?.CurrentStateName ?? "Null",
+                applied
+            };
+        }
+
+        internal static object RunProbeAswRudderSymmetry(UnitQueryPayload req)
+        {
+            ObjectBase unit = ProbeHelpers.FindUnitOrThrow(req?.UnitId, req?.UnitName, "probe_asw_rudder_symmetry");
+            if (!(unit is Vessel vessel))
+                throw new InvalidOperationException("probe_asw_rudder_symmetry requires a Vessel.");
+            if (vessel.StateMachine == null)
+                throw new InvalidOperationException("Vessel has no StateMachine.");
+
+            // Locate live FormationSprint, FormationDrift, and FormationClearBafflesListening instances.
+            FieldInfo transField = typeof(StateMachine).GetField("_transitions", ProbeHelpers.AnyFlags);
+            var trans = transField?.GetValue(vessel.StateMachine) as IDictionary;
+            if (trans == null)
+                throw new InvalidOperationException("Could not read StateMachine._transitions.");
+
+            VesselStates.FormationSprint formSprint = null;
+            VesselStates.FormationDrift formDrift = null;
+            VesselStates.FormationClearBafflesListening formListen = null;
+            foreach (DictionaryEntry de in trans)
+            {
+                if (de.Key is VesselStates.FormationSprint fs) formSprint = fs;
+                else if (de.Key is VesselStates.FormationDrift fd) formDrift = fd;
+                else if (de.Key is VesselStates.FormationClearBafflesListening fl) formListen = fl;
+                if (de.Value is IEnumerable list)
+                {
+                    foreach (object tr in list)
+                    {
+                        object to = ProbeHelpers.GetMember(tr, "To");
+                        if (to is VesselStates.FormationSprint fs2) formSprint = fs2;
+                        else if (to is VesselStates.FormationDrift fd2) formDrift = fd2;
+                        else if (to is VesselStates.FormationClearBafflesListening fl2) formListen = fl2;
+                    }
+                }
+            }
+
+            // Ensure vessel has a temporary CommandPosition 2 nmi north if none is set, restoring afterwards.
+            bool hadWaypoint = vessel.GetNumberOfWaypoints() > 0;
+            UnityEngine.Vector3 savedEuler = vessel.transform.eulerAngles;
+            float savedRudder = vessel.getSetRudderAngle();
+            int savedTelegraph = vessel.getTelegraph();
+            bool savedLoitering = vessel.IsLoitering;
+
+            if (!vessel.CommandPosition.HasValue && vessel.Position.HasValue)
+            {
+                var wp = vessel.Position.Value.GeoOffsetByDistanceOnHeading(2.0f, 0f);
+                vessel.setWaypointTask(wp, "QA_TMP_SYMMETRY", WaypointData.WaypointHeightState.Current);
+            }
+
+            float targetHeading = vessel.CommandPosition.HasValue && vessel.Position.HasValue
+                ? vessel.Position.Value.HeadingRangeMeters(vessel.CommandPosition.Value).heading
+                : savedEuler.y;
+
+            object SampleSetRudder(object stateObj, string methodName, bool setPastStart, bool setDriftDist, bool setHasTowed)
+            {
+                if (stateObj == null) return null;
+                Type t = stateObj.GetType();
+                MethodInfo m = t.GetMethod(methodName, ProbeHelpers.AnyFlags, null, Type.EmptyTypes, null);
+                if (m == null) return null;
+
+                FieldInfo fStart = t.GetField("_startTime", ProbeHelpers.AnyFlags);
+                FieldInfo fDrift = t.GetField("_driftDistanceInMiles", ProbeHelpers.AnyFlags);
+                FieldInfo fTarget = t.GetField("_targetHeading", ProbeHelpers.AnyFlags);
+                FieldInfo fHasTowed = t.GetField("_hasTowedSonar", ProbeHelpers.AnyFlags);
+                FieldInfo fDuration = t.GetField("_duration", ProbeHelpers.AnyFlags);
+                PropertyInfo pFin = t.GetProperty("IsFinished", ProbeHelpers.AnyFlags);
+                PropertyInfo pAbort = t.GetProperty("IsAborted", ProbeHelpers.AnyFlags);
+
+                object oldStart = fStart?.GetValue(stateObj);
+                object oldDrift = fDrift?.GetValue(stateObj);
+                object oldTarget = fTarget?.GetValue(stateObj);
+                object oldHasTowed = fHasTowed?.GetValue(stateObj);
+                object oldDuration = fDuration?.GetValue(stateObj);
+                object oldFin = pFin?.GetValue(stateObj);
+                object oldAbort = pAbort?.GetValue(stateObj);
+
+                float[] errors = { -30f, 30f, -3f, 3f, -1f, 1f };
+                float[] results = new float[errors.Length];
+
+                try
+                {
+                    if (setPastStart && fStart != null) fStart.SetValue(stateObj, GameTime.missionElapsedTime - 10.0);
+                    if (setDriftDist && fDrift != null) fDrift.SetValue(stateObj, 999f);
+                    if (fTarget != null) fTarget.SetValue(stateObj, targetHeading);
+                    if (setHasTowed && fHasTowed != null) fHasTowed.SetValue(stateObj, false);
+                    if (fDuration != null) fDuration.SetValue(stateObj, 9999f);
+
+                    for (int i = 0; i < errors.Length; i++)
+                    {
+                        if (pFin != null && pFin.CanWrite) pFin.SetValue(stateObj, false);
+                        if (pAbort != null && pAbort.CanWrite) pAbort.SetValue(stateObj, false);
+                        // headingError = targetHeading - eulerY => eulerY = targetHeading - error
+                        float yaw = Utils.WrapAngle(targetHeading - errors[i]);
+                        if (yaw < 0f) yaw += 360f;
+                        vessel.transform.eulerAngles = new UnityEngine.Vector3(savedEuler.x, yaw, savedEuler.z);
+                        m.Invoke(stateObj, null);
+                        results[i] = vessel.getSetRudderAngle();
+                    }
+                }
+                finally
+                {
+                    vessel.transform.eulerAngles = savedEuler;
+                    vessel.setRudderAngle(savedRudder);
+                    vessel.setTelegraph(savedTelegraph);
+                    vessel.IsLoitering = savedLoitering;
+                    if (fStart != null && oldStart != null) fStart.SetValue(stateObj, oldStart);
+                    if (fDrift != null && oldDrift != null) fDrift.SetValue(stateObj, oldDrift);
+                    if (fTarget != null && oldTarget != null) fTarget.SetValue(stateObj, oldTarget);
+                    if (fHasTowed != null && oldHasTowed != null) fHasTowed.SetValue(stateObj, oldHasTowed);
+                    if (fDuration != null && oldDuration != null) fDuration.SetValue(stateObj, oldDuration);
+                    if (pFin != null && pFin.CanWrite && oldFin != null) pFin.SetValue(stateObj, oldFin);
+                    if (pAbort != null && pAbort.CanWrite && oldAbort != null) pAbort.SetValue(stateObj, oldAbort);
+                }
+
+                return new
+                {
+                    state = t.Name,
+                    port30 = results[0],
+                    stbd30 = results[1],
+                    port3 = results[2],
+                    stbd3 = results[3],
+                    port1 = results[4],
+                    stbd1 = results[5],
+                    sym30 = Math.Abs(results[0] + results[1]) < 1e-3f,
+                    sym3 = Math.Abs(results[2] + results[3]) < 1e-3f,
+                    sym1 = Math.Abs(results[4] + results[5]) < 1e-3f
+                };
+            }
+
+            try
+            {
+                return new
+                {
+                    unitId = vessel.UniqueID,
+                    unitName = vessel.DisplayNameShort ?? string.Empty,
+                    formationSprint = SampleSetRudder(formSprint, "setRudderBasedOnCourse", setPastStart: true, setDriftDist: false, setHasTowed: false),
+                    formationDrift = SampleSetRudder(formDrift, "setRudderBasedOnCourse", setPastStart: false, setDriftDist: true, setHasTowed: false),
+                    formationClearBafflesListening = SampleSetRudder(formListen, "onFixedUpdate", setPastStart: true, setDriftDist: true, setHasTowed: true)
+                };
+            }
+            finally
+            {
+                if (!hadWaypoint && vessel.GetNumberOfWaypoints() > 0)
+                    vessel.RemoveWaypoints();
+            }
         }
 
         private static double? TryGetDictDouble(IDictionary dict, int key)

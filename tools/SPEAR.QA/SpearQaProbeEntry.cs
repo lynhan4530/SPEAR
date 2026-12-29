@@ -82,6 +82,12 @@ namespace SPEAR.QA
                 case "probe_asw_state":
                     result = AiProbe.RunProbeAswState(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
                     break;
+                case "set_asw_test_state":
+                    result = AiProbe.RunSetAswTestState(JsonConvert.DeserializeObject<SetAswTestStatePayload>(json, ProbeHelpers.JsonSettings) ?? new SetAswTestStatePayload());
+                    break;
+                case "probe_asw_rudder_symmetry":
+                    result = AiProbe.RunProbeAswRudderSymmetry(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
                 default:
                     return false;
             }
