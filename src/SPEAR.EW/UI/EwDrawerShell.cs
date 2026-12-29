@@ -845,6 +845,21 @@ namespace DynamicEwMod.UI
             };
 
             _railGrip = BuildRailGrip();
+            var railBrandCap = new Border
+            {
+                Height = 20f,
+                Background = EwTheme.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                IsHitTestVisible = true,
+                ToolTip = "SPEAR — Electronic Warfare",
+                Child = SPEAR.Game.SpearBrandIcon.CreateNoesisColorIcon(12f)
+            };
+            railStack.Children.Add(railBrandCap);
+            railStack.Children.Add(new Border
+            {
+                Height = 1f,
+                Background = EwTheme.BorderDim
+            });
             railStack.Children.Add(_railGrip);
             railStack.Children.Add(new Border
             {
@@ -975,6 +990,10 @@ namespace DynamicEwMod.UI
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
+
+            FrameworkElement brandIcon = SPEAR.Game.SpearBrandIcon.CreateNoesisColorIcon(12f, "SPEAR");
+            brandIcon.Margin = new Thickness(0f, 0f, 5f, 0f);
+            titleStack.Children.Add(brandIcon);
 
             _drawerHeaderIcon = EwIcons.Create(EwIconKind.Sliders, 12f, EwTheme.SandActive);
             _drawerHeaderIcon.Margin = new Thickness(0f, 0f, 6f, 0f);
@@ -1420,6 +1439,10 @@ namespace DynamicEwMod.UI
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            FrameworkElement pinnedBrand = SPEAR.Game.SpearBrandIcon.CreateNoesisColorIcon(12f, "SPEAR");
+            pinnedBrand.Margin = new Thickness(0f, 0f, 5f, 0f);
+            titleStack.Children.Add(pinnedBrand);
+
             Noesis.Path icon = EwIcons.Create(slot.Icon, 12f, EwTheme.SandActive);
             icon.Margin = new Thickness(0f, 0f, 6f, 0f);
             titleStack.Children.Add(icon);
@@ -1573,10 +1596,12 @@ namespace DynamicEwMod.UI
                 _drawerHeaderTitle.Text = slot.Title;
             if (IsAlive(_drawerHeaderIcon) && _drawerHeaderIcon.Parent is StackPanel titleStack)
             {
+                int iconIdx = titleStack.Children.IndexOf(_drawerHeaderIcon);
+                if (iconIdx < 0) iconIdx = 0;
                 titleStack.Children.Remove(_drawerHeaderIcon);
                 _drawerHeaderIcon = EwIcons.Create(slot.Icon, 12f, EwTheme.SandActive);
                 _drawerHeaderIcon.Margin = new Thickness(0f, 0f, 6f, 0f);
-                titleStack.Children.Insert(0, _drawerHeaderIcon);
+                titleStack.Children.Insert(iconIdx, _drawerHeaderIcon);
             }
 
             if (IsAlive(_drawerExtraHost))

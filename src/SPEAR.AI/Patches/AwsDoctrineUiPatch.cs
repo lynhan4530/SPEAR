@@ -1,6 +1,7 @@
 #nullable disable
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Noesis;
 using SeaPower;
@@ -8,6 +9,7 @@ using SeapowerUI;
 using SeapowerUI.ViewModels;
 using SPEAR.Ai.Doctrine;
 using SPEAR.Core;
+using UnityEngine;
 
 namespace SPEAR.Ai.Patches
 {
@@ -31,6 +33,21 @@ namespace SPEAR.Ai.Patches
 
         private static readonly AccessTools.FieldRef<TacticalDoctrineValueViewModel, string> RefValueVmLabelKey =
             AccessTools.FieldRefAccess<TacticalDoctrineValueViewModel, string>("_labelKey");
+
+        private static readonly AccessTools.FieldRef<TacticalDoctrineCategoryViewModel, string> RefCategoryHeaderKey =
+            AccessTools.FieldRefAccess<TacticalDoctrineCategoryViewModel, string>("_headerKey");
+
+        private sealed class DoctrineViewIconState
+        {
+            public bool Hooked;
+            public float NextScanTime;
+        }
+
+        private static readonly ConditionalWeakTable<TacticalDoctrineContentView, DoctrineViewIconState> ViewIconStates =
+            new ConditionalWeakTable<TacticalDoctrineContentView, DoctrineViewIconState>();
+        private static readonly ConditionalWeakTable<DependencyObject, object> ReplacedIcons =
+            new ConditionalWeakTable<DependencyObject, object>();
+        private static readonly object ReplacedIconMarker = new object();
 
         private static readonly Dictionary<string, string> LocalizedStrings =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -98,6 +115,153 @@ namespace SPEAR.Ai.Patches
             {
                 AiPlugin.Log?.LogError($"[AI] Failed to register Air Defense / AWS DataTemplate: {ex}");
             }
+
+            AttachBrandIconHook(__instance);
+        }
+
+        private static void AttachBrandIconHook(TacticalDoctrineContentView view)
+        {
+            DoctrineViewIconState state = ViewIconStates.GetValue(view, _ => new DoctrineViewIconState());
+            if (state.Hooked)
+                return;
+            state.Hooked = true;
+
+            view.Loaded += (_, _) =>
+            {
+                state.NextScanTime = 0f;
+                TrySwapAwsCategoryIcons(view, state);
+            };
+            view.LayoutUpdated += (_, _) => TrySwapAwsCategoryIcons(view, state);
+        }
+
+        private static void TrySwapAwsCategoryIcons(TacticalDoctrineContentView view, DoctrineViewIconState state)
+        {
+            if (view == null || view.IsDisposed || !view.IsVisible)
+                return;
+
+            float now = Time.unscaledTime;
+            if (now < state.NextScanTime)
+                return;
+            state.NextScanTime = now + 0.15f;
+
+            try
+            {
+                int visited = 0;
+                WalkForAwsCategoryHeaders(view, ref visited);
+            }
+            catch (Exception ex)
+            {
+                AiPlugin.Log?.LogWarning($"[AI] Failed to apply SPEAR icon to AWS doctrine category: {ex.Message}");
+            }
+        }
+
+        private static void WalkForAwsCategoryHeaders(DependencyObject node, ref int visited)
+        {
+            if (node == null || visited >= 1200 || ReplacedIcons.TryGetValue(node, out _))
+                return;
+            visited++;
+
+            if (node is FrameworkElement fe &&
+                fe.DataContext is TacticalDoctrineCategoryViewModel cat &&
+                string.Equals(RefCategoryHeaderKey(cat), AwsCategoryHeaderKey, StringComparison.Ordinal))
+            {
+                TryReplaceCategoryIcon(fe, cat.Header);
+            }
+
+            int count = VisualTreeHelper.GetChildrenCount(node);
+            for (int i = 0; i < count; i++)
+                WalkForAwsCategoryHeaders(VisualTreeHelper.GetChild(node, i), ref visited);
+        }
+
+        private static void TryReplaceCategoryIcon(FrameworkElement categoryRoot, string headerText)
+        {
+            // Find the header TextBlock matching "Air Defense / AWS", then replace its sibling icon.
+            TextBlock headerTb = FindMatchingHeaderTextBlock(categoryRoot, headerText, depth: 0);
+            if (headerTb == null || ReplacedIcons.TryGetValue(headerTb, out _))
+                return;
+
+            DependencyObject row = headerTb.Parent;
+            UIElement vanillaIcon = null;
+            int climb = 0;
+            while (row != null && vanillaIcon == null && climb < 3)
+            {
+                vanillaIcon = FindSiblingIcon(row, headerTb);
+                if (vanillaIcon != null || ReferenceEquals(row, categoryRoot))
+                    break;
+                row = VisualTreeHelper.GetParent(row);
+                climb++;
+            }
+            if (row == null || vanillaIcon == null)
+                return;
+
+            if (ReplacedIcons.TryGetValue(vanillaIcon, out _))
+                return;
+
+            Noesis.Path spearIcon = SPEAR.Game.SpearBrandIcon.CreateNoesisMonoIcon(
+                size: 13f,
+                brush: headerTb.Foreground,
+                opacity: 0.92f,
+                tooltip: "SPEAR — Air Defense / AWS");
+            spearIcon.Margin = vanillaIcon is FrameworkElement vfe ? vfe.Margin : new Thickness(0f, 0f, 6f, 0f);
+            spearIcon.VerticalAlignment = VerticalAlignment.Center;
+            ReplacedIcons.Add(spearIcon, ReplacedIconMarker);
+            ReplacedIcons.Add(vanillaIcon, ReplacedIconMarker);
+            ReplacedIcons.Add(headerTb, ReplacedIconMarker);
+
+            if (row is StackPanel sp)
+            {
+                int idx = sp.Children.IndexOf(vanillaIcon);
+                if (idx >= 0)
+                {
+                    vanillaIcon.Visibility = Visibility.Collapsed;
+                    sp.Children.Insert(idx, spearIcon);
+                }
+            }
+            else if (row is Grid g)
+            {
+                Grid.SetRow(spearIcon, Grid.GetRow(vanillaIcon));
+                Grid.SetColumn(spearIcon, Grid.GetColumn(vanillaIcon));
+                Grid.SetRowSpan(spearIcon, Grid.GetRowSpan(vanillaIcon));
+                Grid.SetColumnSpan(spearIcon, Grid.GetColumnSpan(vanillaIcon));
+                vanillaIcon.Visibility = Visibility.Collapsed;
+                g.Children.Add(spearIcon);
+            }
+        }
+
+        private static TextBlock FindMatchingHeaderTextBlock(DependencyObject node, string headerText, int depth)
+        {
+            if (node == null || depth > 8 || string.IsNullOrEmpty(headerText))
+                return null;
+
+            if (node is TextBlock tb && !tb.IsDisposed && string.Equals(tb.Text, headerText, StringComparison.Ordinal))
+                return tb;
+
+            int count = VisualTreeHelper.GetChildrenCount(node);
+            for (int i = 0; i < count; i++)
+            {
+                TextBlock found = FindMatchingHeaderTextBlock(VisualTreeHelper.GetChild(node, i), headerText, depth + 1);
+                if (found != null)
+                    return found;
+            }
+            return null;
+        }
+
+        private static UIElement FindSiblingIcon(DependencyObject row, UIElement headerTb)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(row);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(row, i);
+                if (ReferenceEquals(child, headerTb) || ReplacedIcons.TryGetValue(child, out _))
+                    continue;
+
+                if (child is Noesis.Path || child is Noesis.Image || child is Viewbox)
+                    return (UIElement)child;
+
+                if (child is Border b && b.Child is Noesis.Path || child is Border b2 && b2.Child is Noesis.Image)
+                    return (UIElement)child;
+            }
+            return null;
         }
 
         // 2. Provide clean localized strings for category header and numeric MEZ radius

@@ -53,6 +53,7 @@ namespace SPEAR.Game
             _lastViewModel = null;
             _cachedNoesisView = null;
             _capture.ResetAll();
+            SpearBrandIcon.Cleanup();
         }
 
         internal static bool ShouldHideDebugOverlay()
@@ -143,6 +144,7 @@ namespace SPEAR.Game
 
         internal static bool DrawTitleBarCloseButton(Rect windowRect)
         {
+            SpearBrandIcon.DrawImGuiIcon(new Rect(5f, 3f, 15f, 15f), color: true);
             return GUI.Button(new Rect(windowRect.width - 26f, 2f, 22f, 19f), "X");
         }
 

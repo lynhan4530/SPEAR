@@ -43,8 +43,11 @@ namespace SPEAR.Game
 
             // Row 3 Col 5 in DM.MenuWindow (Col 0..3 vanilla: TF Sensors, Contact Info, Local PTable, TMA).
             // Avoids Row 7 Col 4, which collides with Map Loading on Sea Power stable.
-            string label = _instance._settingsOpen ? "<color=lime>SPEAR</color>" : "SPEAR";
-            if (GUI.Button(new Rect(495f, 120f, 92f, 20f), label))
+            string label = _instance._settingsOpen ? "   <color=lime>SPEAR</color>" : "   SPEAR";
+            var btnRect = new Rect(495f, 120f, 92f, 20f);
+            bool clicked = GUI.Button(btnRect, label);
+            SpearBrandIcon.DrawImGuiIcon(new Rect(btnRect.x + 8f, btnRect.y + 3f, 14f, 14f), color: true);
+            if (clicked)
                 _instance.ToggleSettingsOpen();
         }
 

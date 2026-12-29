@@ -20,6 +20,7 @@ CheckOverlayWindowGuard();
 CheckOverlayWindowGuardAllocations();
 CheckEwDbCompat();
 CheckUnitReferenceFormatting();
+CheckSpearBrandMark();
 CheckRcsBandMath();
 CheckSubmodelTankRcsHelper();
 CheckCompositeKeyTable();
@@ -2091,6 +2092,126 @@ static string? FindRepoFile(params string[] parts)
         dir = dir.Parent;
     }
     return null;
+}
+
+static void CheckSpearBrandMark()
+{
+    // 1. Canonical geometry invariants (bounds inside 0..16, symmetric about x = 8.0)
+    Expect(SpearBrandMark.OuterChevronX.Length == 6 && SpearBrandMark.OuterChevronY.Length == 6,
+        "Outer chevron must have 6 vertices matching spear_monogram_512.svg.");
+    Expect(SpearBrandMark.InnerDartX.Length == 4 && SpearBrandMark.InnerDartY.Length == 4,
+        "Inner dart must have 4 vertices matching spear_monogram_512.svg.");
+    for (int i = 0; i < SpearBrandMark.OuterChevronX.Length; i++)
+    {
+        float x = SpearBrandMark.OuterChevronX[i];
+        float y = SpearBrandMark.OuterChevronY[i];
+        Expect(x > 0f && x < SpearBrandMark.ViewBoxSize && y > 0f && y < SpearBrandMark.ViewBoxSize,
+            $"Outer chevron vertex ({x},{y}) out of viewbox bounds.");
+    }
+    Expect(Math.Abs((SpearBrandMark.OuterChevronX[1] + SpearBrandMark.OuterChevronX[5]) * 0.5f - 8.0f) < 0.01f,
+        "Outer chevron base must be symmetric about x=8.");
+    Expect(Math.Abs((SpearBrandMark.InnerDartX[1] + SpearBrandMark.InnerDartX[3]) * 0.5f - 8.0f) < 0.01f,
+        "Inner dart wings must be symmetric about x=8.");
+    Expect(SpearBrandMark.ToHexColor(SpearBrandMark.BrandRedR, SpearBrandMark.BrandRedG, SpearBrandMark.BrandRedB) == "#BA2619",
+        "Brand red must match #BA2619 from workshop/branding/spear_monogram_512.svg.");
+    Expect(!string.IsNullOrWhiteSpace(SpearBrandMark.CombinedMonoPathData) &&
+           SpearBrandMark.CombinedMonoPathData.Contains(SpearBrandMark.OuterChevronPathData) &&
+           SpearBrandMark.CombinedMonoPathData.Contains(SpearBrandMark.InnerDartPathData),
+        "Combined mono path data must contain both chevron and dart subpaths.");
+
+    // 2. Supersampled RGBA32 rasterizer verification across sizes 16, 32, 64
+    int[] sizes = { 16, 32, 64 };
+    foreach (int sz in sizes)
+    {
+        byte[] color = SpearBrandMark.RasterizeRgba32(sz, colorVariant: true);
+        byte[] mono = SpearBrandMark.RasterizeRgba32(sz, colorVariant: false);
+        Expect(color.Length == sz * sz * 4 && mono.Length == sz * sz * 4,
+            $"Rasterized buffer length mismatch for size {sz}.");
+
+        // All 4 corners must be transparent
+        int[] cornerOffsets = { 0, (sz - 1) * 4, (sz - 1) * sz * 4, (sz * sz - 1) * 4 };
+        foreach (int o in cornerOffsets)
+        {
+            Expect(color[o + 3] == 0 && mono[o + 3] == 0, $"Corner pixel must be transparent at size {sz}.");
+        }
+
+        bool sawRed = false;
+        bool sawWhite = false;
+        int opaqueCount = 0;
+        for (int i = 0; i < sz * sz; i++)
+        {
+            int idx = i * 4;
+            byte a = color[idx + 3];
+            Expect(a == mono[idx + 3], $"Color and mono alpha masks must match at size {sz} pixel {i}.");
+            if (a > 0)
+            {
+                opaqueCount++;
+                Expect(mono[idx] == 255 && mono[idx + 1] == 255 && mono[idx + 2] == 255,
+                    $"Mono pixels must be pure white RGB for clean GUI.color tinting at size {sz}.");
+            }
+            if (a == 255 && color[idx] == SpearBrandMark.BrandRedR &&
+                color[idx + 1] == SpearBrandMark.BrandRedG && color[idx + 2] == SpearBrandMark.BrandRedB)
+                sawRed = true;
+            int minWhiteAlpha = sz >= 32 ? 255 : 128;
+            if (a >= minWhiteAlpha && color[idx] == 255 && color[idx + 1] == 255 && color[idx + 2] == 255)
+                sawWhite = true;
+        }
+        Expect(opaqueCount > sz * sz / 8 && sawRed && sawWhite,
+            $"Size {sz} color raster must show both #BA2619 chevron and white dart (opaque={opaqueCount}, red={sawRed}, white={sawWhite}).");
+    }
+
+    // 3. Sensor Info block splitting
+    string vanillaInfo = "Range: 120 nm\nFrequency: S-Band";
+    Expect(!SpearBrandMark.TrySplitSensorInfoBlock(null, out _, out _), "Null SensorInfo must not split.");
+    Expect(!SpearBrandMark.TrySplitSensorInfoBlock(vanillaInfo, out _, out _), "Vanilla SensorInfo must not split.");
+    string annotatedInfo = vanillaInfo + "\n" + SpearBrandMark.SensorInfoDivider + "\nClass: AESA · PD\nECCM: High";
+    Expect(SpearBrandMark.TrySplitSensorInfoBlock(annotatedInfo, out string vInfo, out string sInfo),
+        "Annotated SensorInfo must split cleanly.");
+    Expect(vInfo == vanillaInfo && sInfo == "Class: AESA · PD\nECCM: High",
+        $"Unexpected SensorInfo split: v='{vInfo}' s='{sInfo}'");
+
+    // 4. Unit Reference XML section-block splitting
+    string weaponBase = "Active radar air-to-air missile.";
+    var wLines = new System.Collections.Generic.List<UnitReferenceFact>
+    {
+        new UnitReferenceFact("Seeker", "AESA Digital · X-Band"),
+        new UnitReferenceFact("Gimbal", "±60°")
+    };
+    string weaponAnnotated = UnitReferenceFormat.FormatSectionBlock(weaponBase, UnitReferenceFormat.HeaderArh, wLines);
+    Expect(SpearBrandMark.TrySplitSectionBlock(weaponAnnotated, out string vWep, out string hWep, out string sWep),
+        "Annotated weapon description must split cleanly.");
+    Expect(vWep == weaponBase && hWep == UnitReferenceFormat.HeaderArh &&
+           SpearBrandMark.StripSectionDashes(hWep) == "Active Radar Homing" &&
+           sWep.StartsWith("Seeker: AESA Digital"),
+        $"Unexpected weapon split: v='{vWep}' h='{hWep}' s='{sWep}'");
+
+    string sensorOnly = UnitReferenceFormat.FormatSectionBlock(string.Empty, UnitReferenceFormat.HeaderEcm, wLines);
+    Expect(SpearBrandMark.TrySplitSectionBlock(sensorOnly, out string vSens, out string hSens, out string sSens) &&
+           vSens.Length == 0 && hSens == UnitReferenceFormat.HeaderEcm && sSens.Contains("Gimbal"),
+        "Header-only section block must split with empty vanilla prefix.");
+    Expect(!SpearBrandMark.TrySplitSectionBlock("Plain vanilla description.", out _, out _, out _),
+        "Vanilla description must not split.");
+    Expect(SpearBrandMark.ContainsKnownSectionHeader(weaponAnnotated) &&
+           SpearBrandMark.ContainsKnownSectionHeader(annotatedInfo) &&
+           !SpearBrandMark.ContainsKnownSectionHeader(vanillaInfo),
+        "ContainsKnownSectionHeader mismatch.");
+
+    // 5. Horizontal symmetry check on 32x32 raster alpha mask
+    byte[] sym = SpearBrandMark.RasterizeRgba32(32, colorVariant: false);
+    int asymPixels = 0;
+    for (int row = 0; row < 32; row++)
+    {
+        for (int col = 0; col < 16; col++)
+        {
+            int left = (row * 32 + col) * 4 + 3;
+            int right = (row * 32 + (31 - col)) * 4 + 3;
+            if (Math.Abs(sym[left] - sym[right]) > 2)
+                asymPixels++;
+        }
+    }
+    Expect(asymPixels == 0, $"32x32 raster alpha mask must be horizontally symmetric (asym={asymPixels}).");
+
+    Console.WriteLine("PASS: SpearBrandMark geometry, #BA2619 color, 16/32/64 supersampled rasters, symmetry & block splitting");
 }
 
 static void Expect(bool condition, string message)

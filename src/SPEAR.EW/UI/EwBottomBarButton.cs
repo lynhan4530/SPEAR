@@ -28,6 +28,7 @@ namespace DynamicEwMod.UI
         private static Grid _boundGrid;
         private static IntPtr _boundGridPtr;
         private static Button _button;
+        private static StackPanel _contentStack;
         private static TextBlock _label;
         private static bool _subscribed;
         private static bool _visualInitialized;
@@ -42,6 +43,7 @@ namespace DynamicEwMod.UI
             _boundGrid = null;
             _boundGridPtr = IntPtr.Zero;
             _button = null;
+            _contentStack = null;
             _label = null;
             _visualInitialized = false;
             _lastVisualEmiSummary = null;
@@ -116,11 +118,23 @@ namespace DynamicEwMod.UI
                         _boundGrid = grid;
                         _boundGridPtr = gridPtr;
                         _button = existingBtn;
-                        _label = existingBtn.Content as TextBlock;
-                        if (_label == null)
+                        if (existingBtn.Content is StackPanel sp)
                         {
-                            _label = CreateLabel();
-                            existingBtn.Content = _label;
+                            _contentStack = sp;
+                            _label = null;
+                            for (int c = 0; c < sp.Children.Count; c++)
+                            {
+                                if (sp.Children[c] is TextBlock tb)
+                                {
+                                    _label = tb;
+                                    break;
+                                }
+                            }
+                        }
+                        if (_contentStack == null || _label == null)
+                        {
+                            _contentStack = CreateContent(out _label);
+                            existingBtn.Content = _contentStack;
                         }
                         _visualInitialized = false;
                         _lastVisibility = existingBtn.Visibility;
@@ -143,18 +157,18 @@ namespace DynamicEwMod.UI
 
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                _label = CreateLabel();
+                _contentStack = CreateContent(out _label);
 
                 _button = new Button
                 {
                     Name = ButtonName,
-                    Width = 34f,
+                    Width = 48f,
                     Height = 28f,
                     Margin = new Thickness(4f, 0f, 0f, 0f),
-                    Padding = new Thickness(0f),
+                    Padding = new Thickness(4f, 0f, 4f, 0f),
                     BorderThickness = new Thickness(1f),
                     Focusable = false,
-                    Content = _label,
+                    Content = _contentStack,
                     ToolTip = "EW Map Overlay (Alt+E)\nShows radar coverage, Burn-Through wedges, enemy ESM exposure rings, and active jammer beams."
                 };
                 _button.Click += OnButtonClick;
@@ -179,16 +193,30 @@ namespace DynamicEwMod.UI
             }
         }
 
-        private static TextBlock CreateLabel()
+        private static StackPanel CreateContent(out TextBlock label)
         {
-            return new TextBlock
+            var stack = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            };
+
+            FrameworkElement brand = SPEAR.Game.SpearBrandIcon.CreateNoesisColorIcon(11f);
+            brand.Margin = new Thickness(0f, 0f, 3f, 0f);
+            stack.Children.Add(brand);
+
+            label = new TextBlock
             {
                 Text = "EW",
-                FontSize = 11.5f,
+                FontSize = 11f,
                 FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            stack.Children.Add(label);
+            return stack;
         }
 
         private static void EnsureSubscribed()
@@ -243,7 +271,7 @@ namespace DynamicEwMod.UI
 
             if (emiWarn)
             {
-                _button.Width = 42f;
+                _button.Width = 56f;
                 _label.Text = "EW !";
                 _button.Background = BrushEmiWarnBg;
                 _button.BorderBrush = BrushEmiWarnBorder;
@@ -254,7 +282,7 @@ namespace DynamicEwMod.UI
                 return;
             }
 
-            _button.Width = 34f;
+            _button.Width = 48f;
             _label.Text = "EW";
             _button.Background = on ? BrushOnBg : BrushOffBg;
             _button.BorderBrush = on ? BrushOnBorder : BrushOffBorder;

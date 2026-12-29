@@ -73,7 +73,7 @@ namespace DynamicEwMod.UI
 
         private void DrawBottomBarStrip(ObjectBase selected, double now)
         {
-            const float stripW = 564f;
+            const float stripW = 588f;
             const float stripH = 28f;
             float stripX = (Screen.width - stripW) * 0.5f;
             float stripY = Screen.height - 32f;
@@ -83,7 +83,8 @@ namespace DynamicEwMod.UI
             GUI.DrawTexture(stripRect, EwGuiStyles.TexPanelBg);
             EwGuiStyles.DrawBorder(stripRect);
 
-            float x = stripX + 4f;
+            SPEAR.Game.SpearBrandIcon.DrawImGuiIcon(new Rect(stripX + 6f, stripY + 7f, 14f, 14f), color: true);
+            float x = stripX + 26f;
             float y = stripY + 3f;
             float h = 22f;
 
@@ -167,8 +168,8 @@ namespace DynamicEwMod.UI
         private void DrawSlimFlyout(ObjectBase selected, double now)
         {
             const float flyW = 286f;
-            float stripX = (Screen.width - 564f) * 0.5f;
-            float flyX = stripX + 122f; // Directly above the selected-unit cell
+            float stripX = (Screen.width - 588f) * 0.5f;
+            float flyX = stripX + 144f; // Directly above the selected-unit cell
 
             int radarRows = 0;
             bool hasJammer = false;
@@ -196,8 +197,9 @@ namespace DynamicEwMod.UI
             Rect hdrRect = new Rect(flyX + 1f, flyY + 1f, flyW - 2f, 24f);
             GUI.DrawTexture(hdrRect, EwGuiStyles.TexHeaderBg);
 
-            string hdrTitle = selected != null ? Truncate(selected.DisplayNameShort ?? "UNIT", 18) : "NO PLAYER UNIT";
-            GUI.Label(new Rect(flyX + 8f, flyY + 2f, 170f, 22f), hdrTitle, EwGuiStyles.LabelHeader);
+            SPEAR.Game.SpearBrandIcon.DrawImGuiIcon(new Rect(flyX + 6f, flyY + 5f, 14f, 14f), color: true);
+            string hdrTitle = selected != null ? Truncate(selected.DisplayNameShort ?? "UNIT", 16) : "NO PLAYER UNIT";
+            GUI.Label(new Rect(flyX + 24f, flyY + 2f, 154f, 22f), hdrTitle, EwGuiStyles.LabelHeader);
 
             // [< N! >] jammed-unit quick-picker
             int jCount = _jammedUnits.Count;

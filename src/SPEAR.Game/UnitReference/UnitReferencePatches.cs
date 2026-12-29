@@ -94,12 +94,40 @@ namespace SPEAR.Game.UnitReference
             InfoTextSetter?.Invoke(vm, new object[] { text });
         }
 
-        internal static List<MuseumDetailFact> ToMuseumFacts(List<UnitReferenceFact> facts)
+        internal static List<MuseumDetailFact> ToMuseumFacts(
+            List<UnitReferenceFact> facts,
+            List<MuseumDetailFact> baseline = null)
         {
             var result = new List<MuseumDetailFact>(facts.Count);
             for (int i = 0; i < facts.Count; i++)
-                result.Add(new MuseumDetailFact { Label = facts[i].Label, Value = facts[i].Value });
+            {
+                string label = facts[i].Label;
+                string value = facts[i].Value;
+                bool isSpear = baseline != null && !ContainsMatchingVanillaFact(baseline, label, value);
+                result.Add(isSpear
+                    ? new SpearMuseumDetailFact(label, value)
+                    : new MuseumDetailFact { Label = label, Value = value });
+            }
             return result;
+        }
+
+        private static bool ContainsMatchingVanillaFact(
+            List<MuseumDetailFact> baseline,
+            string label,
+            string value)
+        {
+            for (int i = 0; i < baseline.Count; i++)
+            {
+                MuseumDetailFact b = baseline[i];
+                if (b == null)
+                    continue;
+                if (string.Equals(b.Label?.Trim(), label?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(b.Value?.Trim(), value?.Trim(), StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         internal static List<UnitReferenceFact> FromMuseumFacts(List<MuseumDetailFact> facts)
@@ -683,7 +711,7 @@ namespace SPEAR.Game.UnitReference
                 UnitReferenceFormat.UpsertFact(facts, "CIC Link", UnitReferenceFormat.FormatCicRole(decision.Role, decision.ReactionTier));
             }
 
-            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts);
+            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts, __result);
         }
 
         private static VesselPlantClass MapPlant(BaseSystem.PowerplantType plant) => plant switch
@@ -725,7 +753,7 @@ namespace SPEAR.Game.UnitReference
                     : "Look-Down";
                 UnitReferenceFormat.RemoveFactByLabel(facts, lookDownLabel, "Look-Down", "Look-down range");
             }
-            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts);
+            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts, __result);
         }
     }
 
@@ -744,7 +772,7 @@ namespace SPEAR.Game.UnitReference
                 : "Jam Chance";
             UnitReferenceFormat.RemoveFactByLabel(facts, jamChanceLabel, "Jam Chance", "Jam chance");
             UnitReferencePatchHelpers.BuildEcmCard(__instance, facts);
-            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts);
+            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts, __result);
         }
     }
 
@@ -759,7 +787,7 @@ namespace SPEAR.Game.UnitReference
 
             var facts = UnitReferencePatchHelpers.FromMuseumFacts(__result);
             UnitReferencePatchHelpers.BuildEsmCard(__instance, facts);
-            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts);
+            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts, __result);
         }
     }
 
@@ -775,7 +803,7 @@ namespace SPEAR.Game.UnitReference
             var facts = UnitReferencePatchHelpers.FromMuseumFacts(__result);
             if (!UnitReferencePatchHelpers.BuildVisualCard(__instance, facts))
                 return;
-            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts);
+            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts, __result);
         }
     }
 
@@ -797,7 +825,7 @@ namespace SPEAR.Game.UnitReference
                     : "Night Capable";
                 UnitReferenceFormat.RemoveFactByLabel(facts, nightLabel, "Night Capable", "Night-capable");
             }
-            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts);
+            __result = UnitReferencePatchHelpers.ToMuseumFacts(facts, __result);
         }
     }
 
