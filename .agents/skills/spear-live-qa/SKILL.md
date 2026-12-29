@@ -25,6 +25,19 @@ See [AIO_INTEGRATION.md](../../../docs/internal/Shared/AIO_INTEGRATION.md#verify
 - CEC QA helper: [tools/cec_qa.py](../../../tools/cec_qa.py)
 - Matrix runner: `python -B tools/run_qa_matrix.py` ([tools/run_qa_matrix.py](../../../tools/run_qa_matrix.py))
 
+## Probe-Readiness Gate (Every Pillar & Feature)
+
+Before claiming any test suite or manual QA sheet can be automated, audit every test row against `tools/SPEAR.QA/` and `SeaPowerTestBridge` DTOs:
+
+1. **Classify each row honestly** as `Full (Live)`, `Full (Offline)`, `Partial`, or `Gap` — list exact missing state, cross-pillar readouts, or actions before running automation.
+2. **Extend `tools/SPEAR.QA/` first (zero `SeaPowerAgyMCP` edits needed):** `invoke_mod_probe` forwards directly to `SPEAR.QA.dll` (`SpearQaProbeEntry.cs`). Keep pillar- and feature-specific readouts, collection counts, and QA-only test toggles inside `tools/SPEAR.QA/<Pillar>Probe.cs`, and rebuild to `dist\qa-probe\SPEAR.QA.dll` (never `dist\SPEAR\`).
+3. **Standard probe checklist for any new feature/pillar:**
+   - **Decision & gating state:** active mode/state, classification, computed thresholds/floors, and reason flags.
+   - **Coupled cross-pillar side effects:** downstream values read by sibling pillars (e.g., throttle/thermal, RCS, datalink, soft-kill counts/cooldowns) so assertions verify real physics coupling, not just top-level state.
+   - **Lifecycle / leak counts:** expose internal runtime dictionary/cache sizes so `OnDestroy` and scene-reload cleanup can be asserted directly.
+   - **QA-only control hooks:** when a game property is read-only or lacks a bridge command, toggle its backing field via reflection inside `SPEAR.QA` (never add test backdoors to `SPEAR.Game.dll`), verifying exact field names and indexing (e.g., 0- vs 1-indexed telegraph) against `.game-ref/stable/Seapower-Scripts/` first.
+4. **Separate-repo stop-and-inform rule:** **Do not modify `G:\Project\SeaPowerAgyMCP` silently during a SPEAR task.** If a required fix or generic engine command genuinely lives in `SeaPowerAgyMCP`, stop and inform the user with the exact file/line and workaround (e.g., `UnitControlHandlers.cs:236-237` currently overwrites `SpeedRequest.Telegraph` with a 1-indexed argument — prefer `speedKnots`/`speedMach` or verify `SpeedRequest.Step` directly via a `SPEAR.QA` probe until fixed there).
+
 ## Guardrails
 
 - Keep QA tools and backups out of `dist/`.

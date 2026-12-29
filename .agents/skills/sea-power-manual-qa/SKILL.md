@@ -22,6 +22,7 @@ For any non-trivial feature or physics/classifier change, make the test table co
 - **Core behavior rows** covering every mechanic, mode transition, and degradation path.
 - **Regression & edge-case rows** covering `NaN`/bounds/hitch-`dt`, scene reload/destroy cleanup, hot-loop throttling/0 B GC, UI badge coexistence/handoff, and external profile overrides/clamping.
 - **Full Vanilla + Workshop coverage matrix** covering all relevant unit, weapon, sensor, or platform families (including explicit exclusion rows for out-of-scope categories), backed by an automated offline sweep across the relevant `data/*_tables/*.csv`.
+- **Automated probe readiness:** For non-trivial features, check whether `tools/SPEAR.QA/` and `seapower-qa` expose enough telemetry and controls to verify each row live; add missing pillar-specific readouts in `tools/SPEAR.QA/` (never silently editing `SeaPowerAgyMCP`) per [spear-live-qa](../spear-live-qa/SKILL.md#probe-readiness-gate-every-pillar--feature).
 
 ## Era & Equipment Tier Coverage
 
