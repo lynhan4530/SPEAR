@@ -1,5 +1,24 @@
 # SPEAR changelog
 
+## 0.38.0.0 — SPEAR.AI Wave 2A: Deconfliction, Residual Salvos, TEWA & Vanilla Fixes (`PR #99`, Part of `#93`)
+
+- **Pure-C# engagement math & offline tests** (`src/SPEAR.Core/AiEngagementMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):
+  - Added zero-GC helpers for taskforce ownership filtering, saturation threshold evaluation (without `0.01f` seed), air/AShM residual salvo sizing (`ComputeDefaultAshmResidualSalvo` with per-missile saturation scaling and `maxPerShipSalvo = 4`), `CanUnitDeconflict`, TEWA kinematic Pk/Keep-Out scoring, gun mount overwrite protection, telegraph clamping (`0..5`), and localized alert propagation rules (`0 B` GC across 50k TEWA iterations).
+- **Multi-ship deconfliction, residual salvos & `HandleEngageTasks` fix** (`src/SPEAR.AI/Patches/DeconflictionAndSalvoPatch.cs`, `HonestThreatGatingPatch.cs`, `AiRuntimeState.cs`):
+  - Fixed `AI.CheckIfAlreadyHandled()` double-counting when `!CanDeconflictTargets`, enforced taskforce ownership on `_incomingWeapons`, removed the `0.01f` seed and strict-`>` edge bugs, and fixed `ReactionTime.CanDeconflictTargets()` formation-mate Tier-4 leakage (now checks own CIC-resolved datalink tier and `SPEAR.EW` C2 isolation).
+  - Enabled default residual salvo subtraction for both Player and AI air/missile and primary-`ASuW` surface AShM salvos while strictly honoring explicit WRA `Count` / `HitProbability` overrides; restricted default AShM saturation salvos to primary `Ammunition.Target.ASuW` (fixing secondary-mode SAM over-queues) and fixed `_salvoFireAmount` / `_linkedFire` accounting.
+  - Added `ApplyWeaponBaseLeaveGuard` redirecting `IL_109d: leave IL_2192` → `IL_2182` and guarding `IL_10b0` (`value.Count == 0`) on Sea Power `[stable]` `0.9.3-261216b`, eliminating the `HandleEngageTasks` `ArgumentOutOfRangeException` fallthrough and `Engages ...` event spam.
+- **TEWA layered SAM selection & aspect-aware burn-through** (`src/SPEAR.AI/Patches/TewaWeaponSelectionPatch.cs`):
+  - Updated `AI.SelectLauncherAmmoForAutoEngage` to evaluate usable AAW SAM candidates against `currentDist`, Keep-Out margin along the missile axis, kinematic Pk adequacy, and shortest-range adequate SAM preference (escalating to faster area SAMs when a sea-skimmer falls below `MinAttackAltitude` / `0.35` Pk).
+  - Fixed hardcoded `ignoreAspect: true` in `RadarCalculator.createRadarEcho` under active ECM jamming (`ignoreAspect: false`).
+- **Vanilla doctrine, target-list, gun & localized alert fixes** (`src/SPEAR.AI/Patches/VanillaFixesAndAlertPatch.cs`):
+  - Fixed `AI.GetPossibleTargetsList` `AntiStructures` duplicate `Port` → `Bridge` (`LandUnitSubType.Bridge`).
+  - Added `TacticalDoctrineViewModel.Dispose()` event / `RulePanel` cleanup, exposed all 8 missing `*Telegraph` settings with `0..5` clamping, and added bounds-checked multi-turret gun overwrite protection preserving manual / strictly higher-priority turret orders and `SPEAR.Guns` spotting solutions.
+  - Fixed one-shot alert latch and added unit-aware localized alert propagation across `Taskforce.RaiseAlert`, `UnitFormation.RaiseAlert`, and `AI.CheckForRaiseAlert` (preserving `WeaponStatus.Hold`, silent unarmed auxiliaries/subs, `SPEAR.EW` anti-ARM/C2 isolation, and distant out-of-reach formations).
+- **Verification** (`tests/manual/SPEAR-AI-02A-DeconflictionAndTewa.{ini,md}`):
+  - Offline suite passes (`SPEAR.Core.Tests` `0 B` GC, `SPEAR.Radar.Tests` 390/390, `SPEAR.Seeker.Tests`, `SPEAR.EW.Tests`, `SPEAR.CEC.Tests` 32/32, domain naming hygiene clean).
+  - Live automated QA verified `12/16 PASS`, `1 Partial Live` (4× Doctrine open/close cycles across Global/Formation/Unit clean; 10× soak optional), `3 Offline-Verified` (`AI2A-04`, `AI2A-09`, `AI2A-12`); `0` exceptions across `1,541` lines of `Player.log` (`59–82 FPS`).
+
 ## 0.37.1.0 — Draggable EW Rail with Magnetic Edge Snap & Persistence (`PR #98`)
 
 - **Default upper-right placement & popup clearance** (`src/SPEAR.EW/UI/EwDrawerState.cs`, `src/SPEAR.EW/UI/EwDrawerShell.cs`):
