@@ -93,6 +93,7 @@ namespace DynamicRcsMod.UI
 
         private void Update()
         {
+            RcsExternalProfileLoader.Update();
             // Only the active built-in RCS creates this host. Poll once per press,
             // independently of the order in which IMGUI windows consume events.
             if (DynamicRcsConfig.EnableF10Overlay?.Value != false && Input.GetKeyDown(KeyCode.F9)
@@ -474,6 +475,19 @@ namespace DynamicRcsMod.UI
 
             bool changed = false;
             changed |= DrawToggle(DynamicRcsConfig.EnableMod, "Enable RCS (restart to remove hooks)");
+            bool profilesChanged = DrawToggle(DynamicRcsConfig.EnableExternalProfiles, "Load external RCS profiles");
+            profilesChanged |= DrawToggle(DynamicRcsConfig.AllowExternalOverrides, "Allow overrides of bundled rules");
+            changed |= profilesChanged;
+            if (GUILayout.Button("Reload RCS profiles") || profilesChanged)
+                RcsExternalProfileLoader.Reload();
+
+            GUILayout.Label(RcsExternalProfileLoader.Status);
+            var warnings = RcsTables.External.Warnings;
+            for (int i = 0; i < warnings.Count && i < 5; i++)
+                GUILayout.Label(warnings[i]);
+            if (warnings.Count > 5)
+                GUILayout.Label("See the BepInEx log for all profile warnings.");
+
             bool baselineChanged = DrawToggle(DynamicRcsConfig.EnableCuratedCleanBaselines, "Curated Clean Airframe Baselines");
             if (baselineChanged)
             {

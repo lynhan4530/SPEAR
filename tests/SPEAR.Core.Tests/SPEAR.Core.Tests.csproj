@@ -6,5 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SPEAR.Core/SPEAR.Core.csproj" />
+    <Compile Include="../../src/SPEAR.RCS/Core/RcsTables.cs" Link="RcsTables.cs" />
+    <Compile Include="../../src/SPEAR.RCS/Core/RcsExternalProfiles.cs" Link="RcsExternalProfiles.cs" />
+    <None Include="../../workshop/rcs_profiles.template.ini" Link="rcs_profiles.template.ini" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -32,6 +32,7 @@ namespace DynamicRcsMod.Core
         public float CleanBroadsideRcs;
         public bool IsStealthAirframe;
         public StealthShapeClass StealthShape;
+        public float[] BandMultipliers;
         public float TailAspectMultiplier;
         public float EmptyPylonPairRcs;
         public bool UsedCuratedBaseline;

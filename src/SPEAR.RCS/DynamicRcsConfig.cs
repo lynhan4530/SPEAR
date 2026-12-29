@@ -13,6 +13,8 @@ namespace DynamicRcsMod
     {
         private static ConfigFile _config;
 
+        public static ConfigEntry<bool> EnableExternalProfiles { get; private set; }
+        public static ConfigEntry<bool> AllowExternalOverrides { get; private set; }
         public static ConfigEntry<bool> EnableMod { get; private set; }
         public static ConfigEntry<bool> EnableExternalStoresRcs { get; private set; }
         public static ConfigEntry<bool> EnablePylonFloorRcs { get; private set; }
@@ -45,6 +47,11 @@ namespace DynamicRcsMod
             EnableMod = _config.Bind("RCS", "Enabled", true);
 
             var settings = new SPEAR.Game.PillarSettings(_config, "RCS", DynamicRcsPlugin.StandaloneId);
+
+            EnableExternalProfiles = settings.Bind("External", "EnableExternalProfiles", true,
+                "Read rcs_profiles.ini and rcs/*.ini from enabled mods.");
+            AllowExternalOverrides = settings.Bind("External", "AllowExternalOverrides", true,
+                "Allow mod profiles to replace matching bundled RCS rules. Disable for additions only.");
 
             EnableCuratedCleanBaselines = settings.Bind(
                 "Airframe",

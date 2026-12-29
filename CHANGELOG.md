@@ -1,5 +1,10 @@
 # SPEAR changelog
 
+## 0.38.0.0 — External Workshop RCS profiles (#49)
+
+- Mod authors can add aircraft, store, missile and vessel profiles in `rcs_profiles.ini` or `rcs/*.ini`. The [modder guide](workshop/MODDER_COMPATIBILITY.md) and [template](workshop/rcs_profiles.template.ini) ship with the package.
+- RCS Diagnostics shows file counts and warnings, reloads profiles, and lets players disable external profiles or protect bundled entries. Aircraft can override individual band factors while preserving existing upstream scaling.
+
 ## 0.37.1.0 — Draggable EW Rail with Magnetic Edge Snap & Persistence (`PR #98`)
 
 - **Default upper-right placement & popup clearance** (`src/SPEAR.EW/UI/EwDrawerState.cs`, `src/SPEAR.EW/UI/EwDrawerShell.cs`):

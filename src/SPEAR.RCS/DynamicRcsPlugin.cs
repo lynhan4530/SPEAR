@@ -32,7 +32,7 @@ namespace DynamicRcsMod
             DynamicRcsConfig.Initialize(config);
 
             string assemblyDir = Path.GetDirectoryName(typeof(DynamicRcsPlugin).Assembly.Location);
-            RcsTables.Initialize(assemblyDir);
+            RcsTables.Initialize(assemblyDir, message => logger.LogInfo(message), message => logger.LogWarning(message));
             _harmony = PillarHooks.Install("RCS", OwnerId, typeof(DynamicRcsPlugin), logger, PatchErrors);
             if (_harmony == null)
                 return;
@@ -46,6 +46,7 @@ namespace DynamicRcsMod
                 Log.LogWarning($"[RCS] ExtendedGuidance bridge initialization failed: {ex.Message}");
             }
 
+            RcsExternalProfileLoader.Reload(newMission: true);
             DynamicRcsOverlay.EnsureHostExists();
             PillarHooks.ReportActive("RCS", _harmony, logger);
         }
@@ -58,6 +59,7 @@ namespace DynamicRcsMod
             EgBridge.Detach();
             _harmony.UnpatchSelf();
             _harmony = null;
+            RcsExternalProfileLoader.Reset();
             if (DynamicRcsOverlay.Instance != null)
                 UnityEngine.Object.Destroy(DynamicRcsOverlay.Instance.gameObject);
         }
