@@ -235,19 +235,45 @@ namespace SPEAR.Ai
             }
 
             // Coordinated native-cooldown CM triggers (CountermeasureGatingPatch enforces budget, Hold & SoftKillReadyAfter).
+            // Only latch per-missile ID after a round actually dispenses, so out-of-range / pre-reaction calls don't burn the trigger.
             if (decision.TriggerCountermeasure && Globals._testIsUnitDefenseActive)
             {
                 if (decision.Mode == EvasionTacticMode.NotchBeam && state.NotchCmFiredForMissileId != missile.UniqueID)
                 {
-                    state.NotchCmFiredForMissileId = missile.UniqueID;
-                    aircraft.LaunchChaffAgainst(missile);
+                    if (TryDispenseCountermeasure(aircraft, missile))
+                        state.NotchCmFiredForMissileId = missile.UniqueID;
                 }
                 else if (decision.Mode == EvasionTacticMode.IrEndgameTurn && state.EndgameCmFiredForMissileId != missile.UniqueID)
                 {
-                    state.EndgameCmFiredForMissileId = missile.UniqueID;
-                    aircraft.LaunchChaffAgainst(missile);
+                    if (TryDispenseCountermeasure(aircraft, missile))
+                        state.EndgameCmFiredForMissileId = missile.UniqueID;
                 }
             }
+        }
+
+        private static bool TryDispenseCountermeasure(Aircraft aircraft, Missile missile)
+        {
+            int before = CountTotalDecoyRounds(aircraft);
+            aircraft.LaunchChaffAgainst(missile);
+            int after = CountTotalDecoyRounds(aircraft);
+            return after < before;
+        }
+
+        private static int CountTotalDecoyRounds(Aircraft aircraft)
+        {
+            var list = aircraft?._obp?._chaffWeapons;
+            if (list == null)
+                return 0;
+
+            int total = 0;
+            for (int i = 0; i < list.Count; i++)
+            {
+                WeaponSystemChaff ws = list[i];
+                if (ws == null)
+                    continue;
+                total += ws.RoundsLeft(DecoyBand.Chaff) + ws.RoundsLeft(DecoyBand.Flare);
+            }
+            return total;
         }
 
         private static ObservedThreatKind ResolveObservedThreat(

@@ -109,6 +109,13 @@ namespace SPEAR.Ai.Patches
         // 3. Speed-lock (AllowCombatSpeedControl) + full SpeedRequest snapshots
         //    on AdvancedMissileEvasion
         // -----------------------------------------------------------------
+        [HarmonyPatch(typeof(AdvancedMissileEvasion), "DetermineStrategy")]
+        [HarmonyTranspiler]
+        private static IEnumerable<CodeInstruction> AdvancedEvasionDetermineStrategyTranspiler(IEnumerable<CodeInstruction> instructions)
+        {
+            return ReplaceSetSpeedCommandMach(instructions);
+        }
+
         [HarmonyPatch(typeof(AdvancedMissileEvasion), nameof(AdvancedMissileEvasion.onEnter))]
         [HarmonyTranspiler]
         private static IEnumerable<CodeInstruction> AdvancedEvasionOnEnterTranspiler(IEnumerable<CodeInstruction> instructions)
@@ -126,6 +133,7 @@ namespace SPEAR.Ai.Patches
         private static IEnumerable<CodeInstruction> ReplaceSetSpeedCommandMach(IEnumerable<CodeInstruction> instructions)
         {
             var codes = new List<CodeInstruction>(instructions);
+            int patched = 0;
             for (int i = 0; i < codes.Count; i++)
             {
                 if ((codes[i].opcode == OpCodes.Call || codes[i].opcode == OpCodes.Callvirt) &&
@@ -137,8 +145,11 @@ namespace SPEAR.Ai.Patches
                 {
                     codes[i].opcode = OpCodes.Call;
                     codes[i].operand = HelperGuardSetSpeedMach;
+                    patched++;
                 }
             }
+            if (patched > 0)
+                AiPlugin.Log?.LogInfo($"[AI] Guarded {patched} AdvancedMissileEvasion ConstantMach call(s).");
             return codes;
         }
 
