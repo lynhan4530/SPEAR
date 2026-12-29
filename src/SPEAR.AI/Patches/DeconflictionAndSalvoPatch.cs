@@ -478,10 +478,11 @@ namespace SPEAR.Ai.Patches
                     return true;
 
                 // Honor SLS/SSL/SSS wave cadence while committed shots are in flight below the WRA saturation ceiling.
+                // SLS waits after 1 round; SSL waits after 2 rounds; SSS never waits.
                 if (committedRounds > 0 && host is Vessel && targetObject.isAirTarget())
                 {
                     SalvoFiringPolicy wraPolicy = HonestThreatGatingPatch.ResolveSalvoPolicy(host, targetObject);
-                    if (wraPolicy != SalvoFiringPolicy.Sss &&
+                    if (AiAwsMath.HasCompletedSalvoWave(wraPolicy, committedRounds) &&
                         HonestThreatGatingPatch.CanWaitForAawSalvoResolution(
                             host, targetObject, wraPolicy, ai.MaxRangeForObject(targetObject)))
                     {
@@ -495,8 +496,11 @@ namespace SPEAR.Ai.Patches
             if (!missileHandled && host is Vessel && targetObject.isAirTarget())
             {
                 SalvoFiringPolicy policy = HonestThreatGatingPatch.ResolveSalvoPolicy(host, targetObject);
-                missileHandled = HonestThreatGatingPatch.CanWaitForAawSalvoResolution(
-                    host, targetObject, policy, ai.MaxRangeForObject(targetObject));
+                if (AiAwsMath.HasCompletedSalvoWave(policy, committedRounds))
+                {
+                    missileHandled = HonestThreatGatingPatch.CanWaitForAawSalvoResolution(
+                        host, targetObject, policy, ai.MaxRangeForObject(targetObject));
+                }
             }
 
             if (missileHandled)

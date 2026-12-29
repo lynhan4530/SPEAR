@@ -40,6 +40,12 @@ namespace SPEAR.QA
                 case "get_guns_report":
                     result = GunsProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
                     break;
+                case "get_ai_report":
+                    result = AiProbe.RunReport(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
+                case "authorize_semi_auto":
+                    result = AiProbe.RunAuthorizeSemiAuto(JsonConvert.DeserializeObject<AuthorizeSemiAutoPayload>(json, ProbeHelpers.JsonSettings) ?? new AuthorizeSemiAutoPayload());
+                    break;
                 default:
                     return false;
             }

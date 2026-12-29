@@ -443,10 +443,22 @@ namespace SPEAR.Ai
             bool isManual = !string.IsNullOrEmpty(setting) &&
                             !string.Equals(setting, AiAwsMath.CoordinatorAutoValue, StringComparison.OrdinalIgnoreCase);
 
-            // Check if current active AAWC is still valid.
+            // Check if current active AAWC is still valid AND still a participating member of this group
+            // (so opting out via Unit-tab "Off" cleanly triggers the 6 s C2 handover window).
             if (plan.ActiveAawc != null && plan.ActiveAawcId != 0)
             {
-                bool stillValid = IsVesselEligible(plan.ActiveAawc) &&
+                bool stillInMembers = false;
+                for (int i = 0; i < plan.Members.Count; i++)
+                {
+                    if (ReferenceEquals(plan.Members[i], plan.ActiveAawc))
+                    {
+                        stillInMembers = true;
+                        break;
+                    }
+                }
+
+                bool stillValid = stillInMembers &&
+                                  IsVesselEligible(plan.ActiveAawc) &&
                                   (!isManual || string.Equals(plan.ActiveAawc.DisplayNameFull, setting, StringComparison.Ordinal));
                 if (stillValid)
                 {

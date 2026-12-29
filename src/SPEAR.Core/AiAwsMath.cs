@@ -355,6 +355,19 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// Returns true when enough rounds are already in flight to complete one wave before holding
+        /// for kill assessment: SLS waits after 1 round, SSL waits after 2 rounds, SSS never waits.
+        /// </summary>
+        public static bool HasCompletedSalvoWave(SalvoFiringPolicy policy, int committedRounds)
+        {
+            if (policy == SalvoFiringPolicy.Sss || committedRounds <= 0)
+                return false;
+
+            int requiredWaveRounds = policy == SalvoFiringPolicy.Ssl ? 2 : 1;
+            return committedRounds >= requiredWaveRounds;
+        }
+
+        /// <summary>
         /// Computes the per-wave shot cap under the active firing policy.
         /// WRA Count / HitProbability (or MissilesToSaturateValue) continues to govern the total ceiling.
         /// </summary>

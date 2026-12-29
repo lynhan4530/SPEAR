@@ -1986,6 +1986,11 @@ static void CheckAiAwsMath()
     Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Sss, 4, 4) == 4, "SSS fires full residual.");
     Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Sss, 4, 2) == 2, "SSS respects channel cap.");
     Expect(AiAwsMath.ComputeWaveShotCap(SalvoFiringPolicy.Sls, 0, 2) == 0, "Zero residual fires 0.");
+    Expect(AiAwsMath.HasCompletedSalvoWave(SalvoFiringPolicy.Sls, 1), "SLS waits after 1 committed round.");
+    Expect(!AiAwsMath.HasCompletedSalvoWave(SalvoFiringPolicy.Sls, 0), "SLS does not wait with 0 committed.");
+    Expect(!AiAwsMath.HasCompletedSalvoWave(SalvoFiringPolicy.Ssl, 1), "SSL fires round 2 before waiting.");
+    Expect(AiAwsMath.HasCompletedSalvoWave(SalvoFiringPolicy.Ssl, 2), "SSL waits after 2 committed rounds.");
+    Expect(!AiAwsMath.HasCompletedSalvoWave(SalvoFiringPolicy.Sss, 3), "SSS never waits for kill assessment.");
 
     // Closing & non-closing resolution margins
     Expect(AiAwsMath.ShouldHoldForClosingSalvoResolution(SalvoFiringPolicy.Sls, true, 60f, 15f, 5f, 20f), "Hold when TTI 60 > 15+5+20+5.");
