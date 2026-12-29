@@ -56,10 +56,8 @@ namespace SPEAR.Ai.Patches
             AccessTools.Field(typeof(LandUnitParameters), nameof(LandUnitParameters._landUnitSubType));
         private static readonly FieldInfo FieldGunWeapons =
             AccessTools.Field(typeof(ObjectBaseParameters), nameof(ObjectBaseParameters._gunWeapons));
-        private static readonly FieldInfo FieldCurrentEngageTasks =
-            AccessTools.Field(typeof(ObjectBase), nameof(ObjectBase._currentEngageTasks));
         private static readonly MethodInfo HelperShouldAssignGunMount =
-            AccessTools.Method(typeof(VanillaFixesAndAlertPatch), nameof(ShouldAssignGunMount));
+            AccessTools.Method(typeof(VanillaFixesAndAlertPatch), nameof(ShouldAssignGunMountByIndex));
 
         // Main-thread reusable scratch buffer for alert seed units (zero-GC).
         private static readonly List<ObjectBase> _alertSeeds = new List<ObjectBase>(32);
@@ -301,9 +299,7 @@ namespace SPEAR.Ai.Patches
             {
                 gunLoadInstr,
                 new CodeInstruction(OpCodes.Ldarg_0),
-                new CodeInstruction(OpCodes.Ldfld, FieldCurrentEngageTasks),
                 iLoadInstr,
-                new CodeInstruction(OpCodes.Callvirt, AccessTools.Method(typeof(List<EngageTask>), "get_Item", new[] { typeof(int) })),
                 new CodeInstruction(OpCodes.Call, HelperShouldAssignGunMount),
                 new CodeInstruction(OpCodes.Brfalse, continueOperand)
             };
@@ -318,11 +314,17 @@ namespace SPEAR.Ai.Patches
             return codes;
         }
 
-        private static bool ShouldAssignGunMount(WeaponSystemGun gunWeapon, EngageTask incomingTask)
+        private static bool ShouldAssignGunMountByIndex(WeaponSystemGun gunWeapon, ObjectBase host, int taskIndex)
         {
             if (!AiPlugin.IsActive)
                 return true;
-            if (gunWeapon == null || incomingTask == null)
+            if (gunWeapon == null || host?._currentEngageTasks == null)
+                return false;
+            if (taskIndex < 0 || taskIndex >= host._currentEngageTasks.Count)
+                return false;
+
+            EngageTask incomingTask = host._currentEngageTasks[taskIndex];
+            if (incomingTask == null)
                 return false;
 
             bool isDifferentTarget = gunWeapon._targetObject != incomingTask._targetObject ||

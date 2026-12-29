@@ -1705,6 +1705,15 @@ static void CheckAiEngagementMath()
     Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(4f, 0, 2) == 2, "Cap default AShM salvo at ready ammo.");
     Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(4f, 0, 0) == 0, "Empty AShM magazine -> 0.");
 
+    // 5b. Primary-ASuW AShM saturation-value scaling, per-ship cap & uncommitted magazine guard
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(14f, 2f, 0f, 20, maxPerShipSalvo: 4, maxTotalRounds: 16) == 4, "SS-N-19 vs CG-47 capped at 4 per ship.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(14f, 2f, 12f, 20, maxPerShipSalvo: 4, maxTotalRounds: 16) == 1, "Residual 2.0 sat with sat=2 missile -> 1 round.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(14f, 2f, 14f, 20, maxPerShipSalvo: 4, maxTotalRounds: 16) == 0, "Fully saturated CG-47 -> 0.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(14f, 1f, 0f, 2, maxPerShipSalvo: 4, maxTotalRounds: 16) == 2, "Uncommitted ready ammo caps salvo.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(14f, 1f, 0f, 0, maxPerShipSalvo: 4, maxTotalRounds: 16) == 0, "No uncommitted ammo -> 0.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(1f, 1f, 0f, 8, maxPerShipSalvo: 4, maxTotalRounds: 16) == 1, "Tiny target -> 1 AShM.");
+    Expect(AiEngagementMath.ComputeDefaultAshmResidualSalvo(1f, 1f, 1f, 8, maxPerShipSalvo: 4, maxTotalRounds: 16) == 0, "Tiny target already engaged -> 0.");
+
     // 6. Linked-fire shot limit flag
     Expect(AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(true, false, false, false, false), "Torpedo always included.");
     Expect(AiEngagementMath.ShouldIncludeInLinkedFireShotLimit(false, true, true, true, true), "Auto AAW missile on vessel included.");

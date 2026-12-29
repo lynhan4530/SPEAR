@@ -57,13 +57,11 @@ namespace SPEAR.Ai.Patches
         private static readonly MethodInfo HelperResolveSaturationOrDefault =
             AccessTools.Method(typeof(DeconflictionAndSalvoPatch), nameof(ResolveSaturationOrDefaultSalvo));
         private static readonly MethodInfo HelperComputeLinkedFireFlag =
-            AccessTools.Method(typeof(DeconflictionAndSalvoPatch), nameof(ComputeLinkedFireFlag));
+            AccessTools.Method(typeof(DeconflictionAndSalvoPatch), nameof(ComputeLinkedFireFlagByIndex));
         private static readonly FieldInfo FieldLinkedFire =
             AccessTools.Field(typeof(WeaponParameters), nameof(WeaponParameters._linkedFire));
         private static readonly FieldInfo FieldShotsToFire =
             AccessTools.Field(typeof(EngageTask), nameof(EngageTask._shotsToFire));
-        private static readonly FieldInfo FieldCurrentEngageTasks =
-            AccessTools.Field(typeof(ObjectBase), nameof(ObjectBase._currentEngageTasks));
 
         // Main-thread reusable scratch set for weapon deduplication across _incomingWeapons & _launchedWeapons.
         private static readonly HashSet<int> _countedWeaponIds = new HashSet<int>(64);
@@ -585,15 +583,25 @@ namespace SPEAR.Ai.Patches
                         readyAmmo);
                 }
 
-                // Surface / land AShM default coordinated salvo (warship min 2, tiny 1, cap 16).
+                // Dedicated primary ASuW missiles only: never dump secondary-mode AAW SAMs (e.g. SA-N-6)
+                // or ASW missiles at full AShM saturation levels.
                 if (target is Vessel || target is LandUnit)
                 {
-                    int committedAshms = hasSnapshot ? snap.CommittedAshmRounds : Math.Max(0, committedRounds);
+                    if (ap._targetType != Ammunition.Target.ASuW)
+                        return Math.Min(1, Math.Max(0, readyAmmo));
+
+                    int queuedOwnRounds = CountQueuedRoundsForAmmo(shooter, ap._ammunitionFileName);
+                    int uncommittedReady = Math.Max(0, readyAmmo - queuedOwnRounds);
+                    float committedSat = hasSnapshot ? snap.CommittedMissileValue : Math.Max(0, committedRounds);
+                    float perRoundSat = ap._saturationValue > 0.1f ? ap._saturationValue : 1f;
+
                     return AiEngagementMath.ComputeDefaultAshmResidualSalvo(
                         target.MissilesToSaturateValue,
-                        committedAshms,
-                        readyAmmo,
-                        AutoEngageRules.MaxSaturationRounds);
+                        perRoundSat,
+                        committedSat,
+                        uncommittedReady,
+                        maxPerShipSalvo: 4,
+                        maxTotalRounds: AutoEngageRules.MaxSaturationRounds);
                 }
             }
 
@@ -694,17 +702,23 @@ namespace SPEAR.Ai.Patches
                 return codes;
             }
 
-            // Build exact matching stloc instruction reusing original LocalBuilder operand.
+            // 1. Guard against Mono/HarmonyX nested-leave fallthrough from the `foreach (_launcherWeapons)`
+            //    block immediately preceding `DM.Log("Engages...")` (IL_109d: leave IL_2192 -> endfinally -> IL_10b0):
+            //    on Sea Power [stable] with DMD transpiling, exiting two nested try/finally blocks at once
+            //    can fall through into `DM.Log("Engages...")` + `value[0]` after `value` is empty (count=0).
+            //    Redirect the nested leave to `IL_2182` (the existing outer `leave.s IL_2192`) and add a
+            //    `value.Count == 0` guard right at `IL_10b0` reusing `IL_2182`.
+            ApplyWeaponBaseLeaveGuard(codes);
+
+            // 2. Build exact matching stloc instruction reusing original LocalBuilder operand.
             CodeInstruction flag6StoreInstr = MakeMatchingStLoc(flag6LoadInstr);
 
-            // Inject: flag6 = ComputeLinkedFireFlag(this, _currentEngageTasks[i], ap, flag6);
+            // Inject: flag6 = ComputeLinkedFireFlagByIndex(this, i, ap, flag6);
+            // Passing `i` directly avoids injecting List<EngageTask>.get_Item calls and guards bounds safely.
             var inject = new List<CodeInstruction>
             {
                 new CodeInstruction(OpCodes.Ldarg_0),
-                new CodeInstruction(OpCodes.Ldarg_0),
-                new CodeInstruction(OpCodes.Ldfld, FieldCurrentEngageTasks),
                 iLoadInstr,
-                new CodeInstruction(OpCodes.Callvirt, AccessTools.Method(typeof(List<EngageTask>), "get_Item", new[] { typeof(int) })),
                 apLoadInstr,
                 flag6LoadInstr,
                 new CodeInstruction(OpCodes.Call, HelperComputeLinkedFireFlag),
@@ -722,13 +736,117 @@ namespace SPEAR.Ai.Patches
             return codes;
         }
 
-        private static bool ComputeLinkedFireFlag(
+        private static void ApplyWeaponBaseLeaveGuard(List<CodeInstruction> codes)
+        {
+            MethodInfo listCountGetter = AccessTools.PropertyGetter(typeof(List<WeaponSystem>), nameof(List<WeaponSystem>.Count));
+            if (listCountGetter == null)
+                return;
+
+            // Locate `if (!(_currentEngageTasks[i]._targetObject is WeaponBase)) continue;` -> `brfalse IL_2182`.
+            int weaponBaseCheckIdx = -1;
+            object outerLeaveOperand = null;
+            for (int k = 0; k < codes.Count - 2; k++)
+            {
+                if (codes[k].opcode == OpCodes.Isinst &&
+                    codes[k].operand is Type t && t == typeof(WeaponBase) &&
+                    (codes[k + 1].opcode == OpCodes.Brfalse || codes[k + 1].opcode == OpCodes.Brfalse_S) &&
+                    codes[k + 1].operand != null)
+                {
+                    weaponBaseCheckIdx = k;
+                    outerLeaveOperand = codes[k + 1].operand;
+                    break;
+                }
+            }
+
+            if (weaponBaseCheckIdx < 0 || outerLeaveOperand == null)
+            {
+                AiPlugin.Log?.LogWarning("[AI] HandleEngageTasks WeaponBase leave-guard anchor not found.");
+                return;
+            }
+
+            // Find the end of the `foreach (WeaponSystemLauncher)` loop (`leave IL_2192` followed by `endfinally` and `IL_10b0`).
+            int endFinallyIdx = -1;
+            for (int k = weaponBaseCheckIdx + 2; k < Math.Min(codes.Count - 3, weaponBaseCheckIdx + 80); k++)
+            {
+                if (codes[k].opcode == OpCodes.Endfinally)
+                {
+                    endFinallyIdx = k;
+                    break;
+                }
+            }
+
+            if (endFinallyIdx < 0)
+            {
+                AiPlugin.Log?.LogWarning("[AI] HandleEngageTasks WeaponBase endfinally anchor not found.");
+                return;
+            }
+
+            // Redirect nested `leave IL_2192` inside the foreach block to `outerLeaveOperand` (IL_2182).
+            for (int k = endFinallyIdx - 1; k >= Math.Max(weaponBaseCheckIdx, endFinallyIdx - 10); k--)
+            {
+                if (codes[k].opcode == OpCodes.Leave || codes[k].opcode == OpCodes.Leave_S)
+                {
+                    codes[k].operand = outerLeaveOperand;
+                    break;
+                }
+            }
+
+            // Locate `ldloc value` from the preceding `if (value.Count == 0)` check (`callvirt List<WeaponSystem>::get_Count`).
+            CodeInstruction valueLoadInstr = null;
+            for (int k = weaponBaseCheckIdx - 1; k >= Math.Max(0, weaponBaseCheckIdx - 200); k--)
+            {
+                if (codes[k].Calls(listCountGetter) && k >= 1 && GetLdLocIndex(codes[k - 1]) >= 0)
+                {
+                    valueLoadInstr = codes[k - 1].Clone();
+                    break;
+                }
+            }
+
+            int engagesStartIdx = endFinallyIdx + 1;
+            if (valueLoadInstr == null || engagesStartIdx >= codes.Count)
+                return;
+
+            // Preserve any branch label targeting IL_10b0 (`engagesStartIdx`) by overwriting in place.
+            var origEngagesStart = new CodeInstruction(codes[engagesStartIdx].opcode, codes[engagesStartIdx].operand);
+            codes[engagesStartIdx].opcode = valueLoadInstr.opcode;
+            codes[engagesStartIdx].operand = valueLoadInstr.operand;
+            codes.InsertRange(engagesStartIdx + 1, new[]
+            {
+                new CodeInstruction(OpCodes.Callvirt, listCountGetter),
+                new CodeInstruction(OpCodes.Brfalse, outerLeaveOperand),
+                origEngagesStart
+            });
+        }
+
+        private static int CountQueuedRoundsForAmmo(ObjectBase shooter, string ammoId)
+        {
+            if (shooter?._currentEngageTasks == null || string.IsNullOrEmpty(ammoId))
+                return 0;
+
+            int total = 0;
+            List<EngageTask> tasks = shooter._currentEngageTasks;
+            for (int i = 0; i < tasks.Count; i++)
+            {
+                EngageTask task = tasks[i];
+                if (task != null && task._ammoId == ammoId && task._shotsToFire > 0)
+                    total += task._shotsToFire;
+            }
+            return total;
+        }
+
+        private static bool ComputeLinkedFireFlagByIndex(
             ObjectBase host,
-            EngageTask task,
+            int taskIndex,
             AmmunitionParameters ap,
             bool vanillaFlag)
         {
-            if (!AiPlugin.IsActive || host == null || task == null || ap == null)
+            if (!AiPlugin.IsActive || host?._currentEngageTasks == null || ap == null)
+                return vanillaFlag;
+            if (taskIndex < 0 || taskIndex >= host._currentEngageTasks.Count)
+                return vanillaFlag;
+
+            EngageTask task = host._currentEngageTasks[taskIndex];
+            if (task == null)
                 return vanillaFlag;
 
             bool isTorpedo = ap._type == Ammunition.Type.Torpedo;

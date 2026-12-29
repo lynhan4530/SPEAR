@@ -168,6 +168,51 @@ namespace SPEAR.Core
             return residual;
         }
 
+        public static int ComputeDefaultAshmResidualSalvo(
+            float missilesToSaturateValue,
+            float perMissileSaturationValue,
+            float committedSaturationValue,
+            int uncommittedReadyAmmoCount,
+            int maxPerShipSalvo = 4,
+            int maxTotalRounds = 16)
+        {
+            if (uncommittedReadyAmmoCount <= 0 || maxPerShipSalvo <= 0 || maxTotalRounds <= 0)
+                return 0;
+
+            float safeTargetSat = IsFinite(missilesToSaturateValue) ? missilesToSaturateValue : 0f;
+            float safePerRoundSat = (IsFinite(perMissileSaturationValue) && perMissileSaturationValue > 0.1f)
+                ? perMissileSaturationValue
+                : 1f;
+            float safeCommittedSat = (IsFinite(committedSaturationValue) && committedSaturationValue > 0f)
+                ? committedSaturationValue
+                : 0f;
+
+            int desiredTotal = safeTargetSat >= 2f
+                ? (int)Math.Ceiling(safeTargetSat / safePerRoundSat)
+                : 1;
+            if (desiredTotal < 1)
+                desiredTotal = 1;
+            if (desiredTotal > maxTotalRounds)
+                desiredTotal = maxTotalRounds;
+
+            float remainingSat = safeTargetSat >= 2f
+                ? Math.Max(0f, safeTargetSat - safeCommittedSat)
+                : (safeCommittedSat >= 1f - SaturationEpsilon ? 0f : 1f);
+            if (remainingSat <= SaturationEpsilon)
+                return 0;
+
+            int residual = (int)Math.Ceiling((remainingSat - SaturationEpsilon) / safePerRoundSat);
+            if (residual <= 0)
+                return 0;
+            if (residual > desiredTotal)
+                residual = desiredTotal;
+            if (residual > maxPerShipSalvo)
+                residual = maxPerShipSalvo;
+            if (residual > uncommittedReadyAmmoCount)
+                residual = uncommittedReadyAmmoCount;
+            return residual;
+        }
+
         public static bool ShouldIncludeInLinkedFireShotLimit(
             bool isTorpedo,
             bool isVessel,
