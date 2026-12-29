@@ -38,8 +38,8 @@ namespace SPEAR.Core
 
     /// <summary>
     /// Pure, zero-allocation math for IR dry-thrust discipline, RCS stealth aspect &amp; bay-door
-    /// discipline, threat-WEZ-aware EW standoff positioning, reactive anti-ARM blinking,
-    /// surface ship chaff-seduction wind turns, and helicopter NOE missile evasion.
+    /// discipline, threat-WEZ-aware EW standoff positioning, surface ship chaff-seduction
+    /// wind turns, and helicopter NOE missile evasion.
     /// </summary>
     public static class AiSignatureAndDefenseMath
     {
@@ -180,57 +180,6 @@ namespace SPEAR.Core
         }
 
         /// <summary>
-        /// Authorizes reactive anti-ARM air-search radar blinking only for non-AAW picket ships
-        /// and airborne AEW aircraft facing an identified ARM launch with no inbound AShM/missile threat.
-        /// Never blinds AAW vessels actively defending against inbound missiles.
-        /// </summary>
-        public static bool ShouldBlinkRadarForArm(
-            bool isProtectedAawVessel,
-            bool hasInboundAshmThreat,
-            bool isIdentifiedArmLaunch,
-            bool isAirborneAew)
-        {
-            if (!isIdentifiedArmLaunch)
-                return false;
-            if (hasInboundAshmThreat)
-                return false;
-            if (isProtectedAawVessel && !isAirborneAew)
-                return false;
-            return true;
-        }
-
-        public static void ComputeAntiArmBlinkPhase(
-            double nowSec,
-            double cycleStartSec,
-            float offSeconds,
-            float onSeconds,
-            float maxTotalWindowSec,
-            out bool shouldBeOff,
-            out bool windowExpired)
-        {
-            double elapsed = (double.IsFinite(nowSec) && double.IsFinite(cycleStartSec) && nowSec >= cycleStartSec)
-                ? (nowSec - cycleStartSec)
-                : 0.0;
-            float safeOff = float.IsFinite(offSeconds) && offSeconds > 1.0f ? offSeconds : 12.0f;
-            float safeOn = float.IsFinite(onSeconds) && onSeconds > 0.5f ? onSeconds : 5.0f;
-            float safeWindow = float.IsFinite(maxTotalWindowSec) && maxTotalWindowSec > safeOff
-                ? maxTotalWindowSec
-                : 45.0f;
-
-            if (elapsed >= safeWindow)
-            {
-                shouldBeOff = false;
-                windowExpired = true;
-                return;
-            }
-
-            windowExpired = false;
-            double period = safeOff + safeOn;
-            double phase = elapsed % period;
-            shouldBeOff = phase < safeOff;
-        }
-
-        /// <summary>
         /// Computes a broadside chaff-seduction course relative to the inbound RF missile bearing,
         /// choosing the turn direction whose relative wind carries the chaff bloom across the seeker
         /// line-of-sight (maximizing lateral drift separation). Falls back to smallest turn from
@@ -332,7 +281,7 @@ namespace SPEAR.Core
         /// Checks whether an observable taskforce-datalink missile lies within a ship's local
         /// defensive envelope (range + optional closing-aspect check beyond point-blank range).
         /// Rejects non-finite values so distant/unrelated missiles aimed at other ships never
-        /// trigger spurious chaff turns or suppress anti-ARM radar blinking.
+        /// trigger spurious chaff turns.
         /// </summary>
         public static bool IsMissileWithinDefenseEnvelope(
             float distNm,

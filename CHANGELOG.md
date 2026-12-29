@@ -1,22 +1,22 @@
 # SPEAR changelog
 
-## 0.41.0.0 — SPEAR.AI Wave 3B: Signature Discipline, EW Standoff/Anti-ARM, Ship Chaff Turn & Helo Evasion (`Part of #94`)
+## 0.41.0.0 — SPEAR.AI Wave 3B: Signature Discipline, EW Standoff, Ship Chaff Turn & Helo Evasion (`Part of #94`)
 
 - **Pure-C# signature & defense math** (`src/SPEAR.Core/AiSignatureAndDefenseMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):
-  - Added zero-GC helpers `ShouldClampToDryThrust`, `ComputeClampedDryStep`, `ComputeFrontalAspectSteeringDeg`, `ShouldHoldBayDoorsClosed` (`max(1.02 * MaxRange, MaxRange + 0.5 nm)` lead margin, fail-open on invalid data), `ComputeStandoffWezEstimateNm`, `ComputeEwStandoffDecision`, `ShouldBlinkRadarForArm`, `ComputeAntiArmBlinkPhase`, `ComputeShipChaffSeductionCourseDeg` (cross-LOS relative-wind bias with calm-wind hysteresis), and `ComputeHeloEvadeAltAndCourse` (`0 B` GC across 100k iterations).
+  - Added zero-GC helpers `ShouldClampToDryThrust`, `ComputeClampedDryStep`, `ComputeFrontalAspectSteeringDeg`, `ShouldHoldBayDoorsClosed` (`max(1.02 * MaxRange, MaxRange + 0.5 nm)` lead margin, fail-open on invalid data), `ComputeStandoffWezEstimateNm`, `ComputeEwStandoffDecision`, `ComputeShipChaffSeductionCourseDeg` (cross-LOS relative-wind bias with calm-wind hysteresis), `ComputeHeloEvadeAltAndCourse`, and `IsMissileWithinDefenseEnvelope` (`0 B` GC across 100k iterations).
 - **IR dry-thrust & RCS stealth aspect / bay-door discipline** (`src/SPEAR.AI/Patches/SignatureDisciplinePatch.cs`, `src/SPEAR.RCS/Core/DynamicRcsManager.cs`):
   - Clamps transit/patrol/loiter/CAP/AEW/RTB aircraft states to `_telegraph <= FuelPlanning.MaxDryStep(ap)` (respecting `AllowCombatSpeedControl` and reserving AB for RF evasion and active intercept/combat runs).
   - Applies AI-only frontal-aspect ingress steering toward observable RWR threats (ranked strictly by warning state & strength, never peeking hidden coordinates) for `IsStealthAirframe` aircraft via direct `DynamicRcsManager.TryGetProfile` (zero reflection).
   - Holds internal weapon bay doors closed outside weapon launch envelope + lead margin on `WeaponSystemHardpoint.openSystem`, restoring `EngageState.TargetTooFarToOpenSystem` so `SPEAR.RCS` never blooms prematurely.
-- **Threat-WEZ-aware EW standoff & AI-only anti-ARM blinking** (`src/SPEAR.EW/Patches/RacetrackOrbitPatch.cs`, `src/SPEAR.AI/Patches/EwStandoffAndAntiArmPatch.cs`, `src/SPEAR.AI/AiPlugin.cs`):
+- **Threat-WEZ-aware EW standoff** (`src/SPEAR.EW/Patches/RacetrackOrbitPatch.cs`, `src/SPEAR.AI/Patches/EwStandoffAndAntiArmPatch.cs`, `src/SPEAR.AI/AiPlugin.cs`):
   - Added `RacetrackOrbitPatch.DelegateJammerPositioningToAi` (set/cleared in `AiPlugin`, matching `WarningOverhaulPatch.DelegateEvasionToAi`).
   - Computes non-player EW standoff distance strictly from `PlottingTable` live tracks & static catalog SAM max range when identified (conservative `28 nm` / `16 nm` fallback otherwise, never reading hidden ammo counts) plus immediate bearing-only or plotted RWR `Lock`/`Launch`/`Pitbull` pullback.
-  - Added AI-only reactive air-search radar blinking (`12 s` off / `5 s` on, `45 s` window) for unprotected non-AAW picket ships and airborne AEW aircraft under identified ARM launch with zero non-ARM/unknown inbound missiles, tracking only radars it disabled and leaving `SPEAR.EW`'s `LandUnit` `EwCounterArmManager` untouched.
+  - Intentionally omits reactive counter-ARM radar blinking on ships and AEW aircraft (warships cannot identify passive ARMs at 40–80 nm, AAW/escort doctrine keeps radars lit with hard-kill + soft-kill seduction, and `AGM-88A` INS memory defeats brief blinks); reactive counter-ARM blinking remains exclusively on land-based IADS in `SPEAR.EW`'s `EwCounterArmManager`.
 - **AI ship chaff-seduction wind turn & helicopter NOE missile evasion** (`src/SPEAR.AI/Patches/ShipChaffTurnPatch.cs`, `src/SPEAR.AI/Patches/HeloMissileEvasionPatch.cs`):
-  - Added AI-only `ShipChaffSeductionTurn` (`Vessel` Priority `3`, yielding to `PerformingAirOps`, `PlayerOverride`, `CounterLaunch`, `TorpedoEvasion`, and explicitly yielding to `AvoidingCollision` / `ThreatingTorpedo`) turning broadside with `CloudsManager` relative-wind bias and restoring `CourseCommand` cleanly on exit.
+  - Added AI-only `ShipChaffSeductionTurn` (`Vessel` Priority `3`, bounded to `18 nm` with closing aspect beyond `3 nm` via `IsMissileWithinDefenseEnvelope`, yielding to `PerformingAirOps`, `PlayerOverride`, `CounterLaunch`, `TorpedoEvasion`, and explicitly yielding to `AvoidingCollision` / `ThreatingTorpedo`) turning broadside with `CloudsManager` relative-wind bias and restoring `CourseCommand` cleanly on exit.
   - Added `HeloMissileEvasion` (`Helicopter` Priority `1`, AI + player when auto-defense is on & not overridden, yielding to `Destroyed`, grounded `Default`, `BingoFuel`, and `_playerCommandOverride`), dropping to safe NOE floor (sampling both current and break headings, `15 m` sea / `25 m` land clearance), hard lateral break turn, suitable-dispenser `LaunchChaffAgainst` trigger, and clean altitude/`CommandPosition`/speed restoration.
 - **Manual QA** (`tests/manual/SPEAR-AI-03B-SignatureEwShipHelo.{ini,md}`):
-  - Added vanilla-only QA mission covering dry-thrust clamping, EW standoff pullback, picket anti-ARM vs AAW staying lit, crosswind ship chaff turn, and SH-3H / Ka-27 NOE flare evasion.
+  - Added vanilla-only QA mission covering dry-thrust clamping, EW standoff pullback, ships staying lit against `AGM-88A` (no ship anti-ARM blinking), crosswind ship chaff turn with preemption & datalink range filtering, and SH-3H / Ka-27 NOE flare evasion.
 
 ## 0.40.0.0 — SPEAR.AI Wave 3A: Doppler-Notch Queries & Seeker-Aware Evasion (`Part of #94`)
 

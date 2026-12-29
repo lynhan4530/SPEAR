@@ -2430,25 +2430,7 @@ static void CheckAiSignatureAndDefenseMath()
         hasRwrLockOrLaunch: false, distToThreatNm: 85f, estWezNm: 25f, jammerMaxRangeNm: 90f);
     Expect(shiftForward.Action == EwStandoffAction.ShiftForward, $"Expected ShiftForward, got {shiftForward.Action}.");
 
-    // 5. Reactive anti-ARM air-search blinking policy
-    Expect(!AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(true, false, true, false),
-        "Protected AAW vessel must never blink under ARM launch.");
-    Expect(!AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, true, true, false),
-        "Any ship with inbound AShM threat must never blink.");
-    Expect(!AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, false, false, true),
-        "Unidentified/non-ARM launch must not trigger anti-ARM blink.");
-    Expect(AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, false, true, false),
-        "Unprotected picket ship with no AShM threat should blink under identified ARM launch.");
-    Expect(AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, false, true, true),
-        "Airborne AEW under identified ARM launch should blink.");
-
-    AiSignatureAndDefenseMath.ComputeAntiArmBlinkPhase(5.0, 0.0, 12f, 5f, 45f, out bool off1, out bool exp1);
-    AiSignatureAndDefenseMath.ComputeAntiArmBlinkPhase(14.0, 0.0, 12f, 5f, 45f, out bool off2, out bool exp2);
-    AiSignatureAndDefenseMath.ComputeAntiArmBlinkPhase(50.0, 0.0, 12f, 5f, 45f, out bool off3, out bool exp3);
-    Expect(off1 && !exp1 && !off2 && !exp2 && !off3 && exp3,
-        "Anti-ARM blink OFF/ON/expire phase mismatch.");
-
-    // 6. Ship chaff-seduction wind turn
+    // 5. Ship chaff-seduction wind turn
     float calmPort = AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(0f, 0f, 0f, 15f, 285f);
     float calmStbd = AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(0f, 0f, 0f, 15f, 75f);
     Expect(MathF.Abs(calmPort - 270f) < 0.01f && MathF.Abs(calmStbd - 90f) < 0.01f,
@@ -2460,7 +2442,7 @@ static void CheckAiSignatureAndDefenseMath()
     Expect(MathF.Abs(windWest - 270f) < 0.01f,
         $"Cross-LOS wind bias must pick 270 deg heading (got {windWest}).");
 
-    // 7. Helicopter NOE evasion floor & lateral break turn
+    // 6. Helicopter NOE evasion floor & lateral break turn
     var heloSea = AiSignatureAndDefenseMath.ComputeHeloEvadeAltAndCourse(0f, 0f, 300f, 10f);
     var heloLand = AiSignatureAndDefenseMath.ComputeHeloEvadeAltAndCourse(180f, 400f, 300f, 260f);
     Expect(MathF.Abs(heloSea.SafeAltMeters - 15f) < 0.01f && MathF.Abs(heloSea.BreakCourseDeg - 95f) < 0.01f,
@@ -2468,11 +2450,11 @@ static void CheckAiSignatureAndDefenseMath()
     Expect(MathF.Abs(heloLand.SafeAltMeters - 425f) < 0.01f && MathF.Abs(heloLand.BreakCourseDeg - 275f) < 0.01f,
         $"Unexpected land helo evasion (must climb above terrain floor!): alt={heloLand.SafeAltMeters} hdg={heloLand.BreakCourseDeg}");
 
-    // 8. Datalink missile defense envelope filtering (regression: 63 nm Harpoon at another ship)
+    // 7. Datalink missile defense envelope filtering (regression: 63 nm Harpoon at another ship)
     Expect(!AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(63f, 18f, checkAspect: true, headingToTargetDot: 0.9f),
         "63 nm datalink missile must not trigger local chaff turn.");
     Expect(!AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(63f, 25f),
-        "63 nm non-ARM datalink missile must not suppress anti-ARM radar blinking.");
+        "63 nm datalink missile must stay outside 25 nm defense envelope.");
     Expect(AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(14f, 18f, checkAspect: true, headingToTargetDot: 0.8f),
         "14 nm closing missile must qualify for chaff turn.");
     Expect(!AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(14f, 18f, checkAspect: true, headingToTargetDot: -0.5f),
@@ -2483,7 +2465,7 @@ static void CheckAiSignatureAndDefenseMath()
            !AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(10f, float.PositiveInfinity),
         "Non-finite missile distance or range must be rejected.");
 
-    // 9. Zero-GC allocation check across 100k evaluations
+    // 8. Zero-GC allocation check across 100k evaluations
     float EvalBatch()
     {
         float acc = 0f;

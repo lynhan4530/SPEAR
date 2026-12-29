@@ -16,42 +16,24 @@ namespace SPEAR.Ai.Patches
 {
     /// <summary>
     /// Handles threat-WEZ-aware EW aircraft standoff positioning (taking over from
-    /// RacetrackOrbitPatch via DelegateJammerPositioningToAi) and AI-only reactive blinking
-    /// of non-essential air-search radars on unprotected picket ships and airborne AEW aircraft
-    /// facing an identified ARM launch. Leaves SPEAR.EW's LandUnit EwCounterArmManager untouched.
+    /// RacetrackOrbitPatch via DelegateJammerPositioningToAi). Leaves SPEAR.EW's
+    /// LandUnit EwCounterArmManager completely untouched.
     /// Zero allocations on all hot paths.
     /// </summary>
     [HarmonyPatch]
     internal static class EwStandoffAndAntiArmPatch
     {
         private const double JammerEvalIntervalSec = 1.5;
-        private const double AntiArmEvalIntervalSec = 1.0;
-        private const float BlinkOffSeconds = 12.0f;
-        private const float BlinkOnSeconds = 5.0f;
-        private const float BlinkMaxWindowSeconds = 45.0f;
         private const float NormalShiftDeltaNm = 6.0f;
         private const float PullbackShiftDeltaNm = 4.0f;
         private const double MinShiftCooldownSec = 6.0;
-        private const float AntiArmDetectRangeNm = 85.0f;
-        private const float AntiArmSelfDefenseRangeNm = 25.0f;
-
-        private sealed class AntiArmBlinkState
-        {
-            public bool Active;
-            public double CycleStartTime;
-            public double LastArmSeenTime;
-            public readonly List<SensorSystemRadar> DisabledByUs = new List<SensorSystemRadar>(4);
-        }
 
         private static readonly AccessTools.FieldRef<AI, ObjectBase> RefAiBaseObject =
             CreateFieldRef<AI, ObjectBase>("_baseObject");
         private static readonly AccessTools.FieldRef<AI, double> RefAiJammerPosCheckTime =
             CreateFieldRef<AI, double>("_jammerPosCheckTime");
 
-        private static readonly Dictionary<int, AntiArmBlinkState> _blinkStates = new Dictionary<int, AntiArmBlinkState>(32);
-        private static readonly Dictionary<int, double> _lastAntiArmCheckTime = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, double> _lastStandoffShiftTime = new Dictionary<int, double>(32);
-        private static readonly List<AntiArmBlinkState> _statePool = new List<AntiArmBlinkState>(16);
         private static double _lastGlobalTime = -1.0;
 
         private static AccessTools.FieldRef<T, TField> CreateFieldRef<T, TField>(string name)
@@ -62,36 +44,13 @@ namespace SPEAR.Ai.Patches
 
         internal static void Reset()
         {
-            foreach (KeyValuePair<int, AntiArmBlinkState> kv in _blinkStates)
-            {
-                AntiArmBlinkState s = kv.Value;
-                if (s != null)
-                {
-                    s.Active = false;
-                    s.DisabledByUs.Clear();
-                    _statePool.Add(s);
-                }
-            }
-            _blinkStates.Clear();
-            _lastAntiArmCheckTime.Clear();
             _lastStandoffShiftTime.Clear();
             _lastGlobalTime = -1.0;
         }
 
         internal static void RemoveUnit(int unitId)
         {
-            _lastAntiArmCheckTime.Remove(unitId);
             _lastStandoffShiftTime.Remove(unitId);
-            if (_blinkStates.TryGetValue(unitId, out AntiArmBlinkState s))
-            {
-                _blinkStates.Remove(unitId);
-                if (s != null)
-                {
-                    s.Active = false;
-                    s.DisabledByUs.Clear();
-                    _statePool.Add(s);
-                }
-            }
         }
 
         private static void CheckClockReset(double now)
@@ -261,245 +220,6 @@ namespace SPEAR.Ai.Patches
             }
 
             return false;
-        }
-
-        // -----------------------------------------------------------------
-        // 2. AI-only reactive anti-ARM air-search blinking (picket ships & AEW)
-        //    LandUnit Counter-ARM remains exclusively owned by SPEAR.EW.
-        // -----------------------------------------------------------------
-        [HarmonyPatch(typeof(Vessel), nameof(Vessel.OnFixedUpdate))]
-        [HarmonyPostfix]
-        private static void VesselOnFixedUpdatePostfix(Vessel __instance)
-        {
-            if (!AiPlugin.IsActive || __instance == null || __instance.IsDestroyed || __instance.IsPlayerObject)
-                return;
-
-            TickAntiArmForAiUnit(__instance, isAirborneAew: false);
-        }
-
-        [HarmonyPatch(typeof(Aircraft), nameof(Aircraft.OnFixedUpdate))]
-        [HarmonyPostfix]
-        private static void AircraftOnFixedUpdatePostfix(Aircraft __instance)
-        {
-            if (!AiPlugin.IsActive || __instance == null || __instance.IsDestroyed ||
-                __instance.IsPlayerObject || !__instance._isInFlight)
-            {
-                return;
-            }
-
-            if (!__instance.HasRole(ObjectBaseParameters.UnitRoles.AEW))
-                return;
-
-            TickAntiArmForAiUnit(__instance, isAirborneAew: true);
-        }
-
-        private static void TickAntiArmForAiUnit(ObjectBase unit, bool isAirborneAew)
-        {
-            double now = GameTime.missionElapsedTime;
-            CheckClockReset(now);
-
-            int uid = unit.UniqueID;
-            if (_lastAntiArmCheckTime.TryGetValue(uid, out double lastCheck) &&
-                (now - lastCheck) < AntiArmEvalIntervalSec)
-            {
-                return;
-            }
-            _lastAntiArmCheckTime[uid] = now;
-
-            bool isProtectedAawOrCapital = !isAirborneAew &&
-                (unit.HasRole(ObjectBaseParameters.UnitRoles.AAW) ||
-                 unit.HasRole(ObjectBaseParameters.UnitRoles.Carrier) ||
-                 unit.HasRole(ObjectBaseParameters.UnitRoles.CVS) ||
-                 unit.HasRole(ObjectBaseParameters.UnitRoles.CVL));
-
-            ScanObservableMissileThreats(
-                unit,
-                out bool hasIdentifiedArmLaunch,
-                out bool hasNonArmOrUnknownThreat);
-
-            bool allowBlink = AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(
-                isProtectedAawOrCapital,
-                hasNonArmOrUnknownThreat,
-                hasIdentifiedArmLaunch,
-                isAirborneAew);
-
-            bool hasActiveState = _blinkStates.TryGetValue(uid, out AntiArmBlinkState state) && state != null && state.Active;
-            if (!allowBlink)
-            {
-                if (hasActiveState)
-                    RestoreRadarsAndClearState(uid, state);
-                return;
-            }
-
-            if (!hasActiveState)
-            {
-                state = AcquireBlinkState(uid);
-                state.Active = true;
-                state.CycleStartTime = now;
-                state.LastArmSeenTime = now;
-                state.DisabledByUs.Clear();
-            }
-            else if (hasIdentifiedArmLaunch)
-            {
-                state.LastArmSeenTime = now;
-            }
-
-            AiSignatureAndDefenseMath.ComputeAntiArmBlinkPhase(
-                now,
-                state.CycleStartTime,
-                BlinkOffSeconds,
-                BlinkOnSeconds,
-                BlinkMaxWindowSeconds,
-                out bool shouldBeOff,
-                out bool windowExpired);
-
-            if (windowExpired)
-            {
-                RestoreRadarsAndClearState(uid, state);
-                return;
-            }
-
-            if (shouldBeOff)
-                DisableNonEssentialAirSearchRadars(unit, state);
-            else
-                ReenableOurDisabledRadars(state);
-        }
-
-        private static AntiArmBlinkState AcquireBlinkState(int uid)
-        {
-            if (_blinkStates.TryGetValue(uid, out AntiArmBlinkState existing) && existing != null)
-                return existing;
-
-            AntiArmBlinkState s;
-            if (_statePool.Count > 0)
-            {
-                int last = _statePool.Count - 1;
-                s = _statePool[last];
-                _statePool.RemoveAt(last);
-            }
-            else
-            {
-                s = new AntiArmBlinkState();
-            }
-            _blinkStates[uid] = s;
-            return s;
-        }
-
-        private static void DisableNonEssentialAirSearchRadars(ObjectBase unit, AntiArmBlinkState state)
-        {
-            // Strictly target native _airSearchRadars (RadarType.Search / DirectedSearch with Air or
-            // SurfaceAndAir role; excludes Targeting FCRs such as Cross_Sword and Kite_Screech). Do not
-            // filter on _associatedWeaponSystemParameters because ObjectBaseLoader adds AssociatedSearchSensors
-            // (e.g. Strut_Pair, Top_Plate) to that list as well.
-            List<SensorSystemRadar> airSearch = unit._obp?._airSearchRadars;
-            if (airSearch == null || airSearch.Count == 0)
-                return;
-
-            for (int i = 0; i < airSearch.Count; i++)
-            {
-                SensorSystemRadar radar = airSearch[i];
-                if (radar == null || radar.Inoperable.Value || !radar.IsOn.Value)
-                    continue;
-                if (radar._isGuiding || radar._isTargetTrackingSystem || radar._preLaunchTargetObject != null ||
-                    (radar._associatedTargets != null && radar._associatedTargets.Count > 0))
-                {
-                    continue;
-                }
-
-                radar.Disable(allowMessage: false);
-                if (!state.DisabledByUs.Contains(radar))
-                    state.DisabledByUs.Add(radar);
-            }
-        }
-
-        private static void ReenableOurDisabledRadars(AntiArmBlinkState state)
-        {
-            for (int i = 0; i < state.DisabledByUs.Count; i++)
-            {
-                SensorSystemRadar radar = state.DisabledByUs[i];
-                if (radar == null || radar.Inoperable.Value)
-                    continue;
-                ObjectBase host = radar._baseObject;
-                if (host != null && !host.IsDestroyed && !host.Emcon.Value && !radar.IsOn.Value)
-                {
-                    radar.Enable(allowMessage: false, turnOffAfterEngage: false);
-                }
-            }
-        }
-
-        private static void RestoreRadarsAndClearState(int uid, AntiArmBlinkState state)
-        {
-            ReenableOurDisabledRadars(state);
-            state.Active = false;
-            state.DisabledByUs.Clear();
-            _blinkStates.Remove(uid);
-            _statePool.Add(state);
-        }
-
-        private static void ScanObservableMissileThreats(
-            ObjectBase unit,
-            out bool hasIdentifiedArmLaunch,
-            out bool hasNonArmOrUnknownThreat)
-        {
-            hasIdentifiedArmLaunch = false;
-            hasNonArmOrUnknownThreat = false;
-
-            List<Missile> dangerous = unit._dangerousMissiles;
-            if (dangerous != null)
-            {
-                for (int i = 0; i < dangerous.Count; i++)
-                {
-                    Missile m = dangerous[i];
-                    if (m == null || m.IsDestroyed || !AiObservationHelper.IsMissileObservable(unit, m))
-                        continue;
-
-                    ClassifyForAntiArm(unit, m, ref hasIdentifiedArmLaunch, ref hasNonArmOrUnknownThreat);
-                    if (hasNonArmOrUnknownThreat)
-                        return;
-                }
-            }
-
-            List<ObjectBase> threats = unit._threats;
-            if (threats != null)
-            {
-                for (int i = 0; i < threats.Count; i++)
-                {
-                    if (threats[i] is not Missile m || m.IsDestroyed || !AiObservationHelper.IsMissileObservable(unit, m))
-                        continue;
-
-                    ClassifyForAntiArm(unit, m, ref hasIdentifiedArmLaunch, ref hasNonArmOrUnknownThreat);
-                    if (hasNonArmOrUnknownThreat)
-                        return;
-                }
-            }
-        }
-
-        private static void ClassifyForAntiArm(
-            ObjectBase unit,
-            Missile missile,
-            ref bool hasIdentifiedArmLaunch,
-            ref bool hasNonArmOrUnknownThreat)
-        {
-            if (unit == null || missile == null || !unit.Position.HasValue || !missile.Position.HasValue)
-                return;
-
-            (_, float distMeters) = unit.Position.Value.HeadingRangeMeters(missile.Position.Value);
-            float distNm = distMeters / 1852.0f;
-
-            Vehicle plot = unit._taskforce != null ? missile.GetMapVehicle(unit._taskforce) : null;
-            bool isIdentified = plot != null && plot.Identified.Value;
-            if (isIdentified && missile._ap != null &&
-                missile._ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming)
-            {
-                if (AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(distNm, AntiArmDetectRangeNm))
-                    hasIdentifiedArmLaunch = true;
-            }
-            else if (AiSignatureAndDefenseMath.IsMissileWithinDefenseEnvelope(distNm, AntiArmSelfDefenseRangeNm))
-            {
-                // Any non-ARM or unidentified inbound missile within self-defense range prevents blinking
-                // so we never blind close defense, while unrelated missiles far away at other ships do not.
-                hasNonArmOrUnknownThreat = true;
-            }
         }
 
         private static bool HasActiveRwrLockOrLaunch(

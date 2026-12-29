@@ -147,7 +147,6 @@ namespace SPEAR.QA
                 game.GetType("DynamicEwMod.Patches.RacetrackOrbitPatch", false),
                 "DelegateJammerPositioningToAi");
             object ewRacetrack = BuildEwRacetrackTelemetry(game, unit);
-            object antiArmBlink = BuildAntiArmBlinkTelemetry(game, unit);
             object shipChaffTurn = BuildShipChaffTurnTelemetry(game, unit);
             object heloEvasion = BuildHeloEvasionTelemetry(game, unit);
             object defenseCacheCounts = BuildDefenseCacheCounts(game);
@@ -186,7 +185,6 @@ namespace SPEAR.QA
                 evasionStateCounts,
                 signatureDiscipline,
                 ewRacetrack,
-                antiArmBlink,
                 shipChaffTurn,
                 heloEvasion,
                 defenseCacheCounts
@@ -769,37 +767,6 @@ namespace SPEAR.QA
             };
         }
 
-        private static object BuildAntiArmBlinkTelemetry(Assembly game, ObjectBase unit)
-        {
-            Type patch = game.GetType("SPEAR.Ai.Patches.EwStandoffAndAntiArmPatch", false);
-            IDictionary states = ProbeHelpers.GetStaticMember(patch, "_blinkStates") as IDictionary;
-            if (states == null || !states.Contains(unit.UniqueID))
-                return new { active = false, disabledCount = 0 };
-
-            object s = states[unit.UniqueID];
-            if (s == null)
-                return new { active = false, disabledCount = 0 };
-
-            var names = new List<string>();
-            if (ProbeHelpers.GetMember(s, "DisabledByUs") is IList disabled)
-            {
-                for (int i = 0; i < disabled.Count; i++)
-                {
-                    if (disabled[i] is SensorSystemRadar r)
-                        names.Add(r._systemName ?? r.GetType().Name);
-                }
-            }
-
-            return new
-            {
-                active = ProbeHelpers.GetBool(s, "Active"),
-                cycleStartTime = Convert.ToDouble(ProbeHelpers.GetMember(s, "CycleStartTime") ?? 0.0),
-                lastArmSeenTime = Convert.ToDouble(ProbeHelpers.GetMember(s, "LastArmSeenTime") ?? 0.0),
-                disabledCount = names.Count,
-                disabledRadars = names
-            };
-        }
-
         private static object BuildShipChaffTurnTelemetry(Assembly game, ObjectBase unit)
         {
             if (!(unit is Vessel vessel))
@@ -879,9 +846,6 @@ namespace SPEAR.QA
             return new
             {
                 signatureLastCheck = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(sig, "_lastCheckTime")),
-                antiArmLastCheck = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_lastAntiArmCheckTime")),
-                antiArmBlinkStates = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_blinkStates")),
-                antiArmPool = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_statePool")),
                 ewLastShift = ProbeHelpers.CountEnumerable(ProbeHelpers.GetStaticMember(ew, "_lastStandoffShiftTime"))
             };
         }
