@@ -91,6 +91,8 @@ namespace SPEAR.Ai.Patches
             if (!AiPlugin.IsActive || __instance == null)
                 return;
 
+            AttachBrandIconHook(__instance);
+
             try
             {
                 if (__instance.Resources == null)
@@ -115,8 +117,6 @@ namespace SPEAR.Ai.Patches
             {
                 AiPlugin.Log?.LogError($"[AI] Failed to register Air Defense / AWS DataTemplate: {ex}");
             }
-
-            AttachBrandIconHook(__instance);
         }
 
         private static void AttachBrandIconHook(TacticalDoctrineContentView view)
@@ -155,9 +155,12 @@ namespace SPEAR.Ai.Patches
             }
         }
 
+        private static bool _loggedIconSuccess;
+        private static bool _loggedIconMiss;
+
         private static void WalkForAwsCategoryHeaders(DependencyObject node, ref int visited)
         {
-            if (node == null || visited >= 1200 || ReplacedIcons.TryGetValue(node, out _))
+            if (node == null || visited >= 8000 || ReplacedIcons.TryGetValue(node, out _))
                 return;
             visited++;
 
@@ -175,49 +178,83 @@ namespace SPEAR.Ai.Patches
 
         private static void TryReplaceCategoryIcon(FrameworkElement categoryRoot, string headerText)
         {
-            // Find the header TextBlock matching "Air Defense / AWS", then replace its sibling icon.
+            // Find the header TextBlock matching "Air Defense / AWS", then climb via VisualTreeHelper
+            // (never logical .Parent, which breaks inside ControlTemplates like Expander/ToggleButton).
             TextBlock headerTb = FindMatchingHeaderTextBlock(categoryRoot, headerText, depth: 0);
             if (headerTb == null || ReplacedIcons.TryGetValue(headerTb, out _))
                 return;
 
-            DependencyObject row = headerTb.Parent;
-            UIElement vanillaIcon = null;
-            int climb = 0;
-            while (row != null && vanillaIcon == null && climb < 3)
+            // Collect candidate visual icons in sibling subtrees to the LEFT of headerTb (within 4 visual levels).
+            // Rightmost icon to the left of the text is the category icon (⊕); leftmost is the expander arrow (▼).
+            UIElement vanillaIcon = FindCategoryIconLeftOfHeader(headerTb, categoryRoot);
+            if (vanillaIcon == null)
             {
-                vanillaIcon = FindSiblingIcon(row, headerTb);
-                if (vanillaIcon != null || ReferenceEquals(row, categoryRoot))
-                    break;
-                row = VisualTreeHelper.GetParent(row);
-                climb++;
-            }
-            if (row == null || vanillaIcon == null)
+                if (!_loggedIconMiss)
+                {
+                    _loggedIconMiss = true;
+                    AiPlugin.Log?.LogInfo("[AI] AWS doctrine header found but no sibling category icon matched: " +
+                                          DescribeVisualAncestry(headerTb, categoryRoot));
+                }
                 return;
+            }
 
             if (ReplacedIcons.TryGetValue(vanillaIcon, out _))
                 return;
 
-            Noesis.Path spearIcon = SPEAR.Game.SpearBrandIcon.CreateNoesisMonoIcon(
-                size: 13f,
-                brush: headerTb.Foreground,
-                opacity: 0.92f,
-                tooltip: "SPEAR — Air Defense / AWS");
-            spearIcon.Margin = vanillaIcon is FrameworkElement vfe ? vfe.Margin : new Thickness(0f, 0f, 6f, 0f);
-            spearIcon.VerticalAlignment = VerticalAlignment.Center;
-            ReplacedIcons.Add(spearIcon, ReplacedIconMarker);
-            ReplacedIcons.Add(vanillaIcon, ReplacedIconMarker);
-            ReplacedIcons.Add(headerTb, ReplacedIconMarker);
+            Brush iconBrush = headerTb.Foreground;
+            float iconSize = 15f;
+            if (vanillaIcon is Noesis.Path vp && vp.Fill != null)
+                iconBrush = vp.Fill;
+            if (vanillaIcon is FrameworkElement vfeSize)
+            {
+                float measured = (float)Math.Max(vfeSize.ActualWidth, vfeSize.ActualHeight);
+                if (measured <= 0f)
+                    measured = (float)Math.Max(vfeSize.Width, vfeSize.Height);
+                if (!float.IsNaN(measured) && measured >= 10f && measured <= 28f)
+                    iconSize = measured;
+            }
 
-            if (row is StackPanel sp)
+            Noesis.Path spearIcon = SPEAR.Game.SpearBrandIcon.CreateNoesisMonoIcon(
+                size: iconSize,
+                brush: iconBrush,
+                opacity: 0.95f,
+                tooltip: "SPEAR — Air Defense / AWS");
+            if (vanillaIcon is FrameworkElement vfe)
+            {
+                spearIcon.Margin = vfe.Margin;
+                spearIcon.HorizontalAlignment = vfe.HorizontalAlignment;
+                spearIcon.VerticalAlignment = vfe.VerticalAlignment;
+            }
+            else
+            {
+                spearIcon.Margin = new Thickness(0f, 0f, 6f, 0f);
+                spearIcon.VerticalAlignment = VerticalAlignment.Center;
+            }
+
+            DependencyObject iconParent = VisualTreeHelper.GetParent(vanillaIcon);
+            bool replaced = false;
+            if (iconParent is StackPanel sp)
             {
                 int idx = sp.Children.IndexOf(vanillaIcon);
                 if (idx >= 0)
                 {
                     vanillaIcon.Visibility = Visibility.Collapsed;
                     sp.Children.Insert(idx, spearIcon);
+                    replaced = true;
                 }
             }
-            else if (row is Grid g)
+            else if (iconParent is DockPanel dp)
+            {
+                int idx = dp.Children.IndexOf(vanillaIcon);
+                if (idx >= 0)
+                {
+                    DockPanel.SetDock(spearIcon, DockPanel.GetDock(vanillaIcon));
+                    vanillaIcon.Visibility = Visibility.Collapsed;
+                    dp.Children.Insert(idx, spearIcon);
+                    replaced = true;
+                }
+            }
+            else if (iconParent is Grid g)
             {
                 Grid.SetRow(spearIcon, Grid.GetRow(vanillaIcon));
                 Grid.SetColumn(spearIcon, Grid.GetColumn(vanillaIcon));
@@ -225,12 +262,48 @@ namespace SPEAR.Ai.Patches
                 Grid.SetColumnSpan(spearIcon, Grid.GetColumnSpan(vanillaIcon));
                 vanillaIcon.Visibility = Visibility.Collapsed;
                 g.Children.Add(spearIcon);
+                replaced = true;
+            }
+            else if (iconParent is Border b && ReferenceEquals(b.Child, vanillaIcon))
+            {
+                b.Child = spearIcon;
+                replaced = true;
+            }
+            else if (iconParent is Viewbox vb && ReferenceEquals(vb.Child, vanillaIcon))
+            {
+                vb.Child = spearIcon;
+                replaced = true;
+            }
+            else if (iconParent is Canvas canvas)
+            {
+                Canvas.SetLeft(spearIcon, Canvas.GetLeft(vanillaIcon));
+                Canvas.SetTop(spearIcon, Canvas.GetTop(vanillaIcon));
+                vanillaIcon.Visibility = Visibility.Collapsed;
+                canvas.Children.Add(spearIcon);
+                replaced = true;
+            }
+
+            if (replaced)
+            {
+                ReplacedIcons.Add(spearIcon, ReplacedIconMarker);
+                ReplacedIcons.Add(vanillaIcon, ReplacedIconMarker);
+                ReplacedIcons.Add(headerTb, ReplacedIconMarker);
+                if (!_loggedIconSuccess)
+                {
+                    _loggedIconSuccess = true;
+                    AiPlugin.Log?.LogInfo($"[AI] Applied SPEAR brand icon to Air Defense / AWS header (replaced {vanillaIcon.GetType().Name} in {iconParent?.GetType().Name ?? "null"}, size={iconSize:0.#}).");
+                }
+            }
+            else if (!_loggedIconMiss)
+            {
+                _loggedIconMiss = true;
+                AiPlugin.Log?.LogInfo($"[AI] Found AWS doctrine icon {vanillaIcon.GetType().Name} inside unsupported parent {iconParent?.GetType().Name ?? "null"}.");
             }
         }
 
         private static TextBlock FindMatchingHeaderTextBlock(DependencyObject node, string headerText, int depth)
         {
-            if (node == null || depth > 8 || string.IsNullOrEmpty(headerText))
+            if (node == null || depth > 12 || string.IsNullOrEmpty(headerText))
                 return null;
 
             if (node is TextBlock tb && !tb.IsDisposed && string.Equals(tb.Text, headerText, StringComparison.Ordinal))
@@ -246,22 +319,113 @@ namespace SPEAR.Ai.Patches
             return null;
         }
 
-        private static UIElement FindSiblingIcon(DependencyObject row, UIElement headerTb)
+        private static UIElement FindCategoryIconLeftOfHeader(TextBlock headerTb, FrameworkElement categoryRoot)
         {
-            int count = VisualTreeHelper.GetChildrenCount(row);
-            for (int i = 0; i < count; i++)
+            DependencyObject branch = headerTb;
+            DependencyObject ancestor = VisualTreeHelper.GetParent(headerTb);
+            int climb = 0;
+
+            while (ancestor != null && climb < 5)
             {
-                DependencyObject child = VisualTreeHelper.GetChild(row, i);
-                if (ReferenceEquals(child, headerTb) || ReplacedIcons.TryGetValue(child, out _))
-                    continue;
+                int count = VisualTreeHelper.GetChildrenCount(ancestor);
+                int branchIdx = -1;
+                for (int i = 0; i < count; i++)
+                {
+                    if (ReferenceEquals(VisualTreeHelper.GetChild(ancestor, i), branch))
+                    {
+                        branchIdx = i;
+                        break;
+                    }
+                }
 
-                if (child is Noesis.Path || child is Noesis.Image || child is Viewbox)
-                    return (UIElement)child;
+                if (branchIdx > 0)
+                {
+                    var candidates = new List<UIElement>(4);
+                    for (int i = 0; i < branchIdx; i++)
+                    {
+                        CollectIconElements(VisualTreeHelper.GetChild(ancestor, i), candidates, depth: 0);
+                    }
 
-                if (child is Border b && b.Child is Noesis.Path || child is Border b2 && b2.Child is Noesis.Image)
-                    return (UIElement)child;
+                    // Prefer the rightmost (last) icon before headerTb so expander arrows stay untouched.
+                    if (candidates.Count > 0)
+                        return candidates[candidates.Count - 1];
+                }
+
+                // Also handle Grid columns where the icon sits after headerTb in child index order
+                // but in an earlier Grid.Column!
+                if (ancestor is Grid grid)
+                {
+                    int headerCol = branch is UIElement bh ? Grid.GetColumn(bh) : 0;
+                    var leftColCandidates = new List<UIElement>(4);
+                    for (int i = 0; i < count; i++)
+                    {
+                        DependencyObject child = VisualTreeHelper.GetChild(ancestor, i);
+                        if (ReferenceEquals(child, branch))
+                            continue;
+                        if (child is UIElement uie && Grid.GetColumn(uie) < headerCol)
+                            CollectIconElements(child, leftColCandidates, depth: 0);
+                    }
+                    if (leftColCandidates.Count > 0)
+                        return leftColCandidates[leftColCandidates.Count - 1];
+                }
+
+                if (ReferenceEquals(ancestor, categoryRoot))
+                    break;
+
+                branch = ancestor;
+                ancestor = VisualTreeHelper.GetParent(ancestor);
+                climb++;
             }
+
             return null;
+        }
+
+        private static void CollectIconElements(DependencyObject node, List<UIElement> results, int depth)
+        {
+            if (node == null || depth > 6 || ReplacedIcons.TryGetValue(node, out _))
+                return;
+
+            if (node is UIElement uie && uie.Visibility != Visibility.Visible)
+                return;
+
+            // Stop at leaf icon graphics (prefer actual Path/Image inside Viewbox/Border/Canvas/ContentControl).
+            if (node is Noesis.Path || node is Noesis.Image || (node is Noesis.Shape && !(node is Noesis.Rectangle)))
+            {
+                results.Add((UIElement)node);
+                return;
+            }
+
+            int count = VisualTreeHelper.GetChildrenCount(node);
+            for (int i = 0; i < count; i++)
+                CollectIconElements(VisualTreeHelper.GetChild(node, i), results, depth + 1);
+        }
+
+        private static string DescribeVisualAncestry(DependencyObject node, DependencyObject stopAt)
+        {
+            var sb = new System.Text.StringBuilder(256);
+            DependencyObject cur = node;
+            int depth = 0;
+            while (cur != null && depth < 6)
+            {
+                if (depth > 0) sb.Append(" <- ");
+                sb.Append(cur.GetType().Name);
+                int cc = VisualTreeHelper.GetChildrenCount(cur);
+                if (cc > 0 && depth > 0)
+                {
+                    sb.Append('[');
+                    for (int i = 0; i < cc && i < 6; i++)
+                    {
+                        if (i > 0) sb.Append(',');
+                        sb.Append(VisualTreeHelper.GetChild(cur, i)?.GetType().Name ?? "null");
+                    }
+                    sb.Append(']');
+                }
+                if (ReferenceEquals(cur, stopAt))
+                    break;
+                cur = VisualTreeHelper.GetParent(cur);
+                depth++;
+            }
+            return sb.ToString();
         }
 
         // 2. Provide clean localized strings for category header and numeric MEZ radius
