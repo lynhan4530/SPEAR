@@ -47,6 +47,8 @@ namespace DynamicEwMod.Patches
     [HarmonyPatch]
     internal static class RacetrackOrbitPatch
     {
+        internal static bool DelegateJammerPositioningToAi;
+
         private static readonly AccessTools.FieldRef<Aircraft, Default> RefStateDefault =
             CreateFieldRef<Aircraft, Default>("state_default");
 
@@ -140,7 +142,7 @@ namespace DynamicEwMod.Patches
         [HarmonyPrefix]
         private static bool AiUpdateJammerPositioningPrefix(AI __instance)
         {
-            if (!EwConfig.EnableMod || !EwConfig.EnableRacetrackOrbit || !EwConfig.EnableEnemyAiEwRacetrack)
+            if (DelegateJammerPositioningToAi || !EwConfig.EnableMod || !EwConfig.EnableRacetrackOrbit || !EwConfig.EnableEnemyAiEwRacetrack)
                 return true;
 
             if (__instance == null || RefAiBaseObject == null || RefAiJammerPosCheckTime == null)

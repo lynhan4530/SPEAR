@@ -25,6 +25,11 @@ namespace DynamicRcsMod.Core
 
         public static IReadOnlyDictionary<int, UnitRcsProfile> AllProfiles => Profiles;
 
+        internal static bool TryGetProfile(int unitUniqueId, out UnitRcsProfile profile)
+        {
+            return Profiles.TryGetValue(unitUniqueId, out profile);
+        }
+
         public static void ClearAll()
         {
             Profiles.Clear();

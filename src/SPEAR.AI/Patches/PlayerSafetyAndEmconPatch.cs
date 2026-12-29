@@ -55,6 +55,11 @@ namespace SPEAR.Ai.Patches
         private static void ObjectBaseOnDestroyPrefix(ObjectBase __instance)
         {
             AiRuntimeState.RemoveUnit(__instance);
+            if (__instance != null)
+            {
+                SignatureDisciplinePatch.RemoveUnit(__instance.UniqueID);
+                EwStandoffAndAntiArmPatch.RemoveUnit(__instance.UniqueID);
+            }
         }
 
         // -----------------------------------------------------------------

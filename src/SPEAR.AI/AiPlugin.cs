@@ -39,6 +39,7 @@ namespace SPEAR.Ai
             _hostObject.AddComponent<AiAwsHotkeyBehaviour>();
 
             WarningOverhaulPatch.DelegateEvasionToAi = true;
+            RacetrackOrbitPatch.DelegateJammerPositioningToAi = true;
             SceneManager.sceneUnloaded += OnSceneUnloaded;
             IsActive = true;
             PillarHooks.ReportActive("AI", _harmony, logger);
@@ -50,18 +51,23 @@ namespace SPEAR.Ai
             AiAwsRuntimeState.Reset();
             AiAawcCoordinator.Reset();
             Patches.CountermeasureGatingPatch.ResetFlareBudget();
+            Patches.SignatureDisciplinePatch.Reset();
+            Patches.EwStandoffAndAntiArmPatch.Reset();
         }
 
         internal static void Shutdown()
         {
             IsActive = false;
             WarningOverhaulPatch.DelegateEvasionToAi = false;
+            RacetrackOrbitPatch.DelegateJammerPositioningToAi = false;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             AiRuntimeState.Reset();
             AiAwsRuntimeState.Reset();
             AiAawcCoordinator.Reset();
             AiAwsRuntimeState.UnbindConfig();
             Patches.CountermeasureGatingPatch.ResetFlareBudget();
+            Patches.SignatureDisciplinePatch.Reset();
+            Patches.EwStandoffAndAntiArmPatch.Reset();
 
             if (_hostObject != null)
             {

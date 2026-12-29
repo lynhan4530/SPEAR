@@ -29,6 +29,7 @@ CheckAiSafetyMath();
 CheckAiEngagementMath();
 CheckAiAwsMath();
 CheckAiEvasionMath();
+CheckAiSignatureAndDefenseMath();
 
 static void CheckExternalProfiles()
 {
@@ -2352,6 +2353,133 @@ static void CheckSpearBrandMark()
     Expect(asymPixels == 0, $"32x32 raster alpha mask must be horizontally symmetric (asym={asymPixels}).");
 
     Console.WriteLine("PASS: SpearBrandMark geometry, #BA2619 color, 16/32/64 supersampled rasters, symmetry & block splitting");
+}
+
+static void CheckAiSignatureAndDefenseMath()
+{
+    // 1. IR dry-thrust clamping policy
+    Expect(AiSignatureAndDefenseMath.ShouldClampToDryThrust(inEvasion: false, inActiveIntercept: false, isPlayerSpeedLocked: false),
+        "Normal transit/CAP must clamp to dry thrust.");
+    Expect(!AiSignatureAndDefenseMath.ShouldClampToDryThrust(inEvasion: true, inActiveIntercept: false, isPlayerSpeedLocked: false),
+        "Active RF evasion must be allowed to use AB.");
+    Expect(!AiSignatureAndDefenseMath.ShouldClampToDryThrust(inEvasion: false, inActiveIntercept: true, isPlayerSpeedLocked: false),
+        "Active intercept must be allowed to use AB.");
+    Expect(!AiSignatureAndDefenseMath.ShouldClampToDryThrust(inEvasion: false, inActiveIntercept: false, isPlayerSpeedLocked: true),
+        "Player speed-locked aircraft must not be clamped.");
+    Expect(AiSignatureAndDefenseMath.ComputeClampedDryStep(4, 3) == 3 &&
+           AiSignatureAndDefenseMath.ComputeClampedDryStep(2, 3) == 2 &&
+           AiSignatureAndDefenseMath.ComputeClampedDryStep(-1, 3) == 0 &&
+           AiSignatureAndDefenseMath.ComputeClampedDryStep(2, 0) == 0,
+        "ComputeClampedDryStep bounds mismatch.");
+
+    // 2. Frontal stealth aspect steering (no oscillation inside cone, clamp outside cone)
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeFrontalAspectSteeringDeg(10f, 0f, 25f) - 10f) < 0.01f,
+        "Heading already within frontal cone must stay unchanged.");
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeFrontalAspectSteeringDeg(60f, 0f, 25f) - 25f) < 0.01f,
+        "Heading outside starboard frontal cone must clamp to +25.");
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeFrontalAspectSteeringDeg(300f, 0f, 25f) - 335f) < 0.01f,
+        "Heading outside port frontal cone must clamp to -25 (335).");
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeFrontalAspectSteeringDeg(float.NaN, 120f, 25f) - 120f) < 0.01f,
+        "NaN heading must fall back safely to threat bearing.");
+
+    // 3. Internal bay-door hold (outside envelope holds closed; min lead margin / locked / invalid opens safely)
+    Expect(AiSignatureAndDefenseMath.ShouldHoldBayDoorsClosed(25f, 20f, isWeaponLockedOrInSalvo: false),
+        "Should hold bay doors closed outside weapon launch envelope.");
+    Expect(!AiSignatureAndDefenseMath.ShouldHoldBayDoorsClosed(20.4f, 20f, isWeaponLockedOrInSalvo: false),
+        "Should allow bay opening inside 0.5 nm min lead margin.");
+    Expect(!AiSignatureAndDefenseMath.ShouldHoldBayDoorsClosed(5.4f, 5f, isWeaponLockedOrInSalvo: false),
+        "Short-range bay weapons must open within 0.5 nm min lead margin.");
+    Expect(AiSignatureAndDefenseMath.ShouldHoldBayDoorsClosed(6.0f, 5f, isWeaponLockedOrInSalvo: false),
+        "Short-range bay weapons must stay closed beyond min lead margin.");
+    Expect(!AiSignatureAndDefenseMath.ShouldHoldBayDoorsClosed(35f, 20f, isWeaponLockedOrInSalvo: true),
+        "Locked/in-salvo weapon must never be blocked from opening bays.");
+    Expect(!AiSignatureAndDefenseMath.ShouldHoldBayDoorsClosed(float.NaN, 20f, isWeaponLockedOrInSalvo: false) &&
+           !AiSignatureAndDefenseMath.ShouldHoldBayDoorsClosed(25f, 0f, isWeaponLockedOrInSalvo: false),
+        "Invalid range inputs must fail open to avoid deadlocking weapon release.");
+
+    // 4. EW standoff WEZ & RWR pullback
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeStandoffWezEstimateNm(false, true, 90f) - 28f) < 0.01f,
+        "Unidentified vessel must use conservative 28 nm fallback (never peek catalog).");
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeStandoffWezEstimateNm(false, false, 90f) - 16f) < 0.01f,
+        "Unidentified land site must use conservative 16 nm fallback.");
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeStandoffWezEstimateNm(true, true, 85f) - 85f) < 0.01f,
+        "Identified vessel must use catalog SAM max range.");
+    Expect(MathF.Abs(AiSignatureAndDefenseMath.ComputeStandoffWezEstimateNm(true, true, 400f) - 220f) < 0.01f,
+        "Identified WEZ must clamp at upper sanity bound.");
+
+    var pullback = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
+        hasRwrLockOrLaunch: true, distToThreatNm: 30f, estWezNm: 40f, jammerMaxRangeNm: 55f);
+    Expect(pullback.Action == EwStandoffAction.EmergencyPullback && pullback.DesiredStandoffNm >= 50f,
+        $"Expected EmergencyPullback >= 50 nm, got {pullback.Action} @ {pullback.DesiredStandoffNm:0.0} nm.");
+
+    var hold = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
+        hasRwrLockOrLaunch: false, distToThreatNm: 50f, estWezNm: 30f, jammerMaxRangeNm: 90f);
+    Expect(hold.Action == EwStandoffAction.Hold, $"Expected Hold at nominal standoff, got {hold.Action}.");
+
+    var shiftForward = AiSignatureAndDefenseMath.ComputeEwStandoffDecision(
+        hasRwrLockOrLaunch: false, distToThreatNm: 85f, estWezNm: 25f, jammerMaxRangeNm: 90f);
+    Expect(shiftForward.Action == EwStandoffAction.ShiftForward, $"Expected ShiftForward, got {shiftForward.Action}.");
+
+    // 5. Reactive anti-ARM air-search blinking policy
+    Expect(!AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(true, false, true, false),
+        "Protected AAW vessel must never blink under ARM launch.");
+    Expect(!AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, true, true, false),
+        "Any ship with inbound AShM threat must never blink.");
+    Expect(!AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, false, false, true),
+        "Unidentified/non-ARM launch must not trigger anti-ARM blink.");
+    Expect(AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, false, true, false),
+        "Unprotected picket ship with no AShM threat should blink under identified ARM launch.");
+    Expect(AiSignatureAndDefenseMath.ShouldBlinkRadarForArm(false, false, true, true),
+        "Airborne AEW under identified ARM launch should blink.");
+
+    AiSignatureAndDefenseMath.ComputeAntiArmBlinkPhase(5.0, 0.0, 12f, 5f, 45f, out bool off1, out bool exp1);
+    AiSignatureAndDefenseMath.ComputeAntiArmBlinkPhase(14.0, 0.0, 12f, 5f, 45f, out bool off2, out bool exp2);
+    AiSignatureAndDefenseMath.ComputeAntiArmBlinkPhase(50.0, 0.0, 12f, 5f, 45f, out bool off3, out bool exp3);
+    Expect(off1 && !exp1 && !off2 && !exp2 && !off3 && exp3,
+        "Anti-ARM blink OFF/ON/expire phase mismatch.");
+
+    // 6. Ship chaff-seduction wind turn
+    float calmPort = AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(0f, 0f, 0f, 15f, 285f);
+    float calmStbd = AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(0f, 0f, 0f, 15f, 75f);
+    Expect(MathF.Abs(calmPort - 270f) < 0.01f && MathF.Abs(calmStbd - 90f) < 0.01f,
+        $"Calm wind must pick nearer broadside (got port={calmPort}, stbd={calmStbd}).");
+
+    // Wind from 270 (blowing East = +X), missile from North (0 deg).
+    // Turning West (270 deg) at 20 kt yields relX = +20 - (-20) = +40 cross-LOS vs East (90 deg) yielding relX = +20 - 20 = 0!
+    float windWest = AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(0f, 270f, 20f, 20f, 90f);
+    Expect(MathF.Abs(windWest - 270f) < 0.01f,
+        $"Cross-LOS wind bias must pick 270 deg heading (got {windWest}).");
+
+    // 7. Helicopter NOE evasion floor & lateral break turn
+    var heloSea = AiSignatureAndDefenseMath.ComputeHeloEvadeAltAndCourse(0f, 0f, 300f, 10f);
+    var heloLand = AiSignatureAndDefenseMath.ComputeHeloEvadeAltAndCourse(180f, 400f, 300f, 260f);
+    Expect(MathF.Abs(heloSea.SafeAltMeters - 15f) < 0.01f && MathF.Abs(heloSea.BreakCourseDeg - 95f) < 0.01f,
+        $"Unexpected sea helo evasion: alt={heloSea.SafeAltMeters} hdg={heloSea.BreakCourseDeg}");
+    Expect(MathF.Abs(heloLand.SafeAltMeters - 425f) < 0.01f && MathF.Abs(heloLand.BreakCourseDeg - 275f) < 0.01f,
+        $"Unexpected land helo evasion (must climb above terrain floor!): alt={heloLand.SafeAltMeters} hdg={heloLand.BreakCourseDeg}");
+
+    // 8. Zero-GC allocation check across 100k evaluations
+    float EvalBatch()
+    {
+        float acc = 0f;
+        for (int i = 0; i < 100_000; i++)
+        {
+            float bearing = i % 360;
+            acc += AiSignatureAndDefenseMath.ComputeFrontalAspectSteeringDeg(bearing + 40f, bearing, 25f);
+            acc += AiSignatureAndDefenseMath.ComputeShipChaffSeductionCourseDeg(bearing, 270f, 18f, 20f, 10f);
+            var h = AiSignatureAndDefenseMath.ComputeHeloEvadeAltAndCourse(bearing, 50f, 120f, 30f);
+            acc += h.SafeAltMeters + h.BreakCourseDeg;
+            var e = AiSignatureAndDefenseMath.ComputeEwStandoffDecision((i & 1) == 0, 32f, 35f, 70f);
+            acc += e.DesiredStandoffNm;
+        }
+        return acc;
+    }
+    EvalBatch();
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    float sink = EvalBatch();
+    long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+    Expect(sink > 0f && allocBytes == 0, $"AiSignatureAndDefenseMath allocated {allocBytes} bytes.");
+    Console.WriteLine($"PASS: AiSignatureAndDefenseMath rules, wind bias, NOE floor, and 100k batch ({allocBytes} bytes)");
 }
 
 static void Expect(bool condition, string message)
