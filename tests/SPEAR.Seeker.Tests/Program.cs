@@ -38,6 +38,7 @@ CheckOpticalTvCatalogAndContrast();
 CheckOpticalTvZeroGc();
 CheckOpticalGimbalAndCoast();
 CheckSteepDiveHorizontalGeometryAndStealthCorvettes();
+CheckIrLockReasonUiFormatting();
 
 Console.WriteLine("ALL SPEAR.SEEKER OFFLINE ASSERTIONS PASSED.");
 
@@ -1817,6 +1818,60 @@ static void CheckSteepDiveHorizontalGeometryAndStealthCorvettes()
         "Radio-command radar trackability must keep floating surface wrecks and drop submerged/destroyed air targets.");
 
     Console.WriteLine("[PASS] SteepDive.HorizontalGeometryAndStealthCorvettes: YJ-20 dive/beam checks, stealth corvette RCS<50 matrix & CMD wreck parity verified");
+}
+
+static void CheckIrLockReasonUiFormatting()
+{
+    string blocked = IrSeekerPhysicsMath.FormatIrLockSummary(
+        2.5f, 7.0f, 5.2f, 12f, IrLockReasonFlags.LookDown, out bool inLockBlocked);
+    Expect(!inLockBlocked && blocked == "IR Lock: 2.5/7.0 nm - NO LOCK (head-on, dry, look-down)",
+        $"Unexpected blocked IR lock text: '{blocked}'");
+
+    string lockedAb = IrSeekerPhysicsMath.FormatIrLockSummary(
+        8.32f, 4.5f, 4.0f, 165f, IrLockReasonFlags.Afterburner | IrLockReasonFlags.HotCap, out bool inLockAb);
+    Expect(inLockAb && lockedAb == "IR Lock: 8.3/4.5 nm (tail-on, AB, capped)",
+        $"Unexpected AB capped IR lock text: '{lockedAb}'");
+
+    string overcastBeam = IrSeekerPhysicsMath.FormatIrLockSummary(
+        1.13f, 4.5f, 3.0f, 90f, IrLockReasonFlags.Overcast | IrLockReasonFlags.Rain | IrLockReasonFlags.Stealth, out bool inLockOvc);
+    Expect(!inLockOvc && overcastBeam == "IR Lock: 1.1/4.5 nm - NO LOCK (beam, dry, stealth, overcast, rain)",
+        $"Unexpected overcast IR lock text: '{overcastBeam}'");
+
+    string rearBlocked = IrSeekerPhysicsMath.FormatIrLockSummary(
+        1.8f, 2.0f, 1.0f, 20f, IrLockReasonFlags.OutsideRearCone, out bool inLockRear);
+    Expect(!inLockRear && rearBlocked == "IR Lock: 1.8/2.0 nm - NO LOCK (rear-aspect only, head-on, dry)",
+        $"Unexpected rear-aspect IR lock text: '{rearBlocked}'");
+
+    string rfHome = IrSeekerPhysicsMath.FormatIrLockSummary(
+        5.0f, 5.0f, 4.2f, 0f, IrLockReasonFlags.PassiveRfHome, out bool inLockRf);
+    Expect(inLockRf && rfHome == "IR/RF Lock: 5.0/5.0 nm (RF home)",
+        $"Unexpected RF home text: '{rfHome}'");
+
+    string sunFog = IrSeekerPhysicsMath.FormatIrLockSummary(
+        0.9f, 4.5f, 2.0f, 0f, IrLockReasonFlags.MotorBurning | IrLockReasonFlags.SunGlare | IrLockReasonFlags.Fog, out bool inLockSun);
+    Expect(!inLockSun && sunFog == "IR Lock: 0.9/4.5 nm - NO LOCK (head-on, motor burn, sun glare, fog)",
+        $"Unexpected sun/fog text: '{sunFog}'");
+
+    // NaN/Inf/negative safety + zero XML-breaking chars
+    string nanText = IrSeekerPhysicsMath.FormatIrLockSummary(
+        float.NaN, float.PositiveInfinity, float.NaN, float.NaN, IrLockReasonFlags.None, out bool inLockNan);
+    Expect(!inLockNan && !nanText.Contains('<') && !nanText.Contains('>') && !nanText.Contains('&') && nanText.Contains("0.0/0.0 nm - NO LOCK"),
+        $"Unexpected NaN IR lock text: '{nanText}'");
+
+    // Verify ComputeIrSeekerRangeNM flags match geometry
+    float cappedRange = IrSeekerPhysicsMath.ComputeIrSeekerRangeNM(
+        0.72f, 0.28f, 0.50f, 1.85f, 3.4f, 1.2f, 4.5f, 10.0f, 6096f, 6096f, 5000f,
+        out bool ldCap, out bool sunCap, out bool hotCap);
+    Expect(Math.Abs(cappedRange - 8.325f) < 0.01f && !ldCap && !sunCap && hotCap,
+        $"Expected hot cap flag at {cappedRange:F3} nm (ld={ldCap}, sun={sunCap}, cap={hotCap}).");
+
+    IrSeekerPhysicsMath.ComputeIrSeekerRangeNM(
+        0.72f, 0.28f, 0.50f, 1.85f, 0.2f, 0.2f, 4.5f, 10.0f, 9144f, 305f, 18000f,
+        out bool ldYes, out bool sunNo, out bool capNo,
+        sunlightIntensity: 1.0f, cosSunAngle: 0.999f, sunObscuredByClouds: false);
+    Expect(ldYes && sunNo && !capNo, $"Expected look-down + sun glare flags (ld={ldYes}, sun={sunNo}, cap={capNo}).");
+
+    Console.WriteLine("[PASS] IrLockReasonUiFormatting: blocked/locked/AB/overcast/rear-cone/RF-home/sun/NaN/XML-safety verified");
 }
 
 static void Expect(bool condition, string message)

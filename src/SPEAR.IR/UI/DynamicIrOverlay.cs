@@ -47,7 +47,7 @@ namespace DynamicIrMod.UI
             IrSensorBandClass.EarlyMwir, 0.85f, 0.15f, 0.60f, 55f * ThermalPhysicsMath.NMToUnity);
 
         private static readonly IrSeekerProfile _refAim9m = new IrSeekerProfile(
-            IrSeekerGeneration.AllAspectCooledMwir, 0.80f, 0.20f, 0.55f, 1.85f);
+            IrSeekerGeneration.AllAspectCooledMwir, 0.72f, 0.28f, 0.62f, 1.85f);
 
         private static DynamicIrOverlay _instance;
         private static bool _isVisible;

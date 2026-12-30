@@ -196,6 +196,34 @@ namespace DynamicIrMod.Thermal
             return ResolveAircraftThrustPercent(aircraft, in profile);
         }
 
+        private static float ResolveAircraftLiveThrustLoad(Aircraft aircraft)
+        {
+            if (aircraft == null || aircraft.Motioncontroller == null)
+                return 0f;
+
+            float rawPercent = aircraft.Motioncontroller.ThrustPercent;
+            if (float.IsNaN(rawPercent) || float.IsInfinity(rawPercent) || rawPercent <= 0f)
+                return 0f;
+
+            float altM = Mathf.Min(Mathf.Max(0f, aircraft.getUnityPosition().y * ThermalPhysicsMath.UnityToMeters), 30000f);
+            float lapse;
+            if (aircraft.Ap != null)
+            {
+                float rawLapse = aircraft.Ap.ThrustLapse(altM);
+                lapse = (float.IsNaN(rawLapse) || float.IsInfinity(rawLapse))
+                    ? 1.0f
+                    : Mathf.Clamp(rawLapse, 0.12f, 1.0f);
+            }
+            else
+            {
+                float slDensity = Atmosphere.Density(0f);
+                float densityRatio = slDensity > 0f ? Atmosphere.Density(altM) / slDensity : 1.0f;
+                lapse = ThermalPhysicsMath.ComputeThrustLapse(densityRatio, isTurboprop: false);
+            }
+
+            return rawPercent / lapse;
+        }
+
         public static float ResolveAircraftThrustPercent(Aircraft aircraft, in TargetThermalProfile profile)
         {
             if (aircraft == null || !aircraft.engineOn)
@@ -211,13 +239,7 @@ namespace DynamicIrMod.Thermal
             };
 
             float maxLoad = profile.HasAfterburner ? 1.50f : 1.00f;
-            float liveLoad = 0f;
-            if (aircraft.Motioncontroller != null)
-            {
-                float altM = Mathf.Max(0f, aircraft.getUnityPosition().y * ThermalPhysicsMath.UnityToMeters);
-                float densityRatio = Mathf.Clamp(Atmosphere.Density(Mathf.Min(altM, 30000f)) / 1.225f, 0.12f, 1.0f);
-                liveLoad = aircraft.Motioncontroller.ThrustPercent / densityRatio;
-            }
+            float liveLoad = ResolveAircraftLiveThrustLoad(aircraft);
 
             float effective = Mathf.Max(telegraphLoad, Mathf.Min(liveLoad, maxLoad));
             if (aircraft._telegraph < 4 && aircraft.Motioncontroller != null && aircraft.Motioncontroller.SpeedbrakeFraction > 0.3f)
@@ -236,7 +258,9 @@ namespace DynamicIrMod.Thermal
             if (aircraft._telegraph >= 4)
                 return true;
 
-            return aircraft.Motioncontroller != null && aircraft.Motioncontroller.ThrustPercent > 1.02f;
+            // Default FixedWingFlightPhysics.AfterburnerEnabled is always true and ThrustPercent includes
+            // ThrustLapse(alt), so compare altitude-corrected sea-level-equivalent load against 1.02x dry.
+            return ResolveAircraftLiveThrustLoad(aircraft) > 1.02f;
         }
 
         public static float ComputeShipFireUnits(ObjectBase ship, out int minorCount, out int moderateCount, out int severeCount)
