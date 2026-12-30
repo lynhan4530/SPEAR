@@ -10,8 +10,98 @@ namespace SPEAR.Core
     /// - ASuW/Land thermal contrast vs sea state / rain / fog / cloud extinction
     /// - Calibrated IR seeker acquisition range and sun capture build rate (single source of truth)
     /// </summary>
+    [Flags]
+    public enum IrLockReasonFlags
+    {
+        None = 0,
+        Afterburner = 1 << 0,
+        MotorBurning = 1 << 1,
+        MotorCoast = 1 << 2,
+        Stealth = 1 << 3,
+        LookDown = 1 << 4,
+        SunGlare = 1 << 5,
+        ScatteredClouds = 1 << 6,
+        BrokenClouds = 1 << 7,
+        Overcast = 1 << 8,
+        Rain = 1 << 9,
+        Snow = 1 << 10,
+        Fog = 1 << 11,
+        HotCap = 1 << 12,
+        PassiveRfHome = 1 << 13,
+        OutsideRearCone = 1 << 14,
+        Helicopter = 1 << 15
+    }
+
     public static class IrSeekerPhysicsMath
     {
+        /// <summary>
+        /// Formats a concise pilot-facing IR seeker lock-range line for targeting hover UI
+        /// (e.g. "IR Lock: 2.5/7.0 nm - NO LOCK (head-on, dry, look-down)").
+        /// Output contains no XML special characters so Noesis Run tags stay valid.
+        /// </summary>
+        public static string FormatIrLockSummary(
+            float effectiveNm,
+            float baseNm,
+            float distanceNm,
+            float aspectDeg,
+            IrLockReasonFlags flags,
+            out bool inLock)
+        {
+            float eff = (float.IsNaN(effectiveNm) || float.IsInfinity(effectiveNm) || effectiveNm < 0f) ? 0f : effectiveNm;
+            float bas = (float.IsNaN(baseNm) || float.IsInfinity(baseNm) || baseNm < 0f) ? 0f : baseNm;
+            float dist = (float.IsNaN(distanceNm) || float.IsInfinity(distanceNm) || distanceNm < 0f) ? float.MaxValue : distanceNm;
+            float asp = (float.IsNaN(aspectDeg) || float.IsInfinity(aspectDeg)) ? 90f : Math.Clamp(aspectDeg, 0f, 180f);
+
+            bool outsideRear = (flags & IrLockReasonFlags.OutsideRearCone) != 0;
+            inLock = !outsideRear && dist < float.MaxValue * 0.5f && dist <= eff + 0.001f;
+
+            string effStr = eff.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            string baseStr = bas.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            string status = inLock ? string.Empty : " - NO LOCK";
+
+            if ((flags & IrLockReasonFlags.PassiveRfHome) != 0)
+                return $"IR/RF Lock: {effStr}/{baseStr} nm{status} (RF home)";
+
+            var sb = new System.Text.StringBuilder(96);
+            sb.Append("IR Lock: ").Append(effStr).Append('/').Append(baseStr).Append(" nm").Append(status).Append(" (");
+
+            bool needSep = false;
+            void AppendTag(string tag)
+            {
+                if (needSep) sb.Append(", ");
+                sb.Append(tag);
+                needSep = true;
+            }
+
+            if (outsideRear)
+                AppendTag("rear-aspect only");
+
+            if (asp <= 45f) AppendTag("head-on");
+            else if (asp >= 135f) AppendTag("tail-on");
+            else AppendTag("beam");
+
+            if ((flags & IrLockReasonFlags.Afterburner) != 0) AppendTag("AB");
+            else if ((flags & IrLockReasonFlags.MotorBurning) != 0) AppendTag("motor burn");
+            else if ((flags & IrLockReasonFlags.MotorCoast) != 0) AppendTag("coast");
+            else if ((flags & IrLockReasonFlags.Helicopter) != 0) AppendTag("helo");
+            else AppendTag("dry");
+
+            if ((flags & IrLockReasonFlags.Stealth) != 0) AppendTag("stealth");
+            if ((flags & IrLockReasonFlags.LookDown) != 0) AppendTag("look-down");
+            if ((flags & IrLockReasonFlags.SunGlare) != 0) AppendTag("sun glare");
+
+            if ((flags & IrLockReasonFlags.Overcast) != 0) AppendTag("overcast");
+            else if ((flags & IrLockReasonFlags.BrokenClouds) != 0) AppendTag("clouds");
+            else if ((flags & IrLockReasonFlags.ScatteredClouds) != 0) AppendTag("scattered");
+
+            if ((flags & IrLockReasonFlags.Fog) != 0) AppendTag("fog");
+            if ((flags & IrLockReasonFlags.Rain) != 0) AppendTag("rain");
+            if ((flags & IrLockReasonFlags.Snow) != 0) AppendTag("snow");
+            if ((flags & IrLockReasonFlags.HotCap) != 0) AppendTag("capped");
+
+            sb.Append(')');
+            return sb.ToString();
+        }
         public const float CentroidPullThreshold = 0.20f;
         public const float DecoyCaptureThreshold = 0.70f;
         public const float MinDircmRangeMeters = 350f;
@@ -392,6 +482,48 @@ namespace SPEAR.Core
             float cosSunAngle = -1f,
             bool sunObscuredByClouds = false)
         {
+            return ComputeIrSeekerRangeNM(
+                mwirWeight,
+                lwirWeight,
+                backgroundRejection,
+                hotCapMultiplier,
+                targetMwir,
+                targetLwir,
+                baseSeekerRangeNM,
+                maxLaunchRangeNM,
+                observerAltM,
+                targetAltM,
+                slantDistanceM,
+                out _,
+                out _,
+                out _,
+                sunlightIntensity,
+                cosSunAngle,
+                sunObscuredByClouds);
+        }
+
+        public static float ComputeIrSeekerRangeNM(
+            float mwirWeight,
+            float lwirWeight,
+            float backgroundRejection,
+            float hotCapMultiplier,
+            float targetMwir,
+            float targetLwir,
+            float baseSeekerRangeNM,
+            float maxLaunchRangeNM,
+            float observerAltM,
+            float targetAltM,
+            float slantDistanceM,
+            out bool isLookDown,
+            out bool isSunGlare,
+            out bool isHotCapped,
+            float sunlightIntensity = 0.85f,
+            float cosSunAngle = -1f,
+            bool sunObscuredByClouds = false)
+        {
+            isLookDown = false;
+            isSunGlare = false;
+            isHotCapped = false;
             if (baseSeekerRangeNM <= 0.01f)
                 return 0f;
 
@@ -405,7 +537,6 @@ namespace SPEAR.Core
                 : Lerp(1.00f, 1.12f, Clamp01((meanAltM - 6096f) / 6096f));
 
             float sinLookDown = 0f;
-            bool isLookDown = false;
             if (observerAltM > targetAltM + 500f)
             {
                 sinLookDown = Clamp01((observerAltM - targetAltM) / Math.Max(500f, slantDistanceM));
@@ -420,7 +551,7 @@ namespace SPEAR.Core
                 sinLookDown,
                 cosSunAngle,
                 sunObscuredByClouds,
-                out _,
+                out isSunGlare,
                 isMissileSeeker: true);
 
             float rangeNM = baseSeekerRangeNM * thermalScale * atmoFactor * envFactor;
@@ -431,6 +562,7 @@ namespace SPEAR.Core
                 hotCapNM = Math.Min(hotCapNM, maxLaunchRangeNM);
             }
 
+            isHotCapped = hotCapNM > baseSeekerRangeNM + 0.01f && rangeNM >= hotCapNM - 0.01f;
             return Math.Clamp(rangeNM, minFloorNM, hotCapNM);
         }
 
