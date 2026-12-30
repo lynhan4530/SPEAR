@@ -34,6 +34,12 @@ namespace SPEAR.QA
                 case "get_radar_report":
                     result = RadarProbe.Run(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
                     break;
+                case "probe_ir_lock_ranges":
+                    result = IrLockProbe.Run();
+                    break;
+                case "set_ir_qa_telegraph":
+                    result = IrLockProbe.SetTelegraph(JsonConvert.DeserializeObject<SetTelegraphPayload>(json, ProbeHelpers.JsonSettings) ?? new SetTelegraphPayload());
+                    break;
                 default:
                     return false;
             }

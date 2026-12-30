@@ -118,7 +118,7 @@ namespace DynamicIrMod.Thermal
             if (ap == null)
                 return new IrSeekerProfile(
                     IrSeekerGeneration.AllAspectCooledMwir,
-                    0.80f, 0.20f, 0.55f, 1.85f,
+                    0.72f, 0.28f, 0.62f, 1.85f,
                     hasPassiveRfAntiMissileMode: false,
                     sunCaptureConeDeg: 3.0f,
                     sunDwellSeconds: 0.70f,
@@ -202,16 +202,16 @@ namespace DynamicIrMod.Thermal
 
             bool isIrccmGen3 = ap._antiChaffBonus >= 0.45f
                 || MatchesAny(file, nato, native,
-                    "aim-9m", "aim9m", "r-73", "aa-11", "r-27t", "r-27et", "aa-10",
+                    "aim-9m", "aim9m", "r-73", "r73", "aa-11", "r-27t", "r-27et", "aa-10",
                     "pl-8", "pl8", "python-3", "python3", "aam-3",
                     "magic_2", "magic-2", "magic2", "r-550_magic_2",
-                    "stinger", "fim-92", "mistral", "igla", "9k38", "9m39", "sa-18", "sa-16", "sa-24");
+                    "stinger", "fim-92", "mistral", "igla", "9k38", "9m39", "sa-18", "sa-16", "sa-24", "verba");
 
             return new IrSeekerProfile(
                 IrSeekerGeneration.AllAspectCooledMwir,
-                mwirWeight: 0.80f,
-                lwirWeight: 0.20f,
-                backgroundRejection: 0.55f,
+                mwirWeight: 0.72f,
+                lwirWeight: 0.28f,
+                backgroundRejection: isIrccmGen3 ? 0.62f : 0.50f,
                 hotCapMultiplier: 1.85f,
                 hasPassiveRfAntiMissileMode: false,
                 sunCaptureConeDeg: isIrccmGen3 ? 3.0f : 6.0f,

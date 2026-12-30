@@ -23,6 +23,34 @@ namespace DynamicIrMod.Thermal
         private const float RadToDeg = 57.2957795f;
         private const float Pi = 3.14159265f;
 
+        /// <summary>
+        /// Computes Sea Power default altitude thrust lapse matching AircraftParameters.ThrustLapse:
+        /// densityRatio^1.0 for turboprops, densityRatio^0.7 for jets/turbofans, clamped to [0.12, 1.0]
+        /// so dividing ThrustPercent by lapse cannot spike at extreme altitude.
+        /// </summary>
+        public static float ComputeThrustLapse(float densityRatio, bool isTurboprop)
+        {
+            if (float.IsNaN(densityRatio) || float.IsInfinity(densityRatio))
+                return 1.0f;
+
+            float clampedRatio = Clamp01(densityRatio);
+            float exponent = isTurboprop ? 1.0f : 0.7f;
+            float rawLapse = (float)Math.Pow(clampedRatio, exponent);
+            return Clamp(rawLapse, 0.12f, 1.0f);
+        }
+
+        /// <summary>
+        /// Recovers sea-level-equivalent thrust ratio from Sea Power default MotionController.ThrustPercent
+        /// (which includes AircraftParameters.ThrustLapse) using the engine-type exponent.
+        /// </summary>
+        public static float ComputeDefaultLiveThrustLoad(float rawThrustPercent, float densityRatio, bool isTurboprop)
+        {
+            if (float.IsNaN(rawThrustPercent) || float.IsInfinity(rawThrustPercent) || rawThrustPercent <= 0f)
+                return 0f;
+
+            return rawThrustPercent / ComputeThrustLapse(densityRatio, isTurboprop);
+        }
+
         public static ThermalBreakdown EvaluateAircraft(
             in TargetThermalProfile profile,
             float mach,
