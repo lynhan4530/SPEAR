@@ -26,6 +26,9 @@ namespace SPEAR.AirOps.Patches
     {
         private const float FeetToUnityY = 0.00453571f;
         private const float UnityYToFeet = 1f / FeetToUnityY;
+        private const float HeloNoeCruiseAltFt = 700f;
+        private const float HeloNoeMinAltFt = 500f;
+        private const float HeloNoeMaxAltFt = 1000f;
         private const double RtbAltCheckIntervalSec = 5.0;
         private const double TargetRefreshIntervalSec = 10.0;
         private const float MinCruiseAltFt = 5000f;
@@ -88,6 +91,35 @@ namespace SPEAR.AirOps.Patches
             _rtbDetouredUnitIds.Clear();
             _ipHoldActiveStrikeIds.Clear();
             _lastClockSec = -1.0;
+        }
+
+        private static bool IsHelicopterStrike(AirStrike strike)
+        {
+            if (strike == null)
+                return false;
+            AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(strike);
+            return tag != null && tag.IsHelicopterWing;
+        }
+
+        private static float ComputeHeloNoeAltUnity(Helicopter helo)
+        {
+            float targetFt = HeloNoeCruiseAltFt;
+            if (helo?._hp != null)
+            {
+                if (helo._hp._presetAltitudes != null && helo._hp._presetAltitudes.Length > 0)
+                {
+                    float presetFt = helo._hp._presetAltitudes[0] * UnityYToFeet;
+                    if (float.IsFinite(presetFt) && presetFt > 50f)
+                        targetFt = Mathf.Clamp(presetFt, HeloNoeMinAltFt, HeloNoeMaxAltFt);
+                }
+                if (helo._hp._ceiling > 0f && float.IsFinite(helo._hp._ceiling))
+                {
+                    float ceilFt = helo._hp._ceiling * UnityYToFeet;
+                    if (ceilFt > 50f && targetFt > ceilFt)
+                        targetFt = ceilFt;
+                }
+            }
+            return targetFt * FeetToUnityY;
         }
 
         private static void CheckClockReset(double now)
@@ -397,6 +429,13 @@ namespace SPEAR.AirOps.Patches
             if (strike._type == AirStrike.Type.Jam)
                 return true;
 
+            ObjectBase leaderObj = strike._attackFormation?.LeaderStation?.UnitObject;
+            if (leaderObj is Helicopter || IsHelicopterStrike(strike))
+            {
+                __result = ComputeHeloNoeAltUnity(leaderObj as Helicopter);
+                return false;
+            }
+
             float distNm = distance * AirOpsReachMath.NmiPerUnity;
             ObjectBase leader = strike._attackFormation?.LeaderStation?.UnitObject;
             GeoPosition unitPos = leader != null ? leader._geoPosition : strike._targetGeoPos;
@@ -608,7 +647,10 @@ namespace SPEAR.AirOps.Patches
             __instance._attackStartRange = effStartRangeNm * AirOpsReachMath.UnityPerNmi;
 
             float distNm = (float)leader._geoPosition.GetDistance(strike._targetGeoPos) * AirOpsReachMath.NmiPerUnity;
-            float altFt = ComputeStrikeIngressAltFt(strike, leader._geoPosition, distNm, out AirOpsFlightProfileMode mode);
+            AirOpsFlightProfileMode mode = AirOpsFlightProfileMode.PenetratingHiLoLoHi;
+            float altFt = (leader is Helicopter h || IsHelicopterStrike(strike))
+                ? ComputeHeloNoeAltUnity(leader as Helicopter) * UnityYToFeet
+                : ComputeStrikeIngressAltFt(strike, leader._geoPosition, distNm, out mode);
             float altUnity = altFt * FeetToUnityY;
             leader.DesiredAltitude.Value = altUnity;
             SyncEscortAltitudes(strike, altUnity);
@@ -702,7 +744,10 @@ namespace SPEAR.AirOps.Patches
                 strike._ownTaskforce, leader._geoPosition, strike._targetGeoPos,
                 out bool hasKnownSam, out float minClearanceNm, out _);
 
-            float altFt = ComputeStrikeIngressAltFt(strike, leader._geoPosition, effectiveDistNm, out AirOpsFlightProfileMode mode);
+            AirOpsFlightProfileMode mode = AirOpsFlightProfileMode.PenetratingHiLoLoHi;
+            float altFt = (leader is Helicopter || IsHelicopterStrike(strike))
+                ? ComputeHeloNoeAltUnity(leader as Helicopter) * UnityYToFeet
+                : ComputeStrikeIngressAltFt(strike, leader._geoPosition, effectiveDistNm, out mode);
             float altUnity = altFt * FeetToUnityY;
             if (!leader._playerCommandOverride)
             {

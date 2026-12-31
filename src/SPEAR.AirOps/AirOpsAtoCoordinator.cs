@@ -104,6 +104,10 @@ namespace SPEAR.AirOps
         private static readonly List<int> _scratchSelectedIndices = new List<int>(16);
         private static readonly List<ObjectBase> _scratchSupportOnlyBases = new List<ObjectBase>(8);
 
+        private static readonly List<int> _scratchBdaUids = new List<int>(16);
+        private static readonly List<AirOpsSamThreatTier> _scratchBdaTiers = new List<AirOpsSamThreatTier>(16);
+        private static readonly List<float> _scratchBdaRangesNm = new List<float>(16);
+
         internal static bool EvaluateAndPlanStrike(ObjectBase airbase, out double nextAllowedTime)
         {
             double now = GameTime.missionElapsedTime;
@@ -193,8 +197,30 @@ namespace SPEAR.AirOps
                     continue;
 
                 BuildClusterAndThreat(
-                    seed, seedTrack, seedPos, i, plottingTable,
+                    tfId, now, seed, seedTrack, seedPos, i, plottingTable,
                     out float clusterRadiusNm, out AirOpsSamThreatTier maxTier, out float maxSamRangeNm, out int clusterKey);
+
+                // Check taskforce-wide turnaround lookahead hold & emergency override.
+                bool emergencyRelease = CheckEmergencyOverrideForCluster(
+                    tf, plottingTable, airbase, seedPos, maxSamRangeNm, triggerDistNm, out float emergDistNm);
+                if (emergencyRelease)
+                {
+                    AirOpsRuntimeState.ClearLookaheadHold(tfId, clusterKey);
+                    AiEfficiencyTelemetry.RecordOperationalDecision(
+                        tf, actorName, AiDecisionDomain.OperationalAto,
+                        "WAVE_LAUNCH_EMERGENCY", -1.0, cadenceSec, difficulty,
+                        $"Emergency release vs cluster {clusterKey} (nearestThreat={emergDistNm:0}nm, targetDist={triggerDistNm:0}nm)");
+                }
+                else if (AirOpsRuntimeState.HasActiveLookaheadHoldForTaskforce(tfId, now, out int primaryHoldKey, out LookaheadHoldState activeHold) &&
+                         primaryHoldKey != clusterKey)
+                {
+                    // Sibling carriers honor primary lookahead hold instead of dribbling out weak secondary strikes.
+                    if (!AirWingAllocatorMath.CanLaunchConcurrentSecondary(true, false))
+                    {
+                        nextAllowedTime = Math.Min(nextAllowedTime, Math.Max(now + 15.0, activeHold.DeadlineSec));
+                        continue;
+                    }
+                }
 
                 // Enforce 2-8 min operational cadence per newly detected cluster.
                 double firstSeen = AirOpsRuntimeState.RecordOrGetClusterFirstSeenTime(tfId, clusterKey, now);
@@ -222,17 +248,39 @@ namespace SPEAR.AirOps
                     continue;
                 }
 
+                // Amphibious LHA/LHD restraint: decks lacking long-range standoff AShM/ARM stay on
+                // CAP, land/infra, and closing PointDefense/undefended ARG self-defense (<= 60 nmi).
+                bool isAmphibiousWithoutStandoff = IsAmphibiousDeckWithoutStandoff(airbase);
+                bool isLandTarget = seed is LandUnit;
+                if (isAmphibiousWithoutStandoff &&
+                    !AirWingAllocatorMath.IsAmphibiousTargetAllowed(
+                        true, isLandTarget, maxTier, triggerDistNm,
+                        AirWingAllocatorMath.AmphibiousArgSelfDefenseCapNm,
+                        triggerDistNm <= AirWingAllocatorMath.AmphibiousArgSelfDefenseCapNm))
+                {
+                    anyScrubbed = true;
+                    lastScrubReason = $"AMPHIB_HOLD_AREA_SAM: LHA/LHD held back vs {maxTier} target at {triggerDistNm:0}nm";
+                    lastScrubLatencySec = latencySec;
+                    AiEfficiencyTelemetry.RecordOperationalDecision(
+                        tf, actorName, AiDecisionDomain.OperationalAto,
+                        "AMPHIB_HOLD_AREA_SAM", -1.0, cadenceSec, difficulty, lastScrubReason);
+                    continue;
+                }
+
                 // Pool CSG capabilities from sibling bases within 1200 s ready+transit delta of anchor.
                 ComputePooledCapabilities(
                     _scratchBaseEvals, anchorReadySec,
                     out bool pooledBomb, out bool pooledMissile, out float pooledMaxMissileNm,
                     out bool pooledArm, out float pooledMaxArmNm, out int pooledSeadCount, out int pooledJamCount);
 
+                bool standoffExhausted = !pooledMissile && maxTier >= AirOpsSamThreatTier.MediumAreaSam;
+                AirOpsTargetDomain domain = isLandTarget ? AirOpsTargetDomain.Land : AirOpsTargetDomain.Naval;
+
                 var input = new AirOpsStrikePlanInput(
                     targetSamTier: maxTier,
                     targetMaxSamRangeNm: maxSamRangeNm,
                     targetPriority: priority,
-                    isNavalTarget: seed is Vessel,
+                    isNavalTarget: !isLandTarget,
                     hasViableBomb: pooledBomb,
                     hasViableMissile: pooledMissile,
                     maxMissileStandoffNm: pooledMaxMissileNm,
@@ -244,13 +292,41 @@ namespace SPEAR.AirOps
                     favorStandoffOnHighValue: priority >= AirOpsTargetPriority.HighValue,
                     flightDeckTimingsMultiplier: timingsMult);
 
-                AirOpsStrikePlanDecision decision = AirOpsStrikePlanMath.SelectStrikePlan(in input);
+                AirOpsStrikePlanDecision decision = AirOpsStrikePlanMath.SelectStrikePlanForDomain(in input, domain, standoffExhausted);
                 if (decision.Scrubbed || decision.SelectedKind == AirOpsStrikeKind.None)
                 {
+                    // Check cyclical turnaround lookahead (CoolDownTask + RecoveryTask only, never ReturnTask).
+                    int turningSoon = !emergencyRelease ? CountTurningAroundStrikeAircraft(_scratchBases, timingsMult, AirWingAllocatorMath.MaxLookaheadWaitSec) : 0;
+                    if (!emergencyRelease && turningSoon > 0 &&
+                        AirOpsRuntimeState.TryGetOrStartLookaheadHold(
+                            tfId, clusterKey, now, AirWingAllocatorMath.MaxLookaheadWaitSec, timingsMult,
+                            decision.Reason, readyCount: 0, turningCount: turningSoon, out LookaheadHoldState holdState))
+                    {
+                        AiEfficiencyTelemetry.RecordOperationalDecision(
+                            tf, actorName, AiDecisionDomain.OperationalAto,
+                            "WAVE_HOLD_LOOKAHEAD", now - holdState.FirstHoldTimeSec,
+                            AirWingAllocatorMath.ComputeEffectiveLookaheadWaitSec(AirWingAllocatorMath.MaxLookaheadWaitSec, timingsMult),
+                            difficulty,
+                            $"Hold cluster {clusterKey}: ready=0, turningAround={turningSoon}, deadline={holdState.DeadlineSec:0}s");
+                        nextAllowedTime = Math.Min(nextAllowedTime, Math.Max(now + 15.0, holdState.DeadlineSec));
+                        continue;
+                    }
+
                     anyScrubbed = true;
                     lastScrubReason = $"{decision.Reason} (tier={maxTier}, sam={maxSamRangeNm:0}nm, dist={triggerDistNm:0}nm, csgBases={_scratchBaseEvals.Count})";
                     lastScrubLatencySec = latencySec;
+                    AiEfficiencyTelemetry.RecordOperationalDecision(
+                        tf, actorName, AiDecisionDomain.OperationalAto,
+                        "ALLOC_DRYRUN_HOLD", -1.0, cadenceSec, difficulty, lastScrubReason);
                     continue;
+                }
+
+                if (standoffExhausted && decision.SelectedKind == AirOpsStrikeKind.Sead)
+                {
+                    AiEfficiencyTelemetry.RecordOperationalDecision(
+                        tf, actorName, AiDecisionDomain.OperationalAto,
+                        "DEAD_ONLY_FALLBACK", -1.0, cadenceSec, difficulty,
+                        $"Standoff exhausted vs {maxTier}; launching DEAD-only suppression wave");
                 }
 
                 int wingCount = AssignSiblingWingRoles(
@@ -288,6 +364,27 @@ namespace SPEAR.AirOps
                 _bestClusterUids.Clear();
                 for (int c = 0; c < _scratchClusterUids.Count; c++)
                     _bestClusterUids.Add(_scratchClusterUids[c]);
+            }
+
+            // If no fixed-wing strike matched, consider standalone armed attack helicopter wing
+            // against undefended/PointDefense land/infra or closing ARG self-defense vessels.
+            if (bestSeed == null)
+            {
+                if (TryLaunchAttackHeloWing(airbase, triggerDeck, tf, plottingTable, _scratchCandidates, now, timingsMult, difficulty, cadenceSec, actorName))
+                {
+                    _scratchCandidates.Clear();
+                    _scratchCluster.Clear();
+                    _scratchClusterUids.Clear();
+                    _scratchClusterSamNm.Clear();
+                    _scratchClusterPos.Clear();
+                    _scratchBases.Clear();
+                    _scratchBaseEvals.Clear();
+                    _bestBaseEvals.Clear();
+                    _bestClusterUids.Clear();
+                    _scratchSelectedIndices.Clear();
+                    nextAllowedTime = now + Math.Max(180.0, scrubCooldownSec);
+                    return true;
+                }
             }
 
             _scratchCandidates.Clear();
@@ -614,6 +711,8 @@ namespace SPEAR.AirOps
                     tag.PlannedCruiseSpeedKt = ev.ChosenCruiseKt;
                     tag.PreferredLoadoutName = ev.ChosenLoadoutName ?? string.Empty;
                     tag.PlannedMainWingCount = totalWings;
+                    tag.HasPreAssignedEscorts = false;
+                    tag.HasUpfrontAllocatedSupport = false;
                 }
 
                 tf._airStrikes.Add(strike);
@@ -621,6 +720,7 @@ namespace SPEAR.AirOps
 
                 // Attach AFTER strike.init() so 0-based strike._id and _ownTaskforce are assigned.
                 AirOpsRuntimeState.AttachStrikeToPackage(pkg, strike, AirOpsPackageElementKind.MainStrike, isPackageLead);
+                AirOpsRuntimeState.ClearLookaheadHold(tfId, bestSeed.UniqueID);
 
                 if (ev.ChosenReach.RequiresTanker)
                     EnableTankerRelianceOnStrike(strike);
@@ -736,6 +836,292 @@ namespace SPEAR.AirOps
             return true;
         }
 
+        private static bool IsAmphibiousDeckWithoutStandoff(ObjectBase airbase)
+        {
+            if (airbase == null)
+                return false;
+
+            bool isAmphib = airbase.HasRole(ObjectBaseParameters.UnitRoles.Landing) &&
+                            !airbase.HasRole(ObjectBaseParameters.UnitRoles.Carrier) &&
+                            !airbase.HasRole(ObjectBaseParameters.UnitRoles.CVL) &&
+                            !airbase.HasRole(ObjectBaseParameters.UnitRoles.CVS);
+            if (!isAmphib)
+                return false;
+
+            FlightDeck deck = airbase._obp?._flightDeck;
+            if (deck?._vehiclesOnBoard == null)
+                return true;
+
+            for (int v = 0; v < deck._vehiclesOnBoard.Count; v++)
+            {
+                VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[v];
+                if (vtob == null || vtob._objectType != ObjectBase.ObjectType.Aircraft ||
+                    vtob._type == VehicleType.Helicopter || vtob.Numbers < 1 || vtob.Loadouts == null)
+                {
+                    continue;
+                }
+                for (int l = 0; l < vtob.Loadouts.Count; l++)
+                {
+                    Loadout ld = vtob.Loadouts[l];
+                    if (ld == null || ld.Available.Value < 1)
+                        continue;
+                    if (AirOpsFuelAndReachHelper.TryEvaluateLoadoutProfile(
+                        airbase, vtob, ld, allowHelicopter: false,
+                        isDark: SensorUtils.IsTooDarkForVisualOnlySensors(), targetTerrainAltM: 0f,
+                        out LoadoutReachProfile prof) &&
+                        prof.IsAmphibiousCapableStandoff)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static bool CheckEmergencyOverrideForCluster(
+            Taskforce tf,
+            PlottingTable plottingTable,
+            ObjectBase friendlyBase,
+            Vector3 targetPos,
+            float enemyStaticAshmRangeNm,
+            float targetDistNm,
+            out float nearestHostileSurfaceNm)
+        {
+            nearestHostileSurfaceNm = float.PositiveInfinity;
+            if (plottingTable?.LocalVehicles != null && friendlyBase != null)
+            {
+                Vector3 basePos = friendlyBase.transform.position;
+                foreach (KeyValuePair<ObjectBase, Vehicle> kv in plottingTable.LocalVehicles)
+                {
+                    ObjectBase c = kv.Key;
+                    Vehicle tr = kv.Value;
+                    if (c == null || c.IsDestroyed || tr == null || tr.IsDormant.Value || !tr.IsClassified)
+                        continue;
+                    if (!(c is Vessel) || c._taskforce == null || tf.RelationshipTo(c._taskforce) != RelationsState.Hostile)
+                        continue;
+                    if (!tr.KnownUnityPosition.HasValue)
+                        continue;
+
+                    float distNm = Vector3.Distance(basePos, tr.KnownUnityPosition.Value) * AirOpsReachMath.NmiPerUnity;
+                    if (distNm < nearestHostileSurfaceNm)
+                        nearestHostileSurfaceNm = distNm;
+                }
+            }
+
+            return AirWingAllocatorMath.ShouldEmergencyLaunch(
+                nearestHostileSurfaceNm,
+                enemyStaticAshmRangeNm,
+                targetDistNm,
+                maxPackageReachNm: 0f,
+                targetOpeningRange: false);
+        }
+
+        private static int CountTurningAroundStrikeAircraft(
+            List<ObjectBase> bases,
+            float timingsMult,
+            float maxWaitSec)
+        {
+            if (bases == null)
+                return 0;
+
+            float effectiveWindow = AirWingAllocatorMath.ComputeEffectiveLookaheadWaitSec(maxWaitSec, timingsMult);
+            if (effectiveWindow <= 0f)
+                return 0;
+
+            int count = 0;
+            for (int b = 0; b < bases.Count; b++)
+            {
+                FlightDeck deck = bases[b]?._obp?._flightDeck;
+                if (deck?.FlightDeckTasks == null)
+                    continue;
+                if (deck._currentAmmo <= 0f && (deck._accountableAmmunition == null || deck._accountableAmmunition.Count == 0))
+                    continue;
+
+                // Include CoolDownTask and RecoveryTask ONLY; strictly exclude airborne ReturnTask.
+                for (int t = 0; t < deck.FlightDeckTasks.Count; t++)
+                {
+                    FlightDeckTask task = deck.FlightDeckTasks[t];
+                    if (task is CoolDownTask cd)
+                    {
+                        if (cd.RemainingCooldownSeconds <= effectiveWindow)
+                            count++;
+                    }
+                    else if (task is RecoveryTask rec && rec.Vehicle != null)
+                    {
+                        float estCooldownSec = 180f / AirOpsStrikePlanMath.SanitizeTimingsMultiplier(timingsMult);
+                        if (estCooldownSec <= effectiveWindow)
+                            count++;
+                    }
+                }
+            }
+            return count;
+        }
+
+        private static bool TryLaunchAttackHeloWing(
+            ObjectBase airbase,
+            FlightDeck deck,
+            Taskforce tf,
+            PlottingTable plottingTable,
+            List<ObjectBase> candidates,
+            double now,
+            float timingsMult,
+            int difficulty,
+            float cadenceSec,
+            string actorName)
+        {
+            if (deck?._vehiclesOnBoard == null || candidates == null || candidates.Count == 0)
+                return false;
+
+            VehicleTypeOnBoard bestVtob = null;
+            Loadout bestLoadout = null;
+            Squadron bestSq = null;
+            LoadoutReachProfile bestProfile = default;
+            bool isDark = SensorUtils.IsTooDarkForVisualOnlySensors();
+
+            for (int v = 0; v < deck._vehiclesOnBoard.Count; v++)
+            {
+                VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[v];
+                if (vtob == null || vtob._type != VehicleType.Helicopter || vtob.Numbers < 1 || vtob.Loadouts == null)
+                    continue;
+                Squadron sq = AirOpsFuelAndReachHelper.FindAvailableSquadron(vtob);
+                if (sq == null)
+                    continue;
+
+                for (int l = 0; l < vtob.Loadouts.Count; l++)
+                {
+                    Loadout ld = vtob.Loadouts[l];
+                    if (ld == null || ld.Available.Value < 1)
+                        continue;
+                    if (!AirOpsFuelAndReachHelper.TryEvaluateLoadoutProfile(
+                        airbase, vtob, ld, allowHelicopter: true, isDark, targetTerrainAltM: 0f, out LoadoutReachProfile prof))
+                    {
+                        continue;
+                    }
+                    bool hasDirect = prof.HasRockets || prof.HasSragm || prof.HasAgm ||
+                                     prof.AntiShipMissileCount > 0 || prof.HasBombs;
+                    if (!AirWingAllocatorMath.IsAttackHeloEligible(true, hasDirect, prof.IsAswOnly))
+                        continue;
+                    if (!prof.IsDeckLaunchSupported)
+                        continue;
+
+                    bestVtob = vtob;
+                    bestLoadout = ld;
+                    bestSq = sq;
+                    bestProfile = prof;
+                    break;
+                }
+                if (bestVtob != null)
+                    break;
+            }
+
+            if (bestVtob == null || bestLoadout == null || bestSq == null)
+                return false;
+
+            float maxHeloReachNm = AirOpsReachMath.ComputeUsableCombatRadiusNm(bestProfile.OrganicCombatRadiusNm);
+            ObjectBase chosenTarget = null;
+            Vector3 chosenPos = Vector3.zero;
+            float bestDist = float.MaxValue;
+            int tfId = AirOpsRuntimeState.GetTaskforceId(tf);
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                ObjectBase cand = candidates[i];
+                if (!plottingTable.LocalVehicles.TryGetValue(cand, out Vehicle tr) ||
+                    tr == null || !tr.KnownUnityPosition.HasValue)
+                {
+                    continue;
+                }
+
+                Vector3 pos = tr.KnownUnityPosition.Value;
+                float distNm = Vector3.Distance(airbase.transform.position, pos) * AirOpsReachMath.NmiPerUnity;
+                if (distNm <= 0f || distNm > maxHeloReachNm)
+                    continue;
+
+                AirOpsSamThreatTier tier = AirOpsSamThreatTier.None;
+                float samNm = 0f;
+                EvaluateContactSamThreat(cand, tr, ref tier, ref samNm);
+                if (AirOpsRuntimeState.TryGetBdaRememberedThreat(tfId, cand.UniqueID, now, out bool sunk, out AirOpsSamThreatTier remTier, out _))
+                {
+                    if (sunk)
+                        continue;
+                    if (remTier > tier)
+                        tier = remTier;
+                }
+
+                bool isLand = cand is LandUnit;
+                if (!AirWingAllocatorMath.IsAmphibiousTargetAllowed(
+                    true, isLand, tier, distNm, maxHeloReachNm, distNm <= AirWingAllocatorMath.AmphibiousArgSelfDefenseCapNm))
+                {
+                    continue;
+                }
+
+                if (distNm < bestDist)
+                {
+                    bestDist = distNm;
+                    chosenTarget = cand;
+                    chosenPos = pos;
+                }
+            }
+
+            if (chosenTarget == null)
+                return false;
+
+            int count = Math.Min(2, Math.Min(bestVtob.Numbers, Math.Min(bestSq.Numbers, bestLoadout.Available.Value)));
+            if (count < 1)
+                return false;
+
+            AtoPackageState pkg = AirOpsRuntimeState.CreatePackage(tfId, now + 600.0, now, AirOpsSamThreatTier.PointDefense, null);
+            AirStrike strike = new AirStrike
+            {
+                _type = bestProfile.AntiShipMissileCount > 0 || bestProfile.HasSragm || bestProfile.HasAgm
+                    ? AirStrike.Type.Missile
+                    : AirStrike.Type.Bomb,
+                _airstrikeRadius = AirOpsStrikePlanMath.MinClusterRadiusNm * AirOpsReachMath.UnityPerNmi,
+                _targetGeoPos = Utils.worldPositionFromUnityToLongLat(chosenPos, Globals._currentCenterTile),
+                _allowPartial = true,
+                _skipReadyUp = false,
+                _allowLarge = false
+            };
+            strike._participatingAirBases.Add(airbase);
+            strike._initialTargets.Add(chosenTarget);
+
+            AirOpsRuntimeState.MarkAtoPlanned(strike, requiresTanker: false, reason: "HELO_STRIKE_LAUNCH");
+            AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(strike);
+            if (tag != null)
+            {
+                tag.PackageId = pkg.PackageId;
+                tag.IsPackageLead = true;
+                tag.ElementKind = AirOpsPackageElementKind.MainStrike;
+                tag.IsHelicopterWing = true;
+                tag.HasUpfrontAllocatedSupport = true;
+                tag.HasPreAssignedEscorts = true;
+                tag.PreferredLoadoutName = bestLoadout.Name;
+                tag.PreAssignedLaunches = new List<AirOpsPreAssignedLaunch>(1)
+                {
+                    new AirOpsPreAssignedLaunch
+                    {
+                        AirbaseUid = airbase.UniqueID,
+                        VtobFileName = bestVtob._fileName,
+                        SquadronName = bestSq._name,
+                        LoadoutName = bestLoadout.Name,
+                        Count = count,
+                        IsEscort = false,
+                        IsHelicopter = true
+                    }
+                };
+            }
+
+            tf._airStrikes.Add(strike);
+            strike.init();
+            AirOpsRuntimeState.AttachStrikeToPackage(pkg, strike, AirOpsPackageElementKind.MainStrike, isPackageLead: true);
+
+            AiEfficiencyTelemetry.RecordOperationalDecision(
+                tf, actorName, AiDecisionDomain.OperationalAto,
+                "HELO_STRIKE_LAUNCH", -1.0, cadenceSec, difficulty,
+                $"Standalone attack helo wing {count}x {bestVtob._fileName} ({bestLoadout.Name}) vs {chosenTarget.DisplayNameShort} ({bestDist:0}nm)");
+            return true;
+        }
+
         // -----------------------------------------------------------------
         // Multi-base CSG discovery & scheduling helpers (zero-GC)
         // -----------------------------------------------------------------
@@ -782,6 +1168,8 @@ namespace SPEAR.AirOps
         }
 
         private static void BuildClusterAndThreat(
+            int tfId,
+            double now,
             ObjectBase seed,
             Vehicle seedTrack,
             Vector3 seedPos,
@@ -810,12 +1198,24 @@ namespace SPEAR.AirOps
             float seedSamNm = 0f;
             EvaluateContactSamThreat(seed, seedTrack, ref seedTier, ref seedSamNm);
 
+            // Overlay any unexpired BDA stale-track memory for the observing taskforce.
+            AirOpsRuntimeState.CollectActiveBdaMemoryForTaskforce(tfId, now, _scratchBdaUids, _scratchBdaTiers, _scratchBdaRangesNm);
+            for (int m = 0; m < _scratchBdaUids.Count; m++)
+            {
+                if (_scratchBdaTiers[m] > maxTier)
+                    maxTier = _scratchBdaTiers[m];
+                if (_scratchBdaRangesNm[m] > maxSamRangeNm)
+                    maxSamRangeNm = _scratchBdaRangesNm[m];
+            }
+
             _scratchCluster.Add(seed);
             _scratchClusterUids.Add(seed.UniqueID);
             _scratchClusterSamNm.Add(seedSamNm);
             _scratchClusterPos.Add(seedPos);
-            maxTier = seedTier;
-            maxSamRangeNm = seedSamNm;
+            if (seedTier > maxTier)
+                maxTier = seedTier;
+            if (seedSamNm > maxSamRangeNm)
+                maxSamRangeNm = seedSamNm;
 
             for (int q = 0; q < _scratchCluster.Count; q++)
             {
@@ -1537,6 +1937,7 @@ namespace SPEAR.AirOps
                 target.HasRole(ObjectBaseParameters.UnitRoles.CVS) ||
                 target.HasRole(ObjectBaseParameters.UnitRoles.CVL) ||
                 target.HasRole(ObjectBaseParameters.UnitRoles.Airfield) ||
+                (target.HasRole(ObjectBaseParameters.UnitRoles.Landing) && target._obp?._flightDeck != null) ||
                 target.HasRole(ObjectBaseParameters.UnitRoles.SAM) ||
                 target.HasRole(ObjectBaseParameters.UnitRoles.AAW))
             {

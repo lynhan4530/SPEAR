@@ -125,8 +125,105 @@ namespace SPEAR.AirOps.Patches
         }
 
         // -----------------------------------------------------------------
-        // Hook 1: AssigningAircraft.onEnter — dynamic 180-1200 s wait timeout
+        // Hook 1: AssigningAircraft.onEnter — Option A pre-assignment bypass
+        //         + dynamic 180-1200 s wait timeout
         // -----------------------------------------------------------------
+        [HarmonyPatch(typeof(AssigningAircraft), nameof(AssigningAircraft.onEnter))]
+        [HarmonyPrefix]
+        private static bool AssigningAircraftOnEnterPreAssignedPrefix(AssigningAircraft __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || RefAssigningAirStrike == null)
+                return true;
+
+            AirStrike strike = RefAssigningAirStrike(__instance);
+            if (strike == null || strike._loadedFromSave || strike._ownTaskforce == Globals._playerTaskforce)
+                return true;
+            if (!AirOpsRuntimeState.IsAtoPlannedStrike(strike))
+                return true;
+
+            AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(strike);
+            if (tag?.PreAssignedLaunches == null || tag.PreAssignedLaunches.Count == 0)
+                return true;
+
+            int strikeCount = 0;
+            string primaryLoadout = null;
+            if (strike._airstrikeVehicleTypesToLaunch == null)
+                strike._airstrikeVehicleTypesToLaunch = new List<string>(4);
+            else
+                strike._airstrikeVehicleTypesToLaunch.Clear();
+
+            for (int i = 0; i < tag.PreAssignedLaunches.Count; i++)
+            {
+                AirOpsPreAssignedLaunch entry = tag.PreAssignedLaunches[i];
+                if (entry.IsEscort || entry.Count <= 0)
+                    continue;
+
+                strikeCount += entry.Count;
+                if (primaryLoadout == null && !string.IsNullOrEmpty(entry.LoadoutName))
+                    primaryLoadout = entry.LoadoutName;
+                if (!string.IsNullOrEmpty(entry.VtobFileName) &&
+                    !strike._airstrikeVehicleTypesToLaunch.Contains(entry.VtobFileName))
+                {
+                    strike._airstrikeVehicleTypesToLaunch.Add(entry.VtobFileName);
+                }
+            }
+
+            if (strikeCount <= 0 || string.IsNullOrEmpty(primaryLoadout) || strike._airstrikeVehicleTypesToLaunch.Count == 0)
+                return true;
+
+            strike._airstrikeMissionType = strike._type switch
+            {
+                AirStrike.Type.Missile => FlightDeckTask.MissionType.MissileAttack,
+                AirStrike.Type.SEAD => FlightDeckTask.MissionType.SEAD,
+                AirStrike.Type.Jam => FlightDeckTask.MissionType.Jamming,
+                _ => FlightDeckTask.MissionType.BombStrike
+            };
+
+            // Populate vanilla save/load fields cleanly without running hardcoded name-pool FormLoadoutsList().
+            strike._airstrikeChosenLoadout = primaryLoadout;
+            if (strike._airstrikeLoadoutsPool == null)
+                strike._airstrikeLoadoutsPool = new List<string>(2);
+            strike._airstrikeLoadoutsPool.Clear();
+            strike._airstrikeLoadoutsPool.Add(primaryLoadout);
+            strike._airstrikeVehiclesToLaunch = strikeCount;
+
+            if (__instance._expectedTargets == null)
+                __instance._expectedTargets = new List<ObjectBase>(4);
+            else
+                __instance._expectedTargets.Clear();
+
+            if (strike._initialTargets != null)
+            {
+                for (int i = 0; i < strike._initialTargets.Count; i++)
+                {
+                    ObjectBase t = strike._initialTargets[i];
+                    if (t == null || t.IsDestroyed)
+                        continue;
+                    if (!__instance._expectedTargets.Contains(t))
+                        __instance._expectedTargets.Add(t);
+                    if (strike._currentTargets != null && !strike._currentTargets.Contains(t))
+                        strike._currentTargets.Add(t);
+                    if (strike._ownTaskforce?._taskforceAirstrikeTargets != null &&
+                        !strike._ownTaskforce._taskforceAirstrikeTargets.Contains(t))
+                    {
+                        strike._ownTaskforce._taskforceAirstrikeTargets.Add(t);
+                    }
+                }
+            }
+
+            double now = GameTime.missionElapsedTime;
+            CheckClockReset(now);
+            AggregateDeckThroughput(strike._participatingAirBases, out int groundCrews, out int launchPoints, out int elevators);
+            float timingsMult = AirOpsFuelAndReachHelper.GetFlightDeckTimingsMultiplier();
+            float timeoutSec = AirOpsTotAndMarshalMath.ComputeSupportWaitTimeoutSec(
+                Math.Max(1, strikeCount), timingsMult, groundCrews, launchPoints, elevators);
+            strike._airstrikeWaitForSupportTimeLimit = now + timeoutSec;
+            strike._airstrikeTryToLaunchTimeLimit = now + timeoutSec;
+
+            __instance.IsFinished = true;
+            return false;
+        }
+
         [HarmonyPatch(typeof(AssigningAircraft), nameof(AssigningAircraft.onEnter))]
         [HarmonyPostfix]
         private static void AssigningAircraftOnEnterTimeoutPostfix(AssigningAircraft __instance)
@@ -262,7 +359,7 @@ namespace SPEAR.AirOps.Patches
             CheckClockReset(now);
 
             AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(strike);
-            if (tag == null || !tag.IsPackageLead)
+            if (tag == null || tag.HasUpfrontAllocatedSupport || !tag.IsPackageLead)
                 return false;
 
             AirOpsRuntimeState.TryGetPackage(tag.PackageId, out AtoPackageState pkg);
@@ -742,7 +839,8 @@ namespace SPEAR.AirOps.Patches
                     if (t.HasRole(ObjectBaseParameters.UnitRoles.Carrier) ||
                         t.HasRole(ObjectBaseParameters.UnitRoles.CVL) ||
                         t.HasRole(ObjectBaseParameters.UnitRoles.CVS) ||
-                        t.HasRole(ObjectBaseParameters.UnitRoles.Airfield))
+                        t.HasRole(ObjectBaseParameters.UnitRoles.Airfield) ||
+                        (t.HasRole(ObjectBaseParameters.UnitRoles.Landing) && t._obp?._flightDeck != null))
                     {
                         return true;
                     }
@@ -774,7 +872,8 @@ namespace SPEAR.AirOps.Patches
                     c.HasRole(ObjectBaseParameters.UnitRoles.Carrier) ||
                     c.HasRole(ObjectBaseParameters.UnitRoles.CVL) ||
                     c.HasRole(ObjectBaseParameters.UnitRoles.CVS) ||
-                    c.HasRole(ObjectBaseParameters.UnitRoles.Airfield))
+                    c.HasRole(ObjectBaseParameters.UnitRoles.Airfield) ||
+                    (c.HasRole(ObjectBaseParameters.UnitRoles.Landing) && c._obp?._flightDeck != null))
                 {
                     return true;
                 }
@@ -1660,11 +1759,24 @@ namespace SPEAR.AirOps.Patches
                     continue;
 
                 count++;
-                if (!(obj is Aircraft ac) || ac.Ap == null)
+                float curFuel;
+                float reqFuel;
+                if (obj is Helicopter helo && helo._hp != null)
+                {
+                    curFuel = helo._hp._currentFuelMass;
+                    float distToTargetNm = (float)helo._geoPosition.GetDistance(strike._targetGeoPos) * AirOpsReachMath.NmiPerUnity;
+                    float roundTripKm = Mathf.Max(0f, distToTargetNm * 2f) * AirOpsReachMath.NmiToKm;
+                    reqFuel = helo._hp._rotorPerf.ReserveFuelKg + AirOpsFuelAndReachHelper.EstimateHeloFuelForDistanceKg(helo, roundTripKm);
+                }
+                else if (obj is Aircraft ac && ac.Ap != null)
+                {
+                    curFuel = ac.Ap._currentFuelMass;
+                    reqFuel = EstimateDepartureFuelRequiredKg(ac, strike, tag, standoffNm, fallbackHome, availableTanker);
+                }
+                else
+                {
                     continue;
-
-                float curFuel = ac.Ap._currentFuelMass;
-                float reqFuel = EstimateDepartureFuelRequiredKg(ac, strike, tag, standoffNm, fallbackHome, availableTanker);
+                }
                 float margin = reqFuel > 0f ? (curFuel - reqFuel) / reqFuel : float.MaxValue;
                 if (margin < worstMargin)
                 {
