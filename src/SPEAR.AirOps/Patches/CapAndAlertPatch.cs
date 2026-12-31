@@ -83,9 +83,183 @@ namespace SPEAR.AirOps.Patches
             double now = GameTime.missionElapsedTime;
             FlightDeck deck = airbase._obp._flightDeck;
             CountFighterInventory(airbase, deck, out int totalFighters, out int deckFighters, out _);
+            int effectiveTotal = GetEffectiveAlert5TotalFighters(airbase, totalFighters, deckFighters, out bool coveredByOther);
             AirbaseAirOpsState state = AirOpsRuntimeState.GetOrCreateAirbaseState(airbase, now);
-            AirOpsRuntimeState.TickAlert5Replenishment(state, now, totalFighters, deckFighters);
+            AirOpsRuntimeState.TickAlert5Replenishment(state, now, coveredByOther ? 0 : effectiveTotal, deckFighters);
             return AirOpsCapAndAlertMath.ComputeAvailableForRoutine(deckFighters, state.ReadyAlert5Count);
+        }
+
+        /// <summary>
+        /// Resolves the covering umbrella base within 50 nmi (CVN/CVL/CVS/Airfield with BVR
+        /// fighters beats LHA/LHD). Fails over immediately if covering deck closes, sinks,
+        /// or moves > 50 nmi away. CAP stations stay anchored on the covering base.
+        /// </summary>
+        internal static bool TryFindCoveringUmbrellaBase(
+            ObjectBase airbase,
+            out ObjectBase coveringBase,
+            out int pooledUmbrellaFighters)
+        {
+            coveringBase = airbase;
+            pooledUmbrellaFighters = 0;
+            if (airbase == null || airbase.IsDestroyed || airbase._taskforce == null)
+                return false;
+
+            Taskforce tf = airbase._taskforce;
+            bool isDark = SensorUtils.IsTooDarkForVisualOnlySensors();
+            int bestScore = int.MinValue;
+            ObjectBase bestBase = null;
+            int totalPooled = 0;
+            int memberCount = 0;
+
+            EvaluateUmbrellaCandidatesInList(tf._taskforceVessels, airbase, isDark, ref bestBase, ref bestScore, ref totalPooled, ref memberCount);
+            EvaluateUmbrellaCandidatesInList(tf._taskforceLandUnits, airbase, isDark, ref bestBase, ref bestScore, ref totalPooled, ref memberCount);
+
+            if (bestBase == null)
+                return false;
+
+            coveringBase = bestBase;
+            pooledUmbrellaFighters = totalPooled;
+            string summary = ReferenceEquals(bestBase, airbase)
+                ? $"covering({memberCount} base(s), pool={totalPooled})"
+                : $"covered_by:{bestBase.DisplayNameShort ?? bestBase.name}(pool={totalPooled})";
+            AirOpsRuntimeState.SetUmbrellaSummary(airbase.UniqueID, summary);
+            return true;
+        }
+
+        private static void EvaluateUmbrellaCandidatesInList(
+            List<ObjectBase> list,
+            ObjectBase anchorBase,
+            bool isDark,
+            ref ObjectBase bestBase,
+            ref int bestScore,
+            ref int totalPooled,
+            ref int memberCount)
+        {
+            if (list == null)
+                return;
+
+            Vector3 anchorPos = anchorBase.transform.position;
+            for (int i = 0; i < list.Count; i++)
+            {
+                ObjectBase cand = list[i];
+                if (cand == null || cand.IsDestroyed || cand._obp?._flightDeck == null)
+                    continue;
+
+                FlightDeck deck = cand._obp._flightDeck;
+                if (!AirOpsDeckGateService.Evaluate(deck).CanLaunchFixedWing)
+                    continue;
+
+                float distNm = Vector3.Distance(anchorPos, cand.transform.position) * AirOpsReachMath.NmiPerUnity;
+                if (!AirWingAllocatorMath.IsWithinCapUmbrella(distNm))
+                    continue;
+
+                CountFighterInventory(cand, deck, out int totalFighters, out int deckFighters, out _);
+                if (totalFighters <= 0)
+                    continue;
+
+                totalPooled += totalFighters;
+                memberCount++;
+
+                bool isAmphib = cand.HasRole(ObjectBaseParameters.UnitRoles.Landing) &&
+                                !cand.HasRole(ObjectBaseParameters.UnitRoles.Carrier) &&
+                                !cand.HasRole(ObjectBaseParameters.UnitRoles.CVL) &&
+                                !cand.HasRole(ObjectBaseParameters.UnitRoles.CVS);
+                bool hasBvr = DeckHasBvrFighter(deck, isDark);
+                bool canCover = deckFighters >= 2 || totalFighters >= 2;
+                int score = (canCover ? 10000 : 0) +
+                            (!isAmphib ? 2000 : 0) +
+                            (hasBvr ? 1000 : 0) +
+                            Mathf.Clamp(totalFighters, 0, 200);
+
+                if (bestBase == null || score > bestScore ||
+                    (score == bestScore && cand.UniqueID < bestBase.UniqueID))
+                {
+                    bestBase = cand;
+                    bestScore = score;
+                }
+            }
+        }
+
+        private static bool DeckHasBvrFighter(FlightDeck deck, bool isDark)
+        {
+            if (deck?._vehiclesOnBoard == null)
+                return false;
+
+            for (int i = 0; i < deck._vehiclesOnBoard.Count; i++)
+            {
+                VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[i];
+                if (vtob == null || vtob._objectType != ObjectBase.ObjectType.Aircraft || vtob.Numbers < 1 || vtob.Loadouts == null)
+                    continue;
+                if (!IsFighterCapEligible(vtob, ObjectBaseParameters.UnitRoles.None))
+                    continue;
+
+                for (int l = 0; l < vtob.Loadouts.Count; l++)
+                {
+                    Loadout ld = vtob.Loadouts[l];
+                    if (ld == null || ld.Available.Value < 1 || !ld._loadoutCapabilities.HasAAM)
+                        continue;
+                    if (!AirOpsCapAndAlertMath.IsCapEligibleRoleAndLoadout(true, ld.Name, allowMultiRoleFallback: true))
+                        continue;
+                    if (isDark && !IsNightCapableFit(vtob, ld))
+                        continue;
+
+                    float maxAamNm = ld._loadoutCapabilities._totalAAMRange * AirOpsReachMath.NmiPerUnity;
+                    if (ld._loadoutCapabilities._hasMRAAM || ld._loadoutCapabilities._hasLRAAM ||
+                        maxAamNm >= AirWingAllocatorMath.BvrEscortMinRangeNm)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        internal static int GetEffectiveLocalAlert5Quota(ObjectBase airbase, int localTotalFighters, int localDeckFighters)
+        {
+            int effectiveTotal = GetEffectiveAlert5TotalFighters(airbase, localTotalFighters, localDeckFighters, out bool coveredByOther);
+            if (coveredByOther)
+                return 0;
+
+            return AirOpsCapAndAlertMath.ComputeAlert5Quota(effectiveTotal, localDeckFighters);
+        }
+
+        private static int GetEffectiveAlert5TotalFighters(
+            ObjectBase airbase,
+            int localTotalFighters,
+            int localDeckFighters,
+            out bool coveredByOther)
+        {
+            coveredByOther = false;
+            if (!TryFindCoveringUmbrellaBase(airbase, out ObjectBase coveringBase, out int pooledFighters) || coveringBase == null)
+                return localTotalFighters;
+
+            if (ReferenceEquals(coveringBase, airbase))
+                return pooledFighters > localTotalFighters ? pooledFighters : localTotalFighters;
+
+            // Covered by a different operational base within 50 nmi that has ready fighters.
+            FlightDeck covDeck = coveringBase._obp?._flightDeck;
+            if (covDeck != null)
+            {
+                CountFighterInventory(coveringBase, covDeck, out int covTotal, out int covDeckFighters, out _);
+                if (covDeckFighters >= 2 || covTotal >= 4)
+                {
+                    coveredByOther = true;
+                    return 0;
+                }
+            }
+
+            return localTotalFighters;
+        }
+
+        internal static bool TrySelectBestCapLoadoutForReservation(
+            FlightDeck deck,
+            bool isDark,
+            out VehicleTypeOnBoard vtob,
+            out Loadout loadout)
+        {
+            if (TrySelectBestFighterLoadout(deck, ObjectBaseParameters.UnitRoles.Fighter, isDark, requirePureAam: true, out vtob, out loadout, out _))
+                return true;
+            return TrySelectBestFighterLoadout(deck, ObjectBaseParameters.UnitRoles.Fighter, isDark, requirePureAam: false, out vtob, out loadout, out _);
         }
 
         // -----------------------------------------------------------------
@@ -196,13 +370,22 @@ namespace SPEAR.AirOps.Patches
             _lastCapClock = now;
 
             CountFighterInventory(airbase, deck, out int totalFighters, out int deckFighters, out int airborneFighters);
+            int effectiveAlertTotal = GetEffectiveAlert5TotalFighters(airbase, totalFighters, deckFighters, out bool coveredByOtherBase);
             AirbaseAirOpsState state = AirOpsRuntimeState.GetOrCreateAirbaseState(airbase, now);
-            AirOpsRuntimeState.TickAlert5Replenishment(state, now, totalFighters, deckFighters);
+            AirOpsRuntimeState.TickAlert5Replenishment(state, now, coveredByOtherBase ? 0 : effectiveAlertTotal, deckFighters);
             bool hasBaseline = state.LastCapPostureUpdateTime >= 0.0;
             if (!hasBaseline)
             {
                 _capEscalationFirstSeen.Remove(airbase.UniqueID);
                 _capReduceFirstSeen.Remove(airbase.UniqueID);
+            }
+
+            // If covered by a CVN umbrella within 50 nmi, skip launching redundant local peacetime CAP
+            // on the LHA/sibling so its Harriers stay freed for ground-pound/beachhead doctrine.
+            if (coveredByOtherBase && inboundMissiles == 0 && !hasCloseHostileAir)
+            {
+                __result = currentCap;
+                return false;
             }
 
             int sustainableNonAlert5 = Mathf.Max(0, totalFighters - state.Alert5Quota);
@@ -645,8 +828,9 @@ namespace SPEAR.AirOps.Patches
 
             double now = GameTime.missionElapsedTime;
             CountFighterInventory(__instance, deck, out int totalFighters, out int deckFighters, out _);
+            int effectiveAlertTotal = GetEffectiveAlert5TotalFighters(__instance, totalFighters, deckFighters, out bool coveredByOtherBase);
             AirbaseAirOpsState state = AirOpsRuntimeState.GetOrCreateAirbaseState(__instance, now);
-            AirOpsRuntimeState.TickAlert5Replenishment(state, now, totalFighters, deckFighters);
+            AirOpsRuntimeState.TickAlert5Replenishment(state, now, coveredByOtherBase ? 0 : effectiveAlertTotal, deckFighters);
 
             int routineAvail = AirOpsCapAndAlertMath.ComputeAvailableForRoutine(deckFighters, state.ReadyAlert5Count);
             if (routineAvail <= 0)
@@ -656,7 +840,8 @@ namespace SPEAR.AirOps.Patches
             }
 
             bool isDark = SensorUtils.IsTooDarkForVisualOnlySensors();
-            if (!TrySelectBestFighterLoadout(deck, role, isDark, requirePureAam: true, out VehicleTypeOnBoard vtob, out Loadout loadout, out Squadron sq))
+            if (!TrySelectBestFighterLoadout(deck, role, isDark, requirePureAam: true, out VehicleTypeOnBoard vtob, out Loadout loadout, out Squadron sq) &&
+                !TrySelectBestFighterLoadout(deck, role, isDark, requirePureAam: false, out vtob, out loadout, out sq))
             {
                 __result = false;
                 return false;
@@ -730,8 +915,9 @@ namespace SPEAR.AirOps.Patches
 
             double now = GameTime.missionElapsedTime;
             CountFighterInventory(__instance, deck, out int totalFighters, out int deckFighters, out _);
+            int effectiveAlertTotal = GetEffectiveAlert5TotalFighters(__instance, totalFighters, deckFighters, out bool coveredByOtherBase);
             AirbaseAirOpsState state = AirOpsRuntimeState.GetOrCreateAirbaseState(__instance, now);
-            AirOpsRuntimeState.TickAlert5Replenishment(state, now, totalFighters, deckFighters);
+            AirOpsRuntimeState.TickAlert5Replenishment(state, now, coveredByOtherBase ? 0 : effectiveAlertTotal, deckFighters);
 
             float vanillaPreparedPerUnit = PeekVanillaAiPreparedDurationPerUnit(deck, vtob, loadout, launchCount);
 
@@ -1252,7 +1438,7 @@ namespace SPEAR.AirOps.Patches
                 {
                     Loadout ld = vtob.Loadouts[l];
                     if (ld == null || ld.Available.Value < 1 ||
-                        !AirOpsCapAndAlertMath.IsPureFighterRoleAndLoadout(true, ld.Name) ||
+                        !AirOpsCapAndAlertMath.IsCapEligibleRoleAndLoadout(true, ld.Name, allowMultiRoleFallback: !requirePureAam) ||
                         !ld._loadoutCapabilities.HasAAM)
                         continue;
                     if (isDark && !IsNightCapableFit(vtob, ld))

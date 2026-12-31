@@ -1022,6 +1022,26 @@ namespace SPEAR.Ai.Patches
             return count;
         }
 
+        private static bool HasAnyCriticalLowFuelAirborne(Taskforce tf)
+        {
+            if (tf?._taskforceAircraft == null)
+                return false;
+
+            for (int i = 0; i < tf._taskforceAircraft.Count; i++)
+            {
+                if (!(tf._taskforceAircraft[i] is Aircraft ac) || ac.IsDestroyed || !ac._isInFlight || ac.Ap == null)
+                    continue;
+
+                if (ac.StateMachine?.CurrentState is BingoFuel)
+                    return true;
+
+                float reserveKg = RefReserveFuelKg != null ? RefReserveFuelKg(ac) : ac.ReserveFuelKg;
+                if (reserveKg > 0f && ac.Ap._currentFuelMass <= reserveKg * 1.15f)
+                    return true;
+            }
+            return false;
+        }
+
         private static bool TryFindEmbarkedTankerInList(
             List<ObjectBase> bases,
             AerialRefuelingEquipment receiverEq,
@@ -1032,6 +1052,9 @@ namespace SPEAR.Ai.Patches
         {
             if (bases == null)
                 return false;
+
+            bool checkedCriticalFuel = false;
+            bool anyCriticalLowFuel = false;
 
             for (int i = 0; i < bases.Count; i++)
             {
@@ -1066,6 +1089,17 @@ namespace SPEAR.Ai.Patches
                         continue;
 
                     bool isDedicated = vtob._unitRoles != null && vtob._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Tanker);
+                    if (!isDedicated && AirOpsPlugin.IsActive)
+                    {
+                        if (!checkedCriticalFuel)
+                        {
+                            checkedCriticalFuel = true;
+                            anyCriticalLowFuel = HasAnyCriticalLowFuelAirborne(ab._taskforce);
+                        }
+                        if (!AirOpsAtoCoordinator.AllowBuddyTankerAutoLaunch(ab._taskforce, deck, vtob, anyCriticalLowFuel))
+                            continue;
+                    }
+
                     for (int l = 0; l < vtob.Loadouts.Count; l++)
                     {
                         Loadout ld = vtob.Loadouts[l];
@@ -1140,6 +1174,13 @@ namespace SPEAR.Ai.Patches
                     continue;
 
                 bool isDedicated = vtob._unitRoles != null && vtob._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Tanker);
+                if (!isDedicated && AirOpsPlugin.IsActive)
+                {
+                    Taskforce tf = deck._baseObject?._taskforce;
+                    bool anyCriticalLowFuel = HasAnyCriticalLowFuelAirborne(tf);
+                    if (!AirOpsAtoCoordinator.AllowBuddyTankerAutoLaunch(tf, deck, vtob, anyCriticalLowFuel))
+                        continue;
+                }
 
                 for (int l = 0; l < vtob.Loadouts.Count; l++)
                 {

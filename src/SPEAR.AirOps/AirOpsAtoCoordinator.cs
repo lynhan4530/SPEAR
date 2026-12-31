@@ -685,6 +685,57 @@ namespace SPEAR.AirOps
             return AewAndTankerSupportPatch.CountAvailableCompatibleTankers(tf, receiverEq: null) > 0;
         }
 
+        /// <summary>
+        /// Gates non-Tanker-role buddy-tanker auto-launch to prevent stealing the deck's last
+        /// unreserved CAP or primary strike airframes. Critical low-fuel rescue always overrides.
+        /// </summary>
+        internal static bool AllowBuddyTankerAutoLaunch(
+            Taskforce tf,
+            FlightDeck deck,
+            VehicleTypeOnBoard vtob,
+            bool anyCriticalLowFuelAirborne)
+        {
+            if (anyCriticalLowFuelAirborne)
+                return true;
+            if (tf == null || deck?._baseObject == null || vtob == null)
+                return true;
+            if (vtob._unitRoles != null && vtob._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Tanker))
+                return true;
+
+            ObjectBase airbase = deck._baseObject;
+            double now = GameTime.missionElapsedTime;
+            bool isFighter = vtob._unitRoles != null && vtob._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Fighter);
+            if (isFighter)
+            {
+                int routineAvail = Patches.CapAndAlertPatch.GetAvailableRoutineFighters(airbase);
+                if (routineAvail <= 1)
+                {
+                    AiEfficiencyTelemetry.RecordOperationalDecision(
+                        tf, airbase.DisplayNameShort ?? airbase.name, AiDecisionDomain.OperationalTanker,
+                        "BUDDY_TANKER_DEFER", -1.0,
+                        AirOpsTotAndMarshalMath.ComputeOperationalCadenceSec(Globals._currentDificulty),
+                        Globals._currentDificulty,
+                        $"Deferred buddy-tanker {vtob._fileName}: would consume scarce CAP/Alert-5 reserve (routineAvail={routineAvail})");
+                    return false;
+                }
+            }
+
+            int strikeAvail = CountRemainingStrikeAircraft(deck);
+            if (strikeAvail <= 2 && AirOpsRuntimeState.HasActiveLookaheadHoldForTaskforce(
+                AirOpsRuntimeState.GetTaskforceId(tf), now, out _, out _))
+            {
+                AiEfficiencyTelemetry.RecordOperationalDecision(
+                    tf, airbase.DisplayNameShort ?? airbase.name, AiDecisionDomain.OperationalTanker,
+                    "BUDDY_TANKER_DEFER", -1.0,
+                    AirOpsTotAndMarshalMath.ComputeOperationalCadenceSec(Globals._currentDificulty),
+                    Globals._currentDificulty,
+                    $"Deferred buddy-tanker {vtob._fileName}: would starve pending strike lookahead pool (strikeAvail={strikeAvail})");
+                return false;
+            }
+
+            return true;
+        }
+
         // -----------------------------------------------------------------
         // Multi-base CSG discovery & scheduling helpers (zero-GC)
         // -----------------------------------------------------------------
