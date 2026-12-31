@@ -9,13 +9,32 @@ namespace SPEAR.AirOps
     internal struct LoadoutReachProfile
     {
         public bool Valid;
+        public bool IsHelicopter;
         public float OrganicCombatRadiusNm;
         public float OneWayOrganicReachNm;
         public float CruiseFuelKgPerNm;
         public float MaxStandoffWeaponNm;
         public float MaxStandoffWeaponSpeedKt;
+        public int ArmCount;
         public float MaxArmRangeNm;
         public float MaxArmSpeedKt;
+        public int AntiShipMissileCount;
+        public float MaxAntiShipMissileRangeNm;
+        public float AntiShipMissileSpeedKt;
+        public int LandAttackMissileCount;
+        public float MaxLandAttackMissileRangeNm;
+        public float LandAttackMissileSpeedKt;
+        public float MaxAamRangeNm;
+        public bool HasBombs;
+        public bool HasCluster;
+        public bool HasRockets;
+        public bool HasSragm;
+        public bool HasAgm;
+        public bool HasJammer;
+        public bool IsAswOnly;
+        public bool IsDeckLaunchSupported;
+        public bool IsWeatherFeasible;
+        public bool IsAmphibiousCapableStandoff;
         public bool CanReceiveRefuel;
         public AerialRefuelingEquipment ReceiverEquipment;
     }
@@ -395,35 +414,118 @@ namespace SPEAR.AirOps
             return loaded;
         }
 
+        /// <summary>
+        /// Computes helicopter fuel required for <paramref name="distanceKm"/> using Helicopter._hp
+        /// rotorcraft performance (never reading Aircraft.Ap).
+        /// </summary>
+        internal static float EstimateHeloFuelForDistanceKg(Helicopter h, float distanceKm)
+        {
+            if (h == null || h._hp == null || float.IsNaN(distanceKm) || float.IsInfinity(distanceKm) || distanceKm <= 0f)
+                return 0f;
+
+            float altM = h._isInFlight ? Mathf.Max(h.getHeightInMeters(), 0f) : 150f;
+            float mass = h._hp.Mass;
+            RotorcraftPerformance.BestSpeeds(in h._hp._rotorPerf, altM, mass, out _, out float bestRangeSpeed);
+            if (bestRangeSpeed > 0f)
+            {
+                float kgPerKm = RotorcraftPerformance.FuelPerKm(in h._hp._rotorPerf, bestRangeSpeed, altM, mass);
+                if (kgPerKm > 0f && !float.IsNaN(kgPerKm) && !float.IsInfinity(kgPerKm))
+                    return distanceKm * kgPerKm;
+            }
+
+            float rangeKm = h.ActualRangeInKm.Value;
+            float usable = Mathf.Max(h._hp._currentFuelMass - h._hp._rotorPerf.ReserveFuelKg, 0f);
+            if (rangeKm > 1f && usable > 0f)
+                return distanceKm * (usable / rangeKm);
+
+            return 0f;
+        }
+
         internal static bool TryEvaluateLoadoutProfile(
             ObjectBase airbase,
             VehicleTypeOnBoard vtob,
             Loadout loadout,
             out LoadoutReachProfile profile)
         {
+            return TryEvaluateLoadoutProfile(
+                airbase,
+                vtob,
+                loadout,
+                allowHelicopter: false,
+                isDark: SensorUtils.IsTooDarkForVisualOnlySensors(),
+                targetTerrainAltM: 0f,
+                out profile);
+        }
+
+        internal static bool TryEvaluateLoadoutProfile(
+            ObjectBase airbase,
+            VehicleTypeOnBoard vtob,
+            Loadout loadout,
+            bool allowHelicopter,
+            bool isDark,
+            float targetTerrainAltM,
+            out LoadoutReachProfile profile)
+        {
             profile = default;
             if (airbase == null || vtob == null || loadout == null)
                 return false;
 
-            if (vtob._objectType != ObjectBase.ObjectType.Aircraft || vtob._type == VehicleType.Helicopter)
+            bool isHelicopter = vtob._type == VehicleType.Helicopter;
+            if (isHelicopter)
+            {
+                if (!allowHelicopter)
+                    return false;
+            }
+            else if (vtob._objectType != ObjectBase.ObjectType.Aircraft)
+            {
                 return false;
+            }
 
-            IniHandler unitIni = loadout.OwnerIni ?? Utils.GetSOP("aircraft", vtob._fileName)?._ini;
+            string folder = isHelicopter ? "helicopters" : "aircraft";
+            IniHandler unitIni = loadout.OwnerIni ?? Utils.GetSOP(folder, vtob._fileName)?._ini;
             if (unitIni == null)
                 return false;
 
+            FlightDeck deck = airbase._obp?._flightDeck;
+            bool isDeckLaunchSupported = true;
+            if (deck != null)
+            {
+                if (vtob._type == VehicleType.VTOL)
+                {
+                    isDeckLaunchSupported = deck.LaunchesRolling(vtob, loadout.Name) ||
+                                            deck.LaunchesVertical(vtob, loadout.Name);
+                }
+                if (isDeckLaunchSupported && deck.DeckParking != null && vtob.Squadrons != null)
+                {
+                    bool anySqParked = false;
+                    for (int s = 0; s < vtob.Squadrons.Count; s++)
+                    {
+                        Squadron sq = vtob.Squadrons[s];
+                        if (sq != null && sq.Numbers >= 1 &&
+                            deck.DeckParking.AvailableCount(vtob, sq, loadout.Name, authored: false) >= 1)
+                        {
+                            anySqParked = true;
+                            break;
+                        }
+                    }
+                    isDeckLaunchSupported = anySqParked;
+                }
+            }
+
             string nation = airbase._obp?._nation ?? string.Empty;
-            bool verticalLaunch = airbase._obp?._flightDeck != null &&
-                                  vtob._type == VehicleType.VTOL &&
-                                  airbase._obp._flightDeck.LaunchesVertical(vtob, loadout.Name);
+            bool verticalLaunch = isHelicopter ||
+                                  (deck != null &&
+                                   vtob._type == VehicleType.VTOL &&
+                                   deck.LaunchesVertical(vtob, loadout.Name));
 
             float organicRadiusNm = LoadoutSummary.GetCombatRadiusNmi(unitIni, loadout.Name, nation, verticalLaunch, keepTanks: false);
             if (float.IsNaN(organicRadiusNm) || float.IsInfinity(organicRadiusNm) || organicRadiusNm <= 0f)
                 return false;
 
             float cruiseKgPerNm = 0f;
-            float oneWayNm = organicRadiusNm * AirOpsReachMath.MaxSingleLegTankerMultiplier;
-            if (LoadoutSummary.TryGetAircraftFuelPlanningData(unitIni, loadout.Name, out LoadoutSummary.AircraftFuelPlanningData fuelData, nation, verticalLaunch))
+            float oneWayNm = isHelicopter ? organicRadiusNm : organicRadiusNm * AirOpsReachMath.MaxSingleLegTankerMultiplier;
+            if (!isHelicopter &&
+                LoadoutSummary.TryGetAircraftFuelPlanningData(unitIni, loadout.Name, out LoadoutSummary.AircraftFuelPlanningData fuelData, nation, verticalLaunch))
             {
                 if (fuelData.KgPerCruiseKm > 0f)
                 {
@@ -441,15 +543,24 @@ namespace SPEAR.AirOps
 
             if (cruiseKgPerNm <= 0f)
             {
-                float maxFuel = unitIni.readValue("Performance", "MaxFuel", 0f);
+                float maxFuel = isHelicopter
+                    ? unitIni.readValue("Physics", "MaxFuel", 0f)
+                    : unitIni.readValue("Performance", "MaxFuel", 0f);
                 if (maxFuel > 0f)
                     cruiseKgPerNm = (maxFuel * 0.40f) / organicRadiusNm;
             }
 
-            float maxStandoffNm = 0f;
-            float maxStandoffSpeedKt = 0f;
+            int armCount = 0;
             float maxArmNm = 0f;
             float maxArmSpeedKt = 0f;
+            int asuwMissileCount = 0;
+            float maxAsuwNm = 0f;
+            float asuwSpeedKt = 0f;
+            int landMissileCount = 0;
+            float maxLandNm = 0f;
+            float landSpeedKt = 0f;
+            float maxAamNm = 0f;
+
             if (loadout.AmmunitionAmounts != null)
             {
                 foreach (KeyValuePair<string, int> kv in loadout.AmmunitionAmounts)
@@ -468,43 +579,102 @@ namespace SPEAR.AirOps
                     float avgSpeedKt = AirOpsThreatRoutingMath.EstimateWeaponAverageSpeedKt(
                         ap._maxVelocityInKnots, ap._terminalVelocityInKnots, fallbackSpeedKt: 550f);
 
+                    bool isAam = ap._targetType == Ammunition.Target.AAW ||
+                                 ap._secondaryTargetType == Ammunition.Target.AAW;
+                    if (isAam && rangeNm > maxAamNm)
+                        maxAamNm = rangeNm;
+
                     bool isArm = ap._guidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
                                  ap._landAttackGuidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming ||
                                  ap._vesselAttackGuidanceType == AmmunitionParameters.GuidanceType.AntiRadiationHoming;
-                    if (isArm && rangeNm > maxArmNm)
+                    if (isArm)
                     {
-                        maxArmNm = rangeNm;
-                        maxArmSpeedKt = avgSpeedKt;
+                        armCount += kv.Value;
+                        if (rangeNm > maxArmNm)
+                        {
+                            maxArmNm = rangeNm;
+                            maxArmSpeedKt = avgSpeedKt;
+                        }
+                        continue;
                     }
 
-                    bool isAsuwOrLand = ap._targetType == Ammunition.Target.ASuW ||
-                                        ap._secondaryTargetType == Ammunition.Target.ASuW ||
-                                        (ap._landAttack != null && ap._landAttack.Count > 0 &&
-                                         !(ap._landAttack.Count == 1 && ap._landAttack[0] == Ammunition.LandAttack.None));
-                    if (isAsuwOrLand && rangeNm > maxStandoffNm)
+                    bool isAsuw = ap._targetType == Ammunition.Target.ASuW ||
+                                  ap._secondaryTargetType == Ammunition.Target.ASuW;
+                    if (isAsuw)
                     {
-                        maxStandoffNm = rangeNm;
-                        maxStandoffSpeedKt = avgSpeedKt;
+                        asuwMissileCount += kv.Value;
+                        if (rangeNm > maxAsuwNm)
+                        {
+                            maxAsuwNm = rangeNm;
+                            asuwSpeedKt = avgSpeedKt;
+                        }
+                    }
+
+                    bool isLandAttack = ap._landAttack != null && ap._landAttack.Count > 0 &&
+                                        !(ap._landAttack.Count == 1 && ap._landAttack[0] == Ammunition.LandAttack.None);
+                    if (isLandAttack)
+                    {
+                        landMissileCount += kv.Value;
+                        if (rangeNm > maxLandNm)
+                        {
+                            maxLandNm = rangeNm;
+                            landSpeedKt = avgSpeedKt;
+                        }
                     }
                 }
             }
 
-            if (maxStandoffNm <= 0f && loadout._loadoutCapabilities.Range_ASuW > 0f)
-            {
-                maxStandoffNm = loadout._loadoutCapabilities.Range_ASuW * AirOpsReachMath.NmiPerUnity;
-            }
+            if (maxAsuwNm <= 0f && loadout._loadoutCapabilities.Range_ASuW > 0f)
+                maxAsuwNm = loadout._loadoutCapabilities.Range_ASuW * AirOpsReachMath.NmiPerUnity;
 
-            AerialRefuelingEquipment receiverEq = AerialRefuelingEquipment.LoadFromIni(unitIni, loadout.Name);
+            float maxStandoffNm = maxAsuwNm >= maxLandNm ? maxAsuwNm : maxLandNm;
+            float maxStandoffSpeedKt = maxAsuwNm >= maxLandNm ? asuwSpeedKt : landSpeedKt;
+
+            ObjectBase.LoadoutCapabilities caps = loadout._loadoutCapabilities;
+            bool hasBombs = caps._hasBombs;
+            bool hasCluster = caps._hasCluster;
+            bool hasRockets = caps._hasRockets;
+            bool hasSragm = caps._hasSRAGM;
+            bool hasAgm = caps.HasAGM;
+            bool hasJammer = LoadoutHasOffensiveJammer(vtob, loadout);
+            bool hasAnyStrikeOrArm = hasBombs || hasCluster || hasRockets || hasSragm || hasAgm ||
+                                     asuwMissileCount > 0 || landMissileCount > 0 || armCount > 0;
+            bool isAswOnly = !hasAnyStrikeOrArm;
+
+            bool isWeatherFeasible = true;
+            if (!isHelicopter && hasAnyStrikeOrArm)
+                isWeatherFeasible = SPEAR.Ai.Patches.WeatherStrikePatch.IsLoadoutWeatherFeasible(vtob, loadout, isDark, targetTerrainAltM);
+
+            AerialRefuelingEquipment receiverEq = isHelicopter ? null : AerialRefuelingEquipment.LoadFromIni(unitIni, loadout.Name);
             profile = new LoadoutReachProfile
             {
                 Valid = true,
+                IsHelicopter = isHelicopter,
                 OrganicCombatRadiusNm = organicRadiusNm,
                 OneWayOrganicReachNm = oneWayNm,
                 CruiseFuelKgPerNm = cruiseKgPerNm,
                 MaxStandoffWeaponNm = maxStandoffNm,
                 MaxStandoffWeaponSpeedKt = maxStandoffSpeedKt,
+                ArmCount = armCount,
                 MaxArmRangeNm = maxArmNm,
                 MaxArmSpeedKt = maxArmSpeedKt,
+                AntiShipMissileCount = asuwMissileCount,
+                MaxAntiShipMissileRangeNm = maxAsuwNm,
+                AntiShipMissileSpeedKt = asuwSpeedKt,
+                LandAttackMissileCount = landMissileCount,
+                MaxLandAttackMissileRangeNm = maxLandNm,
+                LandAttackMissileSpeedKt = landSpeedKt,
+                MaxAamRangeNm = maxAamNm,
+                HasBombs = hasBombs,
+                HasCluster = hasCluster,
+                HasRockets = hasRockets,
+                HasSragm = hasSragm,
+                HasAgm = hasAgm,
+                HasJammer = hasJammer,
+                IsAswOnly = isAswOnly,
+                IsDeckLaunchSupported = isDeckLaunchSupported,
+                IsWeatherFeasible = isWeatherFeasible,
+                IsAmphibiousCapableStandoff = maxAsuwNm >= 30f || maxArmNm >= 30f,
                 CanReceiveRefuel = receiverEq != null && receiverEq.CanReceive,
                 ReceiverEquipment = receiverEq
             };
