@@ -107,6 +107,15 @@ namespace SPEAR.AirOps
         private static readonly List<int> _scratchBdaUids = new List<int>(16);
         private static readonly List<AirOpsSamThreatTier> _scratchBdaTiers = new List<AirOpsSamThreatTier>(16);
         private static readonly List<float> _scratchBdaRangesNm = new List<float>(16);
+        private static readonly List<Vector3> _scratchBdaPositions = new List<Vector3>(16);
+        private static readonly List<bool> _scratchBdaHasPos = new List<bool>(16);
+        private static readonly PackageAllocationResult _packageAllocResult = new PackageAllocationResult();
+
+        internal static float EstimateCruiseSpeedKtPublic(VehicleTypeOnBoard vtob, Loadout ld, string nation, FlightDeck deck)
+            => EstimateCruiseSpeedKt(vtob, ld, nation, deck);
+
+        internal static float EstimateDeckSpotAndAssembleSecPublic(FlightDeck deck, VehicleTypeOnBoard vtob, Loadout ld, float timingsMult)
+            => EstimateDeckSpotAndAssembleSec(deck, vtob, ld, timingsMult);
 
         internal static bool EvaluateAndPlanStrike(ObjectBase airbase, out double nextAllowedTime)
         {
@@ -167,6 +176,7 @@ namespace SPEAR.AirOps
             int bestPooledJamCount = 0;
             int bestAnchorEvalIndex = -1;
             int bestWingCount = 0;
+            int bestClusterKey = 0;
             AirOpsStrikePlanDecision bestDecision = default;
 
             bool anyScrubbed = false;
@@ -200,9 +210,13 @@ namespace SPEAR.AirOps
                     tfId, now, seed, seedTrack, seedPos, i, plottingTable,
                     out float clusterRadiusNm, out AirOpsSamThreatTier maxTier, out float maxSamRangeNm, out int clusterKey);
 
+                bool targetOpeningRange = AirOpsRuntimeState.RecordAndCheckOpeningRange(tfId, clusterKey, triggerDistNm);
+                float estMaxReachNm = EstimateTaskforceMaxReachNm(_scratchBases, isDark);
+
                 // Check taskforce-wide turnaround lookahead hold & emergency override.
                 bool emergencyRelease = CheckEmergencyOverrideForCluster(
-                    tf, plottingTable, airbase, seedPos, maxSamRangeNm, triggerDistNm, out float emergDistNm);
+                    tf, plottingTable, airbase, seedPos, maxSamRangeNm, triggerDistNm,
+                    estMaxReachNm, targetOpeningRange, out float emergDistNm);
                 if (emergencyRelease)
                 {
                     AirOpsRuntimeState.ClearLookaheadHold(tfId, clusterKey);
@@ -296,7 +310,7 @@ namespace SPEAR.AirOps
                 if (decision.Scrubbed || decision.SelectedKind == AirOpsStrikeKind.None)
                 {
                     // Check cyclical turnaround lookahead (CoolDownTask + RecoveryTask only, never ReturnTask).
-                    int turningSoon = !emergencyRelease ? CountTurningAroundStrikeAircraft(_scratchBases, timingsMult, AirWingAllocatorMath.MaxLookaheadWaitSec) : 0;
+                    int turningSoon = !emergencyRelease ? CountTurningAroundStrikeAircraft(_scratchBases, domain, isDark, timingsMult, AirWingAllocatorMath.MaxLookaheadWaitSec) : 0;
                     if (!emergencyRelease && turningSoon > 0 &&
                         AirOpsRuntimeState.TryGetOrStartLookaheadHold(
                             tfId, clusterKey, now, AirWingAllocatorMath.MaxLookaheadWaitSec, timingsMult,
@@ -355,6 +369,7 @@ namespace SPEAR.AirOps
                 bestPooledJamCount = pooledJamCount;
                 bestAnchorEvalIndex = anchorIdx;
                 bestWingCount = wingCount;
+                bestClusterKey = clusterKey;
                 bestDecision = decision;
 
                 _bestBaseEvals.Clear();
@@ -618,7 +633,182 @@ namespace SPEAR.AirOps
                     tf, actorName, bestLatencySec, cadenceSec, difficulty);
             }
 
-            // Collect support-only sibling bases (within 1200 s delta) onto the lead wing so Task 7 draws SEAD/Jam from them.
+            // Run full Option A capability-driven atomic dry-run across shared ammo, squadrons,
+            // DeckParking, VTOL launch gates, defense-first 50nm CAP/Alert-5 reservation,
+            // dual-hatted EW+ARM credit, and swing-role BVR escort credit.
+            bool bestIsLand = bestSeed is LandUnit;
+            AirOpsTargetDomain bestDomain = bestIsLand ? AirOpsTargetDomain.Land : AirOpsTargetDomain.Naval;
+            int desiredStrikerCount = Math.Max(2, bestWingCount * 2);
+            if (bestDecision.SelectedKind == AirOpsStrikeKind.Missile)
+            {
+                desiredStrikerCount = AirOpsStrikePlanMath.ComputeAsuwMissileSalvoAircraftCount(
+                    bestMaxTier, Math.Max(1, _bestClusterUids.Count),
+                    bestPriority >= AirOpsTargetPriority.HighValue,
+                    desiredStrikerCount, 36, Math.Max(1, bestWingCount), 36);
+            }
+            float desiredSeadWeight = bestDecision.SelectedKind == AirOpsStrikeKind.Sead
+                ? (bestMaxTier == AirOpsSamThreatTier.HeavyAreaSam ? AirOpsStrikePlanMath.MinSeadMassForHeavySam : 2f)
+                : (bestMaxTier >= AirOpsSamThreatTier.HeavyAreaSam ? 4f : (bestMaxTier == AirOpsSamThreatTier.MediumAreaSam ? 2f : 0f));
+            bool airThreatForEscort = (!bestIsLand && bestPriority >= AirOpsTargetPriority.HighValue) || bestMaxTier >= AirOpsSamThreatTier.MediumAreaSam;
+            float desiredEscortCredit = airThreatForEscort
+                ? AiSupportAndStrikeMath.ComputeEscortPackageSize(desiredStrikerCount, true, true)
+                : 0f;
+
+            CollectOperationalBases(tf, _scratchBases);
+            bool allocOk = AirOpsPackageAllocator.TryAllocatePackage(
+                tf, _scratchBases, bestSeedPos, bestDomain, bestMaxTier, bestMaxSamRangeNm,
+                bestDecision.SelectedKind, desiredStrikerCount, desiredJamCount, desiredSeadWeight,
+                desiredEscortCredit, isDark, timingsMult, _packageAllocResult);
+            _scratchBases.Clear();
+
+            if (!allocOk)
+            {
+                int turningSoon = CountTurningAroundStrikeAircraft(
+                    tf, bestDomain, isDark, timingsMult, AirWingAllocatorMath.MaxLookaheadWaitSec);
+                if (turningSoon > 0 &&
+                    AirOpsRuntimeState.TryGetOrStartLookaheadHold(
+                        tfId, bestClusterKey, now, AirWingAllocatorMath.MaxLookaheadWaitSec, timingsMult,
+                        _packageAllocResult.FailureReason, _packageAllocResult.AllocatedStrikerCount, turningSoon, out LookaheadHoldState holdState))
+                {
+                    AiEfficiencyTelemetry.RecordOperationalDecision(
+                        tf, actorName, AiDecisionDomain.OperationalAto,
+                        "WAVE_HOLD_LOOKAHEAD", now - holdState.FirstHoldTimeSec,
+                        AirWingAllocatorMath.ComputeEffectiveLookaheadWaitSec(AirWingAllocatorMath.MaxLookaheadWaitSec, timingsMult),
+                        difficulty,
+                        $"Hold cluster {bestClusterKey}: {_packageAllocResult.FailureReason}, turningAround={turningSoon}, deadline={holdState.DeadlineSec:0}s");
+                    nextAllowedTime = Math.Min(nextAllowedTime, Math.Max(now + 15.0, holdState.DeadlineSec));
+                    _bestBaseEvals.Clear();
+                    _bestClusterUids.Clear();
+                    _scratchSelectedIndices.Clear();
+                    return true;
+                }
+
+                AirOpsRuntimeState.RecordScrub(airbase, now, _packageAllocResult.FailureReason);
+                AiEfficiencyTelemetry.RecordOperationalDecision(
+                    tf, actorName, AiDecisionDomain.OperationalAto,
+                    "ALLOC_DRYRUN_HOLD", bestLatencySec, cadenceSec, difficulty, _packageAllocResult.FailureReason);
+                _bestBaseEvals.Clear();
+                _bestClusterUids.Clear();
+                _scratchSelectedIndices.Clear();
+                nextAllowedTime = now + scrubCooldownSec;
+                return true;
+            }
+
+            // Upfront atomic spawn of ALL allocated package elements (MainStrike sibling wings + Jam + SEAD).
+            bool useUpfrontOptionA = _packageAllocResult.MainWings.Count > 0;
+            if (useUpfrontOptionA)
+            {
+                AirStrike leadStrike = null;
+                int mainCount = _packageAllocResult.MainWings.Count;
+                for (int mw = 0; mw < mainCount; mw++)
+                {
+                    AllocatedWingPlan wp = _packageAllocResult.MainWings[mw];
+                    bool isLead = mw == 0;
+                    int bearingOffsetDeg = (int)Math.Round(AirOpsTotAndMarshalMath.ComputeFlankBearingOffsetDeg(mw, mainCount));
+                    float distNm = Vector3.Distance(wp.PrimaryBase.transform.position, bestSeedPos) * AirOpsReachMath.NmiPerUnity;
+                    float distToReleaseNm = Math.Max(0f, distNm - wp.PlannedStandoffNm);
+                    float wepFlightSec = EstimateWeaponFlightSec(wp.PlannedStandoffNm, DefaultMissileSpeedKt);
+                    AirOpsElementSchedule sched = AirOpsTotAndMarshalMath.ComputeElementSchedule(
+                        lockedTotSec, AirOpsPackageElementKind.MainStrike, distToReleaseNm,
+                        wp.PlannedCruiseKt, wepFlightSec, 0f, wp.PlannedSpotSec);
+
+                    AirStrike strike = new AirStrike
+                    {
+                        _type = wp.StrikeType,
+                        _airstrikeRadius = bestClusterRadiusNm * AirOpsReachMath.UnityPerNmi,
+                        _targetGeoPos = bestTargetGeoPos,
+                        _airstrikeBearingOffset = bearingOffsetDeg,
+                        _allowPartial = wp.PrimaryBase._obp?._flightDeck?._allowPartialAirstrikes ?? true,
+                        _skipReadyUp = false,
+                        _allowLarge = true,
+                        _airstrikeChosenLoadout = wp.Launches.Count > 0 ? wp.Launches[0].LoadoutName : string.Empty
+                    };
+                    strike._participatingAirBases.Add(wp.PrimaryBase);
+                    strike._initialTargets.Add(bestSeed);
+
+                    var launchesCopy = new List<AirOpsPreAssignedLaunch>(wp.Launches.Count + (isLead ? _packageAllocResult.EscortLaunches.Count : 0));
+                    for (int li = 0; li < wp.Launches.Count; li++)
+                    {
+                        launchesCopy.Add(wp.Launches[li]);
+                        if (!strike._airstrikeVehicleTypesToLaunch.Contains(wp.Launches[li].VtobFileName))
+                            strike._airstrikeVehicleTypesToLaunch.Add(wp.Launches[li].VtobFileName);
+                    }
+                    if (isLead)
+                    {
+                        for (int ei = 0; ei < _packageAllocResult.EscortLaunches.Count; ei++)
+                            launchesCopy.Add(_packageAllocResult.EscortLaunches[ei]);
+                    }
+
+                    AirOpsRuntimeState.MarkAtoPlanned(strike, wp.RequiresTanker, bestDecision.Reason, 0);
+                    AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(strike);
+                    if (tag != null)
+                    {
+                        tag.PackageId = pkg.PackageId;
+                        tag.IsPackageLead = isLead;
+                        tag.ElementKind = AirOpsPackageElementKind.MainStrike;
+                        tag.AssignedBearingOffsetDeg = bearingOffsetDeg;
+                        tag.HasAssignedBearingOffset = true;
+                        tag.LockedTotSec = lockedTotSec;
+                        tag.ScheduledDeckReleaseSec = sched.DeckReleaseTimeSec;
+                        tag.ScheduledPushTimeSec = sched.PushTimeSec;
+                        tag.MaxHoldDeadlineSec = Math.Max(now + 600.0, sched.DeckReleaseTimeSec + AirOpsTotAndMarshalMath.MaxSupportWaitTimeoutSec);
+                        tag.PlannedSamTier = bestMaxTier;
+                        tag.IsMultiAxisPackage = mainCount >= 2;
+                        tag.AssignedTankerUid = assignedForwardTankerUid;
+                        tag.PlannedWeaponFlightSec = wepFlightSec;
+                        tag.PlannedStandoffNm = wp.PlannedStandoffNm;
+                        tag.PlannedCruiseSpeedKt = wp.PlannedCruiseKt;
+                        tag.PreferredLoadoutName = strike._airstrikeChosenLoadout;
+                        tag.PlannedMainWingCount = mainCount;
+                        tag.PreAssignedLaunches = launchesCopy;
+                        tag.HasUpfrontAllocatedSupport = true;
+                        tag.HasPreAssignedEscorts = true;
+                    }
+
+                    tf._airStrikes.Add(strike);
+                    strike.init();
+                    AirOpsRuntimeState.AttachStrikeToPackage(pkg, strike, AirOpsPackageElementKind.MainStrike, isLead);
+                    if (wp.RequiresTanker)
+                        EnableTankerRelianceOnStrike(strike);
+                    AirOpsRuntimeState.RecordPlannedStrike(wp.PrimaryBase, now, bestDecision.SelectedKind, bestDecision.Reason);
+                    if (isLead)
+                        leadStrike = strike;
+                }
+
+                // Upfront-spawn Jam & SEAD elements linked to the lead MainStrike wing.
+                if (leadStrike != null)
+                {
+                    SpawnUpfrontSupportWings(
+                        tf, pkg, leadStrike, _packageAllocResult.JamWings,
+                        AirOpsPackageElementKind.Jam, bestSeed, bestTargetGeoPos, bestClusterRadiusNm,
+                        bestMaxTier, lockedTotSec, assignedForwardTankerUid, now, jamSchedule);
+                    SpawnUpfrontSupportWings(
+                        tf, pkg, leadStrike, _packageAllocResult.SeadWings,
+                        AirOpsPackageElementKind.Sead, bestSeed, bestTargetGeoPos, bestClusterRadiusNm,
+                        bestMaxTier, lockedTotSec, assignedForwardTankerUid, now, seadSchedule);
+                }
+
+                AirOpsRuntimeState.ClearLookaheadHold(tfId, bestClusterKey);
+                AiEfficiencyTelemetry.RecordSortieOutcome(
+                    tf, viableLaunched: true, suicideScrubbed: false, bingoOrMarshalAbort: false, alert5Violation: false);
+                AiEfficiencyTelemetry.RecordOperationalDecision(
+                    tf, actorName, AiDecisionDomain.OperationalAto,
+                    mainCount > 1 ? "CSG_PACKAGE_PLAN" : "STRIKE_PLAN",
+                    bestLatencySec, cadenceSec, difficulty,
+                    $"Option A Pkg #{pkg.PackageId} ({mainCount} main, {_packageAllocResult.JamWings.Count} jam, {_packageAllocResult.SeadWings.Count} sead, esc={_packageAllocResult.AllocatedEscortCount}, swingCredit={_packageAllocResult.SwingEscortCreditUsed:0.0}, tot={lockedTotSec:0}s)");
+
+                nextAllowedTime = now + AirOpsStrikePlanMath.ComputeDynamicCooldownSec(
+                    bestDecision.CooldownTier == AirOpsCooldownTier.ScrubOrUnreachable ? AirOpsCooldownTier.SmallOrSead : bestDecision.CooldownTier,
+                    timingsMult, CountRemainingStrikeAircraft(airbase._obp._flightDeck), Math.Max(4, _packageAllocResult.AllocatedStrikerCount));
+                _packageAllocResult.Clear();
+                _bestBaseEvals.Clear();
+                _bestClusterUids.Clear();
+                _scratchSelectedIndices.Clear();
+                _scratchSupportOnlyBases.Clear();
+                return true;
+            }
+
+            // Collect support-only sibling bases (within 1200 s delta) onto the lead wing so support draws from them.
             CollectSupportOnlyBases(_bestBaseEvals, _scratchSelectedIndices, bestAnchorReadySec, _scratchSupportOnlyBases);
 
             int totalWings = _scratchSelectedIndices.Count;
@@ -720,7 +910,7 @@ namespace SPEAR.AirOps
 
                 // Attach AFTER strike.init() so 0-based strike._id and _ownTaskforce are assigned.
                 AirOpsRuntimeState.AttachStrikeToPackage(pkg, strike, AirOpsPackageElementKind.MainStrike, isPackageLead);
-                AirOpsRuntimeState.ClearLookaheadHold(tfId, bestSeed.UniqueID);
+                AirOpsRuntimeState.ClearLookaheadHold(tfId, bestClusterKey);
 
                 if (ev.ChosenReach.RequiresTanker)
                     EnableTankerRelianceOnStrike(strike);
@@ -821,16 +1011,37 @@ namespace SPEAR.AirOps
             }
 
             int strikeAvail = CountRemainingStrikeAircraft(deck);
-            if (strikeAvail <= 2 && AirOpsRuntimeState.HasActiveLookaheadHoldForTaskforce(
-                AirOpsRuntimeState.GetTaskforceId(tf), now, out _, out _))
+            if (strikeAvail <= 2)
             {
-                AiEfficiencyTelemetry.RecordOperationalDecision(
-                    tf, airbase.DisplayNameShort ?? airbase.name, AiDecisionDomain.OperationalTanker,
-                    "BUDDY_TANKER_DEFER", -1.0,
-                    AirOpsTotAndMarshalMath.ComputeOperationalCadenceSec(Globals._currentDificulty),
-                    Globals._currentDificulty,
-                    $"Deferred buddy-tanker {vtob._fileName}: would starve pending strike lookahead pool (strikeAvail={strikeAvail})");
-                return false;
+                bool hasHold = AirOpsRuntimeState.HasActiveLookaheadHoldForTaskforce(
+                    AirOpsRuntimeState.GetTaskforceId(tf), now, out _, out _);
+                bool hasPlottedHostile = false;
+                if (!hasHold && tf.PlottingTable?.LocalVehicles != null)
+                {
+                    foreach (KeyValuePair<ObjectBase, Vehicle> kv in tf.PlottingTable.LocalVehicles)
+                    {
+                        ObjectBase c = kv.Key;
+                        Vehicle tr = kv.Value;
+                        if (c == null || c.IsDestroyed || tr == null || tr.IsDormant.Value || !tr.IsClassified)
+                            continue;
+                        if ((c is Vessel || c is LandUnit) && c._taskforce != null &&
+                            tf.RelationshipTo(c._taskforce) == RelationsState.Hostile)
+                        {
+                            hasPlottedHostile = true;
+                            break;
+                        }
+                    }
+                }
+                if (hasHold || hasPlottedHostile)
+                {
+                    AiEfficiencyTelemetry.RecordOperationalDecision(
+                        tf, airbase.DisplayNameShort ?? airbase.name, AiDecisionDomain.OperationalTanker,
+                        "BUDDY_TANKER_DEFER", -1.0,
+                        AirOpsTotAndMarshalMath.ComputeOperationalCadenceSec(Globals._currentDificulty),
+                        Globals._currentDificulty,
+                        $"Deferred buddy-tanker {vtob._fileName}: would starve pending strike pool (strikeAvail={strikeAvail})");
+                    return false;
+                }
             }
 
             return true;
@@ -878,6 +1089,120 @@ namespace SPEAR.AirOps
             return true;
         }
 
+        private static void SpawnUpfrontSupportWings(
+            Taskforce tf,
+            AtoPackageState pkg,
+            AirStrike leadStrike,
+            List<AllocatedWingPlan> wings,
+            AirOpsPackageElementKind kind,
+            ObjectBase seedTarget,
+            GeoPosition targetGeoPos,
+            float clusterRadiusNm,
+            AirOpsSamThreatTier samTier,
+            double lockedTotSec,
+            int assignedTankerUid,
+            double now,
+            AirOpsElementSchedule sched)
+        {
+            if (wings == null || wings.Count == 0)
+                return;
+
+            for (int i = 0; i < wings.Count; i++)
+            {
+                AllocatedWingPlan wp = wings[i];
+                AirStrike supStrike = new AirStrike
+                {
+                    _type = wp.StrikeType,
+                    _isSupportingAirstrike = true,
+                    _parentAirStrike = leadStrike,
+                    _airstrikeRadius = clusterRadiusNm * AirOpsReachMath.UnityPerNmi,
+                    _targetGeoPos = targetGeoPos,
+                    _allowPartial = true,
+                    _skipReadyUp = false,
+                    _allowLarge = true,
+                    _airstrikeChosenLoadout = wp.Launches.Count > 0 ? wp.Launches[0].LoadoutName : string.Empty
+                };
+                supStrike._participatingAirBases.Add(wp.PrimaryBase);
+                supStrike._initialTargets.Add(seedTarget);
+
+                var launchesCopy = new List<AirOpsPreAssignedLaunch>(wp.Launches.Count);
+                for (int li = 0; li < wp.Launches.Count; li++)
+                {
+                    launchesCopy.Add(wp.Launches[li]);
+                    if (!supStrike._airstrikeVehicleTypesToLaunch.Contains(wp.Launches[li].VtobFileName))
+                        supStrike._airstrikeVehicleTypesToLaunch.Add(wp.Launches[li].VtobFileName);
+                }
+
+                AirOpsRuntimeState.MarkAtoPlanned(supStrike, wp.RequiresTanker, "Upfront support", 0);
+                AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(supStrike);
+                if (tag != null)
+                {
+                    tag.PackageId = pkg.PackageId;
+                    tag.IsPackageLead = false;
+                    tag.ElementKind = kind;
+                    tag.LockedTotSec = lockedTotSec;
+                    tag.ScheduledDeckReleaseSec = sched.DeckReleaseTimeSec;
+                    tag.ScheduledPushTimeSec = sched.PushTimeSec;
+                    tag.MaxHoldDeadlineSec = Math.Max(now + 600.0, sched.DeckReleaseTimeSec + AirOpsTotAndMarshalMath.MaxSupportWaitTimeoutSec);
+                    tag.PlannedSamTier = samTier;
+                    tag.AssignedTankerUid = assignedTankerUid;
+                    tag.PlannedStandoffNm = wp.PlannedStandoffNm;
+                    tag.PlannedCruiseSpeedKt = wp.PlannedCruiseKt;
+                    tag.PreferredLoadoutName = supStrike._airstrikeChosenLoadout;
+                    tag.PreAssignedLaunches = launchesCopy;
+                    tag.HasUpfrontAllocatedSupport = true;
+                    tag.HasPreAssignedEscorts = true;
+                    tag.HasDualEwArmCapability = wp.HasDualEwArmCapability;
+                }
+
+                if (leadStrike._supportingAirstrikes != null)
+                    leadStrike._supportingAirstrikes.Add(supStrike);
+                tf._airStrikes.Add(supStrike);
+                supStrike.init();
+                AirOpsRuntimeState.AttachStrikeToPackage(pkg, supStrike, kind, isPackageLead: false);
+                if (wp.RequiresTanker)
+                    EnableTankerRelianceOnStrike(supStrike);
+            }
+        }
+
+        private static float EstimateTaskforceMaxReachNm(List<ObjectBase> bases, bool isDark)
+        {
+            float bestReach = 0f;
+            if (bases == null)
+                return 0f;
+
+            for (int b = 0; b < bases.Count; b++)
+            {
+                ObjectBase ab = bases[b];
+                FlightDeck deck = ab?._obp?._flightDeck;
+                if (ab == null || ab.IsDestroyed || deck?._vehiclesOnBoard == null)
+                    continue;
+                for (int v = 0; v < deck._vehiclesOnBoard.Count; v++)
+                {
+                    VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[v];
+                    if (vtob == null || vtob._objectType != ObjectBase.ObjectType.Aircraft ||
+                        vtob._type == VehicleType.Helicopter || vtob.Numbers < 1 || vtob.Loadouts == null)
+                    {
+                        continue;
+                    }
+                    for (int l = 0; l < vtob.Loadouts.Count; l++)
+                    {
+                        Loadout ld = vtob.Loadouts[l];
+                        if (ld == null || ld.Available.Value < 1)
+                            continue;
+                        if (AirOpsFuelAndReachHelper.TryEvaluateLoadoutProfile(
+                            ab, vtob, ld, allowHelicopter: false, isDark, 0f, out LoadoutReachProfile prof))
+                        {
+                            float r = AirOpsReachMath.ComputeUsableCombatRadiusNm(prof.OrganicCombatRadiusNm) + prof.MaxStandoffWeaponNm;
+                            if (r > bestReach)
+                                bestReach = r;
+                        }
+                    }
+                }
+            }
+            return bestReach;
+        }
+
         private static bool CheckEmergencyOverrideForCluster(
             Taskforce tf,
             PlottingTable plottingTable,
@@ -885,6 +1210,8 @@ namespace SPEAR.AirOps
             Vector3 targetPos,
             float enemyStaticAshmRangeNm,
             float targetDistNm,
+            float maxPackageReachNm,
+            bool targetOpeningRange,
             out float nearestHostileSurfaceNm)
         {
             nearestHostileSurfaceNm = float.PositiveInfinity;
@@ -912,12 +1239,28 @@ namespace SPEAR.AirOps
                 nearestHostileSurfaceNm,
                 enemyStaticAshmRangeNm,
                 targetDistNm,
-                maxPackageReachNm: 0f,
-                targetOpeningRange: false);
+                maxPackageReachNm,
+                targetOpeningRange);
+        }
+
+        private static int CountTurningAroundStrikeAircraft(
+            Taskforce tf,
+            AirOpsTargetDomain domain,
+            bool isDark,
+            float timingsMult,
+            float maxWaitSec)
+        {
+            if (tf == null)
+                return 0;
+            var bases = new List<ObjectBase>(4);
+            CollectOperationalBases(tf, bases);
+            return CountTurningAroundStrikeAircraft(bases, domain, isDark, timingsMult, maxWaitSec);
         }
 
         private static int CountTurningAroundStrikeAircraft(
             List<ObjectBase> bases,
+            AirOpsTargetDomain domain,
+            bool isDark,
             float timingsMult,
             float maxWaitSec)
         {
@@ -931,7 +1274,8 @@ namespace SPEAR.AirOps
             int count = 0;
             for (int b = 0; b < bases.Count; b++)
             {
-                FlightDeck deck = bases[b]?._obp?._flightDeck;
+                ObjectBase ab = bases[b];
+                FlightDeck deck = ab?._obp?._flightDeck;
                 if (deck?.FlightDeckTasks == null)
                     continue;
                 if (deck._currentAmmo <= 0f && (deck._accountableAmmunition == null || deck._accountableAmmunition.Count == 0))
@@ -943,18 +1287,43 @@ namespace SPEAR.AirOps
                     FlightDeckTask task = deck.FlightDeckTasks[t];
                     if (task is CoolDownTask cd)
                     {
-                        if (cd.RemainingCooldownSeconds <= effectiveWindow)
+                        if (cd.RemainingCooldownSeconds > effectiveWindow)
+                            continue;
+                        VehicleTypeOnBoard vtob = FindVtobByFileName(deck, cd.iniRef);
+                        if (vtob != null && AirOpsPackageAllocator.CanDeckRearmAnyStrikeLoadout(ab, deck, vtob, domain, isDark))
                             count++;
                     }
                     else if (task is RecoveryTask rec && rec.Vehicle != null)
                     {
-                        float estCooldownSec = 180f / AirOpsStrikePlanMath.SanitizeTimingsMultiplier(timingsMult);
-                        if (estCooldownSec <= effectiveWindow)
+                        VehicleTypeOnBoard vtob = rec.VehicleType;
+                        if (vtob == null)
+                            continue;
+                        float baseCd = 180f;
+                        if (vtob.Loadouts != null && vtob.Loadouts.Count > 0 && vtob.Loadouts[0]?._coolDownTime > 0f)
+                            baseCd = vtob.Loadouts[0]._coolDownTime;
+                        float estCooldownSec = (60f + baseCd) / AirOpsStrikePlanMath.SanitizeTimingsMultiplier(timingsMult);
+                        if (estCooldownSec <= effectiveWindow &&
+                            AirOpsPackageAllocator.CanDeckRearmAnyStrikeLoadout(ab, deck, vtob, domain, isDark))
+                        {
                             count++;
+                        }
                     }
                 }
             }
             return count;
+        }
+
+        private static VehicleTypeOnBoard FindVtobByFileName(FlightDeck deck, string iniRef)
+        {
+            if (deck?._vehiclesOnBoard == null || string.IsNullOrEmpty(iniRef))
+                return null;
+            for (int i = 0; i < deck._vehiclesOnBoard.Count; i++)
+            {
+                VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[i];
+                if (vtob != null && string.Equals(vtob._fileName, iniRef, StringComparison.OrdinalIgnoreCase))
+                    return vtob;
+            }
+            return null;
         }
 
         private static bool TryLaunchAttackHeloWing(
@@ -1198,10 +1567,17 @@ namespace SPEAR.AirOps
             float seedSamNm = 0f;
             EvaluateContactSamThreat(seed, seedTrack, ref seedTier, ref seedSamNm);
 
-            // Overlay any unexpired BDA stale-track memory for the observing taskforce.
-            AirOpsRuntimeState.CollectActiveBdaMemoryForTaskforce(tfId, now, _scratchBdaUids, _scratchBdaTiers, _scratchBdaRangesNm);
+            // Overlay unexpired BDA stale-track memory ONLY when spatially inside this cluster's umbrella.
+            AirOpsRuntimeState.CollectActiveBdaMemoryForTaskforce(
+                tfId, now, _scratchBdaUids, _scratchBdaTiers, _scratchBdaRangesNm, _scratchBdaPositions, _scratchBdaHasPos);
             for (int m = 0; m < _scratchBdaUids.Count; m++)
             {
+                if (!_scratchBdaHasPos[m])
+                    continue;
+                float sepNm = Vector3.Distance(seedPos, _scratchBdaPositions[m]) * AirOpsReachMath.NmiPerUnity;
+                if (!AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(sepNm, seedSamNm, _scratchBdaRangesNm[m]))
+                    continue;
+
                 if (_scratchBdaTiers[m] > maxTier)
                     maxTier = _scratchBdaTiers[m];
                 if (_scratchBdaRangesNm[m] > maxSamRangeNm)

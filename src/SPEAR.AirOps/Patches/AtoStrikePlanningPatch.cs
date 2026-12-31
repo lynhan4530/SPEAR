@@ -107,7 +107,7 @@ namespace SPEAR.AirOps.Patches
                     isClassified: true,
                     isCivilianOrAuxiliary: isCivilian,
                     identifiedMaxSamRangeNm: samNm);
-                AirOpsRuntimeState.RecordBdaLiveTrack(tfId, key.UniqueID, tier, samNm, now);
+                AirOpsRuntimeState.RecordBdaLiveTrack(tfId, key.UniqueID, tier, samNm, now, track.KnownUnityPosition);
             }
         }
 
@@ -296,6 +296,14 @@ namespace SPEAR.AirOps.Patches
             AirStrike strike = RefAssigningAirStrike(__instance);
             if (strike == null || strike._loadedFromSave)
                 return;
+
+            // Option A pre-assigned ATO strikes already have exact counts/loadouts/timeouts set.
+            if (AirOpsRuntimeState.IsAtoPlannedStrike(strike))
+            {
+                AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(strike);
+                if (tag?.PreAssignedLaunches != null && tag.PreAssignedLaunches.Count > 0)
+                    return;
+            }
 
             if (strike._type == AirStrike.Type.SEAD)
             {
@@ -663,6 +671,7 @@ namespace SPEAR.AirOps.Patches
             if (AirOpsRuntimeState.NeedsSaveLoadReset)
             {
                 AirOpsRuntimeState.Reset();
+                AirOpsPackageAllocator.Reset();
                 CsgPackageAndTotPatch.Reset();
                 CapAndAlertPatch.Reset();
                 AirOpsFlightProfilePatch.Reset();

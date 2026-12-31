@@ -241,6 +241,10 @@ namespace SPEAR.AirOps.Patches
             bool isAto = AirOpsRuntimeState.IsAtoPlannedStrike(strike);
             AirOpsStrikeTag tag = isAto ? AirOpsRuntimeState.GetOrCreateStrikeTag(strike) : null;
 
+            // Option A pre-assigned ATO strikes already have exact counts, loadouts, and timeouts set in prefix.
+            if (isAto && tag?.PreAssignedLaunches != null && tag.PreAssignedLaunches.Count > 0)
+                return;
+
             // Preserve planned CSG support counts for ATO Jam/SEAD elements, prioritize planned
             // missile loadout at index 0, and size ASuW missile salvos realistically (4-8 carriers).
             if (isAto && tag != null)

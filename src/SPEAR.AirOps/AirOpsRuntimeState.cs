@@ -34,6 +34,8 @@ namespace SPEAR.AirOps
         public AirOpsSamThreatTier LastSeenSamTier;
         public float LastSeenSamRangeNm;
         public double LastLiveTrackTimeSec;
+        public Vector3 LastKnownUnityPos;
+        public bool HasLastKnownPos;
     }
 
     internal sealed class AirOpsStrikeTag
@@ -138,6 +140,7 @@ namespace SPEAR.AirOps
         private static readonly Dictionary<int, List<PendingLaunchTask>> _heldTasksByStrikeId = new Dictionary<int, List<PendingLaunchTask>>(16);
         private static readonly Dictionary<int, List<int>> _heldStrikeIdsByAirbaseUid = new Dictionary<int, List<int>>(16);
         private static readonly Dictionary<long, double> _clusterFirstSeenTimes = new Dictionary<long, double>(64);
+        private static readonly Dictionary<long, float> _clusterLastRangeNm = new Dictionary<long, float>(64);
         private static readonly Dictionary<long, LookaheadHoldState> _lookaheadHoldsByTfCluster = new Dictionary<long, LookaheadHoldState>(16);
         private static readonly Dictionary<long, BdaTrackMemory> _bdaMemoryByTfContact = new Dictionary<long, BdaTrackMemory>(64);
         private static readonly HashSet<long> _confirmedKillsByTfContact = new HashSet<long>();
@@ -172,6 +175,7 @@ namespace SPEAR.AirOps
             _heldTasksByStrikeId.Clear();
             _heldStrikeIdsByAirbaseUid.Clear();
             _clusterFirstSeenTimes.Clear();
+            _clusterLastRangeNm.Clear();
             _lookaheadHoldsByTfCluster.Clear();
             _bdaMemoryByTfContact.Clear();
             _confirmedKillsByTfContact.Clear();
@@ -325,12 +329,27 @@ namespace SPEAR.AirOps
             return found;
         }
 
+        internal static bool RecordAndCheckOpeningRange(int tfId, int clusterKey, float currentDistNm)
+        {
+            if (float.IsNaN(currentDistNm) || float.IsInfinity(currentDistNm) || currentDistNm <= 0f)
+                return false;
+
+            long key = ((long)tfId << 32) | (uint)clusterKey;
+            bool opening = false;
+            if (_clusterLastRangeNm.TryGetValue(key, out float prevDistNm) && prevDistNm > 0f)
+                opening = (currentDistNm - prevDistNm) > 0.25f;
+
+            _clusterLastRangeNm[key] = currentDistNm;
+            return opening;
+        }
+
         internal static void RecordBdaLiveTrack(
             int tfId,
             int contactUid,
             AirOpsSamThreatTier tier,
             float samRangeNm,
-            double nowSec)
+            double nowSec,
+            Vector3? knownUnityPos = null)
         {
             if (contactUid <= 0)
                 return;
@@ -347,6 +366,11 @@ namespace SPEAR.AirOps
                     existing.LastSeenSamTier = tier;
                 if (safeNm > existing.LastSeenSamRangeNm)
                     existing.LastSeenSamRangeNm = safeNm;
+                if (knownUnityPos.HasValue)
+                {
+                    existing.LastKnownUnityPos = knownUnityPos.Value;
+                    existing.HasLastKnownPos = true;
+                }
                 _bdaMemoryByTfContact[key] = existing;
             }
             else
@@ -355,7 +379,9 @@ namespace SPEAR.AirOps
                 {
                     LastSeenSamTier = tier,
                     LastSeenSamRangeNm = safeNm,
-                    LastLiveTrackTimeSec = nowSec
+                    LastLiveTrackTimeSec = nowSec,
+                    LastKnownUnityPos = knownUnityPos ?? Vector3.zero,
+                    HasLastKnownPos = knownUnityPos.HasValue
                 };
             }
         }
@@ -424,11 +450,15 @@ namespace SPEAR.AirOps
             double nowSec,
             List<int> outContactUids,
             List<AirOpsSamThreatTier> outTiers,
-            List<float> outRangesNm)
+            List<float> outRangesNm,
+            List<Vector3> outPositions,
+            List<bool> outHasPos)
         {
             outContactUids.Clear();
             outTiers.Clear();
             outRangesNm.Clear();
+            outPositions.Clear();
+            outHasPos.Clear();
             List<long> expired = null;
 
             foreach (KeyValuePair<long, BdaTrackMemory> kv in _bdaMemoryByTfContact)
@@ -456,6 +486,8 @@ namespace SPEAR.AirOps
                 outContactUids.Add((int)(uint)kv.Key);
                 outTiers.Add(eval.Tier);
                 outRangesNm.Add(eval.SamRangeNm);
+                outPositions.Add(mem.LastKnownUnityPos);
+                outHasPos.Add(mem.HasLastKnownPos);
             }
 
             if (expired != null)
