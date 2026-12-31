@@ -219,6 +219,28 @@ namespace SPEAR.Core
         }
 
         /// <summary>
+        /// Checks CAP/Alert-5 eligibility by fighter role and loadout name. Always excludes
+        /// Recon loadouts; when <paramref name="allowMultiRoleFallback"/> is true (depleted
+        /// pure-AA decks), callers additionally check AAM carriage to allow multi-role fighters.
+        /// </summary>
+        public static bool IsCapEligibleRoleAndLoadout(
+            bool hasFighterUnitRole,
+            string loadoutName,
+            bool allowMultiRoleFallback)
+        {
+            if (!string.IsNullOrEmpty(loadoutName) &&
+                loadoutName.IndexOf("Recon", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return false;
+            }
+
+            if (!allowMultiRoleFallback)
+                return IsPureFighterRoleAndLoadout(hasFighterUnitRole, loadoutName);
+
+            return hasFighterUnitRole;
+        }
+
+        /// <summary>
         /// Filters Alert-5 / air-defense scramble contacts so support aircraft (AEW, Tanker,
         /// MPA, EW, Transport, Helicopter), recon loadouts, and non-inbound contacts never
         /// trigger unnecessary Alert-5 scrambles.
