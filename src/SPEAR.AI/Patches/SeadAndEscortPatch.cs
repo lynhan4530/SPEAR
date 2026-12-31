@@ -750,6 +750,45 @@ namespace SPEAR.Ai.Patches
         // -----------------------------------------------------------------
         // Helpers (strict fog-of-war, zero-GC)
         // -----------------------------------------------------------------
+        /// <summary>
+        /// Allows dual-hatted EW+ARM aircraft on a Type.Jam strike to fire opportunistic
+        /// standoff ARMs against live emitting SAM threats inside ARM range without
+        /// modifying or tearing down safe EwRacetrackManager orbit waypoints.
+        /// </summary>
+        internal static bool TryFireOpportunisticArmFromEwOrbit(AirStrike strike, ObjectBase unit)
+        {
+            if (strike == null || unit == null || unit.IsDestroyed)
+                return false;
+            if (unit._playerCommandOverride || unit._weaponStatus == ObjectBase.WeaponStatus.Hold)
+                return false;
+            if (unit is Aircraft ac && ac.StateMachine?.CurrentState is AdvancedMissileEvasion)
+                return false;
+
+            if (CountRemainingArms(unit, out string bestArmAmmo, out float unitArmMaxNm) <= 0)
+                return false;
+            if (string.IsNullOrEmpty(bestArmAmmo) || unitArmMaxNm <= 0f || HasPendingArmTask(unit))
+                return false;
+
+            bool hasEmitting = TryFindBestEmittingSamTarget(
+                strike,
+                unit,
+                bestArmAmmo,
+                out ObjectBase emitter,
+                out _,
+                out _,
+                out float distNm,
+                out _,
+                out bool bearingOnly);
+
+            if (!hasEmitting || bearingOnly || emitter == null || emitter.IsDestroyed)
+                return false;
+            if (distNm > unitArmMaxNm)
+                return false;
+
+            unit.AddEngageTask(new EngageTask(bestArmAmmo, emitter, unit, 1));
+            return true;
+        }
+
         private static bool TryFindBestEmittingSamTarget(
             AirStrike strike,
             ObjectBase shooter,
