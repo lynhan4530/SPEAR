@@ -73,6 +73,7 @@ namespace SPEAR.AirOps
         public bool HasPreAssignedEscorts;
         public bool IsHelicopterWing;
         public bool HasDualEwArmCapability;
+        public double HoldSupportUntilSec;
     }
 
     internal sealed class AtoPackageState
@@ -349,7 +350,8 @@ namespace SPEAR.AirOps
             AirOpsSamThreatTier tier,
             float samRangeNm,
             double nowSec,
-            Vector3? knownUnityPos = null)
+            Vector3? knownUnityPos = null,
+            bool isIdentified = false)
         {
             if (contactUid <= 0)
                 return;
@@ -362,10 +364,20 @@ namespace SPEAR.AirOps
             if (_bdaMemoryByTfContact.TryGetValue(key, out BdaTrackMemory existing))
             {
                 existing.LastLiveTrackTimeSec = nowSec;
-                if (tier > existing.LastSeenSamTier)
+                if (isIdentified)
+                {
+                    // Live identification is authoritative and clears conservative pre-ID MediumAreaSam guesses
+                    // (e.g., an Osa II PTG classified by ESM before visual/positive ID).
                     existing.LastSeenSamTier = tier;
-                if (safeNm > existing.LastSeenSamRangeNm)
                     existing.LastSeenSamRangeNm = safeNm;
+                }
+                else
+                {
+                    if (tier > existing.LastSeenSamTier)
+                        existing.LastSeenSamTier = tier;
+                    if (safeNm > existing.LastSeenSamRangeNm)
+                        existing.LastSeenSamRangeNm = safeNm;
+                }
                 if (knownUnityPos.HasValue)
                 {
                     existing.LastKnownUnityPos = knownUnityPos.Value;

@@ -107,7 +107,8 @@ namespace SPEAR.AirOps.Patches
                     isClassified: true,
                     isCivilianOrAuxiliary: isCivilian,
                     identifiedMaxSamRangeNm: samNm);
-                AirOpsRuntimeState.RecordBdaLiveTrack(tfId, key.UniqueID, tier, samNm, now, track.KnownUnityPosition);
+                AirOpsRuntimeState.RecordBdaLiveTrack(
+                    tfId, key.UniqueID, tier, samNm, now, track.KnownUnityPosition, isIdentified: track.Identified.Value);
             }
         }
 

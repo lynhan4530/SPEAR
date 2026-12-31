@@ -322,10 +322,10 @@ namespace SPEAR.AirOps
                         ds.AccountableAmmo[kv.Key] = Math.Max(0, kv.Value);
                 }
 
+                // Sea Power tags LHA/VSTOL decks (usn_lha_tarawa, rn_cvs_invincible, rn_cv_centaur) as Role=Landing,CVS.
                 bool isAmphib = ab.HasRole(ObjectBaseParameters.UnitRoles.Landing) &&
                                 !ab.HasRole(ObjectBaseParameters.UnitRoles.Carrier) &&
-                                !ab.HasRole(ObjectBaseParameters.UnitRoles.CVL) &&
-                                !ab.HasRole(ObjectBaseParameters.UnitRoles.CVS);
+                                !ab.HasRole(ObjectBaseParameters.UnitRoles.CVL);
                 bool hasStandoff = false;
 
                 int localTotalFighters = 0;
@@ -604,7 +604,7 @@ namespace SPEAR.AirOps
                 int bestIdx = PickBestCandidate(
                     AirWingRoleFlags.EwJam, needEw: desiredEwCount - ewAllocated,
                     needSead: seadWeightRemaining, needStrike: desiredStrikerCount, needEscort: desiredEscortCredit,
-                    preferStandoff: true);
+                    preferStandoff: true, samTier, maxSamRangeNm);
                 if (bestIdx < 0)
                     break;
 
@@ -638,7 +638,7 @@ namespace SPEAR.AirOps
                 int bestIdx = PickBestCandidate(
                     AirWingRoleFlags.Sead, needEw: 0,
                     needSead: seadWeightRemaining, needStrike: desiredStrikerCount, needEscort: desiredEscortCredit,
-                    preferStandoff: true);
+                    preferStandoff: true, samTier, maxSamRangeNm);
                 if (bestIdx < 0)
                     break;
 
@@ -685,7 +685,7 @@ namespace SPEAR.AirOps
                 int bestIdx = PickBestCandidate(
                     primaryStrikeFlag, needEw: 0,
                     needSead: 0f, needStrike: targetStrikers - result.AllocatedStrikerCount, needEscort: desiredEscortCredit,
-                    preferStandoff: strikeKind == AirOpsStrikeKind.Missile);
+                    preferStandoff: strikeKind == AirOpsStrikeKind.Missile, samTier, maxSamRangeNm);
                 if (bestIdx < 0)
                     break;
 
@@ -718,7 +718,7 @@ namespace SPEAR.AirOps
             {
                 int bestIdx = PickBestCandidate(
                     AirWingRoleFlags.Escort, needEw: 0, needSead: 0f, needStrike: 0,
-                    needEscort: desiredEscortCredit - dedicatedEscortCredit, preferStandoff: true);
+                    needEscort: desiredEscortCredit - dedicatedEscortCredit, preferStandoff: true, samTier, maxSamRangeNm);
                 if (bestIdx < 0)
                     break;
 
@@ -748,7 +748,9 @@ namespace SPEAR.AirOps
             float needSead,
             int needStrike,
             float needEscort,
-            bool preferStandoff)
+            bool preferStandoff,
+            AirOpsSamThreatTier samTier,
+            float maxSamRangeNm)
         {
             int bestIdx = -1;
             float bestScore = float.NegativeInfinity;
@@ -758,6 +760,13 @@ namespace SPEAR.AirOps
                 CandidateSlot slot = _candidates[i];
                 if ((slot.RoleFlags & requiredFlag) == 0 || !slot.Reach.IsReachable)
                     continue;
+                // Never allocate severely outranged ARMs (e.g., 21.5 nm AGM-45 vs 50 nm SA-N-6) as SEAD:
+                // SeadAndEscortPatch holds them outside WEZ where they cannot fire.
+                if (requiredFlag == AirWingRoleFlags.Sead && maxSamRangeNm > 0f &&
+                    slot.Profile.MaxArmRangeNm < maxSamRangeNm * AirOpsStrikePlanMath.MinArmStandoffRatioForHeavySam)
+                {
+                    continue;
+                }
                 if (!CanCommitOne(in slot))
                     continue;
 
@@ -769,13 +778,21 @@ namespace SPEAR.AirOps
                     fit += 15f;
                 if (preferStandoff)
                     fit += Math.Min(60f, Math.Max(slot.Profile.MaxAntiShipMissileRangeNm, Math.Max(slot.Profile.MaxLandAttackMissileRangeNm, slot.Profile.MaxArmRangeNm)) * 0.4f);
+                // Against area-SAM threats, maximize AShM / standoff / ARM salvo density per aircraft
+                // (e.g., 4x Harpoon AntiShipHeavy over 2x Harpoon AntiShip) so salvos saturate SAM channels.
+                fit += AirWingAllocatorMath.ComputeSalvoWeightBonus(
+                    requiredFlag,
+                    slot.Profile.AntiShipMissileCount,
+                    slot.Profile.LandAttackMissileCount,
+                    slot.Profile.ArmCount,
+                    samTier);
                 if (requiredFlag == AirWingRoleFlags.EwJam && !slot.IsDualEwArm)
                     fit += 20f; // Prefer dedicated EW slightly when dual-hatted ARM is scarce elsewhere.
                 if (requiredFlag == AirWingRoleFlags.Escort && slot.IsDedicatedFighter)
                     fit += 25f;
                 if (requiredFlag == AirWingRoleFlags.Tanker && slot.IsDedicatedTanker)
                     fit += 40f;
-                fit -= Math.Min(20f, slot.SpotSec * 0.02f);
+                fit -= Math.Min(15f, slot.SpotSec * 0.01f);
 
                 // Opportunity-cost penalty against stealing scarce providers of other needed roles.
                 float score = fit;

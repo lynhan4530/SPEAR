@@ -16,6 +16,7 @@ internal static class AirWingAllocatorTests
         TestTargetDomainMatchingAndDeadOnlyFallback();
         TestLaunchDriftViability();
         TestCapUmbrellaProximityAndFallback();
+        TestSalvoDensityPreferenceAgainstAreaSam();
         TestZeroGcAllocation();
     }
 
@@ -339,6 +340,27 @@ internal static class AirWingAllocatorTests
             "Non-fighter unit role must still be rejected.");
 
         Console.WriteLine("PASS: 50 nm CAP umbrella proximity & multi-role CAP fallback");
+    }
+
+    private static void TestSalvoDensityPreferenceAgainstAreaSam()
+    {
+        // 4x Harpoon (AntiShipHeavy, 60 min ready-up) must decisively beat 2x Harpoon (AntiShip, 30 min)
+        // against MediumAreaSam and HeavyAreaSam targets even with slower spot time.
+        float fourAshm = 100f + AirWingAllocatorMath.ComputeSalvoWeightBonus(
+            AirWingRoleFlags.AntiShip, antiShipMissileCount: 4, landAttackMissileCount: 0, armCount: 0, AirOpsSamThreatTier.HeavyAreaSam)
+            - Math.Min(15f, 3600f * 0.01f);
+        float twoAshm = 100f + AirWingAllocatorMath.ComputeSalvoWeightBonus(
+            AirWingRoleFlags.AntiShip, antiShipMissileCount: 2, landAttackMissileCount: 0, armCount: 0, AirOpsSamThreatTier.HeavyAreaSam)
+            - Math.Min(15f, 1800f * 0.01f);
+        Expect(fourAshm > twoAshm + 40f, $"4x AShM ({fourAshm}) must decisively beat 2x AShM ({twoAshm}) vs HeavyAreaSam.");
+
+        float fourArm = AirWingAllocatorMath.ComputeSalvoWeightBonus(
+            AirWingRoleFlags.Sead, 0, 0, armCount: 4, AirOpsSamThreatTier.HeavyAreaSam);
+        float twoArm = AirWingAllocatorMath.ComputeSalvoWeightBonus(
+            AirWingRoleFlags.Sead, 0, 0, armCount: 2, AirOpsSamThreatTier.HeavyAreaSam);
+        Expect(fourArm > twoArm, "4-ARM SEAD loadout must outscore 2-ARM loadout of equal range.");
+
+        Console.WriteLine("PASS: area-SAM maximum AShM / ARM salvo density preference");
     }
 
     private static void TestZeroGcAllocation()

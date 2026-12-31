@@ -780,16 +780,47 @@ namespace SPEAR.AirOps
                 }
 
                 // Upfront-spawn Jam & SEAD elements linked to the lead MainStrike wing.
+                int leadBearingOffsetDeg = leadStrike != null ? leadStrike._airstrikeBearingOffset : 0;
                 if (leadStrike != null)
                 {
                     SpawnUpfrontSupportWings(
                         tf, pkg, leadStrike, _packageAllocResult.JamWings,
                         AirOpsPackageElementKind.Jam, bestSeed, bestTargetGeoPos, bestClusterRadiusNm,
-                        bestMaxTier, lockedTotSec, assignedForwardTankerUid, now, jamSchedule);
+                        bestMaxTier, lockedTotSec, assignedForwardTankerUid, now, jamSchedule, leadBearingOffsetDeg);
                     SpawnUpfrontSupportWings(
                         tf, pkg, leadStrike, _packageAllocResult.SeadWings,
                         AirOpsPackageElementKind.Sead, bestSeed, bestTargetGeoPos, bestClusterRadiusNm,
-                        bestMaxTier, lockedTotSec, assignedForwardTankerUid, now, seadSchedule);
+                        bestMaxTier, lockedTotSec, assignedForwardTankerUid, now, seadSchedule, leadBearingOffsetDeg);
+                }
+
+                // Only apply the full post-strike cooldown to this triggering airbase if it actually
+                // contributed aircraft to the Option A package; an LHA/LHD that merely coordinated a
+                // sibling CVN's standoff strike stays free to launch its own organic AV-8A/AH-1T sorties.
+                bool airbaseContributed = false;
+                for (int mw = 0; mw < _packageAllocResult.MainWings.Count; mw++)
+                {
+                    if (_packageAllocResult.MainWings[mw].PrimaryBase == airbase) { airbaseContributed = true; break; }
+                }
+                if (!airbaseContributed)
+                {
+                    for (int jw = 0; jw < _packageAllocResult.JamWings.Count; jw++)
+                    {
+                        if (_packageAllocResult.JamWings[jw].PrimaryBase == airbase) { airbaseContributed = true; break; }
+                    }
+                }
+                if (!airbaseContributed)
+                {
+                    for (int sw = 0; sw < _packageAllocResult.SeadWings.Count; sw++)
+                    {
+                        if (_packageAllocResult.SeadWings[sw].PrimaryBase == airbase) { airbaseContributed = true; break; }
+                    }
+                }
+                if (!airbaseContributed)
+                {
+                    for (int ew = 0; ew < _packageAllocResult.EscortLaunches.Count; ew++)
+                    {
+                        if (_packageAllocResult.EscortLaunches[ew].AirbaseUid == airbase.UniqueID) { airbaseContributed = true; break; }
+                    }
                 }
 
                 AirOpsRuntimeState.ClearLookaheadHold(tfId, bestClusterKey);
@@ -801,9 +832,11 @@ namespace SPEAR.AirOps
                     bestLatencySec, cadenceSec, difficulty,
                     $"Option A Pkg #{pkg.PackageId} ({mainCount} main, {_packageAllocResult.JamWings.Count} jam, {_packageAllocResult.SeadWings.Count} sead, esc={_packageAllocResult.AllocatedEscortCount}, swingCredit={_packageAllocResult.SwingEscortCreditUsed:0.0}, tot={lockedTotSec:0}s)");
 
-                nextAllowedTime = now + AirOpsStrikePlanMath.ComputeDynamicCooldownSec(
-                    bestDecision.CooldownTier == AirOpsCooldownTier.ScrubOrUnreachable ? AirOpsCooldownTier.SmallOrSead : bestDecision.CooldownTier,
-                    timingsMult, CountRemainingStrikeAircraft(airbase._obp._flightDeck), Math.Max(4, _packageAllocResult.AllocatedStrikerCount));
+                nextAllowedTime = airbaseContributed
+                    ? now + AirOpsStrikePlanMath.ComputeDynamicCooldownSec(
+                        bestDecision.CooldownTier == AirOpsCooldownTier.ScrubOrUnreachable ? AirOpsCooldownTier.SmallOrSead : bestDecision.CooldownTier,
+                        timingsMult, CountRemainingStrikeAircraft(airbase._obp._flightDeck), Math.Max(4, _packageAllocResult.AllocatedStrikerCount))
+                    : now + Math.Min(120.0, scrubCooldownSec);
                 _packageAllocResult.Clear();
                 _bestBaseEvals.Clear();
                 _bestClusterUids.Clear();
@@ -1107,7 +1140,8 @@ namespace SPEAR.AirOps
             double lockedTotSec,
             int assignedTankerUid,
             double now,
-            AirOpsElementSchedule sched)
+            AirOpsElementSchedule sched,
+            int leadBearingOffsetDeg)
         {
             if (wings == null || wings.Count == 0)
                 return;
@@ -1115,6 +1149,10 @@ namespace SPEAR.AirOps
             for (int i = 0; i < wings.Count; i++)
             {
                 AllocatedWingPlan wp = wings[i];
+                int supportBearingOffset = kind == AirOpsPackageElementKind.Sead ? leadBearingOffsetDeg : 0;
+                float supportWepFlightSec = kind == AirOpsPackageElementKind.Sead
+                    ? EstimateWeaponFlightSec(wp.PlannedStandoffNm, 1200f)
+                    : 0f;
                 AirStrike supStrike = new AirStrike
                 {
                     _type = wp.StrikeType,
@@ -1122,6 +1160,7 @@ namespace SPEAR.AirOps
                     _parentAirStrike = leadStrike,
                     _airstrikeRadius = clusterRadiusNm * AirOpsReachMath.UnityPerNmi,
                     _targetGeoPos = targetGeoPos,
+                    _airstrikeBearingOffset = supportBearingOffset,
                     _allowPartial = true,
                     _skipReadyUp = false,
                     _allowLarge = true,
@@ -1145,12 +1184,20 @@ namespace SPEAR.AirOps
                     tag.PackageId = pkg.PackageId;
                     tag.IsPackageLead = false;
                     tag.ElementKind = kind;
+                    if (kind == AirOpsPackageElementKind.Sead)
+                    {
+                        // Align SEAD along the lead strike's ingress corridor rather than rolling a
+                        // random +/-90 deg flank detour that makes SEAD arrive after MainStrike finishes.
+                        tag.AssignedBearingOffsetDeg = supportBearingOffset;
+                        tag.HasAssignedBearingOffset = true;
+                    }
                     tag.LockedTotSec = lockedTotSec;
                     tag.ScheduledDeckReleaseSec = sched.DeckReleaseTimeSec;
                     tag.ScheduledPushTimeSec = sched.PushTimeSec;
                     tag.MaxHoldDeadlineSec = Math.Max(now + 600.0, sched.DeckReleaseTimeSec + AirOpsTotAndMarshalMath.MaxSupportWaitTimeoutSec);
                     tag.PlannedSamTier = samTier;
                     tag.AssignedTankerUid = assignedTankerUid;
+                    tag.PlannedWeaponFlightSec = supportWepFlightSec;
                     tag.PlannedStandoffNm = wp.PlannedStandoffNm;
                     tag.PlannedCruiseSpeedKt = wp.PlannedCruiseKt;
                     tag.PreferredLoadoutName = supStrike._airstrikeChosenLoadout;
@@ -2461,13 +2508,11 @@ namespace SPEAR.AirOps
                                 }
                                 else if (r.RequiresTanker == eval.MissileReach.RequiresTanker)
                                 {
-                                    // Prefer >= 2 missiles over 1 when spot delta <= 900 s (e.g., Tu-22M2 AntiShip 2x Kh-22
-                                    // over 1x Kh-22 / 50 min and 3x Kh-22 / 80 min); otherwise prefer faster spotSec.
-                                    bool candMulti = missileCount >= 2;
-                                    bool curMulti = eval.MissileWeaponCount >= 2;
-                                    if (candMulti && !curMulti && spotSec <= eval.MissileSpotSec + 900f)
+                                    // Maximize AShM salvo density per aircraft (e.g., 4x AGM-84 AntiShipHeavy
+                                    // over 2x AGM-84 AntiShip) whenever ready-up delta <= 1800 s; tie-break by spotSec.
+                                    if (missileCount > eval.MissileWeaponCount && spotSec <= eval.MissileSpotSec + 1800f)
                                         shouldTake = true;
-                                    else if (curMulti && !candMulti && eval.MissileSpotSec <= spotSec + 900f)
+                                    else if (missileCount < eval.MissileWeaponCount && eval.MissileSpotSec <= spotSec + 1800f)
                                         shouldTake = false;
                                     else if (spotSec < eval.MissileSpotSec)
                                         shouldTake = true;

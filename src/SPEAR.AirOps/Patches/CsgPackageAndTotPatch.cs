@@ -114,6 +114,7 @@ namespace SPEAR.AirOps.Patches
             _scratchPackageBases.Clear();
             _scratchPriorityEntries.Clear();
             _scratchSeenBaseUids.Clear();
+            _scratchDeferredSupports.Clear();
             _lastClockSec = -1.0;
         }
 
@@ -2514,6 +2515,109 @@ namespace SPEAR.AirOps.Patches
                     return true;
             }
             return false;
+        }
+
+        // -----------------------------------------------------------------
+        // Hook: Keep SEAD & Jam supporting elements on station after a standoff
+        //       MainStrike finishes launching until weapons impact (LockedTotSec
+        //       or weapon flight time + 45 s), rather than immediately pulling
+        //       SEAD/EW off station the instant Harpoons leave the rails.
+        // -----------------------------------------------------------------
+        private static readonly List<AirStrike> _scratchDeferredSupports = new List<AirStrike>(4);
+
+        [HarmonyPatch(typeof(AirStrike), nameof(AirStrike.Finish))]
+        [HarmonyPrefix]
+        private static void AirStrikeFinishDeferSupportPrefix(AirStrike __instance)
+        {
+            _scratchDeferredSupports.Clear();
+            if (!AirOpsPlugin.IsActive || __instance == null || __instance._ownTaskforce == Globals._playerTaskforce)
+                return;
+            if (__instance._isSupportingAirstrike || __instance._supportingAirstrikes == null || __instance._supportingAirstrikes.Count == 0)
+                return;
+            if (!AirOpsRuntimeState.IsAtoPlannedStrike(__instance))
+                return;
+
+            AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(__instance);
+            if (tag == null || tag.ElementKind != AirOpsPackageElementKind.MainStrike)
+                return;
+
+            // Only keep supporting SEAD/Jam on station when the main strike actually reached its
+            // attack phase (e.g., standoff MissileAttack with missiles still in flight), not on
+            // early deck/marshal aborts.
+            IState curState = __instance.StateMachine?.CurrentState;
+            if (!(curState is MissileAttack) && !(curState is BombingRun))
+                return;
+            if (__instance._attackAircraft == null || __instance._attackAircraft.Count == 0)
+                return;
+
+            double now = GameTime.missionElapsedTime;
+            double wepHold = tag.PlannedWeaponFlightSec > 0f
+                ? now + Math.Min(540.0, tag.PlannedWeaponFlightSec + 45.0)
+                : now + 90.0;
+            double holdUntil = Math.Max(tag.LockedTotSec + 45.0, wepHold);
+            if (now >= holdUntil - 10.0)
+                return;
+
+            for (int i = 0; i < __instance._supportingAirstrikes.Count; i++)
+            {
+                AirStrike sup = __instance._supportingAirstrikes[i];
+                if (sup == null || sup._isFinished || sup._retreating)
+                    continue;
+                if (sup._type != AirStrike.Type.SEAD && sup._type != AirStrike.Type.Jam)
+                    continue;
+                if (sup._attackAircraft == null || sup._attackAircraft.Count == 0)
+                    continue;
+
+                bool anyAlive = false;
+                for (int u = 0; u < sup._attackAircraft.Count; u++)
+                {
+                    if (sup._attackAircraft[u] != null && !sup._attackAircraft[u].IsDestroyed)
+                    {
+                        anyAlive = true;
+                        break;
+                    }
+                }
+                if (!anyAlive)
+                    continue;
+
+                AirOpsStrikeTag supTag = AirOpsRuntimeState.GetOrCreateStrikeTag(sup);
+                if (supTag != null)
+                    supTag.HoldSupportUntilSec = holdUntil;
+                _scratchDeferredSupports.Add(sup);
+            }
+        }
+
+        [HarmonyPatch(typeof(AirStrike), nameof(AirStrike.Finish))]
+        [HarmonyPostfix]
+        private static void AirStrikeFinishDeferSupportPostfix()
+        {
+            for (int i = 0; i < _scratchDeferredSupports.Count; i++)
+            {
+                AirStrike sup = _scratchDeferredSupports[i];
+                if (sup != null && !sup._isFinished)
+                    sup._retreating = false;
+            }
+            _scratchDeferredSupports.Clear();
+        }
+
+        [HarmonyPatch(typeof(AirStrike), nameof(AirStrike.OnUpdate))]
+        [HarmonyPostfix]
+        private static void AirStrikeOnUpdateReleaseDeferredSupportPostfix(AirStrike __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || __instance._isFinished || __instance._retreating)
+                return;
+            if (!__instance._isSupportingAirstrike || __instance._ownTaskforce == Globals._playerTaskforce)
+                return;
+
+            AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(__instance);
+            if (tag == null || tag.HoldSupportUntilSec <= 0.0)
+                return;
+
+            if (GameTime.missionElapsedTime >= tag.HoldSupportUntilSec)
+            {
+                tag.HoldSupportUntilSec = 0.0;
+                __instance._retreating = true;
+            }
         }
     }
 }

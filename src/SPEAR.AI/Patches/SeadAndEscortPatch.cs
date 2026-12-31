@@ -895,7 +895,8 @@ namespace SPEAR.Ai.Patches
                 return false;
 
             bool hasSamRole = unit.HasRole(ObjectBaseParameters.UnitRoles.SAM) ||
-                              unit.HasRole(ObjectBaseParameters.UnitRoles.AAW);
+                              unit.HasRole(ObjectBaseParameters.UnitRoles.AAW) ||
+                              unit.HasRole(ObjectBaseParameters.UnitRoles.Radar);
 
             var radars = unit._obp._targetingRadarSystems;
             if (radars != null)

@@ -493,5 +493,36 @@ namespace SPEAR.Core
 
             return distNm <= CapUmbrellaRadiusNm;
         }
+
+        /// <summary>
+        /// Scores per-aircraft missile salvo density so area-SAM strikes maximize standoff
+        /// missiles per sortie (e.g., 4x AShM AntiShipHeavy over 2x AShM AntiShip) to
+        /// saturate enemy SAM channels even without EW jamming.
+        /// </summary>
+        public static float ComputeSalvoWeightBonus(
+            AirWingRoleFlags requiredFlag,
+            int antiShipMissileCount,
+            int landAttackMissileCount,
+            int armCount,
+            AirOpsSamThreatTier samTier)
+        {
+            bool areaSam = samTier >= AirOpsSamThreatTier.MediumAreaSam;
+            if (requiredFlag == AirWingRoleFlags.AntiShip && antiShipMissileCount > 0)
+            {
+                int capped = antiShipMissileCount > 8 ? 8 : antiShipMissileCount;
+                return capped * (areaSam ? 30f : 14f);
+            }
+            if (requiredFlag == AirWingRoleFlags.LandAttack && landAttackMissileCount > 0)
+            {
+                int capped = landAttackMissileCount > 8 ? 8 : landAttackMissileCount;
+                return capped * (areaSam ? 25f : 12f);
+            }
+            if (requiredFlag == AirWingRoleFlags.Sead && armCount > 0)
+            {
+                int capped = armCount > 6 ? 6 : armCount;
+                return capped * 18f;
+            }
+            return 0f;
+        }
     }
 }
