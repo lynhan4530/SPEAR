@@ -214,8 +214,10 @@ namespace SPEAR.AirOps
                 float estMaxReachNm = EstimateTaskforceMaxReachNm(_scratchBases, isDark);
 
                 // Check taskforce-wide turnaround lookahead hold & emergency override.
+                // Scope nearest threat distance strictly to THIS cluster's contacts so a closing
+                // patrol boat never falsely triggers an emergency release against a distant SAG.
                 bool emergencyRelease = CheckEmergencyOverrideForCluster(
-                    tf, plottingTable, airbase, seedPos, maxSamRangeNm, triggerDistNm,
+                    _scratchClusterPos, airbase, seedPos, maxSamRangeNm, triggerDistNm,
                     estMaxReachNm, targetOpeningRange, out float emergDistNm);
                 if (emergencyRelease)
                 {
@@ -262,11 +264,19 @@ namespace SPEAR.AirOps
                     continue;
                 }
 
-                // Amphibious LHA/LHD restraint: decks lacking long-range standoff AShM/ARM stay on
+                // Pool CSG capabilities from sibling bases within 1200 s ready+transit delta of anchor.
+                ComputePooledCapabilities(
+                    _scratchBaseEvals, anchorReadySec,
+                    out bool pooledBomb, out bool pooledMissile, out float pooledMaxMissileNm,
+                    out bool pooledArm, out float pooledMaxArmNm, out int pooledSeadCount, out int pooledJamCount);
+
+                // Amphibious LHA/LHD/VSTOL-CVS restraint: decks lacking long-range standoff AShM/ARM stay on
                 // CAP, land/infra, and closing PointDefense/undefended ARG self-defense (<= 60 nmi).
+                // Evaluated after pooling so an LHA operating alongside a stocked CVN can still coordinate
+                // the CVN's standoff strike wings rather than blocking them.
                 bool isAmphibiousWithoutStandoff = IsAmphibiousDeckWithoutStandoff(airbase);
                 bool isLandTarget = seed is LandUnit;
-                if (isAmphibiousWithoutStandoff &&
+                if (isAmphibiousWithoutStandoff && !pooledMissile &&
                     !AirWingAllocatorMath.IsAmphibiousTargetAllowed(
                         true, isLandTarget, maxTier, triggerDistNm,
                         AirWingAllocatorMath.AmphibiousArgSelfDefenseCapNm,
@@ -280,12 +290,6 @@ namespace SPEAR.AirOps
                         "AMPHIB_HOLD_AREA_SAM", -1.0, cadenceSec, difficulty, lastScrubReason);
                     continue;
                 }
-
-                // Pool CSG capabilities from sibling bases within 1200 s ready+transit delta of anchor.
-                ComputePooledCapabilities(
-                    _scratchBaseEvals, anchorReadySec,
-                    out bool pooledBomb, out bool pooledMissile, out float pooledMaxMissileNm,
-                    out bool pooledArm, out float pooledMaxArmNm, out int pooledSeadCount, out int pooledJamCount);
 
                 bool standoffExhausted = !pooledMissile && maxTier >= AirOpsSamThreatTier.MediumAreaSam;
                 AirOpsTargetDomain domain = isLandTarget ? AirOpsTargetDomain.Land : AirOpsTargetDomain.Naval;
@@ -1052,10 +1056,11 @@ namespace SPEAR.AirOps
             if (airbase == null)
                 return false;
 
+            // Sea Power tags LHA/VSTOL decks (usn_lha_tarawa, rn_cvs_invincible, rn_cv_centaur) as Role=Landing,CVS.
+            // Keep Carrier/CVL excluded; any CVS carrying >= 30 nmi standoff AShM/ARM is released below.
             bool isAmphib = airbase.HasRole(ObjectBaseParameters.UnitRoles.Landing) &&
                             !airbase.HasRole(ObjectBaseParameters.UnitRoles.Carrier) &&
-                            !airbase.HasRole(ObjectBaseParameters.UnitRoles.CVL) &&
-                            !airbase.HasRole(ObjectBaseParameters.UnitRoles.CVS);
+                            !airbase.HasRole(ObjectBaseParameters.UnitRoles.CVL);
             if (!isAmphib)
                 return false;
 
@@ -1204,39 +1209,32 @@ namespace SPEAR.AirOps
         }
 
         private static bool CheckEmergencyOverrideForCluster(
-            Taskforce tf,
-            PlottingTable plottingTable,
+            List<Vector3> clusterPositions,
             ObjectBase friendlyBase,
             Vector3 targetPos,
             float enemyStaticAshmRangeNm,
             float targetDistNm,
             float maxPackageReachNm,
             bool targetOpeningRange,
-            out float nearestHostileSurfaceNm)
+            out float nearestClusterThreatNm)
         {
-            nearestHostileSurfaceNm = float.PositiveInfinity;
-            if (plottingTable?.LocalVehicles != null && friendlyBase != null)
+            nearestClusterThreatNm = targetDistNm;
+            if (friendlyBase != null && clusterPositions != null && clusterPositions.Count > 0)
             {
                 Vector3 basePos = friendlyBase.transform.position;
-                foreach (KeyValuePair<ObjectBase, Vehicle> kv in plottingTable.LocalVehicles)
+                float best = float.PositiveInfinity;
+                for (int i = 0; i < clusterPositions.Count; i++)
                 {
-                    ObjectBase c = kv.Key;
-                    Vehicle tr = kv.Value;
-                    if (c == null || c.IsDestroyed || tr == null || tr.IsDormant.Value || !tr.IsClassified)
-                        continue;
-                    if (!(c is Vessel) || c._taskforce == null || tf.RelationshipTo(c._taskforce) != RelationsState.Hostile)
-                        continue;
-                    if (!tr.KnownUnityPosition.HasValue)
-                        continue;
-
-                    float distNm = Vector3.Distance(basePos, tr.KnownUnityPosition.Value) * AirOpsReachMath.NmiPerUnity;
-                    if (distNm < nearestHostileSurfaceNm)
-                        nearestHostileSurfaceNm = distNm;
+                    float distNm = Vector3.Distance(basePos, clusterPositions[i]) * AirOpsReachMath.NmiPerUnity;
+                    if (distNm < best)
+                        best = distNm;
                 }
+                if (!float.IsInfinity(best))
+                    nearestClusterThreatNm = best;
             }
 
             return AirWingAllocatorMath.ShouldEmergencyLaunch(
-                nearestHostileSurfaceNm,
+                nearestClusterThreatNm,
                 enemyStaticAshmRangeNm,
                 targetDistNm,
                 maxPackageReachNm,
