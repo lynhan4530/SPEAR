@@ -35,6 +35,7 @@ namespace SPEAR.AirOps
         private static void OnSceneUnloaded(Scene scene)
         {
             AirOpsRuntimeState.Reset();
+            AirOpsPackageAllocator.Reset();
             AirOpsFuelAndReachHelper.ResetCache();
             Patches.CsgPackageAndTotPatch.Reset();
             Patches.CapAndAlertPatch.Reset();
@@ -46,6 +47,7 @@ namespace SPEAR.AirOps
             IsActive = false;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             AirOpsRuntimeState.Reset();
+            AirOpsPackageAllocator.Reset();
             AirOpsFuelAndReachHelper.ResetCache();
             Patches.CsgPackageAndTotPatch.Reset();
             Patches.CapAndAlertPatch.Reset();

@@ -336,6 +336,65 @@ namespace SPEAR.Core
             return Scrub("No viable standoff Missile or SEAD vs MediumAreaSam", input.FlightDeckTimingsMultiplier);
         }
 
+        /// <summary>
+        /// Domain-aware strike selection that enforces standoff-exhausted DEAD-only fallback:
+        /// when standoff missiles are exhausted against an intact Medium/Heavy area-SAM screen,
+        /// never downgrade to unescorted bombs — launch dedicated SEAD if viable, else scrub.
+        /// </summary>
+        public static AirOpsStrikePlanDecision SelectStrikePlanForDomain(
+            in AirOpsStrikePlanInput input,
+            AirOpsTargetDomain domain,
+            bool standoffExhausted)
+        {
+            bool isNaval = domain == AirOpsTargetDomain.Naval;
+            if (standoffExhausted && input.TargetSamTier >= AirOpsSamThreatTier.MediumAreaSam)
+            {
+                bool seadViable = IsSeadViable(
+                    input.TargetSamTier,
+                    input.TargetMaxSamRangeNm,
+                    input.AiPluginActive,
+                    input.HasViableArmLoadout,
+                    input.MaxArmRangeNm,
+                    input.AvailableSeadAircraft);
+
+                if (seadViable)
+                {
+                    float reEval = ComputeReevalCooldownSec(input.FlightDeckTimingsMultiplier);
+                    return new AirOpsStrikePlanDecision(
+                        AirOpsStrikeKind.Sead,
+                        preferSeadJamBomb: false,
+                        scrubbed: false,
+                        cooldownTier: AirOpsCooldownTier.ScrubOrUnreachable,
+                        cooldownSeconds: reEval,
+                        reason: "DEAD_ONLY_FALLBACK: standoff exhausted vs intact area-SAM");
+                }
+
+                return Scrub("Standoff exhausted and no viable SEAD vs intact area-SAM", input.FlightDeckTimingsMultiplier);
+            }
+
+            if (input.IsNavalTarget != isNaval)
+            {
+                var adjusted = new AirOpsStrikePlanInput(
+                    input.TargetSamTier,
+                    input.TargetMaxSamRangeNm,
+                    input.TargetPriority,
+                    isNavalTarget: isNaval,
+                    hasViableBomb: input.HasViableBomb,
+                    hasViableMissile: input.HasViableMissile,
+                    maxMissileStandoffNm: input.MaxMissileStandoffNm,
+                    hasViableArmLoadout: input.HasViableArmLoadout,
+                    maxArmRangeNm: input.MaxArmRangeNm,
+                    availableSeadAircraft: input.AvailableSeadAircraft,
+                    aiPluginActive: input.AiPluginActive,
+                    canAttachSeadAndJamSupport: input.CanAttachSeadAndJamSupport,
+                    favorStandoffOnHighValue: input.FavorStandoffOnHighValue,
+                    flightDeckTimingsMultiplier: input.FlightDeckTimingsMultiplier);
+                return SelectStrikePlan(in adjusted);
+            }
+
+            return SelectStrikePlan(in input);
+        }
+
         private static AirOpsStrikePlanDecision Scrub(string reason, float timingsMultiplier)
         {
             return new AirOpsStrikePlanDecision(

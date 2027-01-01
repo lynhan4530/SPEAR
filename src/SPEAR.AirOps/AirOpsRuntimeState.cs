@@ -9,6 +9,35 @@ using UnityEngine;
 
 namespace SPEAR.AirOps
 {
+    internal struct AirOpsPreAssignedLaunch
+    {
+        public int AirbaseUid;
+        public string VtobFileName;
+        public string SquadronName;
+        public string LoadoutName;
+        public int Count;
+        public bool IsEscort;
+        public bool IsHelicopter;
+    }
+
+    internal sealed class LookaheadHoldState
+    {
+        public double FirstHoldTimeSec;
+        public double DeadlineSec;
+        public string Reason = string.Empty;
+        public int PrimaryReadyCount;
+        public int PrimaryTurningAroundCount;
+    }
+
+    internal struct BdaTrackMemory
+    {
+        public AirOpsSamThreatTier LastSeenSamTier;
+        public float LastSeenSamRangeNm;
+        public double LastLiveTrackTimeSec;
+        public Vector3 LastKnownUnityPos;
+        public bool HasLastKnownPos;
+    }
+
     internal sealed class AirOpsStrikeTag
     {
         public bool IsScripted;
@@ -39,6 +68,13 @@ namespace SPEAR.AirOps
         public float PlannedCruiseSpeedKt;
         public string PreferredLoadoutName = string.Empty;
         public int PlannedMainWingCount = 1;
+        public List<AirOpsPreAssignedLaunch> PreAssignedLaunches;
+        public bool HasUpfrontAllocatedSupport;
+        public bool HasPreAssignedEscorts;
+        public bool IsHelicopterWing;
+        public bool HasDualEwArmCapability;
+        public bool ReachedAttackPhase;
+        public double HoldSupportUntilSec;
     }
 
     internal sealed class AtoPackageState
@@ -106,6 +142,11 @@ namespace SPEAR.AirOps
         private static readonly Dictionary<int, List<PendingLaunchTask>> _heldTasksByStrikeId = new Dictionary<int, List<PendingLaunchTask>>(16);
         private static readonly Dictionary<int, List<int>> _heldStrikeIdsByAirbaseUid = new Dictionary<int, List<int>>(16);
         private static readonly Dictionary<long, double> _clusterFirstSeenTimes = new Dictionary<long, double>(64);
+        private static readonly Dictionary<long, float> _clusterLastRangeNm = new Dictionary<long, float>(64);
+        private static readonly Dictionary<long, LookaheadHoldState> _lookaheadHoldsByTfCluster = new Dictionary<long, LookaheadHoldState>(16);
+        private static readonly Dictionary<long, BdaTrackMemory> _bdaMemoryByTfContact = new Dictionary<long, BdaTrackMemory>(64);
+        private static readonly HashSet<long> _confirmedKillsByTfContact = new HashSet<long>();
+        private static readonly Dictionary<int, string> _umbrellaSummaryByBaseUid = new Dictionary<int, string>(16);
         private static readonly Dictionary<int, PairedSectionMember> _pairedByUnitUid = new Dictionary<int, PairedSectionMember>(32);
         private static readonly ConditionalWeakTable<LaunchTaskParameters, PairedSectionMemberBox> _pairedByLtp =
             new ConditionalWeakTable<LaunchTaskParameters, PairedSectionMemberBox>();
@@ -136,6 +177,11 @@ namespace SPEAR.AirOps
             _heldTasksByStrikeId.Clear();
             _heldStrikeIdsByAirbaseUid.Clear();
             _clusterFirstSeenTimes.Clear();
+            _clusterLastRangeNm.Clear();
+            _lookaheadHoldsByTfCluster.Clear();
+            _bdaMemoryByTfContact.Clear();
+            _confirmedKillsByTfContact.Clear();
+            _umbrellaSummaryByBaseUid.Clear();
             _pairedByUnitUid.Clear();
             _lastMissionTime = -1.0;
             NeedsSaveLoadReset = true;
@@ -186,6 +232,288 @@ namespace SPEAR.AirOps
 
             _clusterFirstSeenTimes[key] = now;
             return now;
+        }
+
+        internal static bool TryGetOrStartLookaheadHold(
+            int tfId,
+            int clusterKey,
+            double nowSec,
+            float maxWaitSec,
+            float timingsMult,
+            string reason,
+            int readyCount,
+            int turningCount,
+            out LookaheadHoldState hold)
+        {
+            CheckClockReset(nowSec);
+            long key = ((long)tfId << 32) | (uint)clusterKey;
+            float effectiveWait = AirWingAllocatorMath.ComputeEffectiveLookaheadWaitSec(maxWaitSec, timingsMult);
+
+            if (_lookaheadHoldsByTfCluster.TryGetValue(key, out hold) && hold != null)
+            {
+                if (nowSec >= hold.DeadlineSec)
+                {
+                    _lookaheadHoldsByTfCluster.Remove(key);
+                    hold = null;
+                    return false;
+                }
+
+                // Never reset FirstHoldTimeSec or DeadlineSec when another aircraft lands.
+                hold.Reason = reason ?? string.Empty;
+                hold.PrimaryReadyCount = readyCount;
+                hold.PrimaryTurningAroundCount = turningCount;
+                return true;
+            }
+
+            if (effectiveWait <= 0f)
+            {
+                hold = null;
+                return false;
+            }
+
+            hold = new LookaheadHoldState
+            {
+                FirstHoldTimeSec = nowSec,
+                DeadlineSec = nowSec + effectiveWait,
+                Reason = reason ?? string.Empty,
+                PrimaryReadyCount = readyCount,
+                PrimaryTurningAroundCount = turningCount
+            };
+            _lookaheadHoldsByTfCluster[key] = hold;
+            return true;
+        }
+
+        internal static void ClearLookaheadHold(int tfId, int clusterKey)
+        {
+            long key = ((long)tfId << 32) | (uint)clusterKey;
+            _lookaheadHoldsByTfCluster.Remove(key);
+        }
+
+        internal static bool HasActiveLookaheadHoldForTaskforce(
+            int tfId,
+            double nowSec,
+            out int primaryClusterKey,
+            out LookaheadHoldState primaryHold)
+        {
+            primaryClusterKey = 0;
+            primaryHold = null;
+            List<long> expired = null;
+            bool found = false;
+
+            foreach (KeyValuePair<long, LookaheadHoldState> kv in _lookaheadHoldsByTfCluster)
+            {
+                int entryTfId = (int)(kv.Key >> 32);
+                if (entryTfId != tfId)
+                    continue;
+
+                LookaheadHoldState state = kv.Value;
+                if (state == null || nowSec >= state.DeadlineSec)
+                {
+                    if (expired == null)
+                        expired = new List<long>(2);
+                    expired.Add(kv.Key);
+                    continue;
+                }
+
+                if (!found)
+                {
+                    found = true;
+                    primaryClusterKey = (int)(uint)kv.Key;
+                    primaryHold = state;
+                }
+            }
+
+            if (expired != null)
+            {
+                for (int i = 0; i < expired.Count; i++)
+                    _lookaheadHoldsByTfCluster.Remove(expired[i]);
+            }
+            return found;
+        }
+
+        internal static bool RecordAndCheckOpeningRange(int tfId, int clusterKey, float currentDistNm)
+        {
+            if (float.IsNaN(currentDistNm) || float.IsInfinity(currentDistNm) || currentDistNm <= 0f)
+                return false;
+
+            long key = ((long)tfId << 32) | (uint)clusterKey;
+            bool opening = false;
+            if (_clusterLastRangeNm.TryGetValue(key, out float prevDistNm) && prevDistNm > 0f)
+                opening = (currentDistNm - prevDistNm) > 0.25f;
+
+            _clusterLastRangeNm[key] = currentDistNm;
+            return opening;
+        }
+
+        internal static void RecordBdaLiveTrack(
+            int tfId,
+            int contactUid,
+            AirOpsSamThreatTier tier,
+            float samRangeNm,
+            double nowSec,
+            Vector3? knownUnityPos = null,
+            bool isIdentified = false)
+        {
+            if (contactUid <= 0)
+                return;
+
+            long key = ((long)tfId << 32) | (uint)contactUid;
+            if (_confirmedKillsByTfContact.Contains(key))
+                return;
+
+            float safeNm = AirOpsReachMath.SanitizePositive(samRangeNm);
+            if (_bdaMemoryByTfContact.TryGetValue(key, out BdaTrackMemory existing))
+            {
+                existing.LastLiveTrackTimeSec = nowSec;
+                if (isIdentified)
+                {
+                    // Live identification is authoritative and clears conservative pre-ID MediumAreaSam guesses
+                    // (e.g., an Osa II PTG classified by ESM before visual/positive ID).
+                    existing.LastSeenSamTier = tier;
+                    existing.LastSeenSamRangeNm = safeNm;
+                }
+                else
+                {
+                    if (tier > existing.LastSeenSamTier)
+                        existing.LastSeenSamTier = tier;
+                    if (safeNm > existing.LastSeenSamRangeNm)
+                        existing.LastSeenSamRangeNm = safeNm;
+                }
+                if (knownUnityPos.HasValue)
+                {
+                    existing.LastKnownUnityPos = knownUnityPos.Value;
+                    existing.HasLastKnownPos = true;
+                }
+                _bdaMemoryByTfContact[key] = existing;
+            }
+            else
+            {
+                _bdaMemoryByTfContact[key] = new BdaTrackMemory
+                {
+                    LastSeenSamTier = tier,
+                    LastSeenSamRangeNm = safeNm,
+                    LastLiveTrackTimeSec = nowSec,
+                    LastKnownUnityPos = knownUnityPos ?? Vector3.zero,
+                    HasLastKnownPos = knownUnityPos.HasValue
+                };
+            }
+        }
+
+        internal static bool RecordBdaConfirmedKill(int tfId, int contactUid, out AirOpsSamThreatTier previousTier)
+        {
+            previousTier = AirOpsSamThreatTier.None;
+            if (contactUid <= 0)
+                return false;
+
+            long key = ((long)tfId << 32) | (uint)contactUid;
+            if (_bdaMemoryByTfContact.TryGetValue(key, out BdaTrackMemory mem))
+            {
+                previousTier = mem.LastSeenSamTier;
+                _bdaMemoryByTfContact.Remove(key);
+            }
+
+            return _confirmedKillsByTfContact.Add(key);
+        }
+
+        internal static bool TryGetBdaRememberedThreat(
+            int tfId,
+            int contactUid,
+            double nowSec,
+            out bool confirmedSunk,
+            out AirOpsSamThreatTier tier,
+            out float samRangeNm)
+        {
+            confirmedSunk = false;
+            tier = AirOpsSamThreatTier.None;
+            samRangeNm = 0f;
+            if (contactUid <= 0)
+                return false;
+
+            long key = ((long)tfId << 32) | (uint)contactUid;
+            if (_confirmedKillsByTfContact.Contains(key))
+            {
+                confirmedSunk = true;
+                return true;
+            }
+
+            if (!_bdaMemoryByTfContact.TryGetValue(key, out BdaTrackMemory mem))
+                return false;
+
+            BdaThreatMemoryResult eval = AirWingAllocatorMath.EvaluateBdaThreatMemory(
+                isConfirmedSunk: false,
+                hasLiveTrack: false,
+                lastLiveTrackSec: mem.LastLiveTrackTimeSec,
+                nowSec: nowSec,
+                rememberedTier: mem.LastSeenSamTier,
+                rememberedSamNm: mem.LastSeenSamRangeNm);
+
+            if (eval.Expired)
+            {
+                _bdaMemoryByTfContact.Remove(key);
+                return false;
+            }
+
+            tier = eval.Tier;
+            samRangeNm = eval.SamRangeNm;
+            return true;
+        }
+
+        internal static void CollectActiveBdaMemoryForTaskforce(
+            int tfId,
+            double nowSec,
+            List<int> outContactUids,
+            List<AirOpsSamThreatTier> outTiers,
+            List<float> outRangesNm,
+            List<Vector3> outPositions,
+            List<bool> outHasPos)
+        {
+            outContactUids.Clear();
+            outTiers.Clear();
+            outRangesNm.Clear();
+            outPositions.Clear();
+            outHasPos.Clear();
+            List<long> expired = null;
+
+            foreach (KeyValuePair<long, BdaTrackMemory> kv in _bdaMemoryByTfContact)
+            {
+                if ((int)(kv.Key >> 32) != tfId)
+                    continue;
+
+                BdaTrackMemory mem = kv.Value;
+                BdaThreatMemoryResult eval = AirWingAllocatorMath.EvaluateBdaThreatMemory(
+                    isConfirmedSunk: _confirmedKillsByTfContact.Contains(kv.Key),
+                    hasLiveTrack: false,
+                    lastLiveTrackSec: mem.LastLiveTrackTimeSec,
+                    nowSec: nowSec,
+                    rememberedTier: mem.LastSeenSamTier,
+                    rememberedSamNm: mem.LastSeenSamRangeNm);
+
+                if (eval.Expired)
+                {
+                    if (expired == null)
+                        expired = new List<long>(4);
+                    expired.Add(kv.Key);
+                    continue;
+                }
+
+                outContactUids.Add((int)(uint)kv.Key);
+                outTiers.Add(eval.Tier);
+                outRangesNm.Add(eval.SamRangeNm);
+                outPositions.Add(mem.LastKnownUnityPos);
+                outHasPos.Add(mem.HasLastKnownPos);
+            }
+
+            if (expired != null)
+            {
+                for (int i = 0; i < expired.Count; i++)
+                    _bdaMemoryByTfContact.Remove(expired[i]);
+            }
+        }
+
+        internal static void SetUmbrellaSummary(int baseUid, string summary)
+        {
+            if (baseUid > 0)
+                _umbrellaSummaryByBaseUid[baseUid] = summary ?? string.Empty;
         }
 
         internal static void CheckClockReset(double now)
@@ -905,7 +1233,48 @@ namespace SPEAR.AirOps
                 AppendJsonEscaped(sb, s.LastScrubReason);
                 sb.Append("\"}");
             }
-            sb.Append("],\"packages\":[");
+            sb.Append("],\"umbrellaSummary\":{");
+            bool firstUmb = true;
+            foreach (KeyValuePair<int, string> kv in _umbrellaSummaryByBaseUid)
+            {
+                if (!firstUmb)
+                    sb.Append(',');
+                firstUmb = false;
+                sb.Append('"');
+                sb.Append(kv.Key);
+                sb.Append("\":\"");
+                AppendJsonEscaped(sb, kv.Value);
+                sb.Append('"');
+            }
+            sb.Append("},\"lookaheadHolds\":[");
+            bool firstHold = true;
+            foreach (KeyValuePair<long, LookaheadHoldState> kv in _lookaheadHoldsByTfCluster)
+            {
+                LookaheadHoldState h = kv.Value;
+                if (h == null)
+                    continue;
+                if (!firstHold)
+                    sb.Append(',');
+                firstHold = false;
+                sb.Append("{\"tfId\":");
+                sb.Append((int)(kv.Key >> 32));
+                sb.Append(",\"clusterKey\":");
+                sb.Append((int)(uint)kv.Key);
+                sb.Append(",\"deadlineSec\":");
+                sb.Append(h.DeadlineSec.ToString("0.0", CultureInfo.InvariantCulture));
+                sb.Append(",\"ready\":");
+                sb.Append(h.PrimaryReadyCount);
+                sb.Append(",\"turningAround\":");
+                sb.Append(h.PrimaryTurningAroundCount);
+                sb.Append(",\"reason\":\"");
+                AppendJsonEscaped(sb, h.Reason);
+                sb.Append("\"}");
+            }
+            sb.Append("],\"bdaMemoryCount\":");
+            sb.Append(_bdaMemoryByTfContact.Count);
+            sb.Append(",\"confirmedKillsCount\":");
+            sb.Append(_confirmedKillsByTfContact.Count);
+            sb.Append(",\"packages\":[");
             bool firstPkg = true;
             foreach (KeyValuePair<int, AtoPackageState> kv in _packages)
             {

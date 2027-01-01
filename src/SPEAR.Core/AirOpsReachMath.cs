@@ -100,12 +100,104 @@ namespace SPEAR.Core
         public const float DefaultTacticalMarshalMargin = 0.85f;
         public const float MaxSingleLegTankerMultiplier = 1.55f;
         public const float DefaultRendezvousOverheadFraction = 0.08f;
+        public const float DefaultLowAltFuelBurnMultiplier = 2.5f;
 
         public static float SanitizePositive(float value)
         {
             if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)
                 return 0f;
             return value;
+        }
+
+        /// <summary>
+        /// Shrinks high-altitude organic combat radius to reflect planned low-altitude ingress/egress
+        /// legs where sea-level dynamic pressure and SFC multiply fuel burn (e.g. ~2.5x).
+        /// Returns 0 on invalid/non-positive inputs; never exceeds <paramref name="organicCombatRadiusNm"/>.
+        /// </summary>
+        public static float ComputeProfileAdjustedCombatRadiusNm(
+            float organicCombatRadiusNm,
+            float targetDistanceNm,
+            float lowAltIngressLegNm,
+            float lowAltBurnMultiplier = DefaultLowAltFuelBurnMultiplier)
+        {
+            float organic = SanitizePositive(organicCombatRadiusNm);
+            if (organic <= 0f)
+                return 0f;
+
+            float totalNm = SanitizePositive(targetDistanceNm);
+            float lowNm = SanitizePositive(lowAltIngressLegNm);
+            if (totalNm <= 0f || lowNm <= 0f)
+                return organic;
+
+            float mult = (float.IsNaN(lowAltBurnMultiplier) || float.IsInfinity(lowAltBurnMultiplier))
+                ? DefaultLowAltFuelBurnMultiplier
+                : Math.Clamp(lowAltBurnMultiplier, 1.0f, 5.0f);
+
+            float clampedLow = Math.Min(totalNm, lowNm);
+            float highNm = Math.Max(0f, totalNm - clampedLow);
+            float equivalentOneWayNm = highNm + clampedLow * mult;
+            if (equivalentOneWayNm <= 0f || float.IsNaN(equivalentOneWayNm) || float.IsInfinity(equivalentOneWayNm))
+                return organic;
+
+            float ratio = Math.Clamp(totalNm / equivalentOneWayNm, 0.10f, 1.0f);
+            return organic * ratio;
+        }
+
+        /// <summary>
+        /// Scales cruise kg/nmi burn rate to match a mixed high/low altitude profile.
+        /// </summary>
+        public static float ComputeProfileAdjustedFuelBurnKgPerNm(
+            float cruiseKgPerNm,
+            float targetDistanceNm,
+            float lowAltIngressLegNm,
+            float lowAltBurnMultiplier = DefaultLowAltFuelBurnMultiplier)
+        {
+            float baseBurn = SanitizePositive(cruiseKgPerNm);
+            if (baseBurn <= 0f)
+                return 0f;
+
+            float totalNm = SanitizePositive(targetDistanceNm);
+            float lowNm = SanitizePositive(lowAltIngressLegNm);
+            if (totalNm <= 0f || lowNm <= 0f)
+                return baseBurn;
+
+            float mult = (float.IsNaN(lowAltBurnMultiplier) || float.IsInfinity(lowAltBurnMultiplier))
+                ? DefaultLowAltFuelBurnMultiplier
+                : Math.Clamp(lowAltBurnMultiplier, 1.0f, 5.0f);
+
+            float clampedLow = Math.Min(totalNm, lowNm);
+            float highNm = Math.Max(0f, totalNm - clampedLow);
+            float equivalentOneWayNm = highNm + clampedLow * mult;
+            return baseBurn * (equivalentOneWayNm / totalNm);
+        }
+
+        /// <summary>
+        /// Estimates total mission fuel (kg) combining high-altitude cruise, low-altitude dash/ingress
+        /// (using measured physics <paramref name="lowAltKgPerKm"/> when available, else
+        /// <paramref name="lowAltBurnMultiplier"/>), and reserve fuel.
+        /// </summary>
+        public static float EstimateProfileFuelKg(
+            float highAltKm,
+            float lowAltKm,
+            float cruiseKgPerKm,
+            float lowAltKgPerKm,
+            float reserveFuelKg,
+            float lowAltBurnMultiplier = DefaultLowAltFuelBurnMultiplier)
+        {
+            float high = SanitizePositive(highAltKm);
+            float low = SanitizePositive(lowAltKm);
+            float cruiseRate = SanitizePositive(cruiseKgPerKm);
+            float reserve = SanitizePositive(reserveFuelKg);
+            float mult = (float.IsNaN(lowAltBurnMultiplier) || float.IsInfinity(lowAltBurnMultiplier))
+                ? DefaultLowAltFuelBurnMultiplier
+                : Math.Clamp(lowAltBurnMultiplier, 1.0f, 5.0f);
+
+            float lowRate = SanitizePositive(lowAltKgPerKm);
+            if (lowRate <= 0f && cruiseRate > 0f)
+                lowRate = cruiseRate * mult;
+
+            float total = reserve + high * cruiseRate + low * lowRate;
+            return (float.IsNaN(total) || float.IsInfinity(total) || total < 0f) ? reserve : total;
         }
 
         /// <summary>

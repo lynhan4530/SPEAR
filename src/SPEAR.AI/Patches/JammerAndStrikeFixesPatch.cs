@@ -337,6 +337,12 @@ namespace SPEAR.Ai.Patches
                     if (member is Aircraft memberAc && HasActiveRwrLockOrLaunch(memberAc))
                         hasRwrLock = true;
 
+                    if (strike._ownTaskforce != Globals._playerTaskforce &&
+                        strike._type == AirStrike.Type.Jam)
+                    {
+                        SeadAndEscortPatch.TryFireOpportunisticArmFromEwOrbit(strike, member);
+                    }
+
                     float memberDistNm = hasClosestThreatPos
                         ? Vector3.Distance(member.transform.position, closestThreatKnownPos) / UnityPerNmi
                         : (hasLiveThreat

@@ -760,6 +760,26 @@ internal static class AirOpsTests
         float egressHighAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressHigh, out bool climbHigh);
         Expect(climbHigh && egressHighAlt == 28000f, $"Standoff high aircraft must stay high on egress, got {egressHighAlt} climb={climbHigh}");
 
+        // Regression 11: AV-8B+ / EA-18G RTB stuck at 200 ft inside ultra-long-range HHQ-9C (265 nmi)
+        // covering America LHA-6 (~205 nmi): must climb to cruise on low fuel or once >= 60 nmi from threat.
+        var egressLowFuel = new AirOpsEgressProfileInput(
+            true, -66f, 200f, 25000f, isLowFuel: true, homeBaseInsideThreat: false, distanceToNearestThreatNm: 30f);
+        float egressLowFuelAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressLowFuel, out bool climbLowFuel);
+        Expect(climbLowFuel && egressLowFuelAlt == 25000f,
+            $"Low-fuel RTB aircraft must climb to cruise immediately (never 200 ft @ 6.4x burn), got {egressLowFuelAlt} climb={climbLowFuel}");
+
+        var egressHomeInSamFar = new AirOpsEgressProfileInput(
+            true, -66f, 200f, 25000f, isLowFuel: false, homeBaseInsideThreat: true, distanceToNearestThreatNm: 199f);
+        float egressHomeFarAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressHomeInSamFar, out bool climbHomeFar);
+        Expect(climbHomeFar && egressHomeFarAlt == 25000f,
+            $"RTB inside ultra-long-range SAM covering home base (>=60 nmi from threat) must climb to cruise, got {egressHomeFarAlt} climb={climbHomeFar}");
+
+        var egressHomeInSamClose = new AirOpsEgressProfileInput(
+            true, -235f, 200f, 25000f, isLowFuel: false, homeBaseInsideThreat: true, distanceToNearestThreatNm: 30f);
+        float egressHomeCloseAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressHomeInSamClose, out bool climbHomeClose);
+        Expect(!climbHomeClose && egressHomeCloseAlt == 200f,
+            $"RTB still within 60 nmi of threat with healthy fuel must stay low, got {egressHomeCloseAlt} climb={climbHomeClose}");
+
         // Boundary NaN check
         var nanInput = new AirOpsIngressProfileInput(
             AirOpsStrikeKind.Bomb, float.NaN, float.NaN, float.NaN, true, float.NaN, float.NaN);
@@ -775,6 +795,12 @@ internal static class AirOpsTests
             "Bunker Hill (90 nmi) and Forrestal (88 nmi) must merge into one strike cluster.");
         Expect(!AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(95.0f, 90.0f, 4.5f),
             "Ships 95 nmi apart outside 90 nmi SAM umbrella must not merge.");
+        Expect(!AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(185.0f, 265.0f, 5.4f),
+            "Ultra-long-range SAM (265 nmi HHQ-9C) must not merge a distant PointDefense ship 185 nmi away.");
+        Expect(!AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(120.0f, 1500.0f, 0f),
+            "BMD/ABM range (1500 nmi SM-3) must be capped at MaxUmbrellaMergeRangeNm (100 nmi).");
+        Expect(AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(100.0f, 265.0f, 5.4f),
+            "Ships within MaxUmbrellaMergeRangeNm (100 nmi) of a heavy area-SAM ship still merge.");
         Expect(AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(20.0f, 0f, 0f),
             "Undefended ships within 25 nmi close cluster radius must merge.");
         Expect(AirOpsThreatRoutingMath.ComputeUmbrellaClusterRadiusNm(88.0f, 4) == 91.0f,
@@ -1077,6 +1103,81 @@ internal static class AirOpsTests
         Expect(kh22Rel >= 105f && kh22Rel <= 235f,
             $"Kh-22 vs 90 nmi SAM must release outside 105 nmi without diving to 25 nmi, got {kh22Rel}");
 
+        // Regression 9: Workshop F-35C Block 4 / usn_jsm (150 nmi, MinLaunchAlt=200 ft, MaxLaunchAlt=60,000 ft,
+        // TypicalFiringAlt=30,000 ft) vs Type 055 (HHQ-9B 160 nmi / HHQ-9C 265 nmi) and Type 054B (HQ-16C 46 nmi):
+        // must classify StandoffHigh, stay at cruise/typical firing alt (never 350 ft dash), and release near 88% (132 nmi).
+        var jsmVs055Mode = AirOpsFlightProfileMath.ClassifyProfileMode(
+            AirOpsStrikeKind.Missile, 150f, 160f, 200f, 60000f, 30000f);
+        Expect(jsmVs055Mode == AirOpsFlightProfileMode.StandoffHigh,
+            $"JSM (150 nmi, Typical=30,000 ft) vs 160 nmi HHQ-9B must classify StandoffHigh, got {jsmVs055Mode}.");
+        var jsmVs9cMode = AirOpsFlightProfileMath.ClassifyProfileMode(
+            AirOpsStrikeKind.Missile, 150f, 265f, 200f, 60000f, 30000f);
+        Expect(jsmVs9cMode == AirOpsFlightProfileMode.StandoffHigh,
+            $"JSM (150 nmi, Typical=30,000 ft) vs 265 nmi HHQ-9C must classify StandoffHigh, got {jsmVs9cMode}.");
+        var jsmIngress = new AirOpsIngressProfileInput(
+            AirOpsStrikeKind.Missile, 114.6f, 150f, 265f, true, -143.5f, 35500f, 200f, 200f, 60000f, 30000f);
+        float jsmAltFt = AirOpsFlightProfileMath.ComputeIngressAltitudeFt(in jsmIngress, out AirOpsFlightProfileMode jsmIngMode);
+        Expect(jsmIngMode == AirOpsFlightProfileMode.StandoffHigh && jsmAltFt >= 30000f && jsmAltFt <= 36000f,
+            $"F-35C JSM transit must stay at high standoff cruise (~35,500 ft, never 350 ft), got mode={jsmIngMode} alt={jsmAltFt}.");
+        // Release distance must stay near 88% (132 nmi) instead of collapsing to 95 nmi / 74 nmi.
+        float jsmRelVs46 = AirOpsThreatRoutingMath.ComputeStandoffReleaseDistanceNm(150f, 46f, isStandoffHighProfile: true);
+        float jsmRelVs80 = AirOpsThreatRoutingMath.ComputeStandoffReleaseDistanceNm(150f, 80f, isStandoffHighProfile: true);
+        float jsmRelVs125 = AirOpsThreatRoutingMath.ComputeStandoffReleaseDistanceNm(150f, 125f, isStandoffHighProfile: true);
+        float jsmRelVs265 = AirOpsThreatRoutingMath.ComputeStandoffReleaseDistanceNm(150f, 265f, isStandoffHighProfile: true);
+        Expect(Math.Abs(jsmRelVs46 - 132f) < 0.5f && Math.Abs(jsmRelVs80 - 132f) < 0.5f &&
+               Math.Abs(jsmRelVs125 - 140f) < 0.5f && Math.Abs(jsmRelVs265 - 132f) < 0.5f,
+            $"JSM release distances unexpected: vs46={jsmRelVs46}, vs80={jsmRelVs80}, vs125={jsmRelVs125}, vs265={jsmRelVs265}.");
+        // Long-range missile without TypicalFiringAlt (e.g., AGM-84N 118 nmi vs 265 nmi HHQ-9C) must cruise high outside wep+30 nmi.
+        var harpoonFar = new AirOpsIngressProfileInput(
+            AirOpsStrikeKind.Missile, 200f, 118f, 265f, true, -65f, 35000f, 200f, 0f, 0f, -1f);
+        float harpoonFarAlt = AirOpsFlightProfileMath.ComputeIngressAltitudeFt(in harpoonFar, out _);
+        Expect(harpoonFarAlt == 35000f,
+            $"AGM-84N (118 nmi) at 200 nmi out (>148 nmi) must hold 35,000 ft cruise instead of dashing low, got {harpoonFarAlt}.");
+        // Short-range Kh-29T (16.2 nmi, Typical=33,000 ft) must remain PenetratingHiLoLoHi.
+        Expect(AirOpsFlightProfileMath.ClassifyProfileMode(AirOpsStrikeKind.Missile, 16.2f, 25f, 650f, 35000f, 33000f)
+               == AirOpsFlightProfileMode.PenetratingHiLoLoHi,
+            "Short-range Kh-29T (16.2 nmi) must remain PenetratingHiLoLoHi even with high TypicalFiringAlt.");
+
+        // Regression 10: Profile-adjusted low-alt/high-speed fuel & tanker gating (NaN/zero safe, 0 B GC).
+        float adjRadius = AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(409f, 234f, 100f, 2.5f);
+        Expect(adjRadius > 200f && adjRadius < 260f,
+            $"Low-alt 100 nmi leg on 234 nmi transit must shrink 409 nmi radius to ~249 nmi, got {adjRadius:0.0}.");
+        Expect(AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(409f, 234f, 0f, 2.5f) == 409f,
+            "Zero low-alt leg must preserve full 409 nmi high-alt combat radius.");
+        Expect(AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(float.NaN, 200f, 50f) == 0f
+               && AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(400f, float.NaN, 50f) == 400f,
+            "ComputeProfileAdjustedCombatRadiusNm must sanitize NaN safely.");
+        float adjBurn = AirOpsReachMath.ComputeProfileAdjustedFuelBurnKgPerNm(10f, 200f, 100f, 2.5f);
+        Expect(Math.Abs(adjBurn - 17.5f) < 0.01f, $"Expected adjusted burn 17.5 kg/nm, got {adjBurn:0.00}.");
+        float profFuel = AirOpsReachMath.EstimateProfileFuelKg(200f, 200f, 5f, 14f, 900f);
+        Expect(Math.Abs(profFuel - (900f + 1000f + 2800f)) < 0.01f,
+            $"Expected profile fuel 4700 kg, got {profFuel:0.0}.");
+        float profFuelFallback = AirOpsReachMath.EstimateProfileFuelKg(0f, 100f, 5f, 0f, 500f, 2.5f);
+        Expect(Math.Abs(profFuelFallback - (500f + 1250f)) < 0.01f,
+            $"Expected fallback multiplier fuel 1750 kg, got {profFuelFallback:0.0}.");
+        // Verify tanker gating triggers when low-alt burn shrinks F-35C 409 nmi card below 234 nmi target distance.
+        var f35LowAltNoTanker = AirOpsReachMath.EvaluateStrikeReach(new AirOpsReachInput(
+            targetDistanceNm: 234f,
+            organicCombatRadiusNm: AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(409f, 234f, 130f, 2.5f),
+            standoffWeaponNm: 0f,
+            receiverCanRefuel: true,
+            airborneTankerAvailable: false,
+            embarkedTankerAvailable: false));
+        Expect(!f35LowAltNoTanker.IsReachable,
+            "Low-alt dash without tanker must NOT pass organic reach when adjusted radius < target distance.");
+        var f35LowAltWithTanker = AirOpsReachMath.EvaluateStrikeReach(new AirOpsReachInput(
+            targetDistanceNm: 234f,
+            organicCombatRadiusNm: AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(409f, 234f, 130f, 2.5f),
+            standoffWeaponNm: 0f,
+            receiverCanRefuel: true,
+            airborneTankerAvailable: true,
+            usableTankerOffloadKg: 25000f,
+            cruiseFuelKgPerNm: AirOpsReachMath.ComputeProfileAdjustedFuelBurnKgPerNm(10f, 234f, 130f, 2.5f),
+            packageCount: 2,
+            oneWayOrganicReachNm: 300f));
+        Expect(f35LowAltWithTanker.IsReachable && f35LowAltWithTanker.RequiresTanker,
+            "Low-alt dash with compatible tanker must require tanker instead of starving.");
+
         // Zero-GC allocation check on hot math loops.
         var gcBubbles = new[] { new ThreatBubble2D(0f, 100f, 90f), new ThreatBubble2D(40f, 120f, 50f) };
         var gx = new float[4];
@@ -1086,6 +1187,9 @@ internal static class AirOpsTests
             AirOpsThreatRoutingMath.ComputeDetourWaypointsNm(0f, 0f, 0f, 240f, gcBubbles, 2, 15f, false, gx, gz, 4);
             AirOpsThreatRoutingMath.EvaluateTotPacing(40f, 1000.0, 1400.0, 420f, 25f, true);
             AirOpsThreatRoutingMath.ShouldKeepStrikerRadarSilent(18f, 21.6f, true, 5f, true);
+            AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(409f, 234f, 100f, 2.5f);
+            AirOpsReachMath.ComputeProfileAdjustedFuelBurnKgPerNm(10f, 234f, 100f, 2.5f);
+            AirOpsReachMath.EstimateProfileFuelKg(200f, 200f, 5f, 14f, 900f);
         }
         long beforeBytes = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 1000; i++)
@@ -1104,6 +1208,10 @@ internal static class AirOpsTests
             AirOpsCapAndAlertMath.EvaluateCapPostureTransition(true, 6, 4, false, false, 200.0, 65.0, -1.0, 100.0, 120f, out _);
             AirOpsTotAndMarshalMath.ShouldAbortMidTransitForSupportFailure(AirOpsStrikeKind.Bomb, AirOpsSamThreatTier.HeavyAreaSam, true, 0f, 90f, true, 40f);
             AirOpsFlightProfileMath.ClassifyProfileMode(AirOpsStrikeKind.Bomb, 60f, 50f, 0f);
+            AirOpsFlightProfileMath.ClassifyProfileMode(AirOpsStrikeKind.Missile, 150f, 265f, 200f, 60000f, 30000f);
+            AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(409f, 234f, 100f, 2.5f);
+            AirOpsReachMath.ComputeProfileAdjustedFuelBurnKgPerNm(10f, 234f, 100f, 2.5f);
+            AirOpsReachMath.EstimateProfileFuelKg(200f, 200f, 5f, 14f, 900f);
         }
         long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
         Expect(allocBytes == 0, $"AirOpsThreatRoutingMath hot loop allocated {allocBytes} B (expected 0 B).");
