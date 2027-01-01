@@ -351,6 +351,8 @@ namespace SPEAR.Ai.Patches
                 {
                     if (__instance._ai != null && RefAiObjectToDestroy != null)
                         RefAiObjectToDestroy(__instance._ai) = null;
+                    if (!__instance.IsPlayerObject && __instance.CurrentOrder.Value?.OrderType == Order.Type.Attack)
+                        __instance.CurrentOrder.Value = null;
                     __instance.CeaseFire(report: false, clearOrder: false, formationCheck: false);
                 }
             }
@@ -366,6 +368,8 @@ namespace SPEAR.Ai.Patches
                     if (!d.AllowEngage)
                     {
                         RefAiObjectToDestroy(__instance._ai) = null;
+                        if (!__instance.IsPlayerObject && __instance.CurrentOrder.Value?.OrderType == Order.Type.Attack)
+                            __instance.CurrentOrder.Value = null;
                         if (__instance._currentEngageTasks != null && __instance._currentEngageTasks.Count > 0)
                             __instance.CeaseFire(report: false, clearOrder: false, formationCheck: false);
                     }

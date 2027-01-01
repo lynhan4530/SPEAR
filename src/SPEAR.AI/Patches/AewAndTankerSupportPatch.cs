@@ -28,7 +28,6 @@ namespace SPEAR.Ai.Patches
         private const double PreBingoCheckIntervalSec = 5.0;
         private const double PreBingoOrderCooldownSec = 30.0;
         private const float TankerOrbitAltFt = 22000f;
-        private const float TankerSelfDefenseRangeNm = 15f;
         private const double RelocateEpsilonNm = 2.0;
 
         private struct ForwardTankerAssignment
@@ -249,11 +248,9 @@ namespace SPEAR.Ai.Patches
             if (__instance.IsPlayerObject || __instance._playerCommandOverride || __instance.isLanding || __instance._unlimitedFuel)
                 return;
 
-            // Doctrine guard: AI buddy/dedicated tankers carrying fuel (e.g., F/A-18E Tanker with
-            // Workshop-mounted AIM-260/AIM-9X) must never break station for offensive BVR pursuit
-            // or snipe datalinked AWACS. Run before the 5s pre-bingo throttle so SceneCreator,
-            // FlightDeck launch, or alert transitions to WeaponStatus.Free are caught immediately.
-            EnforceActiveTankerWeaponDiscipline(__instance);
+            // Tanker ROE (Hostile Act / Hostile Intent, non-threat exclusion, drop-tank & afterburner
+            // protection, and Doctrine overrides) is enforced by SupportSelfDefensePatch without forcing
+            // WeaponStatus.Hold — keeping self-defense AAMs and CountermeasureGatingPatch chaff/flares active.
 
             double now = GameTime.missionElapsedTime;
             CheckClockReset(now);
@@ -750,55 +747,6 @@ namespace SPEAR.Ai.Patches
                     return true;
             }
             return false;
-        }
-
-        private static void EnforceActiveTankerWeaponDiscipline(Aircraft ac)
-        {
-            if (ac._taskforce == null || ac._taskforce == Globals._playerTaskforce || ac.IsPlayerObject || ac._playerCommandOverride)
-                return;
-
-            SupplySystem refuelSys = SupplySystem.FindAerialRefuelSystem(ac);
-            if (refuelSys == null)
-                return;
-
-            bool isActiveTanker = ac.IsTankerRefueling ||
-                                  (refuelSys.Budget != null && (refuelSys.Budget.HasClaims || refuelSys.Budget.UnclaimedKg > 0f)) ||
-                                  ac.HasRole(ObjectBaseParameters.UnitRoles.Tanker);
-            if (!isActiveTanker)
-                return;
-
-            if (ac._weaponStatus != ObjectBase.WeaponStatus.Hold)
-                ac.SetWeaponStatus(ObjectBase.WeaponStatus.Hold);
-
-            float selfDefMaxSq = (TankerSelfDefenseRangeNm * UnityPerNmi) * (TankerSelfDefenseRangeNm * UnityPerNmi);
-            Vector3 myPos = ac.transform.position;
-
-            if (ac._ai != null && ac._ai._objectToDestroy != null)
-            {
-                ObjectBase tgt = ac._ai._objectToDestroy;
-                if (tgt.IsDestroyed || (tgt.transform.position - myPos).sqrMagnitude > selfDefMaxSq)
-                {
-                    ac._ai._objectToDestroy = null;
-                    if (ac.CurrentOrder.Value != null &&
-                        ac.CurrentOrder.Value.OrderType == Order.Type.Attack)
-                    {
-                        ac.CurrentOrder.Value = null;
-                    }
-                }
-            }
-
-            if (ac._currentEngageTasks != null && ac._currentEngageTasks.Count > 0)
-            {
-                for (int i = ac._currentEngageTasks.Count - 1; i >= 0; i--)
-                {
-                    EngageTask task = ac._currentEngageTasks[i];
-                    if (task == null || !task._isAutoAttack)
-                        continue;
-                    ObjectBase tgt = task._targetObject;
-                    if (tgt == null || tgt.IsDestroyed || (tgt.transform.position - myPos).sqrMagnitude > selfDefMaxSq)
-                        ac._currentEngageTasks.RemoveAt(i);
-                }
-            }
         }
 
         private static Aircraft FindBestReachableCompatibleTanker(Aircraft receiver)
