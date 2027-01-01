@@ -15,16 +15,29 @@ namespace SPEAR.AirOps
         public float CruiseFuelKgPerNm;
         public float MaxStandoffWeaponNm;
         public float MaxStandoffWeaponSpeedKt;
+        public float MaxStandoffMinLaunchAltFt;
+        public float MaxStandoffMaxLaunchAltFt;
+        public float MaxStandoffTypicalFiringAltFt;
         public int ArmCount;
         public float MaxArmRangeNm;
         public float MaxArmSpeedKt;
+        public float MaxArmMinLaunchAltFt;
+        public float MaxArmMaxLaunchAltFt;
+        public float MaxArmTypicalFiringAltFt;
         public int AntiShipMissileCount;
         public bool HasDedicatedAntiShipMissile;
         public float MaxAntiShipMissileRangeNm;
         public float AntiShipMissileSpeedKt;
+        public float AntiShipMinLaunchAltFt;
+        public float AntiShipMaxLaunchAltFt;
+        public float AntiShipTypicalFiringAltFt;
         public int LandAttackMissileCount;
+        public bool HasDedicatedLandAttackMissile;
         public float MaxLandAttackMissileRangeNm;
         public float LandAttackMissileSpeedKt;
+        public float LandAttackMinLaunchAltFt;
+        public float LandAttackMaxLaunchAltFt;
+        public float LandAttackTypicalFiringAltFt;
         public float MaxAamRangeNm;
         public bool HasBombs;
         public bool HasCluster;
@@ -396,6 +409,95 @@ namespace SPEAR.AirOps
             return radiusNm;
         }
 
+        /// <summary>
+        /// Estimates fuel (kg) for a mixed high/low altitude profile, querying Sea Power's real
+        /// FuelPlanning.FuelPerKm at low penetration altitude (never capped down to the high-alt
+        /// combat radius rate) so penetrating/low-alt dashes trigger tanker or RTB aborts honestly.
+        /// </summary>
+        internal static float EstimateFuelForProfileDistanceKg(
+            Aircraft ac,
+            float highAltKm,
+            float lowAltKm,
+            float lowAltFt = AirOpsFlightProfileMath.DefaultLowPenetrationAltitudeFt)
+        {
+            if (ac == null || ac.Ap == null)
+                return 0f;
+
+            float safeHighKm = AirOpsReachMath.SanitizePositive(highAltKm);
+            float safeLowKm = AirOpsReachMath.SanitizePositive(lowAltKm);
+            if (safeHighKm <= 0f && safeLowKm <= 0f)
+                return 0f;
+
+            float highFuelKg = safeHighKm > 0f ? EstimateFuelForDistanceAtPlannedCruiseKg(ac, safeHighKm) : 0f;
+            if (safeLowKm <= 0f)
+                return highFuelKg;
+
+            float cruiseRatePerKm = safeHighKm > 0f
+                ? (highFuelKg / safeHighKm)
+                : (EstimateFuelForDistanceAtPlannedCruiseKg(ac, 1f));
+
+            float clampedAltFt = (float.IsNaN(lowAltFt) || float.IsInfinity(lowAltFt) || lowAltFt < 50f)
+                ? AirOpsFlightProfileMath.DefaultLowPenetrationAltitudeFt
+                : Mathf.Clamp(lowAltFt, 50f, 15000f);
+            float lowAltM = clampedAltFt * 0.3048f;
+            AircraftPerfData perf = ac.Ap.Perf;
+            float lowSpeedMps = ac.UsesThrottleSpeedSteps
+                ? FuelPlanning.StepSpeed(ac.Ap, in perf, 2, lowAltM, ac.Ap.Mass)
+                : FuelPlanning.StepSpeedMps(ac.Ap, 2, lowAltM);
+            float minSafeSpeed = 1.2f * AircraftPerformance.StallSpeed(in perf, lowAltM, ac.Ap.Mass);
+            float lowKgPerKm = FuelPlanning.FuelPerKm(in perf, Mathf.Max(lowSpeedMps, minSafeSpeed), lowAltM, ac.Ap.Mass);
+
+            return highFuelKg + AirOpsReachMath.EstimateProfileFuelKg(
+                highAltKm: 0f,
+                lowAltKm: safeLowKm,
+                cruiseKgPerKm: cruiseRatePerKm,
+                lowAltKgPerKm: lowKgPerKm,
+                reserveFuelKg: 0f,
+                lowAltBurnMultiplier: AirOpsReachMath.DefaultLowAltFuelBurnMultiplier);
+        }
+
+        /// <summary>
+        /// Estimates the one-way low-altitude ingress leg (nmi) for ATO reach and tanker gating.
+        /// True standoff cruise profiles (e.g., JSM/LRASM/Kh-22/SEAD) fly high and return 0.
+        /// </summary>
+        internal static float EstimateMissionLowAltLegNm(
+            AirOpsStrikeKind strikeKind,
+            float maxWeaponRangeNm,
+            float minLaunchAltFt,
+            float maxLaunchAltFt,
+            float typicalFiringAltFt,
+            float targetDistNm,
+            float targetAreaSamNm,
+            float cruiseAltFt = AirOpsFlightProfileMath.DefaultCruiseAltitudeFt)
+        {
+            float distNm = AirOpsReachMath.SanitizePositive(targetDistNm);
+            float samNm = AirOpsReachMath.SanitizePositive(targetAreaSamNm);
+            if (distNm <= 0f || samNm <= 0f)
+                return 0f;
+
+            AirOpsFlightProfileMode mode = AirOpsFlightProfileMath.ClassifyProfileMode(
+                strikeKind, maxWeaponRangeNm, samNm, minLaunchAltFt, maxLaunchAltFt, typicalFiringAltFt);
+            if (mode == AirOpsFlightProfileMode.StandoffHigh)
+                return 0f;
+
+            float releaseNm = strikeKind == AirOpsStrikeKind.Bomb
+                ? System.Math.Min(maxWeaponRangeNm, 4f)
+                : AirOpsThreatRoutingMath.ComputeStandoffReleaseDistanceNm(
+                    maxWeaponRangeNm, samNm, isStandoffHighProfile: false, AirOpsThreatRoutingMath.DefaultThreatMarginNm);
+            float descentLeadNm = AirOpsFlightProfileMath.ComputeDescentLeadNm(
+                cruiseAltFt, AirOpsFlightProfileMath.DefaultLowPenetrationAltitudeFt);
+
+            float maxLowReachNm = samNm + descentLeadNm;
+            if (strikeKind == AirOpsStrikeKind.Missile &&
+                maxWeaponRangeNm >= AirOpsFlightProfileMath.LongRangeStandoffMinRangeNm)
+            {
+                maxLowReachNm = System.Math.Min(maxLowReachNm, maxWeaponRangeNm + AirOpsFlightProfileMath.LongRangeCruiseHoldBufferNm);
+            }
+
+            float entryDistNm = System.Math.Min(distNm, maxLowReachNm);
+            return System.Math.Max(0f, entryDistNm - System.Math.Max(0f, releaseNm));
+        }
+
         internal static AmmunitionParameters GetCachedAmmoParams(string ammoKey)
         {
             if (string.IsNullOrEmpty(ammoKey))
@@ -554,14 +656,25 @@ namespace SPEAR.AirOps
             int armCount = 0;
             float maxArmNm = 0f;
             float maxArmSpeedKt = 0f;
+            float maxArmMinAltFt = 0f;
+            float maxArmMaxAltFt = 0f;
+            float maxArmTypicalAltFt = -1f;
             int asuwMissileCount = 0;
             bool hasDedicatedAntiShip = false;
             float maxAsuwNm = 0f;
             float asuwSpeedKt = 0f;
+            float asuwMinAltFt = 0f;
+            float asuwMaxAltFt = 0f;
+            float asuwTypicalAltFt = -1f;
             int landMissileCount = 0;
+            bool hasDedicatedLandAttack = false;
             float maxLandNm = 0f;
             float landSpeedKt = 0f;
+            float landMinAltFt = 0f;
+            float landMaxAltFt = 0f;
+            float landTypicalAltFt = -1f;
             float maxAamNm = 0f;
+            const float UnityYToFeet = 1f / 0.00453571f;
 
             if (loadout.AmmunitionAmounts != null)
             {
@@ -580,6 +693,9 @@ namespace SPEAR.AirOps
 
                     float avgSpeedKt = AirOpsThreatRoutingMath.EstimateWeaponAverageSpeedKt(
                         ap._maxVelocityInKnots, ap._terminalVelocityInKnots, fallbackSpeedKt: 550f);
+                    float minAltFt = Mathf.Max(0f, ap._launchAltitudesInUnity.x * UnityYToFeet);
+                    float maxAltFt = Mathf.Max(0f, ap._launchAltitudesInUnity.y * UnityYToFeet);
+                    float typicalAltFt = ap._typicalFiringAlt;
 
                     bool isAam = ap._targetType == Ammunition.Target.AAW ||
                                  ap._secondaryTargetType == Ammunition.Target.AAW;
@@ -596,6 +712,9 @@ namespace SPEAR.AirOps
                         {
                             maxArmNm = rangeNm;
                             maxArmSpeedKt = avgSpeedKt;
+                            maxArmMinAltFt = minAltFt;
+                            maxArmMaxAltFt = maxAltFt;
+                            maxArmTypicalAltFt = typicalAltFt;
                         }
                         continue;
                     }
@@ -613,16 +732,24 @@ namespace SPEAR.AirOps
                         {
                             maxAsuwNm = rangeNm;
                             asuwSpeedKt = avgSpeedKt;
+                            asuwMinAltFt = minAltFt;
+                            asuwMaxAltFt = maxAltFt;
+                            asuwTypicalAltFt = typicalAltFt;
                         }
                     }
 
                     if (isLandAttack)
                     {
                         landMissileCount += kv.Value;
+                        if (!isAsuw)
+                            hasDedicatedLandAttack = true;
                         if (rangeNm > maxLandNm)
                         {
                             maxLandNm = rangeNm;
                             landSpeedKt = avgSpeedKt;
+                            landMinAltFt = minAltFt;
+                            landMaxAltFt = maxAltFt;
+                            landTypicalAltFt = typicalAltFt;
                         }
                     }
                 }
@@ -631,8 +758,12 @@ namespace SPEAR.AirOps
             if (maxAsuwNm <= 0f && loadout._loadoutCapabilities.Range_ASuW > 0f)
                 maxAsuwNm = loadout._loadoutCapabilities.Range_ASuW * AirOpsReachMath.NmiPerUnity;
 
-            float maxStandoffNm = maxAsuwNm >= maxLandNm ? maxAsuwNm : maxLandNm;
-            float maxStandoffSpeedKt = maxAsuwNm >= maxLandNm ? asuwSpeedKt : landSpeedKt;
+            bool useAsuwAsMax = maxAsuwNm >= maxLandNm;
+            float maxStandoffNm = useAsuwAsMax ? maxAsuwNm : maxLandNm;
+            float maxStandoffSpeedKt = useAsuwAsMax ? asuwSpeedKt : landSpeedKt;
+            float maxStandoffMinAltFt = useAsuwAsMax ? asuwMinAltFt : landMinAltFt;
+            float maxStandoffMaxAltFt = useAsuwAsMax ? asuwMaxAltFt : landMaxAltFt;
+            float maxStandoffTypicalAltFt = useAsuwAsMax ? asuwTypicalAltFt : landTypicalAltFt;
 
             ObjectBase.LoadoutCapabilities caps = loadout._loadoutCapabilities;
             bool hasBombs = caps._hasBombs;
@@ -659,16 +790,29 @@ namespace SPEAR.AirOps
                 CruiseFuelKgPerNm = cruiseKgPerNm,
                 MaxStandoffWeaponNm = maxStandoffNm,
                 MaxStandoffWeaponSpeedKt = maxStandoffSpeedKt,
+                MaxStandoffMinLaunchAltFt = maxStandoffMinAltFt,
+                MaxStandoffMaxLaunchAltFt = maxStandoffMaxAltFt,
+                MaxStandoffTypicalFiringAltFt = maxStandoffTypicalAltFt,
                 ArmCount = armCount,
                 MaxArmRangeNm = maxArmNm,
                 MaxArmSpeedKt = maxArmSpeedKt,
+                MaxArmMinLaunchAltFt = maxArmMinAltFt,
+                MaxArmMaxLaunchAltFt = maxArmMaxAltFt,
+                MaxArmTypicalFiringAltFt = maxArmTypicalAltFt,
                 AntiShipMissileCount = asuwMissileCount,
                 HasDedicatedAntiShipMissile = hasDedicatedAntiShip,
                 MaxAntiShipMissileRangeNm = maxAsuwNm,
                 AntiShipMissileSpeedKt = asuwSpeedKt,
+                AntiShipMinLaunchAltFt = asuwMinAltFt,
+                AntiShipMaxLaunchAltFt = asuwMaxAltFt,
+                AntiShipTypicalFiringAltFt = asuwTypicalAltFt,
                 LandAttackMissileCount = landMissileCount,
+                HasDedicatedLandAttackMissile = hasDedicatedLandAttack,
                 MaxLandAttackMissileRangeNm = maxLandNm,
                 LandAttackMissileSpeedKt = landSpeedKt,
+                LandAttackMinLaunchAltFt = landMinAltFt,
+                LandAttackMaxLaunchAltFt = landMaxAltFt,
+                LandAttackTypicalFiringAltFt = landTypicalAltFt,
                 MaxAamRangeNm = maxAamNm,
                 HasBombs = hasBombs,
                 HasCluster = hasCluster,

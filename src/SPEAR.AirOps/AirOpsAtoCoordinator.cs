@@ -1762,7 +1762,7 @@ namespace SPEAR.AirOps
                 if (distNm <= 0f || float.IsNaN(distNm) || float.IsInfinity(distNm))
                     continue;
 
-                BaseEval ev = EvaluateDeckCapabilities(ab, deck, tf, distNm, isDark, timingsMult);
+                BaseEval ev = EvaluateDeckCapabilities(ab, deck, tf, distNm, isDark, timingsMult, maxSamRangeNm);
                 if (!ev.HasBomb && !ev.HasMissile && !ev.HasArm && !ev.HasJam)
                     continue;
 
@@ -2437,7 +2437,8 @@ namespace SPEAR.AirOps
             Taskforce tf,
             float targetDistNm,
             bool isDark,
-            float timingsMult)
+            float timingsMult,
+            float targetAreaSamNm)
         {
             var eval = new BaseEval
             {
@@ -2504,7 +2505,30 @@ namespace SPEAR.AirOps
                     Loadout tLoadout = null;
                     Squadron tSq = null;
 
-                    float usableNm = AirOpsReachMath.ComputeUsableCombatRadiusNm(prof.OrganicCombatRadiusNm);
+                    float bombLowLegNm = isBomb
+                        ? AirOpsFuelAndReachHelper.EstimateMissionLowAltLegNm(
+                            AirOpsStrikeKind.Bomb, 0f, 0f, 0f, -1f, targetDistNm, targetAreaSamNm)
+                        : 0f;
+                    float bombEffRadiusNm = AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(
+                        prof.OrganicCombatRadiusNm, targetDistNm, bombLowLegNm);
+                    float bombEffBurnPerNm = AirOpsReachMath.ComputeProfileAdjustedFuelBurnKgPerNm(
+                        prof.CruiseFuelKgPerNm, targetDistNm, bombLowLegNm);
+
+                    float missileLowLegNm = isMissile
+                        ? AirOpsFuelAndReachHelper.EstimateMissionLowAltLegNm(
+                            AirOpsStrikeKind.Missile, prof.MaxStandoffWeaponNm,
+                            prof.MaxStandoffMinLaunchAltFt, prof.MaxStandoffMaxLaunchAltFt, prof.MaxStandoffTypicalFiringAltFt,
+                            targetDistNm, targetAreaSamNm)
+                        : 0f;
+                    float missileEffRadiusNm = AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(
+                        prof.OrganicCombatRadiusNm, targetDistNm, missileLowLegNm);
+                    float missileEffBurnPerNm = AirOpsReachMath.ComputeProfileAdjustedFuelBurnKgPerNm(
+                        prof.CruiseFuelKgPerNm, targetDistNm, missileLowLegNm);
+
+                    float minEffRadiusNm = isMissile ? missileEffRadiusNm : (isBomb ? bombEffRadiusNm : prof.OrganicCombatRadiusNm);
+                    if (isMissile && isBomb && bombEffRadiusNm < minEffRadiusNm)
+                        minEffRadiusNm = bombEffRadiusNm;
+                    float usableNm = AirOpsReachMath.ComputeUsableCombatRadiusNm(minEffRadiusNm);
                     if (prof.CanReceiveRefuel && targetDistNm > usableNm)
                     {
                         AirOpsFuelAndReachHelper.FindCompatibleTankerSupport(
@@ -2513,19 +2537,26 @@ namespace SPEAR.AirOps
                             out tBase, out tVtob, out tLoadout, out tSq);
                     }
 
+                    float bombOneWayNm = prof.OrganicCombatRadiusNm > 0f
+                        ? prof.OneWayOrganicReachNm * (bombEffRadiusNm / prof.OrganicCombatRadiusNm)
+                        : prof.OneWayOrganicReachNm;
+                    float missileOneWayNm = prof.OrganicCombatRadiusNm > 0f
+                        ? prof.OneWayOrganicReachNm * (missileEffRadiusNm / prof.OrganicCombatRadiusNm)
+                        : prof.OneWayOrganicReachNm;
+
                     if (isBomb)
                     {
                         var r = AirOpsReachMath.EvaluateStrikeReach(new AirOpsReachInput(
-                            targetDistNm, prof.OrganicCombatRadiusNm, 0f,
+                            targetDistNm, bombEffRadiusNm, 0f,
                             prof.CanReceiveRefuel, airborneTanker, embarkedTanker, offloadKg,
-                            prof.CruiseFuelKgPerNm, packageCount: 2, oneWayOrganicReachNm: prof.OneWayOrganicReachNm));
+                            bombEffBurnPerNm, packageCount: 2, oneWayOrganicReachNm: bombOneWayNm));
                         if (r.IsReachable && (!eval.HasBomb || (!r.RequiresTanker && eval.BombReach.RequiresTanker)))
                         {
                             eval.HasBomb = true;
                             eval.BombReach = r;
                             eval.BombCruiseKt = cruiseKt;
                             eval.BombSpotSec = spotSec;
-                            eval.BombOrganicRadiusNm = prof.OrganicCombatRadiusNm;
+                            eval.BombOrganicRadiusNm = bombEffRadiusNm;
                             eval.BombReceiverEq = prof.ReceiverEquipment;
                             eval.BombTanker = r.NeedsEmbarkedTankerLaunch
                                 ? new TankerLaunchOption { Base = tBase, Vtob = tVtob, Loadout = tLoadout, Squadron = tSq }
@@ -2536,9 +2567,9 @@ namespace SPEAR.AirOps
                     if (isMissile)
                     {
                         var r = AirOpsReachMath.EvaluateStrikeReach(new AirOpsReachInput(
-                            targetDistNm, prof.OrganicCombatRadiusNm, prof.MaxStandoffWeaponNm,
+                            targetDistNm, missileEffRadiusNm, prof.MaxStandoffWeaponNm,
                             prof.CanReceiveRefuel, airborneTanker, embarkedTanker, offloadKg,
-                            prof.CruiseFuelKgPerNm, packageCount: 2, oneWayOrganicReachNm: prof.OneWayOrganicReachNm));
+                            missileEffBurnPerNm, packageCount: 2, oneWayOrganicReachNm: missileOneWayNm));
                         if (r.IsReachable)
                         {
                             int missileCount = CountAsuwMissilesInLoadout(ld);
@@ -2582,7 +2613,7 @@ namespace SPEAR.AirOps
                                 eval.MissileReach = r;
                                 eval.MissileCruiseKt = cruiseKt;
                                 eval.MissileSpotSec = spotSec;
-                                eval.MissileOrganicRadiusNm = prof.OrganicCombatRadiusNm;
+                                eval.MissileOrganicRadiusNm = missileEffRadiusNm;
                                 eval.MissileReceiverEq = prof.ReceiverEquipment;
                                 eval.MissileTanker = r.NeedsEmbarkedTankerLaunch
                                     ? new TankerLaunchOption { Base = tBase, Vtob = tVtob, Loadout = tLoadout, Squadron = tSq }

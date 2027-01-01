@@ -1825,7 +1825,7 @@ namespace SPEAR.AirOps.Patches
             float returnKm = home != null ? AerialRefuelPlanning.Km(strike._targetGeoPos, home._geoPosition) : outboundKm;
             returnKm = Math.Max(0f, returnKm - releaseOffsetKm);
 
-            return AirOpsFuelAndReachHelper.EstimateFuelForDistanceAtPlannedCruiseKg(ac, outboundKm + returnKm) + reserveKg;
+            return EstimateProfileAwareStrikeFuelKg(ac, strike, outboundKm, returnKm, standoffNm) + reserveKg;
         }
 
         private static AirOpsStrikeKind ToMarshalStrikeKind(AirStrike.Type type)
@@ -2130,7 +2130,43 @@ namespace SPEAR.AirOps.Patches
             float outboundKm = Math.Max(0f, distToTargetKm - releaseOffsetKm);
             float returnKm = home != null ? AerialRefuelPlanning.Km(strike._targetGeoPos, home._geoPosition) : outboundKm;
             returnKm = Math.Max(0f, returnKm - releaseOffsetKm);
-            return AirOpsFuelAndReachHelper.EstimateFuelForDistanceAtPlannedCruiseKg(ac, outboundKm + returnKm) + ac.ReserveFuelKg;
+            return EstimateProfileAwareStrikeFuelKg(ac, strike, outboundKm, returnKm, standoffNm) + ac.ReserveFuelKg;
+        }
+
+        private static float EstimateProfileAwareStrikeFuelKg(
+            Aircraft ac,
+            AirStrike strike,
+            float outboundKm,
+            float returnKm,
+            float standoffNm)
+        {
+            float totalKm = outboundKm + returnKm;
+            if (totalKm <= 0f)
+                return 0f;
+
+            // Standoff EW jamming orbits at high altitude — never treat Type.Jam as a Bomb run.
+            if (strike._type == AirStrike.Type.Jam)
+                return AirOpsFuelAndReachHelper.EstimateFuelForDistanceAtPlannedCruiseKg(ac, totalKm);
+
+            AirOpsFlightProfilePatch.InspectStrikeWeaponEnvelope(
+                strike, out float maxWepRangeNm, out float minAltFt, out float maxAltFt, out float typicalAltFt);
+            if (maxWepRangeNm <= 0f && strike._maxRelevantWeaponRangeNM > 0f)
+                maxWepRangeNm = strike._maxRelevantWeaponRangeNM;
+
+            AirOpsFlightProfilePatch.EvaluateKnownSamClearanceNm(
+                strike._ownTaskforce, ac._geoPosition, strike._targetGeoPos,
+                out _, out _, out float targetAreaSamNm);
+
+            float lowOneWayNm = AirOpsFuelAndReachHelper.EstimateMissionLowAltLegNm(
+                AirOpsFlightProfilePatch.ToFlightStrikeKind(strike._type),
+                maxWepRangeNm, minAltFt, maxAltFt, typicalAltFt,
+                (outboundKm + standoffNm * AirOpsReachMath.NmiToKm) * AirOpsReachMath.KmToNmi,
+                targetAreaSamNm);
+            float lowAltKm = Math.Min(totalKm, lowOneWayNm * 2f * AirOpsReachMath.NmiToKm);
+            float highAltKm = Math.Max(0f, totalKm - lowAltKm);
+            float lowAltFt = Math.Max(AirOpsFlightProfileMath.DefaultLowPenetrationAltitudeFt, minAltFt + 150f);
+
+            return AirOpsFuelAndReachHelper.EstimateFuelForProfileDistanceKg(ac, highAltKm, lowAltKm, lowAltFt);
         }
 
         private static void HoldNonRefuelingAtAnchor(List<ObjectBase> list, GeoPosition anchor)

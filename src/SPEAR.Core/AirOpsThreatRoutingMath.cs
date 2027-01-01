@@ -650,12 +650,14 @@ namespace SPEAR.Core
             if (wep <= 0f)
                 return sam > 0f ? sam + safeMargin : 25f;
 
-            float comfortableRelease = Math.Max(4f, wep * 0.90f);
             if (isStandoffHighProfile && sam > 0f && wep > sam + DefaultStandoffBufferNm)
             {
-                // Stay comfortably outside the SAM envelope + margin whenever the missile can reach.
+                // Stay comfortably outside the SAM envelope + margin AND near optimal standoff
+                // release (~88% of max range) so long-range cruise missiles never fly 40-60 nmi
+                // needlessly deeper inside their own weapon envelope or waste round-trip fuel.
                 float outsideSam = sam + safeMargin;
-                return Math.Clamp(outsideSam, comfortableRelease * 0.55f, wep * 0.94f);
+                float preferredStandoff = Math.Max(outsideSam, wep * 0.88f);
+                return Math.Clamp(preferredStandoff, wep * 0.82f, wep * 0.94f);
             }
 
             if (wep > 30f)

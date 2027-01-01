@@ -509,13 +509,37 @@ namespace SPEAR.AirOps
                         float standoffNm = domain == AirOpsTargetDomain.Naval
                             ? prof.MaxAntiShipMissileRangeNm
                             : prof.MaxLandAttackMissileRangeNm;
+                        float wepMinAltFt = domain == AirOpsTargetDomain.Naval
+                            ? prof.AntiShipMinLaunchAltFt
+                            : prof.LandAttackMinLaunchAltFt;
+                        float wepMaxAltFt = domain == AirOpsTargetDomain.Naval
+                            ? prof.AntiShipMaxLaunchAltFt
+                            : prof.LandAttackMaxLaunchAltFt;
+                        float wepTypicalAltFt = domain == AirOpsTargetDomain.Naval
+                            ? prof.AntiShipTypicalFiringAltFt
+                            : prof.LandAttackTypicalFiringAltFt;
+                        AirOpsStrikeKind evalKind = (flags & (AirWingRoleFlags.AntiShip | AirWingRoleFlags.LandAttack)) != 0
+                            ? AirOpsStrikeKind.Missile
+                            : ((flags & AirWingRoleFlags.Sead) != 0 ? AirOpsStrikeKind.Sead : AirOpsStrikeKind.Bomb);
                         if ((flags & AirWingRoleFlags.Sead) != 0 && standoffNm <= 0f)
+                        {
                             standoffNm = prof.MaxArmRangeNm;
+                            wepMinAltFt = prof.MaxArmMinLaunchAltFt;
+                            wepMaxAltFt = prof.MaxArmMaxLaunchAltFt;
+                            wepTypicalAltFt = prof.MaxArmTypicalFiringAltFt;
+                        }
+
+                        float lowAltLegNm = AirOpsFuelAndReachHelper.EstimateMissionLowAltLegNm(
+                            evalKind, standoffNm, wepMinAltFt, wepMaxAltFt, wepTypicalAltFt, ds.DistNm, maxSamRangeNm);
+                        float effRadiusNm = AirOpsReachMath.ComputeProfileAdjustedCombatRadiusNm(
+                            prof.OrganicCombatRadiusNm, ds.DistNm, lowAltLegNm);
+                        float effBurnPerNm = AirOpsReachMath.ComputeProfileAdjustedFuelBurnKgPerNm(
+                            prof.CruiseFuelKgPerNm, ds.DistNm, lowAltLegNm);
 
                         bool airborneTanker = false;
                         bool embarkedTanker = false;
                         float offloadKg = 0f;
-                        float usableNm = AirOpsReachMath.ComputeUsableCombatRadiusNm(prof.OrganicCombatRadiusNm);
+                        float usableNm = AirOpsReachMath.ComputeUsableCombatRadiusNm(effRadiusNm);
                         if (prof.CanReceiveRefuel && ds.DistNm > usableNm + standoffNm)
                         {
                             AirOpsFuelAndReachHelper.FindCompatibleTankerSupport(
@@ -524,10 +548,14 @@ namespace SPEAR.AirOps
                                 out _, out _, out _, out _);
                         }
 
+                        float effOneWayNm = prof.OrganicCombatRadiusNm > 0f
+                            ? prof.OneWayOrganicReachNm * (effRadiusNm / prof.OrganicCombatRadiusNm)
+                            : prof.OneWayOrganicReachNm;
+
                         AirOpsReachResult reach = AirOpsReachMath.EvaluateStrikeReach(new AirOpsReachInput(
-                            ds.DistNm, prof.OrganicCombatRadiusNm, standoffNm,
+                            ds.DistNm, effRadiusNm, standoffNm,
                             prof.CanReceiveRefuel, airborneTanker, embarkedTanker, offloadKg,
-                            prof.CruiseFuelKgPerNm, packageCount: 2, oneWayOrganicReachNm: prof.OneWayOrganicReachNm));
+                            effBurnPerNm, packageCount: 2, oneWayOrganicReachNm: effOneWayNm));
 
                         float dualSeadCredit = isDualEwArm
                             ? AirWingAllocatorMath.ComputeDualHattedSeadCredit(
