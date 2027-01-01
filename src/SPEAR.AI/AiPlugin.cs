@@ -42,6 +42,7 @@ namespace SPEAR.Ai
             RacetrackOrbitPatch.DelegateJammerPositioningToAi = true;
             SceneManager.sceneUnloaded += OnSceneUnloaded;
             IsActive = true;
+            Patches.AewAndTankerSupportPatch.ClearRefuelingCapabilityCache();
             PillarHooks.ReportActive("AI", _harmony, logger);
         }
 
@@ -94,6 +95,7 @@ namespace SPEAR.Ai
                 _harmony.UnpatchSelf();
                 _harmony = null;
             }
+            Patches.AewAndTankerSupportPatch.ClearRefuelingCapabilityCache();
         }
     }
 }

@@ -2983,7 +2983,29 @@ static void CheckAiSupportAndStrikeMath()
            !AiSupportAndStrikeMath.ShouldKeepExistingEwRacetrack(true, false, 40f, 30f, 0f, float.NaN),
         "NaN/Infinity inputs must fail closed (false) in ShouldKeepExistingEwRacetrack.");
 
-    // 13. Zero-GC check across 100k iterations
+    // 13. External-tank cargo offload reconciliation (vanilla ReadSupply vs ObjectBaseLoader)
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 8108f) - 8108f) < 0.01f,
+        "F/A-18E Block III Tanker (UseLoadoutFuelAsCargo=True, FuelCapacity=0, RecoveryReserve=0) must expose 8108 kg external offload.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 3200f) - 3200f) < 0.01f,
+        "Vanilla wp_taifun Tanker (4x 800 kg drop tanks, omitted FuelCapacity) must expose 3200 kg external offload.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 5000f, 0f, 8108f) - 5000f) < 0.01f,
+        "Explicit positive FuelCapacity must still cap external offload.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 10000f, 0f, 8108f) - 8108f) < 0.01f,
+        "External offload must not exceed actual loadoutFuelKg when FuelCapacity is larger.");
+    Expect(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(false, 0f, 0f, 8108f) == 0f,
+        "Non-loadout-cargo RefuelSystem must return 0 from external-cargo reconciliation.");
+    Expect(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 2268f, 8108f) == 0f,
+        "Positive RecoveryFuelReserve is already handled by vanilla ReadSupply (return 0 here).");
+    Expect(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 0f) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, -100f) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, float.NaN) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, float.PositiveInfinity) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, float.NaN, 8108f) == 0f,
+        "Zero/negative/NaN/Inf inputs must return 0 safely.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, float.NaN, -5f, 8108f) - 8108f) < 0.01f,
+        "NaN FuelCapacity or negative reserve treats omitted cap cleanly and returns loadoutFuelKg.");
+
+    // 14. Zero-GC check across 100k iterations
     float RunBatch()
     {
         float acc = 0f;
@@ -3011,6 +3033,7 @@ static void CheckAiSupportAndStrikeMath()
             acc += ax0B + ax1B;
             if (AiSupportAndStrikeMath.ShouldKeepExistingEwRacetrack(true, false, 40f, 30f, 5f, 8f))
                 acc += 1f;
+            acc += AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 8108f);
         }
         return acc;
     }

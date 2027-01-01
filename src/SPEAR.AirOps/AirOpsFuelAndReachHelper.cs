@@ -934,14 +934,11 @@ namespace SPEAR.AirOps
                         if (ld == null || ld.Available.Value < 1)
                             continue;
 
-                        if (!AerialRefuelingCapability.ForAircraft(vtob._fileName, ld.Name).CanTank)
+                        AerialRefuelingCapability cap = AerialRefuelingCapability.ForAircraft(vtob._fileName, ld.Name);
+                        if (!cap.CanTank)
                             continue;
 
-                        IniHandler tankerIni = ld.OwnerIni ?? Utils.GetSOP("aircraft", vtob._fileName)?._ini;
-                        if (tankerIni == null)
-                            continue;
-
-                        AerialRefuelingEquipment tankerEq = AerialRefuelingEquipment.LoadFromIni(tankerIni, ld.Name);
+                        AerialRefuelingEquipment tankerEq = cap.Equipment;
                         if (tankerEq == null || !tankerEq.CanTanker)
                             continue;
 
@@ -949,7 +946,12 @@ namespace SPEAR.AirOps
                             continue;
 
                         embarkedAvailable = true;
-                        float estOffload = tankerIni.readValue("Performance", "MaxFuel", 0f) * 0.45f;
+                        float estOffload = cap.OffloadKg;
+                        if (estOffload <= 0f)
+                        {
+                            IniHandler tankerIni = ld.OwnerIni ?? Utils.GetSOP("aircraft", vtob._fileName)?._ini;
+                            estOffload = tankerIni != null ? tankerIni.readValue("Performance", "MaxFuel", 0f) * 0.45f : 0f;
+                        }
                         if (estOffload <= 0f)
                             estOffload = 6000f;
                         if (!airborneAvailable && estOffload > usableOffloadKg)
