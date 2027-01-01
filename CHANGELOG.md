@@ -1,5 +1,12 @@
 # SPEAR changelog
 
+## 0.49.1.0 — Preserve `Weapons Tight` on Alerts Without Observed Inbound Weapons (`#137`)
+
+- **Core / AI alert escalation (`src/SPEAR.Core/AiEngagementMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):**
+  - Updated `ShouldAlertEscalateWeaponsFree` so AI units on `Weapons Tight` only escalate to `Weapons Free` when observing an identified inbound weapon (`hasObservedIdentifiedInboundWeapon == true`), instead of flipping entire formations to `Weapons Free` on distant surface/air contacts or formation/taskforce alerts.
+  - Preserved all existing safety guards (player taskforces, destroyed units, `Weapons Hold`, non-`Tight`, and unarmed auxiliaries) and self-defense escalation for C2-isolated combatants under active observed attack.
+- **Verification:** Verified offline via `SPEAR.Core.Tests` (`0 B` GC) and live in `SPEAR-AirOps-01C-Modern-MultiRoleAndLha.ini` (`CVN-79`, `America LHA-6`, and `DDG-125` remained `Tight` across 5 plotted hostile contacts and 6 airstrike requests through `T=564.6s`, with 0 ship-launched `RGM-109E5a`s).
+
 ## 0.49.0.0 — SPEAR.AirOps Wave 1C: Dynamic Multi-Role Air Wing Allocator, Cyclical Wave Adaptation & LHA/LHD Doctrine (`#134`)
 
 - **Core multi-role allocator math (`src/SPEAR.Core/AirWingAllocatorMath.cs`, `AirOpsCapAndAlertMath.cs`, `AirOpsStrikePlanMath.cs`, `tests/SPEAR.Core.Tests/AirWingAllocatorTests.cs`):**
