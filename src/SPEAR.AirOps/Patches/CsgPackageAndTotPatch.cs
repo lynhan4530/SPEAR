@@ -2552,16 +2552,17 @@ namespace SPEAR.AirOps.Patches
 
             // Only keep supporting SEAD/Jam on station when the main strike actually reached its
             // attack phase (e.g., standoff MissileAttack with missiles still in flight), not on
-            // early deck/marshal aborts.
+            // early deck/marshal aborts. Note: MissileAttack/BombingRun transition into Retreat
+            // before Retreat.onEnter() calls AirStrike.Finish(), so check tag.ReachedAttackPhase too.
             IState curState = __instance.StateMachine?.CurrentState;
-            if (!(curState is MissileAttack) && !(curState is BombingRun))
+            if (!tag.ReachedAttackPhase && !(curState is MissileAttack) && !(curState is BombingRun))
                 return;
             if (__instance._attackAircraft == null || __instance._attackAircraft.Count == 0)
                 return;
 
             double now = GameTime.missionElapsedTime;
             double wepHold = tag.PlannedWeaponFlightSec > 0f
-                ? now + Math.Min(540.0, tag.PlannedWeaponFlightSec + 45.0)
+                ? now + Math.Min(900.0, tag.PlannedWeaponFlightSec + 45.0)
                 : now + 90.0;
             double holdUntil = Math.Max(tag.LockedTotSec + 45.0, wepHold);
             if (now >= holdUntil - 10.0)
@@ -2607,6 +2608,24 @@ namespace SPEAR.AirOps.Patches
                     sup._retreating = false;
             }
             _scratchDeferredSupports.Clear();
+        }
+
+        [HarmonyPatch(typeof(AirStrike), nameof(AirStrike.OnUpdate))]
+        [HarmonyPrefix]
+        private static void AirStrikeOnUpdateTrackAttackPhasePrefix(AirStrike __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || __instance._isFinished || __instance._isSupportingAirstrike)
+                return;
+            if (__instance._ownTaskforce == Globals._playerTaskforce)
+                return;
+
+            IState curState = __instance.StateMachine?.CurrentState;
+            if (!(curState is MissileAttack) && !(curState is BombingRun))
+                return;
+
+            AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(__instance);
+            if (tag != null && tag.ElementKind == AirOpsPackageElementKind.MainStrike)
+                tag.ReachedAttackPhase = true;
         }
 
         [HarmonyPatch(typeof(AirStrike), nameof(AirStrike.OnUpdate))]

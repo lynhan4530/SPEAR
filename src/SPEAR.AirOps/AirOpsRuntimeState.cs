@@ -73,6 +73,7 @@ namespace SPEAR.AirOps
         public bool HasPreAssignedEscorts;
         public bool IsHelicopterWing;
         public bool HasDualEwArmCapability;
+        public bool ReachedAttackPhase;
         public double HoldSupportUntilSec;
     }
 
