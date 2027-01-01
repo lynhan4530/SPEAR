@@ -540,8 +540,7 @@ namespace SPEAR.Ai.Patches
                    ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyAircraftSalvo) ||
                    ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyFezMezMode) ||
                    ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyMezRadiusNm) ||
-                   ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyAawCoordinator) ||
-                   ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeySupportSelfDefense);
+                   ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyAawCoordinator);
         }
 
         // 8. Inject "Air Defense / AWS" category right after Auto-Engage across Global / Formation / Unit tabs

@@ -344,7 +344,6 @@ namespace SPEAR.Ai.Doctrine
         public int MezRadiusNm;
         public string CoordinatorSetting;
         public bool IsCoordinatorOverrideSet;
-        public SupportSelfDefenseMode SupportSelfDefense;
 
         public static AwsDoctrineSnapshot Defaults => new AwsDoctrineSnapshot
         {
@@ -355,8 +354,7 @@ namespace SPEAR.Ai.Doctrine
             FezMezMode = FezMezMode.MezFezSplit,
             MezRadiusNm = AiAwsMath.MezRadiusDefaultNm,
             CoordinatorSetting = AiAwsMath.CoordinatorAutoValue,
-            IsCoordinatorOverrideSet = false,
-            SupportSelfDefense = SupportSelfDefenseMode.AutoSupport
+            IsCoordinatorOverrideSet = false
         };
     }
 
@@ -369,14 +367,6 @@ namespace SPEAR.Ai.Doctrine
         internal const string KeyFezMezMode = "SpearFezMezMode";
         internal const string KeyMezRadiusNm = "SpearMezRadiusNm";
         internal const string KeyAawCoordinator = "SpearAawCoordinator";
-        internal const string KeySupportSelfDefense = "SpearSupportSelfDefense";
-
-        internal static readonly string[] SupportSelfDefenseOptions =
-        {
-            AiSupportSelfDefenseMath.OptionAutoSupport,
-            AiSupportSelfDefenseMath.OptionAlwaysOn,
-            AiSupportSelfDefenseMath.OptionOff
-        };
 
         internal static readonly string[] AwsModeOptions =
         {
@@ -410,7 +400,6 @@ namespace SPEAR.Ai.Doctrine
         internal readonly SpearDoctrineDropdownItem FezMezMode;
         internal readonly TacticalDoctrineValueViewModel MezRadiusNm;
         internal readonly SpearDoctrineDropdownItem AawCoordinator;
-        internal readonly SpearDoctrineDropdownItem SupportSelfDefense;
         internal readonly List<ITacticalDoctrineItem> AllItems;
 
         // Cached enum snapshot for zero-GC hot-path reads.
@@ -420,15 +409,13 @@ namespace SPEAR.Ai.Doctrine
         private SalvoFiringPolicy _cachedAircraft = SalvoFiringPolicy.Sls;
         private FezMezMode _cachedFezMezMode = Core.FezMezMode.MezFezSplit;
         private string _cachedCoordinator = AiAwsMath.CoordinatorAutoValue;
-        private SupportSelfDefenseMode _cachedSupportSelfDefense = SupportSelfDefenseMode.AutoSupport;
 
         internal SpearAwsDoctrineBag(
             TacticalDoctrine ownerDoctrine,
             SpearAwsDoctrineBag parent,
             bool isRoot,
             bool isPlayer,
-            Func<bool> vis,
-            Func<bool> aircraftVis)
+            Func<bool> vis)
         {
             OwnerDoctrine = ownerDoctrine;
             IsRoot = isRoot;
@@ -441,7 +428,6 @@ namespace SPEAR.Ai.Doctrine
             string defaultFezMez = "MEZ / FEZ Split";
             int defaultMezRadius = AiAwsMath.MezRadiusDefaultNm;
             string defaultCoordinator = AiAwsMath.CoordinatorAutoValue;
-            string defaultSupportSelfDefense = AiSupportSelfDefenseMath.OptionAutoSupport;
 
             if (isRoot && isPlayer)
             {
@@ -463,9 +449,6 @@ namespace SPEAR.Ai.Doctrine
                     string savedCoord = opts.readValue("Tactics", KeyAawCoordinator, defaultCoordinator, performLogging: false);
                     if (!string.IsNullOrEmpty(savedCoord))
                         defaultCoordinator = savedCoord;
-                    defaultSupportSelfDefense = AiSupportSelfDefenseMath.FormatSupportSelfDefenseMode(
-                        AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode(
-                            opts.readValue("Tactics", KeySupportSelfDefense, defaultSupportSelfDefense, performLogging: false)));
                 }
             }
 
@@ -543,18 +526,7 @@ namespace SPEAR.Ai.Doctrine
                 preserveUnknownSelection: true,
                 onResolvedChanged: v => _cachedCoordinator = string.IsNullOrEmpty(v) ? AiAwsMath.CoordinatorAutoValue : v);
 
-            SupportSelfDefense = new SpearDoctrineDropdownItem(
-                parent?.SupportSelfDefense,
-                "Support Aircraft ROE",
-                "Controls self-defense posture for tankers, EW jammers, and support aircraft: Auto (Support) restricts support airframes to observed Hostile Act/Intent self-defense (with safe-orbit reactive SEAD ARMs for EW); Self-Defense Only enforces it on all aircraft; Standard uses vanilla targeting.",
-                SupportSelfDefenseOptions,
-                defaultSupportSelfDefense,
-                isRoot,
-                aircraftVis,
-                preserveUnknownSelection: false,
-                onResolvedChanged: v => _cachedSupportSelfDefense = AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode(v));
-
-            AllItems = new List<ITacticalDoctrineItem>(8)
+            AllItems = new List<ITacticalDoctrineItem>(7)
             {
                 AwsMode,
                 FastSkimmerPolicy,
@@ -562,8 +534,7 @@ namespace SPEAR.Ai.Doctrine
                 AircraftPolicy,
                 FezMezMode,
                 MezRadiusNm,
-                AawCoordinator,
-                SupportSelfDefense
+                AawCoordinator
             };
 
             SyncCaches();
@@ -579,7 +550,6 @@ namespace SPEAR.Ai.Doctrine
             _cachedCoordinator = string.IsNullOrEmpty(AawCoordinator.ResolvedOption)
                 ? AiAwsMath.CoordinatorAutoValue
                 : AawCoordinator.ResolvedOption;
-            _cachedSupportSelfDefense = AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode(SupportSelfDefense.ResolvedOption);
         }
 
         internal AwsDoctrineSnapshot GetSnapshot()
@@ -593,8 +563,7 @@ namespace SPEAR.Ai.Doctrine
                 FezMezMode = _cachedFezMezMode,
                 MezRadiusNm = AiAwsMath.ClampMezRadiusNm(MezRadiusNm.ResolvedValue),
                 CoordinatorSetting = _cachedCoordinator,
-                IsCoordinatorOverrideSet = AawCoordinator.IsSet,
-                SupportSelfDefense = _cachedSupportSelfDefense
+                IsCoordinatorOverrideSet = AawCoordinator.IsSet
             };
         }
 
@@ -607,7 +576,6 @@ namespace SPEAR.Ai.Doctrine
             FezMezMode.ParentSetting = parent?.FezMezMode;
             MezRadiusNm.ParentSetting = parent?.MezRadiusNm;
             AawCoordinator.ParentSetting = parent?.AawCoordinator;
-            SupportSelfDefense.ParentSetting = parent?.SupportSelfDefense;
             SyncCaches();
         }
 
@@ -630,7 +598,6 @@ namespace SPEAR.Ai.Doctrine
                 FezMezMode.SelectedOption = "MEZ / FEZ Split";
                 MezRadiusNm.Value = AiAwsMath.MezRadiusDefaultNm;
                 AawCoordinator.SelectedOption = AiAwsMath.CoordinatorAutoValue;
-                SupportSelfDefense.SelectedOption = AiSupportSelfDefenseMath.OptionAutoSupport;
                 AwsMode.Refresh();
                 FastSkimmerPolicy.Refresh();
                 SubsonicAshmPolicy.Refresh();
@@ -638,7 +605,6 @@ namespace SPEAR.Ai.Doctrine
                 FezMezMode.Refresh();
                 MezRadiusNm.Refresh();
                 AawCoordinator.Refresh();
-                SupportSelfDefense.Refresh();
             }
             else
             {
@@ -649,7 +615,6 @@ namespace SPEAR.Ai.Doctrine
                 FezMezMode.ClearOverride();
                 MezRadiusNm.ClearOverride();
                 AawCoordinator.ClearOverride();
-                SupportSelfDefense.ClearOverride();
             }
             SyncCaches();
         }
@@ -666,7 +631,6 @@ namespace SPEAR.Ai.Doctrine
             optionsIni.writeValue("Tactics", KeyFezMezMode, AiAwsMath.FormatFezMezMode(_cachedFezMezMode));
             optionsIni.writeValue("Tactics", KeyMezRadiusNm, AiAwsMath.ClampMezRadiusNm(MezRadiusNm.Value));
             optionsIni.writeValue("Tactics", KeyAawCoordinator, AawCoordinator.SelectedOption ?? AiAwsMath.CoordinatorAutoValue);
-            optionsIni.writeValue("Tactics", KeySupportSelfDefense, AiSupportSelfDefenseMath.FormatSupportSelfDefenseMode(_cachedSupportSelfDefense));
         }
 
         internal void SaveOverridesToFile(IniHandler ini, string sectionName)
@@ -681,7 +645,6 @@ namespace SPEAR.Ai.Doctrine
             if (FezMezMode.IsSet) FezMezMode.SaveOverrideToFile(ini, sectionName, "TacticalDoctrine_" + KeyFezMezMode);
             if (MezRadiusNm.IsSet) MezRadiusNm.SaveOverrideToFile(ini, sectionName, "TacticalDoctrine_" + KeyMezRadiusNm);
             if (AawCoordinator.IsSet) AawCoordinator.SaveOverrideToFile(ini, sectionName, "TacticalDoctrine_" + KeyAawCoordinator);
-            if (SupportSelfDefense.IsSet) SupportSelfDefense.SaveOverrideToFile(ini, sectionName, "TacticalDoctrine_" + KeySupportSelfDefense);
         }
 
         internal void LoadOverridesFromFile(IniHandler ini, string sectionName)
@@ -703,7 +666,6 @@ namespace SPEAR.Ai.Doctrine
             }
 
             LoadDropdownIfPresent(ini, sectionName, KeyAawCoordinator, AawCoordinator);
-            LoadDropdownIfPresent(ini, sectionName, KeySupportSelfDefense, SupportSelfDefense);
             SyncCaches();
         }
 
@@ -815,13 +777,7 @@ namespace SPEAR.Ai.Doctrine
                 ? GetOrCreateBag(doctrine.ParentDoctrine)
                 : null;
 
-            var bag = new SpearAwsDoctrineBag(
-                doctrine,
-                parentBag,
-                isRoot,
-                isPlayer,
-                BuildVisibility(owner),
-                BuildAircraftVisibility(owner));
+            var bag = new SpearAwsDoctrineBag(doctrine, parentBag, isRoot, isPlayer, BuildVisibility(owner));
             Bags.Add(doctrine, bag);
             return bag;
         }
@@ -872,13 +828,6 @@ namespace SPEAR.Ai.Doctrine
         {
             if (owner is ObjectBase unit)
                 return () => unit is Vessel || unit is LandUnit || unit is Aircraft;
-            return () => true;
-        }
-
-        private static Func<bool> BuildAircraftVisibility(object owner)
-        {
-            if (owner is ObjectBase unit)
-                return () => unit is Aircraft;
             return () => true;
         }
     }

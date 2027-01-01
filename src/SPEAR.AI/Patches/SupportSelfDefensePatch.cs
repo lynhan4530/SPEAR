@@ -16,11 +16,12 @@ using UnityEngine;
 namespace SPEAR.Ai.Patches
 {
     /// <summary>
-    /// Enforces Support Aircraft "Self-Defense Only" posture & anticipatory SROE (Hostile Act +
-    /// Hostile Intent), dual-hatted standoff EW reactive SEAD separation, buddy-tanker drop-tank &
+    /// Enforces AI-only Support Aircraft "Self-Defense Only" posture & anticipatory SROE (Hostile Act +
+    /// Hostile Intent), blocks contact-investigation "search" waypoints / VID / ASuW hijacking on
+    /// AI support aircraft, dual-hatted standoff EW reactive SEAD separation, buddy-tanker drop-tank &
     /// afterburner protection, retrograde drag + clean auto-disengage, and mission-INI WeaponStatus
     /// preservation for AI units.
-    /// Zero allocations on all hot paths.
+    /// Zero allocations on all hot paths; player units and UI are never altered.
     /// </summary>
     [HarmonyPatch]
     internal static class SupportSelfDefensePatch
@@ -142,9 +143,7 @@ namespace SPEAR.Ai.Patches
             if (!(RefAiBaseObject(__instance) is Aircraft ac) || ac.IsDestroyed)
                 return;
 
-            ObjectBase explicitTarget = RefAiObjectToDestroy != null ? RefAiObjectToDestroy(__instance) : null;
-            bool hasPlayerManualTarget = ac.IsPlayerObject && ac._playerCommandOverride && explicitTarget != null;
-            if (!IsSelfDefenseOnlyActive(ac, hasPlayerManualTarget))
+            if (!IsSelfDefenseOnlyActive(ac))
                 return;
 
             Dictionary<ObjectBase, int> targets = RefAiPossibleTargets(__instance);
@@ -160,9 +159,6 @@ namespace SPEAR.Ai.Patches
                     _scratchRemoveTargets.Add(candidate);
                     continue;
                 }
-
-                if (ac.IsPlayerObject && ac._playerCommandOverride && candidate == explicitTarget)
-                    continue;
 
                 SupportSelfDefenseDecision decision = EvaluateTargetForSupportAircraft(ac, candidate);
                 if (!decision.AllowEngage)
@@ -188,7 +184,7 @@ namespace SPEAR.Ai.Patches
             if (!(RefActionBaseObject(__instance) is Aircraft ac) || ac.IsDestroyed)
                 return;
 
-            if (!IsSelfDefenseOnlyActive(ac, hasPlayerManualTarget: ac.IsPlayerObject && ac._playerCommandOverride))
+            if (!IsSelfDefenseOnlyActive(ac))
                 return;
 
             List<ObjectBase> targets = RefActionTargets(__instance);
@@ -216,10 +212,7 @@ namespace SPEAR.Ai.Patches
             if (!(RefAiBaseObject(__instance) is Aircraft ac) || ac.IsDestroyed)
                 return;
 
-            if (ac.IsPlayerObject && ac._playerCommandOverride)
-                return;
-
-            if (!IsSelfDefenseOnlyActive(ac, hasPlayerManualTarget: false))
+            if (!IsSelfDefenseOnlyActive(ac))
                 return;
 
             if (!EvaluateTargetForSupportAircraft(ac, target).AllowEngage)
@@ -252,10 +245,7 @@ namespace SPEAR.Ai.Patches
             if (ac == null || ac.IsDestroyed)
                 return;
 
-            if (ac.IsPlayerObject && !ac.AllowCombatSpeedControl)
-                return;
-
-            bool selfDefense = IsSelfDefenseOnlyActive(ac, hasPlayerManualTarget: ac.IsPlayerObject && ac._playerCommandOverride);
+            bool selfDefense = IsSelfDefenseOnlyActive(ac);
             if (!selfDefense)
                 return;
 
@@ -271,6 +261,9 @@ namespace SPEAR.Ai.Patches
         private static bool ProtectTankerDropTanksPrefix(ObjectBase __instance, bool combatDrop)
         {
             if (!AiPlugin.IsActive || !combatDrop || !(__instance is Aircraft ac) || ac.IsDestroyed)
+                return true;
+
+            if (!IsSelfDefenseOnlyActive(ac))
                 return true;
 
             if (!IsBuddyTanker(ac, out float transferableKg))
@@ -304,13 +297,15 @@ namespace SPEAR.Ai.Patches
             if (__instance.StateMachine?.CurrentState is AdvancedMissileEvasion)
                 return;
 
-            bool hasPlayerManual = __instance.IsPlayerObject && __instance._playerCommandOverride;
-            if (!IsSelfDefenseOnlyActive(__instance, hasPlayerManual))
+            if (!IsSelfDefenseOnlyActive(__instance))
                 return;
 
-            // 5a. Cancel any stale or non-threat auto-attack EngageTasks (never cancel SARH guidance or manual orders).
+            // 5a. Cancel any stale or non-threat auto-attack EngageTasks (never cancel SARH guidance).
             bool hasIneligibleAutoTask = false;
             ObjectBase activeEligibleDragThreat = null;
+
+            // Strip any vanilla "search" contact-investigation waypoint that snuck onto an AI support aircraft.
+            StripSearchWaypoints(__instance);
 
             List<EngageTask> tasks = __instance._currentEngageTasks;
             if (tasks != null && tasks.Count > 0)
@@ -321,12 +316,6 @@ namespace SPEAR.Ai.Patches
                     EngageTask t = tasks[i];
                     if (t == null)
                         continue;
-
-                    if (!t._isAutoAttack && __instance.IsPlayerObject)
-                    {
-                        allIneligible = false;
-                        continue;
-                    }
 
                     if (t._targetObject == null)
                     {
@@ -395,16 +384,279 @@ namespace SPEAR.Ai.Patches
         }
 
         // -----------------------------------------------------------------
+        // 6. Block vanilla "search" contact-investigation WPs & VID/ASuW assignment on AI support aircraft
+        // -----------------------------------------------------------------
+        [HarmonyPatch(typeof(ObjectBase), nameof(ObjectBase.setWaypointTask),
+            new[] { typeof(GeoPosition), typeof(string), typeof(WaypointData.WaypointHeightState) })]
+        [HarmonyPrefix]
+        private static bool BlockSupportSearchWaypointPrefix(
+            ObjectBase __instance,
+            string name,
+            ref GoToWaypointTask __result)
+        {
+            if (!AiPlugin.IsActive || !(__instance is Aircraft ac) || string.IsNullOrEmpty(name))
+                return true;
+
+            if (!string.Equals(name, "search", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (!IsSelfDefenseOnlyActive(ac))
+                return true;
+
+            __result = null;
+            return false;
+        }
+
+        [HarmonyPatch(typeof(Taskforce), nameof(Taskforce.CheckVIDAssignment))]
+        [HarmonyPrefix]
+        private static bool CheckVidAssignmentPrefix(Taskforce __instance)
+        {
+            if (!AiPlugin.IsActive || __instance == null)
+                return true;
+
+            if (!Globals._allowEnemyUnitsAttackPlayer || __instance == Globals._playerTaskforce || __instance.IsCivilian)
+                return false;
+
+            if (__instance.PlottingTable?.LocalVehicles == null)
+                return false;
+
+            foreach (KeyValuePair<ObjectBase, Vehicle> kv in __instance.PlottingTable.LocalVehicles)
+            {
+                ObjectBase key = kv.Key;
+                Vehicle value = kv.Value;
+                if (key == null || !key.isUnit() || key.isSubmerged() ||
+                    __instance.RelationshipTo(key._taskforce) != RelationsState.Hostile ||
+                    value == null || value.Identified.Value ||
+                    key._ai == null || key._ai._enemiesInvestigatingThisUnit.Count > 0)
+                {
+                    continue;
+                }
+
+                ObjectBase best = null;
+                float bestSq = float.MaxValue;
+                if (__instance._taskforceAircraft != null)
+                {
+                    for (int i = 0; i < __instance._taskforceAircraft.Count; i++)
+                    {
+                        ObjectBase item = __instance._taskforceAircraft[i];
+                        if (item == null || item.IsDestroyed || item._patrolZone != null || item.Formation != null)
+                            continue;
+                        if (item is Aircraft ac && IsSelfDefenseOnlyActive(ac))
+                            continue;
+
+                        float dSq = (item.transform.position - key.transform.position).sqrMagnitude;
+                        if (dSq < bestSq)
+                        {
+                            bestSq = dSq;
+                            best = item;
+                        }
+                    }
+                }
+
+                if (best != null)
+                {
+                    best._ai._contactsToInvestigate.Add(key);
+                    key._ai._enemiesInvestigatingThisUnit.Add(best);
+                    DM.I("Sending " + best.getUIDAndName() + " toVID " + key.getUIDAndName());
+                    continue;
+                }
+
+                if (key is Aircraft || __instance._taskforceHelicopters == null)
+                    continue;
+
+                bestSq = float.MaxValue;
+                for (int i = 0; i < __instance._taskforceHelicopters.Count; i++)
+                {
+                    ObjectBase helo = __instance._taskforceHelicopters[i];
+                    if (helo != null && !helo.IsDestroyed && helo.IsControllable &&
+                        helo._obp?._visualSensors != null && helo._obp._visualSensors.Count != 0)
+                    {
+                        float dSq = (helo.transform.position - key.transform.position).sqrMagnitude;
+                        if (dSq < bestSq)
+                        {
+                            bestSq = dSq;
+                            best = helo;
+                        }
+                    }
+                }
+
+                if (best is Helicopter h && !(Mathf.Sqrt(bestSq) > h.RangeOnMap.Value * 0.8f))
+                {
+                    h.setOrder(Order.Type.Identify, key, displayOrderText: false);
+                    DM.I("Sending " + h.getUIDAndName() + " toVID " + key.getUIDAndName());
+                }
+            }
+
+            return false;
+        }
+
+        [HarmonyPatch(typeof(Taskforce), nameof(Taskforce.CheckASuWAssignment))]
+        [HarmonyPrefix]
+        private static bool CheckAsuwAssignmentPrefix(Taskforce __instance)
+        {
+            if (!AiPlugin.IsActive || __instance == null)
+                return true;
+
+            if (!Globals._allowEnemyUnitsAttackPlayer || __instance == Globals._playerTaskforce || __instance.IsCivilian)
+                return false;
+
+            if (__instance.PlottingTable?.LocalVehicles == null)
+                return false;
+
+            foreach (KeyValuePair<ObjectBase, Vehicle> kv in __instance.PlottingTable.LocalVehicles)
+            {
+                ObjectBase key = kv.Key;
+                if (!(key is Vessel) || key.IsDestroyed || key._ai == null ||
+                    key._ai._enemiesInvestigatingThisUnit.Count > 0)
+                {
+                    continue;
+                }
+
+                ObjectBase best = null;
+                float bestSq = float.MaxValue;
+                if (__instance._taskforceAircraft != null)
+                {
+                    for (int i = 0; i < __instance._taskforceAircraft.Count; i++)
+                    {
+                        ObjectBase item = __instance._taskforceAircraft[i];
+                        if (item == null || item.IsDestroyed || item.Formation != null)
+                            continue;
+                        if (item is Aircraft ac && IsSelfDefenseOnlyActive(ac))
+                            continue;
+
+                        float dSq = (item.transform.position - key.transform.position).sqrMagnitude;
+                        if (dSq < bestSq)
+                        {
+                            bestSq = dSq;
+                            best = item;
+                        }
+                    }
+                }
+
+                if (best != null)
+                {
+                    best._ai._contactsToInvestigate.Add(key);
+                    key._ai._enemiesInvestigatingThisUnit.Add(best);
+                    continue;
+                }
+
+                bestSq = float.MaxValue;
+                if (__instance._taskforceHelicopters != null)
+                {
+                    for (int i = 0; i < __instance._taskforceHelicopters.Count; i++)
+                    {
+                        ObjectBase helo = __instance._taskforceHelicopters[i];
+                        if (helo != null && !helo.IsDestroyed && helo.IsControllable)
+                        {
+                            float dSq = (helo.transform.position - key.transform.position).sqrMagnitude;
+                            if (dSq < bestSq)
+                            {
+                                bestSq = dSq;
+                                best = helo;
+                            }
+                        }
+                    }
+                }
+
+                if (best != null)
+                {
+                    best._ai._contactsToInvestigate.Add(key);
+                    key._ai._enemiesInvestigatingThisUnit.Add(best);
+                    continue;
+                }
+
+                bestSq = float.MaxValue;
+                if (__instance._taskforceVessels != null)
+                {
+                    for (int i = 0; i < __instance._taskforceVessels.Count; i++)
+                    {
+                        ObjectBase v = __instance._taskforceVessels[i];
+                        if (v != null && !v.IsDestroyed && v.Formation == null &&
+                            v._obp?._sonarSystems != null && v._obp._sonarSystems.Count != 0 &&
+                            v._obp._unitRoles != null &&
+                            v._obp._unitRoles.ContainsAny(
+                                ObjectBaseParameters.UnitRoles.FAC,
+                                ObjectBaseParameters.UnitRoles.ASuW,
+                                ObjectBaseParameters.UnitRoles.ASuW_VLR,
+                                ObjectBaseParameters.UnitRoles.ASuW_Gun))
+                        {
+                            float dSq = (v.transform.position - key.transform.position).sqrMagnitude;
+                            if (dSq < bestSq)
+                            {
+                                bestSq = dSq;
+                                best = v;
+                            }
+                        }
+                    }
+                }
+
+                if (best != null)
+                {
+                    best._ai._contactsToInvestigate.Add(key);
+                    key._ai._enemiesInvestigatingThisUnit.Add(best);
+                    continue;
+                }
+
+                if (__instance._taskforceSubmarines != null)
+                {
+                    for (int i = 0; i < __instance._taskforceSubmarines.Count; i++)
+                    {
+                        ObjectBase sub = __instance._taskforceSubmarines[i];
+                        if (sub != null && !sub.IsDestroyed && sub.Formation == null)
+                        {
+                            float dSq = (sub.transform.position - key.transform.position).sqrMagnitude;
+                            if (dSq < bestSq)
+                            {
+                                bestSq = dSq;
+                                best = sub;
+                            }
+                        }
+                    }
+                }
+
+                if (best != null)
+                {
+                    best._ai._contactsToInvestigate.Add(key);
+                    key._ai._enemiesInvestigatingThisUnit.Add(best);
+                }
+            }
+
+            return false;
+        }
+
+        private static void StripSearchWaypoints(Aircraft ac)
+        {
+            var tasks = ac?._userRoot?.TaskViewModels;
+            if (tasks == null || tasks.Count == 0)
+                return;
+
+            for (int i = tasks.Count - 1; i >= 0; i--)
+            {
+                var vm = tasks[i];
+                if (vm?.Task is GoToWaypointTask wp &&
+                    wp.wpName != null &&
+                    string.Equals(wp.wpName.value, "search", StringComparison.OrdinalIgnoreCase))
+                {
+                    ac._userRoot.DeleteTask(wp);
+                }
+            }
+        }
+
+        // -----------------------------------------------------------------
         // Helpers (zero-GC)
         // -----------------------------------------------------------------
-        internal static bool IsSelfDefenseOnlyActive(Aircraft ac, bool hasPlayerManualTarget)
+        internal static bool IsSelfDefenseOnlyActive(Aircraft ac)
         {
             if (ac == null || ac.IsDestroyed || ac._obp == null)
                 return false;
 
-            SupportSelfDefenseMode mode = SpearAwsDoctrineManager.Resolve(ac).SupportSelfDefense;
-            bool isDefault = IsDefaultSupportAircraft(ac);
-            return AiSupportSelfDefenseMath.ResolveSelfDefenseActive(mode, isDefault, hasPlayerManualTarget);
+            if (ac.IsPlayerObject || ac._taskforce == null || ac._taskforce == Globals._playerTaskforce ||
+                ac._taskforce.Side == Taskforce.TfType.Player || ac._playerCommandOverride)
+            {
+                return false;
+            }
+
+            return IsDefaultSupportAircraft(ac);
         }
 
         internal static bool IsDefaultSupportAircraft(Aircraft ac)
