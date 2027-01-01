@@ -1,0 +1,68 @@
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/spear_logo_transparent_white.png[/img]
+
+[b]海权：全域拟真增强[/b]（[b]SPEAR[/b]）是《海权》的综合拟真模组。飞机转向、开启弹舱或抛掉副油箱，都会实时改变雷达特征。舰艇能否拦下来袭导弹，还取决于数据链情报、作战情报中心的反应速度与可用火控通道。
+
+各模块共用物理模拟核心，运算时无需反复分配内存。[b]不覆盖任何 .ini 文件。[/b]
+
+[b][stable] 分支内置简体中文[/b]，自动跟随游戏语言。进入任务后按 [b]F10 → SPEAR[/b] 设置各模块。
+
+[url=https://github.com/lynhan4530/SPEAR/wiki][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/btn_wiki_sm.png[/img][/url]  [url=https://github.com/lynhan4530/SPEAR][img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/btn_github_sm.png[/img][/url]
+
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/sec_01_features.png[/img]
+[list]
+[*][b]动态三维雷达反射截面积（RCS）[/b]　雷达反射强度随目标姿态变化，也受外挂、弹舱开合、导弹尾焰、隐身舰体与战损影响。
+[*][b]双波段红外与热力学[/b]　模拟中波与长波红外特征、加力升温与冷却惯性。舰艇烟囱与火灾、直升机红外抑制系统（HIRSS）及海面反光都会影响 IRST／FLIR 探测距离。
+[*][b]数据链与协同交战（CEC）[/b]　分为 CEC／NIFC-CA、Link 16、Link 11 和独立作战四级。通信受视距限制，可经一次中继延伸至视距外。战损会削弱组网能力，修复后可恢复。
+[*][b]定向电子战与电子情报[/b]　模拟主瓣与旁瓣干扰、各频段功率分配、友军互扰、雷达烧穿与欺骗干扰。RWR、ESM 与 MAWS 提供方位扇区与声音告警。支持双站交替辐射诱骗反辐射导弹、自动电子战、罗盘呼叫指挥干扰及实时电子情报侦收。
+[*][b]拟真雷达[/b]　模拟下视与海面杂波、多普勒盲速、多径效应、浪峰遮蔽、天气衰减、平面阵扫描损失、扫描周期、天顶盲锥与三维箔条云杂波。两坐标雷达无法直接测高。「传感器信息」显示实时探测距离曲线。
+[*][b]多谱段导弹导引头[/b]　模拟射频（主动、半主动、指令制导）、电视／光电、激光、红外与成像红外制导。目标反差、太阳眩光、暮光衰减、激光消光、厚云遮挡与导引头偏转限制都会影响跟踪。导引头比较目标与箔条、热焰弹或舰载诱饵的信号，判定诱偏无需掷骰。支持激光定向红外对抗（DIRCM）及失锁后的三维惯性续飞。[i][stable] 另增掠海触浪风险与对陆导航（卫星导航、地形匹配、景象匹配）。[/i]
+[*][b]作战情报中心与人员反应[/b]　舰员无法预知导弹瞄准哪艘舰，需依据观测数据、预计最近会遇距离与时间评估威胁。数据链等级与战损影响「观察—调整—决策—行动」（OODA）的速度。水面与鱼雷威胁独立处理。「交战面板」状态随存档保留。
+[*][b]舰炮与近防炮（[stable]）[/b]　近防炮逐发计弹，独立模拟各轮点射弹流。拦截过晚，导弹残骸仍可能因惯性撞舰。单通道火控雷达一次只服务一个目标。威胁判断与校射依赖实际观测。模拟 MK45 连续供弹、定时与门控近炸引信。修正弹道碰撞，避免重复击杀与爆炸伤害。
+[*][b]宙斯盾、RCS 扩展与单位参考资料（[stable]）[/b]　SPY-1／6／7 配合 SPG-62 实现连续波分时照射，友舰可接替。RCS 随频段变化，并计入外挂副油箱。原版「单位参考资料」新增性能数据卡。
+[*][b]战术 AI 与航空作业（[stable]，默认关闭）[/b]　在 F10 → SPEAR 启用。通过「常设命令 → 防空／AWS」设置射击与评估顺序（SLS／SSL／SSS），协调战斗机与导弹交战区。半自动模式默认按 [b]Ctrl+Shift+A[/b] 授权交战。支持多普勒盲区机动、红外导弹规避、反潜巡逻、动态评估 AI 打击范围、五分钟待命机、双机战斗空中巡逻、防空压制与干扰支援。
+[*][b]界面本地化（[stable]）[/b]　菜单、电子战面板、单位参考资料卡、红外锁定距离提示、告警与诊断窗口支持[b]简体中文[/b]和[b]英文[/b]，其他语言回退至英文。
+[/list]
+手册与模型详解见 [url=https://github.com/lynhan4530/SPEAR/wiki]GitHub Wiki[/url]。
+
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/sec_02_installation.png[/img]
+[b]需安装 Keel[/b]（含 BepInEx 和 Harmony）。自动适配 [b]default[/b] 默认分支（0.9.3-261116）与 [b][stable][/b] 公开测试分支（0.9.3-261216b 及以上）。
+[list=1]
+[*]安装并启用 [b]Keel[/b]。
+[*]订阅 [b]SPEAR[/b]，在「模组管理器」中启用。
+[*]退订或禁用旧版 [b]SP_DynamicRCS、DynamicIR、CEC_mod、DynamicEW[/b]。SPEAR 已整合这四个模组，会自动迁移原设置。
+[*]调整加载顺序后请重启游戏。
+[/list]
+[b]加载顺序[/b]　不限，建议置底。Keel 加载完其他模组后，SPEAR 才会启动。
+
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/sec_03_compatibility.png[/img]
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/warn_incompatible.png[/img]
+[b]原版及工坊单位包[/b]　支持 EuroMod、PLAN、NTU 等。自动识别舰艇、飞机、雷达、干扰机与导弹。作者可用 [i]*_profiles.ini[/i] 指定参数。
+
+[b]已知冲突或尚未完全支持[/b]
+[list]
+[*][b]ExtendedGuidance[/b]　含 Anchor Chain 版，与雷达、导引头、作战情报中心及电子战直接冲突。
+[*][b]Dynamic Campaign Mod（DCM）及其衍生版本[/b]　尚未完全兼容。
+[*][b]4 个旧版独立模组[/b]　同时启用会导致模块协作异常，详见安装步骤。
+[*][b]旧版 Anchor Chain 加载器[/b]　请勿与 Keel 同时运行。
+[*][b]其他同类插件[/b]　用 BepInEx／Harmony 改写相同雷达、RCS、红外、导引头、诱饵、电子对抗、数据链或作战情报中心逻辑时会冲突。
+[/list]
+
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/sec_04_controls.png[/img]
+[list]
+[*][b]F10 → SPEAR 或 Ctrl+Shift+F8[/b]　打开设置，切换各模块开关。
+[*][b]Ctrl+Shift+F6／F7／F9／F11／F12[/b]　分别打开雷达、导引头、RCS、红外与电子战诊断。
+[*][b]Alt+E 或右下角「电战」按钮[/b]　切换战术地图上的电子战图层。
+[*][b]主动探测 → 电子战[/b]　调整自动电子战等设置，查看三维高度剖面与实时电子情报。
+[/list]
+配置文件位于 [i]BepInEx/config/com.spear.seapower.cfg[/i]。
+
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/sec_05_roadmap.png[/img]
+[list]
+[*][b][stable] 已提供[/b]　舰炮与近防炮、战术 AI 与航空作业（后两项默认关闭）、单位参考资料卡、宙斯盾分时照射、RCS 频段修正、掠海触浪判定、对陆导航与中英文界面。
+[*][b]后续计划[/b]　改进水下及反潜声呐与鱼雷模拟，完善大气层外反导（BMD）和宙斯盾系统，模拟舰艇连锁损伤，扩展航母甲板作业。
+[/list]
+
+[img]https://raw.githubusercontent.com/lynhan4530/SPEAR/main/workshop/branding/workshop_ui/zh-CN/sec_06_support.png[/img]
+请在 [url=https://github.com/lynhan4530/SPEAR/issues]GitHub Issues[/url] 提交问题，附上 [i]LogOutput.log[/i] 和模组列表。
+
+[quote]SPEAR 按 [b]GNU GPLv3[/b] 协议开源。欢迎保留署名，依协议派生项目或提交 PR。[/quote]
