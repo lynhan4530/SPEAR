@@ -719,6 +719,33 @@ namespace SPEAR.Core
                    hasEmbarkedTankerLoadout;
         }
 
+        /// <summary>
+        /// Computes transferable offload (kg) for an authored RefuelSystem using
+        /// UseLoadoutFuelAsCargo=True when RecoveryFuelReserve is 0 (external-tank-only offload).
+        /// Mirrors vanilla ObjectBaseLoader (which sets SupplySystem._fuelCapacity = obp._loadoutFuel
+        /// on spawn) when FuelCapacity is omitted (<= 0), while respecting an explicit positive
+        /// FuelCapacity cap if authored. Returns 0 for invalid or non-positive inputs.
+        /// </summary>
+        public static float ComputeExternalCargoOffloadKg(
+            bool useLoadoutFuelAsCargo,
+            float authoredFuelCapacityKg,
+            float authoredRecoveryReserveKg,
+            float loadoutFuelKg)
+        {
+            if (!useLoadoutFuelAsCargo)
+                return 0f;
+            if (!float.IsFinite(loadoutFuelKg) || loadoutFuelKg <= 0f)
+                return 0f;
+            if (!float.IsFinite(authoredRecoveryReserveKg) || authoredRecoveryReserveKg > 0f)
+                return 0f;
+
+            float cap = (float.IsFinite(authoredFuelCapacityKg) && authoredFuelCapacityKg > 0f)
+                ? authoredFuelCapacityKg
+                : 0f;
+
+            return cap > 0f ? (loadoutFuelKg < cap ? loadoutFuelKg : cap) : loadoutFuelKg;
+        }
+
         private static float WrapBearing360(float deg)
         {
             float wrapped = AiSignatureAndDefenseMath.Wrap360(deg);

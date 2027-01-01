@@ -42,6 +42,7 @@ namespace SPEAR.Ai
             RacetrackOrbitPatch.DelegateJammerPositioningToAi = true;
             SceneManager.sceneUnloaded += OnSceneUnloaded;
             IsActive = true;
+            Patches.AewAndTankerSupportPatch.ClearRefuelingCapabilityCache();
             PillarHooks.ReportActive("AI", _harmony, logger);
         }
 
@@ -59,6 +60,7 @@ namespace SPEAR.Ai
             Patches.SeadAndEscortPatch.Reset();
             Patches.JammerAndStrikeFixesPatch.Reset();
             Patches.AewAndTankerSupportPatch.Reset();
+            Patches.SupportSelfDefensePatch.Reset();
         }
 
         internal static void Shutdown()
@@ -80,6 +82,7 @@ namespace SPEAR.Ai
             Patches.SeadAndEscortPatch.Reset();
             Patches.JammerAndStrikeFixesPatch.Reset();
             Patches.AewAndTankerSupportPatch.Reset();
+            Patches.SupportSelfDefensePatch.Reset();
 
             if (_hostObject != null)
             {
@@ -92,6 +95,7 @@ namespace SPEAR.Ai
                 _harmony.UnpatchSelf();
                 _harmony = null;
             }
+            Patches.AewAndTankerSupportPatch.ClearRefuelingCapabilityCache();
         }
     }
 }

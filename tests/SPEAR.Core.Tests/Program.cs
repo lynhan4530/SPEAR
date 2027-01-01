@@ -51,6 +51,7 @@ AirOpsTests.RunAll();
 AirWingAllocatorTests.RunAll();
 AiEfficiencyTests.RunAll();
 CheckAiAswAssignmentMath();
+CheckAiSupportSelfDefenseMath();
 CheckIrTooltipLocalization();
 
 static void CheckIrTooltipLocalization()
@@ -2982,7 +2983,29 @@ static void CheckAiSupportAndStrikeMath()
            !AiSupportAndStrikeMath.ShouldKeepExistingEwRacetrack(true, false, 40f, 30f, 0f, float.NaN),
         "NaN/Infinity inputs must fail closed (false) in ShouldKeepExistingEwRacetrack.");
 
-    // 13. Zero-GC check across 100k iterations
+    // 13. External-tank cargo offload reconciliation (vanilla ReadSupply vs ObjectBaseLoader)
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 8108f) - 8108f) < 0.01f,
+        "F/A-18E Block III Tanker (UseLoadoutFuelAsCargo=True, FuelCapacity=0, RecoveryReserve=0) must expose 8108 kg external offload.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 3200f) - 3200f) < 0.01f,
+        "Vanilla wp_taifun Tanker (4x 800 kg drop tanks, omitted FuelCapacity) must expose 3200 kg external offload.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 5000f, 0f, 8108f) - 5000f) < 0.01f,
+        "Explicit positive FuelCapacity must still cap external offload.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 10000f, 0f, 8108f) - 8108f) < 0.01f,
+        "External offload must not exceed actual loadoutFuelKg when FuelCapacity is larger.");
+    Expect(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(false, 0f, 0f, 8108f) == 0f,
+        "Non-loadout-cargo RefuelSystem must return 0 from external-cargo reconciliation.");
+    Expect(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 2268f, 8108f) == 0f,
+        "Positive RecoveryFuelReserve is already handled by vanilla ReadSupply (return 0 here).");
+    Expect(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 0f) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, -100f) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, float.NaN) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, float.PositiveInfinity) == 0f &&
+           AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, float.NaN, 8108f) == 0f,
+        "Zero/negative/NaN/Inf inputs must return 0 safely.");
+    Expect(MathF.Abs(AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, float.NaN, -5f, 8108f) - 8108f) < 0.01f,
+        "NaN FuelCapacity or negative reserve treats omitted cap cleanly and returns loadoutFuelKg.");
+
+    // 14. Zero-GC check across 100k iterations
     float RunBatch()
     {
         float acc = 0f;
@@ -3010,6 +3033,7 @@ static void CheckAiSupportAndStrikeMath()
             acc += ax0B + ax1B;
             if (AiSupportAndStrikeMath.ShouldKeepExistingEwRacetrack(true, false, 40f, 30f, 5f, 8f))
                 acc += 1f;
+            acc += AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(true, 0f, 0f, 8108f);
         }
         return acc;
     }
@@ -3353,6 +3377,221 @@ static void CheckAiAswAssignmentMath()
     long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
     Expect(sink > 0 && allocBytes == 0, $"AiAswAssignmentMath allocated {allocBytes} bytes.");
     Console.WriteLine($"PASS: AiAswAssignmentMath priority, exclusions, cap, sonobuoy fallback, clamps and 100k batch ({allocBytes} bytes)");
+}
+
+static void CheckAiSupportSelfDefenseMath()
+{
+    // 1. Mode parsing & formatting
+    Expect(AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode(null) == SupportSelfDefenseMode.AutoSupport, "Null defaults to AutoSupport.");
+    Expect(AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode("Auto (Support)") == SupportSelfDefenseMode.AutoSupport, "Parse Auto (Support).");
+    Expect(AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode("Self-Defense Only") == SupportSelfDefenseMode.AlwaysOn, "Parse Self-Defense Only.");
+    Expect(AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode("On") == SupportSelfDefenseMode.AlwaysOn, "Parse On alias.");
+    Expect(AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode("Standard") == SupportSelfDefenseMode.Off, "Parse Standard.");
+    Expect(AiSupportSelfDefenseMath.ParseSupportSelfDefenseMode("Off") == SupportSelfDefenseMode.Off, "Parse Off alias.");
+    Expect(AiSupportSelfDefenseMath.FormatSupportSelfDefenseMode(SupportSelfDefenseMode.AutoSupport) == "Auto (Support)", "Format AutoSupport.");
+    Expect(AiSupportSelfDefenseMath.FormatSupportSelfDefenseMode(SupportSelfDefenseMode.AlwaysOn) == "Self-Defense Only", "Format AlwaysOn.");
+    Expect(AiSupportSelfDefenseMath.FormatSupportSelfDefenseMode(SupportSelfDefenseMode.Off) == "Standard", "Format Off.");
+
+    // 2. Default support aircraft classification
+    Expect(AiSupportSelfDefenseMath.IsDefaultSupportAircraft(
+        canTanker: true, hasEwRole: false, hasAewRole: false, hasMpaRole: false, hasReconRole: false,
+        hasTransportOrSarRole: false, hasOffensiveStrikeOrFighterRole: true, isOnExplicitStrikeTask: false),
+        "Buddy-tanker F/A-18E with Fighter role must still classify as default support aircraft.");
+    Expect(AiSupportSelfDefenseMath.IsDefaultSupportAircraft(
+        canTanker: false, hasEwRole: true, hasAewRole: false, hasMpaRole: false, hasReconRole: false,
+        hasTransportOrSarRole: false, hasOffensiveStrikeOrFighterRole: true, isOnExplicitStrikeTask: true),
+        "Standoff EW aircraft (EA-18G) must classify as default support aircraft.");
+    Expect(AiSupportSelfDefenseMath.IsDefaultSupportAircraft(
+        canTanker: false, hasEwRole: false, hasAewRole: true, hasMpaRole: false, hasReconRole: false,
+        hasTransportOrSarRole: false, hasOffensiveStrikeOrFighterRole: false, isOnExplicitStrikeTask: false),
+        "AEW aircraft classifies as default support aircraft.");
+    Expect(!AiSupportSelfDefenseMath.IsDefaultSupportAircraft(
+        canTanker: false, hasEwRole: false, hasAewRole: false, hasMpaRole: false, hasReconRole: true,
+        hasTransportOrSarRole: false, hasOffensiveStrikeOrFighterRole: true, isOnExplicitStrikeTask: false),
+        "Fighter-bomber with Recon secondary tag must NOT auto-lock into Self-Defense Only.");
+    Expect(!AiSupportSelfDefenseMath.IsDefaultSupportAircraft(
+        canTanker: false, hasEwRole: false, hasAewRole: false, hasMpaRole: true, hasReconRole: false,
+        hasTransportOrSarRole: false, hasOffensiveStrikeOrFighterRole: false, isOnExplicitStrikeTask: true),
+        "MPA on explicit strike/ASW task is not forced into Self-Defense Only.");
+
+    // 3. Resolution with player manual override
+    Expect(!AiSupportSelfDefenseMath.ResolveSelfDefenseActive(SupportSelfDefenseMode.AlwaysOn, true, hasPlayerManualTargetOrder: true),
+        "Explicit player manual target order always overrides Self-Defense Only.");
+    Expect(AiSupportSelfDefenseMath.ResolveSelfDefenseActive(SupportSelfDefenseMode.AlwaysOn, false, false),
+        "AlwaysOn enables Self-Defense Only even on non-support aircraft.");
+    Expect(!AiSupportSelfDefenseMath.ResolveSelfDefenseActive(SupportSelfDefenseMode.Off, true, false),
+        "Standard (Off) disables Self-Defense Only even on tankers.");
+
+    // 4. Air target SROE: Tanker with AIM-260 (100 nm) vs KJ-600 AEW at 121 nm & 20 nm -> ALWAYS BLOCKED
+    var tankerVsKjFar = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        targetIsWeapon: false, isObservedInboundWeapon: false, hasRwrLaunchWarning: false,
+        targetIsAirUnit: true, targetIsArmedFighterOrAttack: false, targetIsNonThreatSupport: true,
+        targetHasRwrAirLockOnSelf: false, rangeNm: 121.7f, closingSpeedKt: 200f, targetNoseOffAngleDeg: 10f, ownMaxAamRangeNm: 108f);
+    Expect(!tankerVsKjFar.AllowEngage && tankerVsKjFar.Reason == SupportSelfDefenseReason.BlockedNonThreatTarget,
+        "Tanker must never engage KJ-600 AEW at 121.7 nm.");
+
+    var tankerVsKjClose = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        targetIsWeapon: false, isObservedInboundWeapon: false, hasRwrLaunchWarning: false,
+        targetIsAirUnit: true, targetIsArmedFighterOrAttack: false, targetIsNonThreatSupport: true,
+        targetHasRwrAirLockOnSelf: false, rangeNm: 18f, closingSpeedKt: 300f, targetNoseOffAngleDeg: 5f, ownMaxAamRangeNm: 108f);
+    Expect(!tankerVsKjClose.AllowEngage && tankerVsKjClose.Reason == SupportSelfDefenseReason.BlockedNonThreatTarget,
+        "Tanker must never engage unarmed KJ-600 AEW even inside 20 nm.");
+
+    // 5. Air target SROE: Armed fighter vs bubble cap (AIM-260 capped to 35 nm), hot vs cold
+    var distantFighter = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        false, false, false, true, true, false, false, rangeNm: 55f, closingSpeedKt: 800f, targetNoseOffAngleDeg: 5f, ownMaxAamRangeNm: 108f);
+    Expect(!distantFighter.AllowEngage && distantFighter.Reason == SupportSelfDefenseReason.BlockedOutOfEnvelope,
+        "Armed fighter at 55 nm without RWR lock must stay outside 35 nm BVR self-defense bubble.");
+
+    var hotClosingFighter = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        false, false, false, true, true, false, false, rangeNm: 28f, closingSpeedKt: 650f, targetNoseOffAngleDeg: 18f, ownMaxAamRangeNm: 108f);
+    Expect(hotClosingFighter.AllowEngage && hotClosingFighter.PreferRetrogradeDrag &&
+           hotClosingFighter.Reason == SupportSelfDefenseReason.ClosingArmedFighter,
+        "Hot closing fighter at 28 nm triggers preemptive self-defense shot + retrograde drag.");
+
+    var coldRetreatingFighter = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        false, false, false, true, true, false, false, rangeNm: 22f, closingSpeedKt: -200f, targetNoseOffAngleDeg: 165f, ownMaxAamRangeNm: 108f);
+    Expect(!coldRetreatingFighter.AllowEngage && coldRetreatingFighter.Reason == SupportSelfDefenseReason.BlockedColdAspect,
+        "Cold/retreating fighter at 22 nm must be disengaged (no chase).");
+
+    var wvrCloseFighter = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        false, false, false, true, true, false, false, rangeNm: 9f, closingSpeedKt: 40f, targetNoseOffAngleDeg: 60f, ownMaxAamRangeNm: 12f);
+    Expect(wvrCloseFighter.AllowEngage && wvrCloseFighter.Reason == SupportSelfDefenseReason.ClosingArmedFighter,
+        "Point-blank fighter inside 12 nm triggers WVR self-defense.");
+
+    // 6. RWR air-intercept STT lock & inbound weapon
+    var rwrLockedFighter = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        false, false, false, true, true, false, targetHasRwrAirLockOnSelf: true,
+        rangeNm: 48f, closingSpeedKt: 500f, targetNoseOffAngleDeg: 10f, ownMaxAamRangeNm: 65f);
+    Expect(rwrLockedFighter.AllowEngage && rwrLockedFighter.PreferRetrogradeDrag &&
+           rwrLockedFighter.Reason == SupportSelfDefenseReason.RwrAirLock,
+        "Active RWR STT air lock within bounded shoot-back range triggers immediate preemptive self-defense.");
+
+    var rwrLockedTooFar = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        false, false, false, true, true, false, targetHasRwrAirLockOnSelf: true,
+        rangeNm: 85f, closingSpeedKt: 500f, targetNoseOffAngleDeg: 10f, ownMaxAamRangeNm: 108f);
+    Expect(!rwrLockedTooFar.AllowEngage && rwrLockedTooFar.PreferRetrogradeDrag &&
+           rwrLockedTooFar.Reason == SupportSelfDefenseReason.BlockedOutOfEnvelope,
+        "RWR lock beyond 60 nm max shoot-back cap must request retrograde without cross-map chase.");
+
+    var inboundMissile = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        targetIsWeapon: true, isObservedInboundWeapon: true, hasRwrLaunchWarning: true,
+        false, false, false, false, rangeNm: 15f, closingSpeedKt: 1800f, targetNoseOffAngleDeg: 0f, ownMaxAamRangeNm: 65f);
+    Expect(inboundMissile.AllowEngage && inboundMissile.Reason == SupportSelfDefenseReason.ObservedInboundWeapon,
+        "Observed inbound weapon allowed.");
+
+    var passingMissile = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        targetIsWeapon: true, isObservedInboundWeapon: false, hasRwrLaunchWarning: false,
+        false, false, false, false, rangeNm: 15f, closingSpeedKt: 0f, targetNoseOffAngleDeg: 90f, ownMaxAamRangeNm: 65f);
+    Expect(!passingMissile.AllowEngage, "Non-inbound weapon blocked.");
+
+    // 7. EA-18G dual-hatted safe-orbit reactive SEAD ARMs
+    var growlerSafeSelfLock = AiSupportSelfDefenseMath.EvaluateReactiveSeadArmEligibility(
+        isEwAircraft: true, hasArmAmmo: true, targetIsEmittingRadarThreat: true,
+        targetLockingSelf: true, targetThreateningSupportedPackage: false,
+        rangeToTargetNm: 75f, maxArmRangeNm: 100f, estimatedTargetSamWezNm: 55f);
+    Expect(growlerSafeSelfLock.AllowEngage && !growlerSafeSelfLock.PreferRetrogradeDrag &&
+           growlerSafeSelfLock.Reason == SupportSelfDefenseReason.ReactiveSeadSelfLock,
+        "EA-18G locking SAM outside WEZ + 6 nm allowed reactive ARM.");
+
+    var growlerSafePackageThreat = AiSupportSelfDefenseMath.EvaluateReactiveSeadArmEligibility(
+        isEwAircraft: true, hasArmAmmo: true, targetIsEmittingRadarThreat: true,
+        targetLockingSelf: false, targetThreateningSupportedPackage: true,
+        rangeToTargetNm: 80f, maxArmRangeNm: 100f, estimatedTargetSamWezNm: 65f);
+    Expect(growlerSafePackageThreat.AllowEngage &&
+           growlerSafePackageThreat.Reason == SupportSelfDefenseReason.ReactiveSeadPackageThreat,
+        "EA-18G package-threatening emitting SAM outside WEZ allowed reactive ARM.");
+
+    var growlerInsideWezPackageOnly = AiSupportSelfDefenseMath.EvaluateReactiveSeadArmEligibility(
+        isEwAircraft: true, hasArmAmmo: true, targetIsEmittingRadarThreat: true,
+        targetLockingSelf: false, targetThreateningSupportedPackage: true,
+        rangeToTargetNm: 58f, maxArmRangeNm: 100f, estimatedTargetSamWezNm: 55f);
+    Expect(!growlerInsideWezPackageOnly.AllowEngage && growlerInsideWezPackageOnly.Reason == SupportSelfDefenseReason.BlockedInsideSamWez,
+        "EA-18G inside SAM WEZ + margin must not take non-self-lock package ARM shot.");
+
+    var growlerInsideWezSelfLock = AiSupportSelfDefenseMath.EvaluateReactiveSeadArmEligibility(
+        isEwAircraft: true, hasArmAmmo: true, targetIsEmittingRadarThreat: true,
+        targetLockingSelf: true, targetThreateningSupportedPackage: false,
+        rangeToTargetNm: 58f, maxArmRangeNm: 100f, estimatedTargetSamWezNm: 55f);
+    Expect(growlerInsideWezSelfLock.AllowEngage && growlerInsideWezSelfLock.PreferRetrogradeDrag &&
+           growlerInsideWezSelfLock.Reason == SupportSelfDefenseReason.ReactiveSeadSelfLock,
+        "EA-18G actively locked by SAM inside WEZ may fire self-defense ARM while retrograding.");
+
+    var tankerArmBlocked = AiSupportSelfDefenseMath.EvaluateReactiveSeadArmEligibility(
+        isEwAircraft: false, hasArmAmmo: true, targetIsEmittingRadarThreat: true,
+        targetLockingSelf: true, targetThreateningSupportedPackage: true,
+        rangeToTargetNm: 75f, maxArmRangeNm: 100f, estimatedTargetSamWezNm: 55f);
+    Expect(!tankerArmBlocked.AllowEngage, "Non-EW tanker must not execute reactive SEAD.");
+
+    // 8. Tanker fuel drop guard, pursuit telegraph clamp & retrograde drag heading
+    Expect(AiSupportSelfDefenseMath.ShouldBlockTankerCombatDropTanks(true, 6457f, isInActiveMissileEvasion: false),
+        "Buddy tanker with transferable fuel blocks non-evasion drop-tank jettison.");
+    Expect(!AiSupportSelfDefenseMath.ShouldBlockTankerCombatDropTanks(true, 6457f, isInActiveMissileEvasion: true),
+        "Buddy tanker in active missile evasion may jettison drop tanks to survive.");
+    Expect(!AiSupportSelfDefenseMath.ShouldBlockTankerCombatDropTanks(true, 10f, isInActiveMissileEvasion: false),
+        "Empty tanker drop tanks not blocked.");
+    Expect(AiSupportSelfDefenseMath.ClampSupportPursuitTelegraph(true, false, 4) == 3,
+        "Self-Defense Only clamps afterburner telegraph 4 to Mil (3).");
+    Expect(AiSupportSelfDefenseMath.ClampSupportPursuitTelegraph(true, false, 5) == 3,
+        "Self-Defense Only clamps afterburner telegraph 5 to Mil (3).");
+    Expect(AiSupportSelfDefenseMath.ClampSupportPursuitTelegraph(true, true, 5) == 5,
+        "Active missile evasion keeps afterburner telegraph 5.");
+    Expect(AiSupportSelfDefenseMath.ClampSupportPursuitTelegraph(false, false, 4) == 4,
+        "Non-self-defense fighter keeps telegraph 4.");
+
+    float dragPure = AiSupportSelfDefenseMath.ComputeRetrogradeDragHeadingDeg(270f, 0f, false);
+    Expect(MathF.Abs(dragPure - 90f) < 0.01f, $"Away from 270 should be 90, got {dragPure}.");
+    float dragBlended = AiSupportSelfDefenseMath.ComputeRetrogradeDragHeadingDeg(270f, 140f, true);
+    Expect(MathF.Abs(dragBlended - 125f) < 0.01f, $"Drag blended toward aft anchor 140 caps at +35 -> 125, got {dragBlended}.");
+    float dragIgnoreForwardAnchor = AiSupportSelfDefenseMath.ComputeRetrogradeDragHeadingDeg(270f, 280f, true);
+    Expect(MathF.Abs(dragIgnoreForwardAnchor - 90f) < 0.01f, $"Forward-hemisphere anchor must never steer toward threat, got {dragIgnoreForwardAnchor}.");
+
+    // 9. INI WeaponStatus preservation
+    Expect(AiSupportSelfDefenseMath.ResolveAiIniWeaponStatus(false, false, false, null, true, "Hold") == IniWeaponStatusKind.Hold,
+        "Explicit AI WeaponStatus=Hold preserved.");
+    Expect(AiSupportSelfDefenseMath.ResolveAiIniWeaponStatus(false, false, false, null, true, "Tight") == IniWeaponStatusKind.Tight,
+        "Explicit AI WeaponStatus=Tight preserved.");
+    Expect(AiSupportSelfDefenseMath.ResolveAiIniWeaponStatus(false, false, false, null, true, "Free") == IniWeaponStatusKind.Free,
+        "Explicit AI WeaponStatus=Free preserved.");
+    Expect(AiSupportSelfDefenseMath.ResolveAiIniWeaponStatus(false, false, false, null, false, null) == IniWeaponStatusKind.Unspecified,
+        "Missing WeaponStatus leaves vanilla AI Free default untouched.");
+    Expect(AiSupportSelfDefenseMath.ResolveAiIniWeaponStatus(false, true, false, null, true, "Hold") == IniWeaponStatusKind.Unspecified,
+        "OverrideWeaponStatus takes precedence untouched.");
+    Expect(AiSupportSelfDefenseMath.ResolveAiIniWeaponStatus(true, false, false, null, true, "Hold") == IniWeaponStatusKind.Unspecified,
+        "Player taskforce untouched.");
+    Expect(AiSupportSelfDefenseMath.ResolveAiIniWeaponStatus(false, false, true, "Tight", true, "Free") == IniWeaponStatusKind.Tight,
+        "Debug.EnemyWeaponStatus overrides unit key when present.");
+
+    // 10. NaN / Infinity bounds & 100k zero-GC benchmark
+    var nanAir = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+        false, false, false, true, true, false, false, float.NaN, float.PositiveInfinity, float.NaN, float.NaN);
+    Expect(!nanAir.AllowEngage, "NaN range blocked safely.");
+    var nanSead = AiSupportSelfDefenseMath.EvaluateReactiveSeadArmEligibility(
+        true, true, true, true, true, float.NaN, float.NaN, float.NaN, float.NaN);
+    Expect(!nanSead.AllowEngage, "NaN SEAD inputs blocked safely.");
+
+    int RunSelfDefenseBatch()
+    {
+        int acc = 0;
+        for (int i = 0; i < 100_000; i++)
+        {
+            var d1 = AiSupportSelfDefenseMath.EvaluateAirTargetEligibility(
+                false, false, false, true, (i & 1) == 0, (i & 1) != 0, (i & 7) == 0,
+                25f, 500f, 20f, 108f);
+            var d2 = AiSupportSelfDefenseMath.EvaluateReactiveSeadArmEligibility(
+                true, true, true, (i & 3) == 0, true, 75f, 100f, 55f);
+            if (d1.AllowEngage) acc++;
+            if (d2.AllowEngage) acc++;
+            acc += AiSupportSelfDefenseMath.ClampSupportPursuitTelegraph(true, false, 4);
+        }
+        return acc;
+    }
+    RunSelfDefenseBatch();
+    long beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+    int sink = RunSelfDefenseBatch();
+    long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeAlloc;
+    Expect(sink > 0 && allocBytes == 0, $"AiSupportSelfDefenseMath allocated {allocBytes} bytes.");
+    Console.WriteLine($"PASS: AiSupportSelfDefenseMath SROE, tanker/EW, INI status, drag & 100k zero-GC ({allocBytes} bytes)");
 }
 
 static void Expect(bool condition, string message)

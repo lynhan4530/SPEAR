@@ -603,7 +603,11 @@ namespace SPEAR.Ai.Patches
 
             var category = new TacticalDoctrineCategoryViewModel(AwsCategoryHeaderKey, AwsCategoryIconKey);
             for (int i = 0; i < bag.AllItems.Count; i++)
-                category.Items.Add(bag.AllItems[i]);
+            {
+                ITacticalDoctrineItem item = bag.AllItems[i];
+                if (item != null && item.IsVisible)
+                    category.Items.Add(item);
+            }
 
             int insertIndex = -1;
             for (int i = 0; i < tab.Items.Count; i++)
