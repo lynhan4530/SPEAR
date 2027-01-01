@@ -1943,11 +1943,14 @@ static void CheckAiEngagementMath()
 
     Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(true, false, false, false, true, false, true, false), "Player taskforce WeaponsStatus never escalated.");
     Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, true, false, false, true, true), "WeaponStatus.Hold never clobbered.");
-    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, true, false, true, false, true, false), "C2-isolated unit not escalated.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, true, false, true, false, true, false), "C2-isolated unit not escalated without inbound weapon.");
     Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, true, true, false), "Unarmed auxiliary not escalated.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, true, true, true), "Unarmed auxiliary never escalated even with inbound weapon.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, true, false, false, true, false, true, true), "Destroyed unit never escalated.");
     Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, false, false, true, false), "Already Free/non-Tight does not need escalation.");
-    Expect(AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, false, true, false), "Reachable Tight combatant escalates to Free.");
+    Expect(!AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, false, true, false), "Reachable Tight combatant stays Tight without observed identified inbound weapon.");
     Expect(AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, false, false, true, false, false, true), "Directly threatened Tight combatant escalates to Free.");
+    Expect(AiEngagementMath.ShouldAlertEscalateWeaponsFree(false, false, true, false, true, false, true, true), "C2-isolated Tight combatant still escalates to Free on observed identified inbound weapon.");
 
     // 12. Zero-GC check on TEWA hot path
     long before = GC.GetAllocatedBytesForCurrentThread();
