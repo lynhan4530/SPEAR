@@ -1102,9 +1102,23 @@ namespace SPEAR.AirOps.Patches
                     allowGoalInsideBubble: false, AirOpsThreatRoutingMath.DefaultThreatMarginNm);
             }
 
-            EvaluateKnownSamClearanceNm(
-                ac._taskforce, ac._geoPosition, ac._geoPosition,
-                out bool hasKnownSam, out float minClearanceNm, out _);
+            // Always step returning aircraft down from max-dry/afterburner (telegraph > 2) to cruise
+            // even while holding low egress — leaving RTB jets at telegraph 3 (99.9% thrust / ~600 kt
+            // at 200 ft) causes ~6.4x fuel burn. AdvancedMissileEvasion is already excluded above.
+            if (ac._telegraph > 2)
+                ac.setTelegraph(3);
+
+            EvaluateRtbSamContextNm(
+                ac._taskforce, ac._geoPosition, baseObj._geoPosition,
+                AirOpsFlightProfileMath.DefaultEgressClearanceBufferNm,
+                out bool hasKnownSam, out float minClearanceNm,
+                out float nearestThreatDistNm, out bool homeBaseCoversAllLowThreats);
+
+            float distToBaseKm = (float)ac._geoPosition.GetDistance(baseObj._geoPosition) *
+                                 AirOpsReachMath.NmiPerUnity * AirOpsReachMath.NmiToKm;
+            bool isLowFuel = (ac.StateMachine?.CurrentState is BingoFuel) ||
+                             (ac.Ap != null && ac.Ap._maxFuel > 0f && ac.Ap._currentFuelMass <= ac.Ap._maxFuel * 0.45f) ||
+                             (ac.ActualRangeInKm.Value > 0f && distToBaseKm > 0f && ac.ActualRangeInKm.Value < distToBaseKm * 1.4f);
 
             float currentAltFt = ac.getHeightInMeters() * 3.28084f;
             var input = new AirOpsEgressProfileInput(
@@ -1113,7 +1127,10 @@ namespace SPEAR.AirOps.Patches
                 currentAltFt,
                 cruiseAltFt,
                 AirOpsFlightProfileMath.DefaultLowPenetrationAltitudeFt,
-                AirOpsFlightProfileMath.DefaultEgressClearanceBufferNm);
+                AirOpsFlightProfileMath.DefaultEgressClearanceBufferNm,
+                isLowFuel,
+                homeBaseCoversAllLowThreats,
+                nearestThreatDistNm);
 
             float desiredAltFt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in input, out bool shouldClimbToCruise);
             if (!shouldClimbToCruise)
@@ -1130,9 +1147,6 @@ namespace SPEAR.AirOps.Patches
                 else
                     ac.DesiredAltitude.Value = cruiseAltFt * FeetToUnityY;
             }
-
-            if (ac._telegraph > 2)
-                ac.setTelegraph(3);
         }
 
         // -----------------------------------------------------------------
@@ -1435,13 +1449,52 @@ namespace SPEAR.AirOps.Patches
             out float minClearanceNm,
             out float targetAreaSamNm)
         {
+            EvaluateSamGeometryInternal(
+                ownTf, unitPos, targetPos, checkHomeBase: false, 0f,
+                out hasKnownSam, out minClearanceNm, out targetAreaSamNm, out _, out _);
+        }
+
+        private static void EvaluateRtbSamContextNm(
+            Taskforce ownTf,
+            GeoPosition unitPos,
+            GeoPosition homeBasePos,
+            float clearanceBufferNm,
+            out bool hasKnownSam,
+            out float minClearanceNm,
+            out float nearestLowThreatDistNm,
+            out bool homeBaseCoversAllLowThreats)
+        {
+            EvaluateSamGeometryInternal(
+                ownTf, unitPos, homeBasePos, checkHomeBase: true, clearanceBufferNm,
+                out hasKnownSam, out minClearanceNm, out _,
+                out nearestLowThreatDistNm, out homeBaseCoversAllLowThreats);
+        }
+
+        private static void EvaluateSamGeometryInternal(
+            Taskforce ownTf,
+            GeoPosition unitPos,
+            GeoPosition targetOrHomePos,
+            bool checkHomeBase,
+            float clearanceBufferNm,
+            out bool hasKnownSam,
+            out float minClearanceNm,
+            out float targetAreaSamNm,
+            out float nearestLowThreatDistNm,
+            out bool homeBaseCoversAllLowThreats)
+        {
             hasKnownSam = false;
             minClearanceNm = float.MaxValue;
             targetAreaSamNm = 0f;
+            nearestLowThreatDistNm = float.MaxValue;
+            homeBaseCoversAllLowThreats = true;
 
+            bool anyBlockingLowThreat = false;
             PlottingTable table = ownTf?.PlottingTable;
             if (table?.LocalVehicles == null)
+            {
+                homeBaseCoversAllLowThreats = false;
                 return;
+            }
 
             foreach (KeyValuePair<ObjectBase, Vehicle> kv in table.LocalVehicles)
             {
@@ -1479,9 +1532,26 @@ namespace SPEAR.AirOps.Patches
                 if (clearance < minClearanceNm)
                     minClearanceNm = clearance;
 
-                float distToTargetNm = (float)knownPos.GetDistance(targetPos) * AirOpsReachMath.NmiPerUnity;
-                if (distToTargetNm <= samRangeNm && samRangeNm > targetAreaSamNm)
+                float distToRefNm = (float)knownPos.GetDistance(targetOrHomePos) * AirOpsReachMath.NmiPerUnity;
+                if (distToRefNm <= samRangeNm && samRangeNm > targetAreaSamNm)
                     targetAreaSamNm = samRangeNm;
+
+                if (checkHomeBase && clearance < clearanceBufferNm)
+                {
+                    anyBlockingLowThreat = true;
+                    if (distToUnitNm < nearestLowThreatDistNm)
+                        nearestLowThreatDistNm = distToUnitNm;
+
+                    bool homeInsideThisSam = distToRefNm <= samRangeNm;
+                    if (!homeInsideThisSam)
+                        homeBaseCoversAllLowThreats = false;
+                }
+            }
+
+            if (!anyBlockingLowThreat)
+            {
+                nearestLowThreatDistNm = 0f;
+                homeBaseCoversAllLowThreats = false;
             }
         }
 

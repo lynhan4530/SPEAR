@@ -760,6 +760,26 @@ internal static class AirOpsTests
         float egressHighAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressHigh, out bool climbHigh);
         Expect(climbHigh && egressHighAlt == 28000f, $"Standoff high aircraft must stay high on egress, got {egressHighAlt} climb={climbHigh}");
 
+        // Regression 11: AV-8B+ / EA-18G RTB stuck at 200 ft inside ultra-long-range HHQ-9C (265 nmi)
+        // covering America LHA-6 (~205 nmi): must climb to cruise on low fuel or once >= 60 nmi from threat.
+        var egressLowFuel = new AirOpsEgressProfileInput(
+            true, -66f, 200f, 25000f, isLowFuel: true, homeBaseInsideThreat: false, distanceToNearestThreatNm: 30f);
+        float egressLowFuelAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressLowFuel, out bool climbLowFuel);
+        Expect(climbLowFuel && egressLowFuelAlt == 25000f,
+            $"Low-fuel RTB aircraft must climb to cruise immediately (never 200 ft @ 6.4x burn), got {egressLowFuelAlt} climb={climbLowFuel}");
+
+        var egressHomeInSamFar = new AirOpsEgressProfileInput(
+            true, -66f, 200f, 25000f, isLowFuel: false, homeBaseInsideThreat: true, distanceToNearestThreatNm: 199f);
+        float egressHomeFarAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressHomeInSamFar, out bool climbHomeFar);
+        Expect(climbHomeFar && egressHomeFarAlt == 25000f,
+            $"RTB inside ultra-long-range SAM covering home base (>=60 nmi from threat) must climb to cruise, got {egressHomeFarAlt} climb={climbHomeFar}");
+
+        var egressHomeInSamClose = new AirOpsEgressProfileInput(
+            true, -235f, 200f, 25000f, isLowFuel: false, homeBaseInsideThreat: true, distanceToNearestThreatNm: 30f);
+        float egressHomeCloseAlt = AirOpsFlightProfileMath.ComputeEgressAltitudeFt(in egressHomeInSamClose, out bool climbHomeClose);
+        Expect(!climbHomeClose && egressHomeCloseAlt == 200f,
+            $"RTB still within 60 nmi of threat with healthy fuel must stay low, got {egressHomeCloseAlt} climb={climbHomeClose}");
+
         // Boundary NaN check
         var nanInput = new AirOpsIngressProfileInput(
             AirOpsStrikeKind.Bomb, float.NaN, float.NaN, float.NaN, true, float.NaN, float.NaN);
