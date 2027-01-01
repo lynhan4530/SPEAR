@@ -775,6 +775,12 @@ internal static class AirOpsTests
             "Bunker Hill (90 nmi) and Forrestal (88 nmi) must merge into one strike cluster.");
         Expect(!AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(95.0f, 90.0f, 4.5f),
             "Ships 95 nmi apart outside 90 nmi SAM umbrella must not merge.");
+        Expect(!AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(185.0f, 265.0f, 5.4f),
+            "Ultra-long-range SAM (265 nmi HHQ-9C) must not merge a distant PointDefense ship 185 nmi away.");
+        Expect(!AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(120.0f, 1500.0f, 0f),
+            "BMD/ABM range (1500 nmi SM-3) must be capped at MaxUmbrellaMergeRangeNm (100 nmi).");
+        Expect(AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(100.0f, 265.0f, 5.4f),
+            "Ships within MaxUmbrellaMergeRangeNm (100 nmi) of a heavy area-SAM ship still merge.");
         Expect(AirOpsThreatRoutingMath.ShouldMergeIntoSameUmbrellaCluster(20.0f, 0f, 0f),
             "Undefended ships within 25 nmi close cluster radius must merge.");
         Expect(AirOpsThreatRoutingMath.ComputeUmbrellaClusterRadiusNm(88.0f, 4) == 91.0f,

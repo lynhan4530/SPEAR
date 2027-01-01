@@ -786,6 +786,8 @@ namespace SPEAR.AirOps
                     slot.Profile.LandAttackMissileCount,
                     slot.Profile.ArmCount,
                     samTier);
+                if (requiredFlag == AirWingRoleFlags.AntiShip && slot.Profile.HasDedicatedAntiShipMissile)
+                    fit += 25f; // Prefer dedicated AShMs (e.g., JSM) over dual-mode land-attack variants (e.g., JSM LAND) on naval targets.
                 if (requiredFlag == AirWingRoleFlags.EwJam && !slot.IsDualEwArm)
                     fit += 20f; // Prefer dedicated EW slightly when dual-hatted ARM is scarce elsewhere.
                 if (requiredFlag == AirWingRoleFlags.Escort && slot.IsDedicatedFighter)

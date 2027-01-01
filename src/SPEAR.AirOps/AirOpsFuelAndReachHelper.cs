@@ -19,6 +19,7 @@ namespace SPEAR.AirOps
         public float MaxArmRangeNm;
         public float MaxArmSpeedKt;
         public int AntiShipMissileCount;
+        public bool HasDedicatedAntiShipMissile;
         public float MaxAntiShipMissileRangeNm;
         public float AntiShipMissileSpeedKt;
         public int LandAttackMissileCount;
@@ -554,6 +555,7 @@ namespace SPEAR.AirOps
             float maxArmNm = 0f;
             float maxArmSpeedKt = 0f;
             int asuwMissileCount = 0;
+            bool hasDedicatedAntiShip = false;
             float maxAsuwNm = 0f;
             float asuwSpeedKt = 0f;
             int landMissileCount = 0;
@@ -600,9 +602,13 @@ namespace SPEAR.AirOps
 
                     bool isAsuw = ap._targetType == Ammunition.Target.ASuW ||
                                   ap._secondaryTargetType == Ammunition.Target.ASuW;
+                    bool isLandAttack = ap._landAttack != null && ap._landAttack.Count > 0 &&
+                                        !(ap._landAttack.Count == 1 && ap._landAttack[0] == Ammunition.LandAttack.None);
                     if (isAsuw)
                     {
                         asuwMissileCount += kv.Value;
+                        if (!isLandAttack)
+                            hasDedicatedAntiShip = true;
                         if (rangeNm > maxAsuwNm)
                         {
                             maxAsuwNm = rangeNm;
@@ -610,8 +616,6 @@ namespace SPEAR.AirOps
                         }
                     }
 
-                    bool isLandAttack = ap._landAttack != null && ap._landAttack.Count > 0 &&
-                                        !(ap._landAttack.Count == 1 && ap._landAttack[0] == Ammunition.LandAttack.None);
                     if (isLandAttack)
                     {
                         landMissileCount += kv.Value;
@@ -659,6 +663,7 @@ namespace SPEAR.AirOps
                 MaxArmRangeNm = maxArmNm,
                 MaxArmSpeedKt = maxArmSpeedKt,
                 AntiShipMissileCount = asuwMissileCount,
+                HasDedicatedAntiShipMissile = hasDedicatedAntiShip,
                 MaxAntiShipMissileRangeNm = maxAsuwNm,
                 AntiShipMissileSpeedKt = asuwSpeedKt,
                 LandAttackMissileCount = landMissileCount,

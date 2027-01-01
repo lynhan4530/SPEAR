@@ -607,39 +607,8 @@ namespace SPEAR.AirOps
                 }
             }
 
-            double lockedTotSec = ComputeLockedPackageTotSec(
-                now, _bestBaseEvals, _scratchSelectedIndices, bestAnchorReadySec, bestMaxTier, desiredJamCount,
-                out AirOpsElementSchedule jamSchedule, out AirOpsElementSchedule seadSchedule);
-
-            AtoPackageState pkg = AirOpsRuntimeState.CreatePackage(
-                tfId, lockedTotSec, now, bestMaxTier, _bestClusterUids);
-            pkg.EwAxisCount = (desiredJamCount >= 4 || (desiredJamCount >= 2 && _scratchSelectedIndices.Count >= 2))
-                ? 2
-                : (desiredJamCount > 0 ? 1 : 0);
-            pkg.UsedLoneTankerForward = anyNeedsTanker && useLoneTankerForward;
-            pkg.ForwardTankerUid = assignedForwardTankerUid;
-
-            GeoPosition leadAftOrbit = AewAndTankerSupportPatch.ComputeAftOrbitPos(leadBase);
-            if (airborneTankerRelocated && assignedForwardTankerUid > 0)
-            {
-                AewAndTankerSupportPatch.RegisterActiveForwardTanker(
-                    assignedForwardTankerUid, pkg.PackageId, leadBase.UniqueID, useLoneTankerForward, leadAftOrbit);
-                AiEfficiencyTelemetry.RecordOperationalDecision(
-                    tf, actorName, AiDecisionDomain.OperationalTanker,
-                    useLoneTankerForward ? "TANKER_LONE_PUSH_FORWARD" : "TANKER_DEDICATED_RELOCATE_FORWARD",
-                    bestLatencySec, cadenceSec, difficulty,
-                    $"Assigned airborne tanker {assignedForwardTankerUid} forward for package {pkg.PackageId}");
-            }
-            else if (anyNeedsTanker && hasForwardTankerPlan && launchForwardTanker.Base != null)
-            {
-                TryLaunchForwardTanker(
-                    launchForwardTanker, forwardTankerPos, pkg.PackageId, useLoneTankerForward, now,
-                    tf, actorName, bestLatencySec, cadenceSec, difficulty);
-            }
-
-            // Run full Option A capability-driven atomic dry-run across shared ammo, squadrons,
-            // DeckParking, VTOL launch gates, defense-first 50nm CAP/Alert-5 reservation,
-            // dual-hatted EW+ARM credit, and swing-role BVR escort credit.
+            // Run full Option A capability-driven atomic dry-run BEFORE creating the package state
+            // or launching a forward tanker, so failed dry-runs never leak empty packages.
             bool bestIsLand = bestSeed is LandUnit;
             AirOpsTargetDomain bestDomain = bestIsLand ? AirOpsTargetDomain.Land : AirOpsTargetDomain.Naval;
             int desiredStrikerCount = Math.Max(2, bestWingCount * 2);
@@ -696,6 +665,72 @@ namespace SPEAR.AirOps
                 _scratchSelectedIndices.Clear();
                 nextAllowedTime = now + scrubCooldownSec;
                 return true;
+            }
+
+            double lockedTotSec = ComputeLockedPackageTotSec(
+                now, _bestBaseEvals, _scratchSelectedIndices, bestAnchorReadySec, bestMaxTier, desiredJamCount,
+                out AirOpsElementSchedule jamSchedule, out AirOpsElementSchedule seadSchedule);
+
+            // Recompute lockedTotSec from the actual allocated wings so MainStrike, Jam, and SEAD
+            // share one consistent TOT timeline (preventing default 0.0 support deck-release leaks).
+            if (_packageAllocResult.MainWings.Count > 0)
+            {
+                double allocTot = now + 120.0;
+                for (int mw = 0; mw < _packageAllocResult.MainWings.Count; mw++)
+                {
+                    AllocatedWingPlan wp = _packageAllocResult.MainWings[mw];
+                    float dNm = Vector3.Distance(wp.PrimaryBase.transform.position, bestSeedPos) * AirOpsReachMath.NmiPerUnity;
+                    float wepSec = EstimateWeaponFlightSec(wp.PlannedStandoffNm, DefaultMissileSpeedKt);
+                    float sec = ComputeReadyPlusTransitSec(dNm, wp.PlannedStandoffNm, wp.PlannedCruiseKt, wp.PlannedSpotSec, wepSec, wp.RequiresTanker);
+                    if (now + sec > allocTot)
+                        allocTot = now + sec;
+                }
+                for (int jw = 0; jw < _packageAllocResult.JamWings.Count; jw++)
+                {
+                    AllocatedWingPlan wp = _packageAllocResult.JamWings[jw];
+                    float dNm = Vector3.Distance(wp.PrimaryBase.transform.position, bestSeedPos) * AirOpsReachMath.NmiPerUnity;
+                    float sec = ComputeReadyPlusTransitSec(dNm, 40f, wp.PlannedCruiseKt, wp.PlannedSpotSec, 0f, wp.RequiresTanker);
+                    double minJamTot = now + sec + AirOpsTotAndMarshalMath.JamLeadBeforeTotSec;
+                    if (minJamTot > allocTot)
+                        allocTot = minJamTot;
+                }
+                for (int sw = 0; sw < _packageAllocResult.SeadWings.Count; sw++)
+                {
+                    AllocatedWingPlan wp = _packageAllocResult.SeadWings[sw];
+                    float dNm = Vector3.Distance(wp.PrimaryBase.transform.position, bestSeedPos) * AirOpsReachMath.NmiPerUnity;
+                    float wepSec = EstimateWeaponFlightSec(wp.PlannedStandoffNm, 1200f);
+                    float sec = ComputeReadyPlusTransitSec(dNm, wp.PlannedStandoffNm, wp.PlannedCruiseKt, wp.PlannedSpotSec, wepSec, wp.RequiresTanker);
+                    double minSeadTot = now + sec + AirOpsTotAndMarshalMath.SeadLeadBeforeTotSec;
+                    if (minSeadTot > allocTot)
+                        allocTot = minSeadTot;
+                }
+                lockedTotSec = allocTot;
+            }
+
+            AtoPackageState pkg = AirOpsRuntimeState.CreatePackage(
+                tfId, lockedTotSec, now, bestMaxTier, _bestClusterUids);
+            pkg.EwAxisCount = (desiredJamCount >= 4 || (desiredJamCount >= 2 && _scratchSelectedIndices.Count >= 2))
+                ? 2
+                : (desiredJamCount > 0 ? 1 : 0);
+            pkg.UsedLoneTankerForward = anyNeedsTanker && useLoneTankerForward;
+            pkg.ForwardTankerUid = assignedForwardTankerUid;
+
+            GeoPosition leadAftOrbit = AewAndTankerSupportPatch.ComputeAftOrbitPos(leadBase);
+            if (airborneTankerRelocated && assignedForwardTankerUid > 0)
+            {
+                AewAndTankerSupportPatch.RegisterActiveForwardTanker(
+                    assignedForwardTankerUid, pkg.PackageId, leadBase.UniqueID, useLoneTankerForward, leadAftOrbit);
+                AiEfficiencyTelemetry.RecordOperationalDecision(
+                    tf, actorName, AiDecisionDomain.OperationalTanker,
+                    useLoneTankerForward ? "TANKER_LONE_PUSH_FORWARD" : "TANKER_DEDICATED_RELOCATE_FORWARD",
+                    bestLatencySec, cadenceSec, difficulty,
+                    $"Assigned airborne tanker {assignedForwardTankerUid} forward for package {pkg.PackageId}");
+            }
+            else if (anyNeedsTanker && hasForwardTankerPlan && launchForwardTanker.Base != null)
+            {
+                TryLaunchForwardTanker(
+                    launchForwardTanker, forwardTankerPos, pkg.PackageId, useLoneTankerForward, now,
+                    tf, actorName, bestLatencySec, cadenceSec, difficulty);
             }
 
             // Upfront atomic spawn of ALL allocated package elements (MainStrike sibling wings + Jam + SEAD).
@@ -1153,6 +1188,22 @@ namespace SPEAR.AirOps
                 float supportWepFlightSec = kind == AirOpsPackageElementKind.Sead
                     ? EstimateWeaponFlightSec(wp.PlannedStandoffNm, 1200f)
                     : 0f;
+                // Compute this support wing's own schedule against lockedTotSec so it never inherits
+                // a default (0.0) deck-release timestamp and launch 20+ minutes ahead of MainStrike.
+                float supportDistNm = Vector3.Distance(
+                    wp.PrimaryBase.transform.position,
+                    Utils.longLatToLocalV3(targetGeoPos, Globals._currentCenterTile)) * AirOpsReachMath.NmiPerUnity;
+                float supportStandoffNm = kind == AirOpsPackageElementKind.Sead ? wp.PlannedStandoffNm : 40f;
+                float supportDistToReleaseNm = Math.Max(0f, supportDistNm - supportStandoffNm);
+                float supportRefuelSec = wp.RequiresTanker ? OutboundRefuelDurationSec : 0f;
+                AirOpsElementSchedule wingSched = AirOpsTotAndMarshalMath.ComputeElementSchedule(
+                    lockedTotSec, kind, supportDistToReleaseNm, wp.PlannedCruiseKt,
+                    supportWepFlightSec, supportRefuelSec, wp.PlannedSpotSec);
+                if (wingSched.DeckReleaseTimeSec < now)
+                {
+                    wingSched = new AirOpsElementSchedule(
+                        Math.Max(now, wingSched.PushTimeSec), now, wingSched.ArrivalTimeSec);
+                }
                 AirStrike supStrike = new AirStrike
                 {
                     _type = wp.StrikeType,
@@ -1192,9 +1243,9 @@ namespace SPEAR.AirOps
                         tag.HasAssignedBearingOffset = true;
                     }
                     tag.LockedTotSec = lockedTotSec;
-                    tag.ScheduledDeckReleaseSec = sched.DeckReleaseTimeSec;
-                    tag.ScheduledPushTimeSec = sched.PushTimeSec;
-                    tag.MaxHoldDeadlineSec = Math.Max(now + 600.0, sched.DeckReleaseTimeSec + AirOpsTotAndMarshalMath.MaxSupportWaitTimeoutSec);
+                    tag.ScheduledDeckReleaseSec = wingSched.DeckReleaseTimeSec;
+                    tag.ScheduledPushTimeSec = wingSched.PushTimeSec;
+                    tag.MaxHoldDeadlineSec = Math.Max(now + 600.0, wingSched.DeckReleaseTimeSec + AirOpsTotAndMarshalMath.MaxSupportWaitTimeoutSec);
                     tag.PlannedSamTier = samTier;
                     tag.AssignedTankerUid = assignedTankerUid;
                     tag.PlannedWeaponFlightSec = supportWepFlightSec;

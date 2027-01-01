@@ -1325,7 +1325,10 @@ namespace SPEAR.Ai.Patches
                     float rangeNm = (float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles > 0f)
                         ? ap._maxLaunchRangeInMiles
                         : ap._launchRangesInUnity.y * (1f / UnityPerNmi);
-                    if (float.IsFinite(rangeNm) && rangeNm > maxNm)
+                    // Exclude exo-atmospheric BMD/ABM interceptors (e.g., 1,500 nm SM-3) from air-defense SAM umbrellas.
+                    if (!float.IsFinite(rangeNm) || ap._typicalTargetAlt > 120000f || rangeNm > 300f)
+                        continue;
+                    if (rangeNm > maxNm)
                         maxNm = rangeNm;
                 }
             }
@@ -1345,7 +1348,9 @@ namespace SPEAR.Ai.Patches
                     continue;
                 bool isSam = ap._targetType == Ammunition.Target.AAW ||
                              (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.AAW);
-                if (isSam && float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles > maxNm)
+                if (isSam && ap._typicalTargetAlt <= 120000f &&
+                    float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles <= 300f &&
+                    ap._maxLaunchRangeInMiles > maxNm)
                     maxNm = ap._maxLaunchRangeInMiles;
             }
             return maxNm;

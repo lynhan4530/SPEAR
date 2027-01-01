@@ -719,6 +719,15 @@ namespace SPEAR.AirOps.Patches
                 case AirOpsMarshalAction.AbortSupportFailed:
                 {
                     AbortDeckTailTasksForStrike(strike);
+                    if (airborneStrikers == 0 && strike._participatingAirBases != null)
+                    {
+                        for (int b = 0; b < strike._participatingAirBases.Count; b++)
+                        {
+                            FlightDeck heldDeck = strike._participatingAirBases[b]?._obp?._flightDeck;
+                            if (heldDeck != null)
+                                AirOpsRuntimeState.AbortDeckHeldTasks(strike._id, heldDeck);
+                        }
+                    }
                     OrderStrikeAircraftToRtb(strike);
                     if (pkg != null)
                         pkg.MarshalBailoutCount++;

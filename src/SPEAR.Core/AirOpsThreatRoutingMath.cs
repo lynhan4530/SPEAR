@@ -45,11 +45,14 @@ namespace SPEAR.Core
         public const float DefaultRadarSearchMinRangeNm = 25f;
         public const float ValidTrackMaxErrorNm = 20f;
         public const float MaxUmbrellaClusterRadiusNm = 120f;
+        public const float MaxUmbrellaMergeRangeNm = 100f;
 
         /// <summary>
         /// Option A CVBG screen + HVU clustering: merges two hostile ships into one strike package
         /// when they sit within <paramref name="closeClusterNm"/> OR when either ship's static known
-        /// SAM umbrella covers the other ship's plotted position.
+        /// SAM umbrella covers the other ship's plotted position (capped at
+        /// <see cref="MaxUmbrellaMergeRangeNm"/> so ultra-long-range SAM/ABM systems never swallow
+        /// distant point-defense corvettes or mainland radars into one mega-cluster).
         /// </summary>
         public static bool ShouldMergeIntoSameUmbrellaCluster(
             float separationNm,
@@ -68,7 +71,7 @@ namespace SPEAR.Core
 
             float a = SanitizeNonNegative(samRangeANm);
             float b = SanitizeNonNegative(samRangeBNm);
-            float umbrella = Math.Max(a, b);
+            float umbrella = Math.Min(MaxUmbrellaMergeRangeNm, Math.Max(a, b));
             return umbrella > 0f && separationNm <= umbrella;
         }
 
