@@ -889,7 +889,7 @@ namespace SPEAR.Ai.Patches
             return false;
         }
 
-        private static bool IsUnitActivelyEmittingSamOrFcr(ObjectBase unit)
+        internal static bool IsUnitActivelyEmittingSamOrFcr(ObjectBase unit)
         {
             if (unit == null || unit.IsDestroyed || unit._obp == null)
                 return false;

@@ -540,7 +540,8 @@ namespace SPEAR.Ai.Patches
                    ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyAircraftSalvo) ||
                    ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyFezMezMode) ||
                    ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyMezRadiusNm) ||
-                   ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyAawCoordinator);
+                   ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeyAawCoordinator) ||
+                   ini.doesKeyExist(sectionName, "TacticalDoctrine_" + SpearAwsDoctrineBag.KeySupportSelfDefense);
         }
 
         // 8. Inject "Air Defense / AWS" category right after Auto-Engage across Global / Formation / Unit tabs
@@ -603,7 +604,11 @@ namespace SPEAR.Ai.Patches
 
             var category = new TacticalDoctrineCategoryViewModel(AwsCategoryHeaderKey, AwsCategoryIconKey);
             for (int i = 0; i < bag.AllItems.Count; i++)
-                category.Items.Add(bag.AllItems[i]);
+            {
+                ITacticalDoctrineItem item = bag.AllItems[i];
+                if (item != null && item.IsVisible)
+                    category.Items.Add(item);
+            }
 
             int insertIndex = -1;
             for (int i = 0; i < tab.Items.Count; i++)

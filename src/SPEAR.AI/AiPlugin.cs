@@ -59,6 +59,7 @@ namespace SPEAR.Ai
             Patches.SeadAndEscortPatch.Reset();
             Patches.JammerAndStrikeFixesPatch.Reset();
             Patches.AewAndTankerSupportPatch.Reset();
+            Patches.SupportSelfDefensePatch.Reset();
         }
 
         internal static void Shutdown()
@@ -80,6 +81,7 @@ namespace SPEAR.Ai
             Patches.SeadAndEscortPatch.Reset();
             Patches.JammerAndStrikeFixesPatch.Reset();
             Patches.AewAndTankerSupportPatch.Reset();
+            Patches.SupportSelfDefensePatch.Reset();
 
             if (_hostObject != null)
             {
