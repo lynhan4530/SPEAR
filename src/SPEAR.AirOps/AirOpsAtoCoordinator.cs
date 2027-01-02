@@ -137,7 +137,17 @@ namespace SPEAR.AirOps
             float scrubCooldownSec = AirOpsTotAndMarshalMath.ApplyOperationalCadenceFloor(
                 AirOpsStrikePlanMath.ComputeReevalCooldownSec(timingsMult), difficulty);
 
-            if (!triggerGate.CanLaunchFixedWing)
+            if (!triggerGate.CanLaunchFixedWing && !triggerGate.CanLaunchHelicopter)
+            {
+                nextAllowedTime = now + scrubCooldownSec;
+                return true;
+            }
+
+            // In marginal Amber seas, AI defers routine strikes unless an active threat/HVU warrants emergency ops.
+            if (AirOpsPlugin.EnableDeckPhysicsGates &&
+                AirOpsPlugin.EnableSeaStateAndRastLimits &&
+                triggerGate.SeaStateTier == AirOpsSeaStateTier.Amber &&
+                !IsAiAmberThreatPresent(tf, airbase))
             {
                 nextAllowedTime = now + scrubCooldownSec;
                 return true;
@@ -1607,7 +1617,8 @@ namespace SPEAR.AirOps
                 ObjectBase obj = list[i];
                 if (obj == null || obj.IsDestroyed || obj._obp?._flightDeck == null)
                     continue;
-                if (AirOpsDeckGateService.Evaluate(obj._obp._flightDeck).CanLaunchFixedWing)
+                AirOpsDeckGateSnapshot snap = AirOpsDeckGateService.Evaluate(obj._obp._flightDeck);
+                if (snap.CanLaunchFixedWing || snap.CanLaunchHelicopter)
                     output.Add(obj);
             }
         }
@@ -2782,6 +2793,69 @@ namespace SPEAR.AirOps
                 }
             }
             return count;
+        }
+
+        private static bool IsAiAmberThreatPresent(Taskforce tf, ObjectBase airbase)
+        {
+            if (tf == null || airbase == null)
+                return false;
+
+            bool hasInboundWeapons = false;
+            bool recentlyHit = false;
+            if (airbase is Vessel v && v.ThreatingTorpedo != null)
+                hasInboundWeapons = true;
+            if (airbase is Vessel vv && vv._compartments != null && vv._compartments.IntegrityPercentage < 0.99f)
+                recentlyHit = true;
+
+            float nearestAirNm = float.MaxValue;
+            float nearestShipNm = float.MaxValue;
+            bool hasMajorHvu = false;
+
+            PlottingTable pt = tf.PlottingTable;
+            if (pt?.LocalVehicles != null)
+            {
+                Vector3 basePos = airbase.transform.position;
+                foreach (KeyValuePair<ObjectBase, Vehicle> kv in pt.LocalVehicles)
+                {
+                    ObjectBase tgt = kv.Key;
+                    Vehicle track = kv.Value;
+                    if (tgt == null || tgt.IsDestroyed || track == null || track.IsDormant.Value)
+                        continue;
+                    if (tf.RelationshipTo(tgt._taskforce) != RelationsState.Hostile)
+                        continue;
+
+                    float distNm = Vector3.Distance(basePos, tgt.transform.position) * SpearUnits.NmiPerUnity;
+                    if (tgt._type == ObjectBase.ObjectType.Missile)
+                    {
+                        if (distNm <= 35f)
+                            hasInboundWeapons = true;
+                    }
+                    else if (tgt._type == ObjectBase.ObjectType.Aircraft || tgt._type == ObjectBase.ObjectType.Helicopter)
+                    {
+                        if (distNm < nearestAirNm)
+                            nearestAirNm = distNm;
+                    }
+                    else if (tgt._type == ObjectBase.ObjectType.Vessel)
+                    {
+                        if (distNm < nearestShipNm)
+                            nearestShipNm = distNm;
+                        if (distNm <= 300f &&
+                            (tgt.HasRole(ObjectBaseParameters.UnitRoles.Carrier) ||
+                             tgt.HasRole(ObjectBaseParameters.UnitRoles.CVL) ||
+                             tgt.HasRole(ObjectBaseParameters.UnitRoles.Landing)))
+                        {
+                            hasMajorHvu = true;
+                        }
+                    }
+                }
+            }
+
+            return AirOpsSeaStateAndRastMath.IsAiAmberEmergencyAuthorized(
+                hasInboundWeapons,
+                recentlyHit,
+                nearestAirNm < float.MaxValue ? nearestAirNm : -1f,
+                nearestShipNm < float.MaxValue ? nearestShipNm : -1f,
+                hasMajorHvu);
         }
 
         private static bool ContainsIgnoreCase(string haystack, string needle)

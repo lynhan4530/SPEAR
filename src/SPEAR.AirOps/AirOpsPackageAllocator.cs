@@ -313,7 +313,8 @@ namespace SPEAR.AirOps
                 ds.Deck = deck;
                 ds.DistNm = Vector3.Distance(ab.transform.position, targetPos) * AirOpsReachMath.NmiPerUnity;
                 ds.CurrentAmmoPoints = Math.Max(0f, deck._currentAmmo);
-                ds.CanLaunchFixedWing = AirOpsDeckGateService.Evaluate(deck).CanLaunchFixedWing;
+                AirOpsDeckGateSnapshot gateSnap = AirOpsDeckGateService.Evaluate(deck);
+                ds.CanLaunchFixedWing = gateSnap.CanLaunchFixedWing;
                 ds.HasDeckParking = deck.DeckParking != null;
 
                 if (deck._accountableAmmunition != null)
@@ -455,6 +456,11 @@ namespace SPEAR.AirOps
                         }
                         if (!prof.IsDeckLaunchSupported || !prof.IsWeatherFeasible)
                             continue;
+                        if (AirOpsPlugin.EnableDeckPhysicsGates &&
+                            !AirOpsDeckGateService.EvaluateLoadoutLaunch(deck, vtob, ld, out _, out _, out _))
+                        {
+                            continue;
+                        }
 
                         bool isTankerLoadout = AerialRefuelingCapability.ForAircraft(vtob._fileName, ld.Name).CanTank;
                         bool isBuddyTanker = isTankerLoadout && !isDedicatedTanker;

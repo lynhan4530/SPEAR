@@ -902,6 +902,12 @@ namespace SPEAR.AirOps.Patches
                 __result = null;
                 return false;
             }
+            if (AirOpsPlugin.EnableDeckPhysicsGates &&
+                !AirOpsDeckGateService.EvaluateLoadoutLaunch(deck, vtob, loadout, out _, out _, out _))
+            {
+                __result = null;
+                return false;
+            }
 
             int desired = Mathf.Max(1, _requestedInterceptLaunchCount);
             int launchCount = Mathf.Min(desired, Mathf.Min(vtob.Numbers, Mathf.Min(sq.Numbers, loadout.Available.Value)));
