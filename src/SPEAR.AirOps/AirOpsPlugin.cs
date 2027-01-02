@@ -63,6 +63,7 @@ namespace SPEAR.AirOps
             Patches.CsgPackageAndTotPatch.Reset();
             Patches.CapAndAlertPatch.Reset();
             Patches.AirOpsFlightProfilePatch.Reset();
+            Patches.FlightDeckStatusUiPatch.Reset();
         }
 
         internal static void Shutdown()
@@ -76,6 +77,7 @@ namespace SPEAR.AirOps
             Patches.CsgPackageAndTotPatch.Reset();
             Patches.CapAndAlertPatch.Reset();
             Patches.AirOpsFlightProfilePatch.Reset();
+            Patches.FlightDeckStatusUiPatch.Reset();
 
             if (_harmony != null)
             {
