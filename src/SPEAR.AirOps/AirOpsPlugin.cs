@@ -19,11 +19,13 @@ namespace SPEAR.AirOps
         private static ConfigEntry<bool> _autoTurnPlayerCarriersIntoWind;
         private static ConfigEntry<bool> _enableSeaStateAndRastLimits;
         private static ConfigEntry<bool> _enableFlightDeckStatusBar;
+        private static ConfigEntry<bool> _enableRastHaulDownAnimation;
 
         internal static bool EnableDeckPhysicsGates => _enableDeckPhysicsGates?.Value ?? true;
         internal static bool AutoTurnPlayerCarriersIntoWind => _autoTurnPlayerCarriersIntoWind?.Value ?? true;
         internal static bool EnableSeaStateAndRastLimits => _enableSeaStateAndRastLimits?.Value ?? true;
         internal static bool EnableFlightDeckStatusBar => _enableFlightDeckStatusBar?.Value ?? true;
+        internal static bool EnableRastHaulDownAnimation => _enableRastHaulDownAnimation?.Value ?? true;
 
         private static Harmony _harmony;
 
@@ -43,6 +45,8 @@ namespace SPEAR.AirOps
                     "Enforce realistic 3-tier sea-state and RAST/Beartrap recovery-assist limits independent of vanilla RestrictAirOpsBySeaState.");
                 _enableFlightDeckStatusBar = config.Bind("AirOps", "EnableFlightDeckStatusBar", true,
                     "Show the compact single-row native NoesisGUI takeoff/landing status bar inside the Flight Deck window.");
+                _enableRastHaulDownAnimation = config.Bind("AirOps", "EnableRastHaulDownAnimation", true,
+                    "Render a procedural steel RAST/Beartrap haul-down cable and deck-matched touchdown winching for compatible ship/helicopter pairs.");
             }
 
             _harmony = PillarHooks.Install("AirOps", OwnerId, typeof(AirOpsPlugin), logger, PatchErrors);
@@ -64,6 +68,7 @@ namespace SPEAR.AirOps
             Patches.CapAndAlertPatch.Reset();
             Patches.AirOpsFlightProfilePatch.Reset();
             Patches.FlightDeckStatusUiPatch.Reset();
+            Patches.RastHaulDownVisualPatch.Reset();
         }
 
         internal static void Shutdown()
@@ -78,6 +83,7 @@ namespace SPEAR.AirOps
             Patches.CapAndAlertPatch.Reset();
             Patches.AirOpsFlightProfilePatch.Reset();
             Patches.FlightDeckStatusUiPatch.Reset();
+            Patches.RastHaulDownVisualPatch.Reset();
 
             if (_harmony != null)
             {

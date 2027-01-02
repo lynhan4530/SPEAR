@@ -677,6 +677,7 @@ namespace SPEAR.AirOps.Patches
                 CsgPackageAndTotPatch.Reset();
                 CapAndAlertPatch.Reset();
                 AirOpsFlightProfilePatch.Reset();
+                RastHaulDownVisualPatch.Reset();
                 AirOpsRuntimeState.NeedsSaveLoadReset = false;
             }
         }
