@@ -9,7 +9,7 @@ using UnityEngine;
 namespace SPEAR.AirOps.Patches
 {
     /// <summary>
-    /// Enforces Wave/deck-physics hard gates dynamically without mutating vanilla
+    /// Enforces deck-physics hard gates dynamically without mutating vanilla
     /// save-serialized FlightDeck fields:
     /// - Upfront rejection in FlightDeck.createLaunchTask on Red sea state, sustained list,
     ///   Moderate/Severe fire, unachievable WOD, or Amber heavy-loadout cap.
@@ -178,7 +178,7 @@ namespace SPEAR.AirOps.Patches
 
             if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, task.Vehicle, out _))
             {
-                task._startTime = GameTime.missionElapsedTime;
+                // Keep _startTime intact so engine warm-up finishes on the catapult while waiting for WOD.
                 task._takeOffStartTime = GameTime.missionElapsedTime;
                 return false;
             }
@@ -214,7 +214,7 @@ namespace SPEAR.AirOps.Patches
 
             if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____aircraft, out _))
             {
-                ____flightDeckTask._startTime = GameTime.missionElapsedTime;
+                // Keep _startTime intact so engine warm-up finishes while waiting for WOD.
                 ____flightDeckTask._takeOffStartTime = GameTime.missionElapsedTime;
                 return false;
             }
@@ -260,7 +260,6 @@ namespace SPEAR.AirOps.Patches
 
             if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____airVehicle, out _))
             {
-                ____startTime = GameTime.missionElapsedTime;
                 return false;
             }
 
@@ -351,7 +350,7 @@ namespace SPEAR.AirOps.Patches
                         playUnableVoice: false);
 
                     if (!objectToReturn.AcceptsOrdersFromPlayer)
-                        TryAutoDivertAiAircraft(____flightDeck._baseObject, objectToReturn);
+                        TryAutoDivertAiAircraft(____flightDeck, ____flightDeckTask, ____flightDeck._baseObject, objectToReturn);
                 }
                 return false;
             }
@@ -394,7 +393,7 @@ namespace SPEAR.AirOps.Patches
             }
         }
 
-        private static void TryAutoDivertAiAircraft(ObjectBase closedBase, ObjectBase aircraft)
+        private static void TryAutoDivertAiAircraft(FlightDeck closedDeck, FlightDeckTask flightDeckTask, ObjectBase closedBase, ObjectBase aircraft)
         {
             Taskforce tf = closedBase?._taskforce;
             if (tf == null || aircraft == null || aircraft.IsDestroyed)
@@ -406,6 +405,17 @@ namespace SPEAR.AirOps.Patches
 
             try
             {
+                if (flightDeckTask != null)
+                {
+                    FlightDeckRecoveryCancellation.Release(flightDeckTask, restorePlayerControl: false);
+                    flightDeckTask._isCancelled = true;
+                }
+                if (closedDeck != null)
+                {
+                    closedDeck._holdingQueue.Remove(aircraft);
+                    closedDeck._landingQueue.Remove(aircraft);
+                }
+                aircraft.RemoveWaypoints();
                 aircraft.Rebase(bestDivert);
                 aircraft.CurrentOrder.Value.SetOrderValue(Order.Type.ReturnToBase, bestDivert, default(GeoPosition));
                 AirOpsPlugin.Log?.LogInfo(

@@ -225,6 +225,13 @@ internal static class AirOpsSeaStateAndRastTests
             sustained = AirOpsSeaStateAndRastMath.UpdateSustainedListDeg(6.0f, 0.0f, false, 0.1f, ref smoothed, ref excess);
         }
         Expect(Math.Abs(sustained) > 5.0f, $"Sustained 6s static roll 6° must report >5°, got {sustained}°.");
+
+        // Decay recovery: once roll settles back to 0° for several seconds, sustained list clears below 5°.
+        for (int i = 0; i < 50; i++)
+        {
+            sustained = AirOpsSeaStateAndRastMath.UpdateSustainedListDeg(0.0f, 0.0f, false, 0.1f, ref smoothed, ref excess);
+        }
+        Expect(Math.Abs(sustained) < 5.0f, $"Recovered ship roll must clear sustained list lockout, got {sustained}°.");
     }
 
     private static void CheckFireAndDamageLockouts()

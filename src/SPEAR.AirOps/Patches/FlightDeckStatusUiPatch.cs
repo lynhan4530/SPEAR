@@ -21,6 +21,12 @@ namespace SPEAR.AirOps.Patches
     internal static class FlightDeckStatusUiPatch
     {
         private const string RowName = "SpearAirOps_DeckStatusRow";
+        private const string DeckBadgeName = "SpearAirOps_DeckBadge";
+        private const string CaseBadgeName = "SpearAirOps_CaseBadge";
+        private const string MetricsName = "SpearAirOps_Metrics";
+        private const string StatusPillName = "SpearAirOps_StatusPill";
+        private const string StatusTextName = "SpearAirOps_StatusText";
+        private const string WindBtnName = "SpearAirOps_WindBtn";
         private const float RefreshIntervalSec = 0.25f;
 
         private static FlightDeckContentView _view;
@@ -103,6 +109,28 @@ namespace SPEAR.AirOps.Patches
                 RefreshNow(force: true);
         }
 
+        [HarmonyPatch(typeof(FlightDeckViewModel), "set_SelectedAircraftType")]
+        [HarmonyPostfix]
+        private static void SetSelectedAircraftTypePostfix(FlightDeckViewModel __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || !__instance.FlightDeckVisible)
+                return;
+
+            _viewModel = __instance;
+            RefreshNow(force: true);
+        }
+
+        [HarmonyPatch(typeof(FlightDeckViewModel), "set_SelectedLoadout")]
+        [HarmonyPostfix]
+        private static void SetSelectedLoadoutPostfix(FlightDeckViewModel __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance == null || !__instance.FlightDeckVisible)
+                return;
+
+            _viewModel = __instance;
+            RefreshNow(force: true);
+        }
+
         /// <summary>
         /// Throttled refresh ticked from FlightDeck.OnUpdate (unscaled time so it updates while paused).
         /// </summary>
@@ -140,7 +168,7 @@ namespace SPEAR.AirOps.Patches
                 Border existing = FindBorderByName(root, RowName);
                 if (existing != null)
                 {
-                    _rowBorder = existing;
+                    RebindFromExisting(existing);
                     return;
                 }
 
@@ -224,19 +252,23 @@ namespace SPEAR.AirOps.Patches
             };
 
             _deckBadgeText = MakeLabel("CATOBAR", 11f, EwTheme.SandActive, FontWeights.SemiBold);
+            _deckBadgeText.Name = DeckBadgeName;
             _deckBadgeText.Margin = new Thickness(0, 0, 6, 0);
             row.Children.Add(_deckBadgeText);
 
             _caseBadgeText = MakeLabel("CASE I", 10.5f, EwTheme.CyanFg, FontWeights.SemiBold);
+            _caseBadgeText.Name = CaseBadgeName;
             _caseBadgeText.Margin = new Thickness(0, 0, 8, 0);
             row.Children.Add(_caseBadgeText);
 
             _metricsText = MakeLabel("WOD -- kt", 10.5f, EwTheme.TextLight, FontWeights.Normal);
+            _metricsText.Name = MetricsName;
             _metricsText.Margin = new Thickness(0, 0, 8, 0);
             row.Children.Add(_metricsText);
 
             _statusPill = new Border
             {
+                Name = StatusPillName,
                 Background = EwTheme.GreenBg,
                 CornerRadius = new CornerRadius(2),
                 Padding = new Thickness(5, 1, 5, 1),
@@ -244,11 +276,13 @@ namespace SPEAR.AirOps.Patches
                 VerticalAlignment = VerticalAlignment.Center
             };
             _statusText = MakeLabel("T/O OK · LND OK", 10f, EwTheme.GreenFg, FontWeights.SemiBold);
+            _statusText.Name = StatusTextName;
             _statusPill.Child = _statusText;
             row.Children.Add(_statusPill);
 
             _windButton = new Button
             {
+                Name = WindBtnName,
                 Content = "↻ Wind",
                 FontSize = 10.5f,
                 Padding = new Thickness(6, 1, 6, 1),
@@ -300,7 +334,8 @@ namespace SPEAR.AirOps.Patches
         {
             try
             {
-                if (_rowBorder == null || _rowBorder.IsDisposed)
+                if (_rowBorder == null || _rowBorder.IsDisposed || _deckBadgeText == null || _caseBadgeText == null ||
+                    _metricsText == null || _statusPill == null || _statusText == null || _windButton == null)
                     return;
 
                 bool show = AirOpsPlugin.EnableFlightDeckStatusBar && _viewModel != null && _viewModel.FlightDeckVisible && _viewModel.FlightDeck != null;
@@ -469,6 +504,48 @@ namespace SPEAR.AirOps.Patches
             }
 
             return _sb.ToString();
+        }
+
+        private static void RebindFromExisting(Border existing)
+        {
+            EwTheme.EnsureInitialized();
+            if (_amberBg == null || _amberBg.IsDisposed)
+                _amberBg = new SolidColorBrush(Noesis.Color.FromArgb(255, 0x5C, 0x44, 0x16));
+            if (_amberFg == null || _amberFg.IsDisposed)
+                _amberFg = new SolidColorBrush(Noesis.Color.FromArgb(255, 0xF5, 0xC4, 0x51));
+
+            _rowBorder = existing;
+            _deckBadgeText = FindElementByName<TextBlock>(existing, DeckBadgeName);
+            _caseBadgeText = FindElementByName<TextBlock>(existing, CaseBadgeName);
+            _metricsText = FindElementByName<TextBlock>(existing, MetricsName);
+            _statusPill = FindElementByName<Border>(existing, StatusPillName);
+            _statusText = FindElementByName<TextBlock>(existing, StatusTextName);
+            _windButton = FindElementByName<Button>(existing, WindBtnName);
+            if (_windButton != null)
+            {
+                _windButton.Click -= OnWindButtonClick;
+                _windButton.Click += OnWindButtonClick;
+            }
+            _lastSignature = string.Empty;
+            _lastTooltipSig = string.Empty;
+        }
+
+        private static T FindElementByName<T>(DependencyObject node, string targetName) where T : FrameworkElement
+        {
+            if (node == null)
+                return null;
+            if (node is T fe && fe.Name == targetName)
+                return fe;
+
+            int count = VisualTreeHelper.GetChildrenCount(node);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(node, i);
+                T found = FindElementByName<T>(child, targetName);
+                if (found != null)
+                    return found;
+            }
+            return null;
         }
 
         private static Border FindBorderByName(DependencyObject node, string targetName)

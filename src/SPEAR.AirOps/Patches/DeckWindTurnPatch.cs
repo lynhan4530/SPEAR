@@ -9,7 +9,7 @@ using UnityEngine;
 namespace SPEAR.AirOps.Patches
 {
     /// <summary>
-    /// Phase-aware automatic carrier wind-turns inside VesselStates.PerformingAirOps
+    /// Launch/recovery-aware automatic carrier wind-turns inside VesselStates.PerformingAirOps
     /// with Priority-0 safety yield (TorpedoEvasion, AvoidingCollision) and immediate
     /// player manual helm override preservation.
     /// </summary>
@@ -168,6 +168,12 @@ namespace SPEAR.AirOps.Patches
             {
                 vessel._performingAirOps = true;
             }
+            else if (vessel._performingAirOps)
+            {
+                // Release Priority-0 PerformingAirOps when a helo escort is already inside its green wind envelope.
+                entry.SuppressOnExitReset = true;
+                vessel._performingAirOps = false;
+            }
         }
 
         [HarmonyPatch(typeof(VesselStates.PerformingAirOps), nameof(VesselStates.PerformingAirOps.onFixedUpdate))]
@@ -227,7 +233,9 @@ namespace SPEAR.AirOps.Patches
 
             if (!cmd.ShouldTurn && !entry.ExplicitWindTurnRequested)
             {
-                // Helo escort already in green wind envelope: keep current course and speed without spinning.
+                // Helo escort already in green wind envelope: exit Priority-0 PerformingAirOps cleanly.
+                entry.SuppressOnExitReset = true;
+                ____vessel._performingAirOps = false;
                 return false;
             }
 
