@@ -57,6 +57,16 @@ namespace SPEAR.QA
         public int? Count { get; set; }
         public bool? Visible { get; set; }
         public bool? EnableDeckPhysicsGates { get; set; }
+        public string Clouds { get; set; }
+        public string DayTime { get; set; }
+        public bool? IsFog { get; set; }
+        public int? FogAmount { get; set; }
+        public string FlightDeckTimingsMode { get; set; }
+        public bool? EnableRastHaulDownAnimation { get; set; }
+        public float? RollDeg { get; set; }
+        public float? PitchDeg { get; set; }
+        public int? TargetDeckId { get; set; }
+        public string TargetDeckName { get; set; }
     }
 
     internal static class AirOpsProbe
@@ -1053,10 +1063,30 @@ namespace SPEAR.QA
             Type gateType = asm?.GetType("SPEAR.AirOps.AirOpsDeckGateService", false);
             Type runtimeType = asm?.GetType("SPEAR.AirOps.AirOpsDeckRuntimeState", false);
             Type uiPatchType = asm?.GetType("SPEAR.AirOps.Patches.FlightDeckStatusUiPatch", false);
+            Type catPatchType = asm?.GetType("SPEAR.AirOps.Patches.CatapultAndSimultaneousOpsPatch", false);
+            Type rastPatchType = asm?.GetType("SPEAR.AirOps.Patches.RastHaulDownVisualPatch", false);
 
             MethodInfo evalMi = gateType?.GetMethod("Evaluate", ProbeHelpers.AnyFlags);
             MethodInfo tryGetEntryMi = runtimeType?.GetMethod("TryGet", ProbeHelpers.AnyFlags);
             MethodInfo getRastMi = gateType?.GetMethod("GetShipRastSystem", ProbeHelpers.AnyFlags);
+            MethodInfo getMatrixMi = gateType?.GetMethod("GetConflictMatrix", ProbeHelpers.AnyFlags);
+            MethodInfo evalStovlMi = gateType?.GetMethod("EvaluateStovlRunGate", ProbeHelpers.AnyFlags);
+            MethodInfo isFwRecActiveMi = catPatchType?.GetMethod("IsFixedWingRecoveryActive", ProbeHelpers.AnyFlags);
+            MethodInfo getActiveDomMi = catPatchType?.GetMethod("GetActiveDomainOps", ProbeHelpers.AnyFlags);
+
+            string timingsMode = "Unknown";
+            float timingsMult = 1f;
+            if (Singleton<OptionsManager>.InstanceExists())
+            {
+                FlightDeckTimingsMode mode = Singleton<OptionsManager>.Instance.FlightDeckTimingsMode;
+                timingsMode = mode.ToString();
+                if (Globals._multipliers != null && Globals._multipliers.TryGetValue(mode, out float tm))
+                    timingsMult = tm;
+            }
+
+            string dayTime = Singleton<SeaPower.Environment>.InstanceExists() ? Singleton<SeaPower.Environment>.Instance.DayTimeSetting.ToString() : "Unknown";
+            bool isFog = Singleton<SeaPower.Environment>.InstanceExists() && Singleton<SeaPower.Environment>.Instance.IsFog;
+            int fogAmount = Singleton<SeaPower.Environment>.InstanceExists() ? Singleton<SeaPower.Environment>.Instance.FogAmount : 0;
 
             int seaState = Singleton<SeaPower.Environment>.InstanceExists() ? Singleton<SeaPower.Environment>.Instance.SeaState : -1;
             float windOriginDeg = Singleton<CloudsManager>.InstanceExists() ? Singleton<CloudsManager>.Instance.GetWindOriginAzimuth() : 0f;
@@ -1102,6 +1132,8 @@ namespace SPEAR.QA
                     }
 
                     var heloChecks = new List<object>();
+                    var stovlChecks = new List<object>();
+                    float liveBowWod = snap != null ? Math.Max(0f, ProbeHelpers.GetFloat(snap, "BowWodKt")) : 0f;
                     if (deck._vehiclesOnBoard != null)
                     {
                         for (int v = 0; v < deck._vehiclesOnBoard.Count; v++)
@@ -1117,8 +1149,129 @@ namespace SPEAR.QA
                                 effectiveMaxSs = deck.GetEffectiveMaxLandingSeaState(vtob),
                                 iniMaxSs = vtob._maxLandingSeaState
                             });
+                            if (vtob._type == VehicleType.VTOL && evalStovlMi != null && vtob.Loadouts != null)
+                            {
+                                for (int l = 0; l < vtob.Loadouts.Count; l++)
+                                {
+                                    Loadout ld = vtob.Loadouts[l];
+                                    if (ld == null) continue;
+                                    object[] sArgs = new object[] { deck, vtob, ld, liveBowWod, 0f, 0f, null };
+                                    bool okStovl = evalStovlMi.Invoke(null, sArgs) is bool sb && sb;
+                                    stovlChecks.Add(new
+                                    {
+                                        file = vtob._fileName ?? string.Empty,
+                                        loadout = ld.Name ?? string.Empty,
+                                        allowed = okStovl,
+                                        requiredRunFt = sArgs[4] is float rr ? Math.Round(rr, 1) : 0.0,
+                                        maxAvailableRunFt = sArgs[5] is float mr ? Math.Round(mr, 1) : 0.0,
+                                        tier = sArgs[6]?.ToString() ?? "Unknown"
+                                    });
+                                }
+                            }
                         }
                     }
+
+                    object matrixObj = getMatrixMi?.Invoke(null, new object[] { deck });
+                    object conflictMatrixInfo = null;
+                    var launchPointsInfo = new List<object>();
+                    if (matrixObj != null)
+                    {
+                        int lpCount = ProbeHelpers.GetInt(matrixObj, "LaunchPointCount");
+                        MethodInfo allowMi = matrixObj.GetType().GetMethod("AllowLaunchDuringRecovery", ProbeHelpers.AnyFlags);
+                        MethodInfo confMi = matrixObj.GetType().GetMethod("AreLaunchPointsConflicting", ProbeHelpers.AnyFlags);
+                        MethodInfo runMi = matrixObj.GetType().GetMethod("GetAvailableRunFeet", ProbeHelpers.AnyFlags);
+                        var allowList = new List<bool>();
+                        var runList = new List<double>();
+                        var conflictPairs = new List<string>();
+                        for (int idx = 0; idx < lpCount; idx++)
+                        {
+                            bool allowRec = allowMi?.Invoke(matrixObj, new object[] { idx }) is bool ab && ab;
+                            double runFt = runMi?.Invoke(matrixObj, new object[] { idx }) is float rf ? Math.Round(rf, 1) : 0.0;
+                            allowList.Add(allowRec);
+                            runList.Add(runFt);
+                            LaunchPoint lp = deck._launchPoints != null && idx < deck._launchPoints.Count ? deck._launchPoints[idx] : null;
+                            if (lp != null)
+                            {
+                                launchPointsInfo.Add(new
+                                {
+                                    index = idx,
+                                    section = lp._sectionName ?? string.Empty,
+                                    hasCatapult = lp._hasCatapult && !lp._hasSkijump && (ProbeHelpers.GetMember(lp, "_catapultParticles") != null || lp._allowedTypes == null || !lp._allowedTypes.Contains(VehicleType.VTOL)),
+                                    isRolling = FlightDeck.IsRollingLaunch(lp),
+                                    isBusy = lp.IsBusy,
+                                    isOccupied = lp.IsOccupied,
+                                    isBlockedByPoint = lp.IsBlockedByPoint,
+                                    allowDuringRecovery = allowRec,
+                                    availableRunFt = runFt,
+                                    occupying = lp.OccupyingObject != null ? (lp.OccupyingObject.DisplayNameShort ?? lp.OccupyingObject.name) : string.Empty
+                                });
+                            }
+                            for (int jdx = idx + 1; jdx < lpCount; jdx++)
+                            {
+                                if (confMi?.Invoke(matrixObj, new object[] { idx, jdx }) is bool cf && cf)
+                                    conflictPairs.Add($"{idx + 1}-{jdx + 1}");
+                            }
+                        }
+                        conflictMatrixInfo = new
+                        {
+                            launchPointCount = lpCount,
+                            hasAnySimultaneousRecoveryCatapult = ProbeHelpers.GetBool(matrixObj, "HasAnySimultaneousRecoveryCatapult"),
+                            hasAnyRollingVtolPoint = ProbeHelpers.GetBool(matrixObj, "HasAnyRollingVtolPoint"),
+                            maxVtolAvailableRunFeet = Math.Round(ProbeHelpers.GetFloat(matrixObj, "MaxVtolAvailableRunFeet"), 1),
+                            allowLaunchDuringRecovery = allowList,
+                            availableRunFeet = runList,
+                            conflictingPairs = conflictPairs
+                        };
+                    }
+
+                    bool fwRecActive = isFwRecActiveMi?.Invoke(null, new object[] { deck }) is bool fra && fra;
+                    bool activeFwOps = false;
+                    bool activeHeloOps = false;
+                    if (getActiveDomMi != null)
+                    {
+                        object[] dArgs = new object[] { deck, null, false, false };
+                        getActiveDomMi.Invoke(null, dArgs);
+                        activeFwOps = dArgs[2] is bool fw && fw;
+                        activeHeloOps = dArgs[3] is bool hl && hl;
+                    }
+
+                    var activeDeckTasks = new List<object>();
+                    if (deck.FlightDeckTasks != null)
+                    {
+                        for (int ti = 0; ti < deck.FlightDeckTasks.Count; ti++)
+                        {
+                            FlightDeckTask t = deck.FlightDeckTasks[ti];
+                            if (t == null) continue;
+                            float cmdVel = 0f;
+                            bool resetTo = true;
+                            bool hasLanded = false;
+                            object curState = t._stateMachine?.CurrentState;
+                            if (t.Vehicle is Aircraft tac && tac.Motioncontroller != null)
+                                cmdVel = tac.Motioncontroller.CommandVelocity;
+                            if (curState is PlaneTakeOff pto)
+                                resetTo = pto._resetTakeOffStartTime;
+                            else if (curState is STOLTakeOff sto)
+                                resetTo = sto._resetTakeOffStartTime;
+                            if (curState is HelicopterLanding hls)
+                                hasLanded = ProbeHelpers.GetBool(hls, "hasLanded");
+                            int lpIdx = (t._launchPoint != null && deck._launchPoints != null) ? deck._launchPoints.IndexOf(t._launchPoint) : -1;
+                            activeDeckTasks.Add(new
+                            {
+                                taskType = t.GetType().Name,
+                                state = t._stateMachine?.CurrentStateName ?? string.Empty,
+                                vehicle = t.Vehicle != null ? (t.Vehicle.DisplayNameShort ?? t.Vehicle.name) : (t.VehicleType?._fileName ?? string.Empty),
+                                launchPointIdx = lpIdx,
+                                recoveryPoint = t._recoveryPoint?._sectionName ?? string.Empty,
+                                commandVelocity = Math.Round(cmdVel, 2),
+                                resetTakeOffStartTime = resetTo,
+                                hasLanded,
+                                isCancelled = t._isCancelled
+                            });
+                        }
+                    }
+
+                    object profileObj = entry != null ? ProbeHelpers.GetMember(entry, "Profile") : null;
+                    bool isSmallMixedDeck = profileObj != null && ProbeHelpers.GetBool(profileObj, "IsSmallMixedDeck");
 
                     Vessel vessel = obj as Vessel;
                     decks.Add(new
@@ -1161,14 +1314,29 @@ namespace SPEAR.QA
                         playerManualOverride = entry != null && ProbeHelpers.GetBool(entry, "PlayerManualOverride"),
                         lastCmdHeadingDeg = entry != null ? Math.Round(ProbeHelpers.GetFloat(entry, "LastCommandedWindHeadingDeg"), 1) : 0.0,
                         lastCmdSpeedKt = entry != null ? Math.Round(ProbeHelpers.GetFloat(entry, "LastCommandedWindSpeedKt"), 1) : 0.0,
+                        estimatedDeckCycleDelaySec = snap != null ? Math.Round(ProbeHelpers.GetFloat(snap, "EstimatedDeckCycleDelaySec"), 2) : 0.0,
+                        lastCadenceLaunchSec = entry != null ? Math.Round(ProbeHelpers.GetFloat(entry, "LastCadenceLaunchSec"), 2) : 0.0,
+                        lastCadenceRecoverySec = entry != null ? Math.Round(ProbeHelpers.GetFloat(entry, "LastCadenceRecoverySec"), 2) : 0.0,
+                        lastLaunchReleaseTime = entry != null ? Math.Round(ProbeHelpers.GetDouble(entry, "LastLaunchReleaseTime"), 2) : -1000.0,
+                        lastRecoveryReleaseTime = entry != null ? Math.Round(ProbeHelpers.GetDouble(entry, "LastRecoveryReleaseTime"), 2) : -1000.0,
+                        lastLaunchPointIndex = entry != null ? ProbeHelpers.GetInt(entry, "LastLaunchPointIndex") : -1,
+                        isSmallMixedDeck,
+                        isFixedWingRecoveryActive = fwRecActive,
+                        activeFixedWingOps = activeFwOps,
+                        activeHeloOps,
                         ammoPoints = Math.Round(deck._currentAmmo, 1),
                         pendingTaskCount = deck.FlightDeckTasks?.Count ?? 0,
+                        conflictMatrix = conflictMatrixInfo,
+                        launchPoints = launchPointsInfo,
+                        activeTasks = activeDeckTasks,
+                        stovlChecks,
                         heloChecks
                     });
                 }
             }
 
             object uiState = ReadStatusBarState(uiPatchType);
+            object rastVisual = ReadRastVisualState(rastPatchType);
             int runtimeEntryCount = CountCollection(runtimeType, "_entries");
             int massCacheCount = CountCollection(runtimeType, "_loadoutMassCache");
 
@@ -1185,8 +1353,14 @@ namespace SPEAR.QA
                 enableDeckPhysicsGates = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "EnableDeckPhysicsGates"),
                 enableSeaStateAndRastLimits = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "EnableSeaStateAndRastLimits"),
                 autoTurnPlayerCarriersIntoWind = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "AutoTurnPlayerCarriersIntoWind"),
+                enableRastHaulDownAnimation = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "EnableRastHaulDownAnimation"),
+                flightDeckTimingsMode = timingsMode,
+                flightDeckTimingsMultiplier = timingsMult,
                 missionTime = Math.Round(GameTime.missionElapsedTime, 1),
                 seaState,
+                dayTime,
+                isFog,
+                fogAmount,
                 windDirection = windDirEnum,
                 windOriginDeg,
                 windSpeedKt,
@@ -1195,6 +1369,7 @@ namespace SPEAR.QA
                 massCacheCount,
                 patchErrorCount = patchErrors.Count,
                 patchErrors,
+                rastVisual,
                 statusBar = uiState,
                 decks
             };
@@ -1219,8 +1394,22 @@ namespace SPEAR.QA
             switch (act)
             {
                 case "set_weather":
-                    if (payload.SeaState.HasValue && Singleton<SeaPower.Environment>.InstanceExists())
-                        Singleton<SeaPower.Environment>.Instance.SeaState = payload.SeaState.Value;
+                    if (Singleton<SeaPower.Environment>.InstanceExists())
+                    {
+                        if (payload.SeaState.HasValue)
+                            Singleton<SeaPower.Environment>.Instance.SeaState = payload.SeaState.Value;
+                        if (!string.IsNullOrWhiteSpace(payload.Clouds))
+                            Singleton<SeaPower.Environment>.Instance.CloudsCoverage = payload.Clouds.Trim();
+                        if (!string.IsNullOrWhiteSpace(payload.DayTime) &&
+                            Enum.TryParse(payload.DayTime.Trim(), true, out DayTimeSetting dts))
+                        {
+                            Singleton<SeaPower.Environment>.Instance.DayTimeSetting = dts;
+                        }
+                        if (payload.IsFog.HasValue)
+                            Singleton<SeaPower.Environment>.Instance.IsFog = payload.IsFog.Value;
+                        if (payload.FogAmount.HasValue)
+                            Singleton<SeaPower.Environment>.Instance.FogAmount = payload.FogAmount.Value;
+                    }
                     if (!string.IsNullOrWhiteSpace(payload.WindDirection) && Singleton<CloudsManager>.InstanceExists() &&
                         Enum.TryParse(payload.WindDirection.Trim(), true, out CloudsManager.WindDirection wd))
                     {
@@ -1228,7 +1417,82 @@ namespace SPEAR.QA
                     }
                     // Invalidate cached deck snapshots immediately so next read reflects new weather.
                     ClearDeckSnapCache(runtimeType);
-                    return new { ok = true, seaState = Singleton<SeaPower.Environment>.Instance.SeaState, windDirection = Singleton<CloudsManager>.Instance.CurrentWindDirection.ToString() };
+                    return new
+                    {
+                        ok = true,
+                        seaState = Singleton<SeaPower.Environment>.Instance.SeaState,
+                        clouds = Singleton<SeaPower.Environment>.Instance.CloudsCoverage,
+                        dayTime = Singleton<SeaPower.Environment>.Instance.DayTimeSetting.ToString(),
+                        isFog = Singleton<SeaPower.Environment>.Instance.IsFog,
+                        fogAmount = Singleton<SeaPower.Environment>.Instance.FogAmount,
+                        windDirection = Singleton<CloudsManager>.Instance.CurrentWindDirection.ToString()
+                    };
+
+                case "set_timings_mode":
+                    if (!string.IsNullOrWhiteSpace(payload.FlightDeckTimingsMode) && Singleton<OptionsManager>.InstanceExists() &&
+                        Enum.TryParse(payload.FlightDeckTimingsMode.Trim(), true, out FlightDeckTimingsMode fdtm))
+                    {
+                        Singleton<OptionsManager>.Instance.FlightDeckTimingsMode = fdtm;
+                        ClearDeckSnapCache(runtimeType);
+                        return new { ok = true, flightDeckTimingsMode = fdtm.ToString() };
+                    }
+                    return new { ok = false, error = "Invalid or missing FlightDeckTimingsMode" };
+
+                case "set_rast_anim":
+                    {
+                        Type airOpsPlugin = asm?.GetType("SPEAR.AirOps.AirOpsPlugin", false);
+                        object entryCfg = ProbeHelpers.GetStaticMember(airOpsPlugin, "_enableRastHaulDownAnimation");
+                        if (entryCfg != null && payload.EnableRastHaulDownAnimation.HasValue)
+                        {
+                            entryCfg.GetType().GetProperty("Value", ProbeHelpers.AnyFlags)?.SetValue(entryCfg, payload.EnableRastHaulDownAnimation.Value);
+                            return new { ok = true, enableRastHaulDownAnimation = payload.EnableRastHaulDownAnimation.Value };
+                        }
+                        return new { ok = false, error = "Could not toggle _enableRastHaulDownAnimation" };
+                    }
+
+                case "set_ship_attitude":
+                    if (!(unit is Vessel av))
+                        return new { ok = false, error = "set_ship_attitude requires a Vessel" };
+                    UnityEngine.Vector3 ea = av.transform.localEulerAngles;
+                    if (payload.PitchDeg.HasValue) ea.x = payload.PitchDeg.Value;
+                    if (payload.RollDeg.HasValue) ea.z = payload.RollDeg.Value;
+                    av.transform.localEulerAngles = ea;
+                    return new { ok = true, unit = av.DisplayNameShort, pitchDeg = ea.x, rollDeg = ea.z };
+
+                case "clear_deck_timers":
+                    if (unit != null && runtimeType != null)
+                    {
+                        object entryCt = runtimeType.GetMethod("GetOrCreate", ProbeHelpers.AnyFlags)?.Invoke(null, new object[] { unit });
+                        if (entryCt != null)
+                        {
+                            entryCt.GetType().GetField("LastLaunchReleaseTime", ProbeHelpers.AnyFlags)?.SetValue(entryCt, -1000.0);
+                            entryCt.GetType().GetField("LastRecoveryReleaseTime", ProbeHelpers.AnyFlags)?.SetValue(entryCt, -1000.0);
+                        }
+                        ClearDeckSnapCache(runtimeType);
+                        return new { ok = true, unit = unit.DisplayNameShort };
+                    }
+                    return new { ok = false, error = "clear_deck_timers requires unit" };
+
+                case "order_rtb":
+                    if (unit == null)
+                        return new { ok = false, error = "order_rtb requires unit" };
+                    ObjectBase rtbDeck = (payload.TargetDeckId.HasValue || !string.IsNullOrWhiteSpace(payload.TargetDeckName))
+                        ? ProbeHelpers.FindUnitOrThrow(payload.TargetDeckId, payload.TargetDeckName, "order_rtb target deck")
+                        : unit._homeBase;
+                    if (rtbDeck == null)
+                        return new { ok = false, error = "order_rtb target deck not found" };
+                    unit.RemoveWaypoints();
+                    if (unit._homeBase != rtbDeck)
+                        unit.Rebase(rtbDeck);
+                    unit.CurrentOrder.Value.SetOrderValue(Order.Type.ReturnToBase, rtbDeck, default(GeoPosition));
+                    return new { ok = true, unit = unit.DisplayNameShort, targetDeck = rtbDeck.DisplayNameShort };
+
+                case "simulate_wave_off":
+                    // Simulates CarrierMishaps wave-off / external abort by detaching the helo parent from the deck.
+                    if (!(unit is Helicopter wh))
+                        return new { ok = false, error = "simulate_wave_off requires a Helicopter" };
+                    wh.transform.SetParent(null, worldPositionStays: true);
+                    return new { ok = true, unit = wh.DisplayNameShort, parentIsNull = wh.transform.parent == null };
 
                 case "turn_into_wind":
                     if (!(unit is Vessel tv))
@@ -1347,7 +1611,7 @@ namespace SPEAR.QA
                     if (evalLdMi != null)
                     {
                         object[] eArgs = new object[] { fd, vtob, ld, null, 0f, null };
-                        if (evalLdMi.Invoke(null, eArgs) is bool ea) evalAllowed = ea;
+                        if (evalLdMi.Invoke(null, eArgs) is bool evalOk) evalAllowed = evalOk;
                         evalFlags = eArgs[3]?.ToString() ?? "None";
                         if (eArgs[4] is float rw) evalReqWod = rw;
                         evalTier = eArgs[5]?.ToString() ?? "Light";
@@ -1443,6 +1707,53 @@ namespace SPEAR.QA
                 entry.GetType().GetField("HasCachedSnapshot", ProbeHelpers.AnyFlags)?.SetValue(entry, false);
                 entry.GetType().GetField("LastEvalTime", ProbeHelpers.AnyFlags)?.SetValue(entry, -1.0);
             }
+        }
+
+        private static object ReadRastVisualState(Type rastPatchType)
+        {
+            if (rastPatchType == null)
+                return new { available = false };
+
+            int poolCreated = 0;
+            int poolInUse = 0;
+            var activeCables = new List<object>();
+            if (ProbeHelpers.GetStaticMember(rastPatchType, "_pool") is Array pool)
+            {
+                for (int i = 0; i < pool.Length; i++)
+                {
+                    object slot = pool.GetValue(i);
+                    if (slot == null) continue;
+                    poolCreated++;
+                    if (!ProbeHelpers.GetBool(slot, "InUse")) continue;
+                    poolInUse++;
+                    var lr = ProbeHelpers.GetMember(slot, "Line") as UnityEngine.LineRenderer;
+                    var root = ProbeHelpers.GetMember(slot, "Root") as UnityEngine.GameObject;
+                    var owner = ProbeHelpers.GetMember(slot, "Owner") as HelicopterLanding;
+                    var deckTr = ProbeHelpers.GetMember(slot, "DeckTransform") as UnityEngine.Transform;
+                    var helo = owner != null ? ProbeHelpers.GetMember(owner, "_helicopter") as Helicopter : null;
+                    activeCables.Add(new
+                    {
+                        slot = i,
+                        rootActive = root != null && root.activeInHierarchy,
+                        lineEnabled = lr != null && lr.enabled,
+                        useWorldSpace = lr != null && lr.useWorldSpace,
+                        posCount = lr != null ? lr.positionCount : 0,
+                        helo = helo != null ? (helo.DisplayNameShort ?? helo.name) : string.Empty,
+                        heloParentMatchesDeck = helo != null && deckTr != null && helo.transform.parent == deckTr,
+                        heloLocalPitch = helo != null ? Math.Round(Utils.WrapAngle(helo.transform.localEulerAngles.x), 2) : 0.0,
+                        heloLocalRoll = helo != null ? Math.Round(Utils.WrapAngle(helo.transform.localEulerAngles.z), 2) : 0.0
+                    });
+                }
+            }
+
+            return new
+            {
+                available = true,
+                poolCreatedCount = poolCreated,
+                poolInUseCount = poolInUse,
+                amberHoverCount = CountCollection(rastPatchType, "_amberHoverStartTimes"),
+                activeCables
+            };
         }
 
         private static object ReadStatusBarState(Type uiPatchType)
