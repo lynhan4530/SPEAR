@@ -22,6 +22,8 @@ namespace SPEAR.AirOps.Patches
     internal static class DeckGateEnforcementPatch
     {
         private const double AlertThrottleSec = 30.0;
+        private static readonly System.Reflection.MethodInfo _cancelReleaseMethod =
+            AccessTools.Method("SeaPower.FlightDeckRecoveryCancellation:Release", new[] { typeof(FlightDeckTask), typeof(bool) });
 
         // -----------------------------------------------------------------
         // 1. FlightDeck.createLaunchTask (upfront structural/achievable rejection)
@@ -407,7 +409,10 @@ namespace SPEAR.AirOps.Patches
             {
                 if (flightDeckTask != null)
                 {
-                    FlightDeckRecoveryCancellation.Release(flightDeckTask, restorePlayerControl: false);
+                    if (_cancelReleaseMethod != null)
+                        _cancelReleaseMethod.Invoke(null, new object[] { flightDeckTask, false });
+                    else
+                        flightDeckTask._recoveryPoint?.Release(aircraft);
                     flightDeckTask._isCancelled = true;
                 }
                 if (closedDeck != null)
