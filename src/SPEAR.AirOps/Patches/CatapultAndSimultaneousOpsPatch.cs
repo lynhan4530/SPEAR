@@ -87,6 +87,22 @@ namespace SPEAR.AirOps.Patches
             }
         }
 
+        private static bool IsTaskRollingOrSpoolingForShot(FlightDeckTask task)
+        {
+            if (!(task is LaunchTask))
+                return false;
+            if (task.Vehicle is Aircraft ac && ac.Motioncontroller != null && ac.Motioncontroller.CommandVelocity > 0f)
+                return true;
+            if (task._stateMachine != null)
+            {
+                if (task._stateMachine.CurrentState is PlaneTakeOff pt && !pt._resetTakeOffStartTime)
+                    return true;
+                if (task._stateMachine.CurrentState is STOLTakeOff st && !st._resetTakeOffStartTime)
+                    return true;
+            }
+            return false;
+        }
+
         internal static bool HasActiveRollingConflictingCatapult(
             FlightDeck deck,
             AirOpsDeckConflictMatrix matrix,
@@ -100,9 +116,7 @@ namespace SPEAR.AirOps.Patches
             for (int i = 0; i < deck.FlightDeckTasks.Count; i++)
             {
                 FlightDeckTask other = deck.FlightDeckTasks[i];
-                if (other == null || ReferenceEquals(other, myTask) || !(other is LaunchTask))
-                    continue;
-                if (!(other.Vehicle is Aircraft otherAc) || otherAc.Motioncontroller == null || otherAc.Motioncontroller.CommandVelocity <= 0f)
+                if (other == null || ReferenceEquals(other, myTask) || !IsTaskRollingOrSpoolingForShot(other))
                     continue;
 
                 if (!allowPairedStaggered)
@@ -124,9 +138,7 @@ namespace SPEAR.AirOps.Patches
             for (int i = 0; i < deck.FlightDeckTasks.Count; i++)
             {
                 FlightDeckTask task = deck.FlightDeckTasks[i];
-                if (task == null || !(task is LaunchTask))
-                    continue;
-                if (!(task.Vehicle is Aircraft ac) || ac.Motioncontroller == null || ac.Motioncontroller.CommandVelocity <= 0f)
+                if (task == null || !IsTaskRollingOrSpoolingForShot(task))
                     continue;
 
                 int idx = AirOpsDeckGateService.FindLaunchPointIndex(deck, task._launchPoint);
@@ -255,12 +267,22 @@ namespace SPEAR.AirOps.Patches
                     return false;
 
                 bool anyFreeSimultaneousElevator = false;
-                if (____flightDeck._elevators != null && ____flightDeck._launchPoints != null)
+                VehicleTypeOnBoard vtob = ____launchTask.VehicleType;
+                string vtolLoadout = string.Empty;
+                if (vtob != null && vtob._type == VehicleType.VTOL && vtob._loadouts != null &&
+                    ____launchTask._loadoutIndex >= 0 && ____launchTask._loadoutIndex < vtob._loadouts.Count)
+                {
+                    vtolLoadout = vtob._loadouts[____launchTask._loadoutIndex]?.Name ?? string.Empty;
+                }
+
+                if (vtob != null && ____flightDeck._elevators != null && ____flightDeck._launchPoints != null)
                 {
                     for (int e = 0; e < ____flightDeck._elevators.Count; e++)
                     {
                         Elevator elev = ____flightDeck._elevators[e];
                         if (elev == null || elev.IsBusy || elev.IsBlockedByPoint || elev._launchPoints == null)
+                            continue;
+                        if (!elev.CheckSupport(vtob._fileName, vtob._unitRoles, vtob._isLarge, vtob._isVeryLarge, vtolLoadout))
                             continue;
 
                         for (int k = 0; k < elev._launchPoints.Count; k++)
@@ -272,8 +294,8 @@ namespace SPEAR.AirOps.Patches
                             LaunchPoint lp = ____flightDeck._launchPoints[lpIdx];
                             if (lp == null || !matrix.AllowLaunchDuringRecovery(lpIdx))
                                 continue;
-                            if (lp._allowedTypes != null && ____launchTask.VehicleType != null &&
-                                lp._allowedTypes.Contains(____launchTask.VehicleType._type))
+                            if (lp._allowedTypes != null && lp._allowedTypes.Contains(vtob._type) &&
+                                lp.CheckSupport(vtob._fileName, vtob._unitRoles, vtob._isLarge, vtob._isVeryLarge, vtolLoadout))
                             {
                                 anyFreeSimultaneousElevator = true;
                                 break;
