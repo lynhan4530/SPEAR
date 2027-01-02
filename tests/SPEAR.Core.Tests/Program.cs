@@ -49,6 +49,7 @@ CheckAiSupportAndStrikeMath();
 CheckAiAswMath();
 AirOpsTests.RunAll();
 AiEfficiencyTests.RunAll();
+VlsLaunchPacingTests.RunAll();
 CheckAiAswAssignmentMath();
 CheckIrTooltipLocalization();
 
