@@ -49,6 +49,8 @@ CheckAiSupportAndStrikeMath();
 CheckAiAswMath();
 AirOpsTests.RunAll();
 AirOpsDeckClassifierTests.RunAll();
+AirOpsWodAndWeatherTests.RunAll();
+AirOpsSeaStateAndRastTests.RunAll();
 AirWingAllocatorTests.RunAll();
 AiEfficiencyTests.RunAll();
 VlsLaunchPacingTests.RunAll();
