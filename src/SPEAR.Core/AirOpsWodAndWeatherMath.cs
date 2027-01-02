@@ -63,6 +63,26 @@ namespace SPEAR.Core
         }
     }
 
+    public readonly struct AirOpsCadenceEnvelope
+    {
+        public readonly float LaunchIntervalSec;
+        public readonly float RecoverySpacingSec;
+        public readonly bool AllowPairedStaggeredLaunch;
+        public readonly float EstimatedCycleDelaySec;
+
+        public AirOpsCadenceEnvelope(
+            float launchIntervalSec,
+            float recoverySpacingSec,
+            bool allowPairedStaggeredLaunch,
+            float estimatedCycleDelaySec)
+        {
+            LaunchIntervalSec = float.IsFinite(launchIntervalSec) && launchIntervalSec >= 0.1f ? launchIntervalSec : 0.1f;
+            RecoverySpacingSec = float.IsFinite(recoverySpacingSec) && recoverySpacingSec >= 0.1f ? recoverySpacingSec : 0.1f;
+            AllowPairedStaggeredLaunch = allowPairedStaggeredLaunch;
+            EstimatedCycleDelaySec = float.IsFinite(estimatedCycleDelaySec) && estimatedCycleDelaySec >= 0.1f ? estimatedCycleDelaySec : 0.1f;
+        }
+    }
+
     /// <summary>
     /// Relative Wind-Over-Deck (WOD), crosswind, loadout weight tier,
     /// Case I-III weather classification, and automatic wind-turn math.
@@ -400,6 +420,119 @@ namespace SPEAR.Core
             }
 
             return AirOpsRecoveryCase.CaseI;
+        }
+
+        public static AirOpsCadenceEnvelope ComputeCaseCadence(
+            in AirOpsDeckProfile profile,
+            AirOpsRecoveryCase recoveryCase,
+            AirOpsSeaStateTier seaStateTier,
+            CrewSkillTier crewTier,
+            float timingsMultiplier)
+        {
+            float baseLaunch;
+            bool allowPaired;
+            switch (recoveryCase)
+            {
+                case AirOpsRecoveryCase.CaseI:
+                    baseLaunch = 20f;
+                    allowPaired = true;
+                    break;
+                case AirOpsRecoveryCase.CaseII:
+                    baseLaunch = 45f;
+                    allowPaired = false;
+                    break;
+                default:
+                    baseLaunch = 60f;
+                    allowPaired = false;
+                    break;
+            }
+
+            float baseRecovery;
+            if (profile.DeckKind == AirOpsDeckKind.LandAirbase)
+            {
+                baseRecovery = recoveryCase switch
+                {
+                    AirOpsRecoveryCase.CaseI => 25f,
+                    AirOpsRecoveryCase.CaseII => 35f,
+                    _ => 45f
+                };
+            }
+            else if (profile.DeckKind == AirOpsDeckKind.HeloOnly)
+            {
+                baseRecovery = recoveryCase switch
+                {
+                    AirOpsRecoveryCase.CaseI => 45f,
+                    AirOpsRecoveryCase.CaseII => 60f,
+                    _ => 75f
+                };
+            }
+            else if (profile.DeckKind == AirOpsDeckKind.Catobar && profile.DisplacementTons >= 35000f)
+            {
+                baseRecovery = recoveryCase switch
+                {
+                    AirOpsRecoveryCase.CaseI => 50f,
+                    AirOpsRecoveryCase.CaseII => 65f,
+                    _ => 80f
+                };
+            }
+            else
+            {
+                baseRecovery = recoveryCase switch
+                {
+                    AirOpsRecoveryCase.CaseI => 55f,
+                    AirOpsRecoveryCase.CaseII => 70f,
+                    _ => 85f
+                };
+            }
+
+            float crewFactor = crewTier switch
+            {
+                CrewSkillTier.Green => 1.15f,
+                CrewSkillTier.Trained => 1.00f,
+                CrewSkillTier.Seasoned => 0.96f,
+                CrewSkillTier.Veterans => 0.92f,
+                CrewSkillTier.Ultra => 0.85f,
+                _ => 1.00f
+            };
+
+            float amberMult = seaStateTier == AirOpsSeaStateTier.Amber ? 2.0f : 1.0f;
+            float safeMult = float.IsFinite(timingsMultiplier) && timingsMultiplier > 0f
+                ? Math.Clamp(timingsMultiplier, 0.1f, 1_000_000f)
+                : 1f;
+
+            float launchSec = MathF.Max(0.1f, (baseLaunch * amberMult * crewFactor) / safeMult);
+            float recoverySec = MathF.Max(0.1f, (baseRecovery * amberMult * crewFactor) / safeMult);
+            return new AirOpsCadenceEnvelope(launchSec, recoverySec, allowPaired, launchSec);
+        }
+
+        public static bool IsDeckQuiescentForHeloTouchdown(
+            float deckPitchDeg,
+            float deckRollDeg,
+            float elapsedWaitSec,
+            float maxWaitSec,
+            CrewSkillTier crewTier)
+        {
+            float pitch = float.IsFinite(deckPitchDeg) ? deckPitchDeg : 0f;
+            float roll = float.IsFinite(deckRollDeg) ? deckRollDeg : 0f;
+            float safeMax = float.IsFinite(maxWaitSec) && maxWaitSec > 0f ? maxWaitSec : 20f;
+            float safeElapsed = float.IsFinite(elapsedWaitSec) && elapsedWaitSec > 0f ? elapsedWaitSec : 0f;
+
+            if (safeElapsed >= safeMax)
+                return true;
+
+            float crewMult = crewTier switch
+            {
+                CrewSkillTier.Green => 0.85f,
+                CrewSkillTier.Trained => 1.00f,
+                CrewSkillTier.Seasoned => 1.05f,
+                CrewSkillTier.Veterans => 1.10f,
+                CrewSkillTier.Ultra => 1.20f,
+                _ => 1.00f
+            };
+
+            float pitchLimit = 2.5f * crewMult;
+            float rollLimit = 4.0f * crewMult;
+            return MathF.Abs(pitch) <= pitchLimit && MathF.Abs(roll) <= rollLimit;
         }
     }
 }

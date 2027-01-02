@@ -12,6 +12,9 @@ internal static class AirOpsWodAndWeatherTests
         CheckRequiredAndAchievableWod();
         CheckWindTurnCommands();
         CheckRecoveryCaseClassification();
+        CheckCaseCadenceAndTimingsScaling();
+        CheckHeloDeckQuiescentLull();
+        CheckCadenceAndLullZeroGc();
         Console.WriteLine("PASS: AirOps WOD, crosswind, weight-tier, Case I-III, and wind-turn math");
     }
 
@@ -176,6 +179,86 @@ internal static class AirOpsWodAndWeatherTests
         Expect(AirOpsWodAndWeatherMath.ClassifyRecoveryCase(true, false, 0, false, "Clear", 0.0f) == AirOpsRecoveryCase.CaseIII, "Night must be Case III.");
         Expect(AirOpsWodAndWeatherMath.ClassifyRecoveryCase(false, false, 3, true, "Clear", 0.5f) == AirOpsRecoveryCase.CaseIII, "Heavy fog (3+) must be Case III.");
         Expect(AirOpsWodAndWeatherMath.ClassifyRecoveryCase(false, false, 0, false, "Storm", 0.4f) == AirOpsRecoveryCase.CaseIII, "Storm must be Case III.");
+    }
+
+    private static void CheckCaseCadenceAndTimingsScaling()
+    {
+        var largeCvn = new AirOpsDeckProfile(AirOpsDeckKind.Catobar, -9f, false, 4, true, 97000f);
+        var c1 = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f);
+        var c2 = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f);
+        var c3 = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseIII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f);
+
+        Expect(Math.Abs(c1.LaunchIntervalSec - 20f) < 0.01f && c1.AllowPairedStaggeredLaunch && Math.Abs(c1.RecoverySpacingSec - 50f) < 0.01f, "Case I CVN mismatch.");
+        Expect(Math.Abs(c2.LaunchIntervalSec - 45f) < 0.01f && !c2.AllowPairedStaggeredLaunch && Math.Abs(c2.RecoverySpacingSec - 65f) < 0.01f, "Case II CVN mismatch.");
+        Expect(Math.Abs(c3.LaunchIntervalSec - 60f) < 0.01f && !c3.AllowPairedStaggeredLaunch && Math.Abs(c3.RecoverySpacingSec - 80f) < 0.01f, "Case III CVN mismatch.");
+        Expect(Math.Abs(c3.EstimatedCycleDelaySec - 60f) < 0.01f, "EstimatedCycleDelaySec must reflect launch cadence.");
+
+        var stovl = new AirOpsDeckProfile(AirOpsDeckKind.Stovl, 0f, true, 0, false, 39000f);
+        Expect(Math.Abs(AirOpsWodAndWeatherMath.ComputeCaseCadence(in stovl, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f).RecoverySpacingSec - 55f) < 0.01f, "STOVL Case I recovery must be 55s.");
+        Expect(Math.Abs(AirOpsWodAndWeatherMath.ComputeCaseCadence(in stovl, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f).RecoverySpacingSec - 70f) < 0.01f, "STOVL Case II recovery must be 70s.");
+        Expect(Math.Abs(AirOpsWodAndWeatherMath.ComputeCaseCadence(in stovl, AirOpsRecoveryCase.CaseIII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f).RecoverySpacingSec - 85f) < 0.01f, "STOVL Case III recovery must be 85s.");
+
+        var heloEscort = new AirOpsDeckProfile(AirOpsDeckKind.HeloOnly, 0f, false, 0, false, 4100f);
+        Expect(Math.Abs(AirOpsWodAndWeatherMath.ComputeCaseCadence(in heloEscort, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f).RecoverySpacingSec - 45f) < 0.01f, "Helo Case I recovery must be 45s.");
+        Expect(Math.Abs(AirOpsWodAndWeatherMath.ComputeCaseCadence(in heloEscort, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f).RecoverySpacingSec - 60f) < 0.01f, "Helo Case II recovery must be 60s.");
+        Expect(Math.Abs(AirOpsWodAndWeatherMath.ComputeCaseCadence(in heloEscort, AirOpsRecoveryCase.CaseIII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f).RecoverySpacingSec - 75f) < 0.01f, "Helo Case III recovery must be 75s.");
+
+        // TimingsMode scaling & division safety (Review Focus #4)
+        var casual = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseIII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 5f);
+        var arcade = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseIII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 10f);
+        var cheater = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseIII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1_000_000f);
+        Expect(Math.Abs(casual.LaunchIntervalSec - 12f) < 0.01f && Math.Abs(casual.RecoverySpacingSec - 16f) < 0.01f, "Casual (5x) scaling failed.");
+        Expect(Math.Abs(arcade.LaunchIntervalSec - 6f) < 0.01f && Math.Abs(arcade.RecoverySpacingSec - 8f) < 0.01f, "Arcade (10x) scaling failed.");
+        Expect(float.IsFinite(cheater.LaunchIntervalSec) && cheater.LaunchIntervalSec >= 0.1f && cheater.RecoverySpacingSec >= 0.1f, "Cheater (1Mx) floor/finite check failed.");
+
+        var zeroDiv = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 0f);
+        var negDiv = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, -5f);
+        var nanDiv = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, float.NaN);
+        var infDiv = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, float.PositiveInfinity);
+        Expect(Math.Abs(zeroDiv.LaunchIntervalSec - 20f) < 0.01f && Math.Abs(negDiv.LaunchIntervalSec - 20f) < 0.01f &&
+               Math.Abs(nanDiv.LaunchIntervalSec - 20f) < 0.01f && Math.Abs(infDiv.LaunchIntervalSec - 20f) < 0.01f,
+               "Invalid timings multipliers must fall back safely to 1f.");
+
+        // Amber doubles; Crew skill orders Green > Trained > Seasoned > Veterans > Ultra
+        var amber = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Amber, CrewSkillTier.Trained, 1f);
+        Expect(Math.Abs(amber.LaunchIntervalSec - 40f) < 0.01f && Math.Abs(amber.RecoverySpacingSec - 100f) < 0.01f, "Amber must double cadence intervals.");
+
+        float g = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Green, 1f).LaunchIntervalSec;
+        float r = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f).LaunchIntervalSec;
+        float s = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Seasoned, 1f).LaunchIntervalSec;
+        float v = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Veterans, 1f).LaunchIntervalSec;
+        float u = AirOpsWodAndWeatherMath.ComputeCaseCadence(in largeCvn, AirOpsRecoveryCase.CaseII, AirOpsSeaStateTier.Green, CrewSkillTier.Ultra, 1f).LaunchIntervalSec;
+        Expect(g > r && r > s && s > v && v > u, $"Expected Green > Trained > Seasoned > Veterans > Ultra cadence, got {g}, {r}, {s}, {v}, {u}.");
+    }
+
+    private static void CheckHeloDeckQuiescentLull()
+    {
+        Expect(!AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(1f, 6f, 5f, 20f, CrewSkillTier.Trained), "6 deg roll must hold before maxWait.");
+        Expect(!AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(3.5f, 1f, 5f, 20f, CrewSkillTier.Trained), "3.5 deg pitch must hold before maxWait.");
+        Expect(AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(1f, 2f, 0f, 20f, CrewSkillTier.Trained), "Calm deck must clear immediately.");
+        Expect(AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(5f, 8f, 20f, 20f, CrewSkillTier.Trained), "Safety ceiling at maxWait must clear.");
+        Expect(AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(float.NaN, float.PositiveInfinity, float.NaN, float.NaN, CrewSkillTier.Trained),
+            "Non-finite pitch/roll must sanitize safely.");
+        Expect(!AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(1f, 3.7f, 2f, 20f, CrewSkillTier.Green),
+            "Green crew tighter tolerance must hold 3.7 deg roll.");
+        Expect(AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(1f, 4.5f, 2f, 20f, CrewSkillTier.Ultra),
+            "Ultra crew wider tolerance must clear 4.5 deg roll.");
+    }
+
+    private static void CheckCadenceAndLullZeroGc()
+    {
+        var cvn = new AirOpsDeckProfile(AirOpsDeckKind.Catobar, -9f, false, 4, true, 97000f);
+        _ = AirOpsWodAndWeatherMath.ComputeCaseCadence(in cvn, AirOpsRecoveryCase.CaseI, AirOpsSeaStateTier.Green, CrewSkillTier.Trained, 1f);
+        _ = AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(1f, 2f, 1f, 20f, CrewSkillTier.Trained);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++)
+        {
+            _ = AirOpsWodAndWeatherMath.ComputeCaseCadence(in cvn, AirOpsRecoveryCase.CaseIII, AirOpsSeaStateTier.Amber, CrewSkillTier.Veterans, 5f);
+            _ = AirOpsWodAndWeatherMath.IsDeckQuiescentForHeloTouchdown(1.2f, 2.5f, 4f, 20f, CrewSkillTier.Veterans);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Expect(allocated == 0, $"Case cadence/lull hot-loop allocated {allocated} bytes (expected 0).");
     }
 
     private static void Expect(bool condition, string message)
