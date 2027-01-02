@@ -1,5 +1,16 @@
 # SPEAR changelog
 
+## 0.51.0.0 — Ship-Wide & Per-Farm VLS Launch Pacing (`#141`)
+
+- **Pure-C# VLS cadence classification & stopwatch math** (`src/SPEAR.Core/VlsLaunchPacingMath.cs`, `tests/SPEAR.Core.Tests/VlsLaunchPacingTests.cs`):
+  - Classifies surface-vessel VLS launchers into `ModernVls` (`1.2 s` ship-wide / `1.5 s` same-farm across distinct modules, preserving `2.0 s` single-module plenum cadence and normalizing bundled `16+`-cell launchers to `40 rpm` while leaving heavy strike/ASBM launchers with authored `SLI >= 2.5 s` untouched) and `RotaryDrum` (`3.0 s` per bank / `1.5 s` across distinct banks for `S-300F` / `SA-N-6` / `B-203A` / `B-204`, `SA-N-9` / `3S95`, and `H/AJK-03`), strictly excluding submarines, land TELs, trainable launchers, angled SSM boxes, and non-missile weapons.
+  - Evaluates launch hold and earliest-ready timestamps with IEEE-754 tolerance (`1e-9 s`), NaN/Infinity fail-open safety, backward clock-reset safety, and `0 B` GC across 100k iterations.
+- **Pre-computed ship-wide VLS pacing & multi-farm staggering** (`src/SPEAR.CIC/VlsLaunchPacingRuntime.cs`, `src/SPEAR.CIC/Patches/CicVlsPacingPatch.cs`, `src/SPEAR.CIC/CicPlugin.cs`, `src/SPEAR.Game/SpearPlugin.cs`):
+  - Pre-computes per-ship and forward/aft farm profiles once in `Vessel.init` (using ship-local container centroid Z with collider/base fallback) without renaming `_systemName`, preserving UI, animations, and save compatibility.
+  - Enforces the shared stopwatch at the active launch gate (`WeaponSystemLauncher.openHatches` postfix setting `EngageState.SharedLaunchDelay`, `0` idle checks/frame, stamped on `WeaponSystemLauncher.launch` success) and promotes the earliest-ready idle VLS module in `WeaponSelector.GetWeaponSystemsForAmmunition` so multi-farm ships automatically stagger Fwd ↔ Aft.
+  - Cleans up per-ship state on `ObjectBase.OnDestroy`, resets stopwatches on `ObjectBase.LoadStateFromFile`, and resets runtime tables on `SaveLoadManager.LoadMetadata`, `SceneManager.sceneUnloaded`, and `CicPlugin.Shutdown`.
+- **Verification:** Full `test-offline.ps1` green (including Type 055, Burke F3, Bunker Hill, rotary drums, 91+ vanilla/Workshop catalog sweep, clock resets, and `100k` `0 B` GC); live `[stable]` QA verified on Type 055 (`H_HT-1` `HHQ-9B` + `H_HT-1_Hot_x2` `HHQ-9C`: 9 missiles in ~10 s / `~1.25 s` avg, zero `2.0/s` dual-name exploit), Arleigh Burke Flight III (`eu_mk41` `RIM-174B`: 9 missiles in ~10 s / `~1.25 s` avg, zero `0.5/s` bottleneck — exact parity), and Kirov (`SA-N-6` rotary drum at `5.0 s` honoring slower authored rate), `73.9 fps`, `0` patch errors.
+
 ## 0.49.1.0 — Preserve `Weapons Tight` on Alerts Without Observed Inbound Weapons (`#137`)
 
 - **Core / AI alert escalation (`src/SPEAR.Core/AiEngagementMath.cs`, `tests/SPEAR.Core.Tests/Program.cs`):**

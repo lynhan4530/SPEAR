@@ -36,6 +36,7 @@ namespace SPEAR.CIC
         {
             CicSurfaceOrientLane.Reset();
             CicPersistenceManager.Reset();
+            VlsLaunchPacingRuntime.Reset();
         }
 
         internal static void Shutdown()
@@ -44,6 +45,7 @@ namespace SPEAR.CIC
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
             CicSurfaceOrientLane.Reset();
             CicPersistenceManager.Reset();
+            VlsLaunchPacingRuntime.Reset();
 
             if (_harmony != null)
             {

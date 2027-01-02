@@ -50,6 +50,7 @@ CheckAiAswMath();
 AirOpsTests.RunAll();
 AirWingAllocatorTests.RunAll();
 AiEfficiencyTests.RunAll();
+VlsLaunchPacingTests.RunAll();
 CheckAiAswAssignmentMath();
 CheckAiSupportSelfDefenseMath();
 CheckIrTooltipLocalization();
