@@ -742,7 +742,8 @@ namespace SPEAR.AirOps.Patches
                 if (entry != null && entry.LastCadenceLaunchSec > 0f)
                     _sb.Append("Cadence: Launch ").Append(entry.LastCadenceLaunchSec.ToString("0.#"))
                        .Append("s · Recovery ").Append(entry.LastCadenceRecoverySec.ToString("0.#")).Append("s\n");
-                if (entry != null && entry.ConflictMatrix != null && entry.ConflictMatrix.HasAnySimultaneousRecoveryCatapult)
+                AirOpsDeckConflictMatrix matrix = AirOpsDeckGateService.GetConflictMatrix(deck);
+                if (matrix != null && matrix.HasAnySimultaneousRecoveryCatapult)
                     _sb.Append("Simultaneous Ops: Starboard bow cat cleared during recovery\n");
                 if (snap.SeaStateTier == AirOpsSeaStateTier.Amber)
                     _sb.Append("Amber Seas: tight into-swell XWind, ").Append(snap.CadenceMultiplier.ToString("0.0")).Append("x lull spacing, no heavy FW\n");

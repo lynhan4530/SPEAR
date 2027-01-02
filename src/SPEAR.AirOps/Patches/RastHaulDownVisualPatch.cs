@@ -373,6 +373,11 @@ namespace SPEAR.AirOps.Patches
                                 posRef.x += (endPos.x - posRef.x) * step;
                                 posRef.z += (endPos.z - posRef.z) * step;
                                 helo.transform.localPosition = posRef;
+
+                                Vector3 hoverAngles = helo.transform.localEulerAngles;
+                                hoverAngles.x = Mathf.MoveTowardsAngle(hoverAngles.x, 0f, 8f * dt);
+                                hoverAngles.z = Mathf.MoveTowardsAngle(hoverAngles.z, 0f, 8f * dt);
+                                helo.transform.localEulerAngles = hoverAngles;
                             }
                             return false;
                         }
@@ -391,10 +396,10 @@ namespace SPEAR.AirOps.Patches
                 return;
 
             bool nowHasLanded = RefHasLanded(__instance);
+            CableSlot slot = FindSlot(__instance);
+            Helicopter helo = RefHelicopter(__instance);
             if (!__state && nowHasLanded)
             {
-                CableSlot slot = FindSlot(__instance);
-                Helicopter helo = RefHelicopter(__instance);
                 if (helo != null)
                     _amberHoverStartTimes.Remove(helo.GetInstanceID());
 
@@ -412,6 +417,11 @@ namespace SPEAR.AirOps.Patches
                     }
                     ReleaseSlot(slot);
                 }
+            }
+            else if (!nowHasLanded && slot != null && slot.Line != null && helo != null && !helo.IsDestroyed)
+            {
+                // Refresh upper endpoint post-step so cable stays locked to belly with zero 1-tick lag.
+                slot.Line.SetPosition(1, GetHeloBellyLocalPos(helo));
             }
         }
 
