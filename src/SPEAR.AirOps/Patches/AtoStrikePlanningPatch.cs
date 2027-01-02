@@ -672,6 +672,7 @@ namespace SPEAR.AirOps.Patches
             if (AirOpsRuntimeState.NeedsSaveLoadReset)
             {
                 AirOpsRuntimeState.Reset();
+                AirOpsDeckRuntimeState.Reset();
                 AirOpsPackageAllocator.Reset();
                 CsgPackageAndTotPatch.Reset();
                 CapAndAlertPatch.Reset();

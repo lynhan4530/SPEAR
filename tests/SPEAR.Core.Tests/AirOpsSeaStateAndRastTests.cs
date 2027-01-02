@@ -270,8 +270,8 @@ internal static class AirOpsSeaStateAndRastTests
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Expect(sink != 0f, "Zero-GC benchmark unexpectedly returned 0.");
-        Expect(allocated == 0, $"Wave 2A hot loop allocated {allocated} bytes.");
-        Console.WriteLine($"  PASS: 1,000 Wave 2A hot-loop evaluations allocated {allocated} bytes");
+        Expect(allocated == 0, $"AirOps deck-physics hot loop allocated {allocated} bytes.");
+        Console.WriteLine($"  PASS: 1,000 AirOps deck-physics hot-loop evaluations allocated {allocated} bytes");
 
         float RunLoop()
         {

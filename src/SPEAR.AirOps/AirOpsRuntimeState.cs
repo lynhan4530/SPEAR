@@ -1296,6 +1296,52 @@ namespace SPEAR.AirOps
                 sb.Append(pkg.EwAxisCount);
                 sb.Append('}');
             }
+            sb.Append("],\"deckGates\":[");
+            bool firstDeck = true;
+            foreach (DeckRuntimeEntry de in AirOpsDeckRuntimeState.AllEntries)
+            {
+                if (de == null || !de.HasCachedSnapshot)
+                    continue;
+                if (!firstDeck)
+                    sb.Append(',');
+                firstDeck = false;
+                AirOpsDeckGateSnapshot sn = de.CachedSnapshot;
+                sb.Append("{\"unit\":\"");
+                AppendJsonEscaped(sb, de.UnitName);
+                sb.Append("\",\"deckType\":\"");
+                sb.Append(sn.DeckKind);
+                sb.Append("\",\"activeCase\":\"");
+                sb.Append(sn.RecoveryCase);
+                sb.Append("\",\"seaStateTier\":\"");
+                sb.Append(sn.SeaStateTier);
+                sb.Append("\",\"bowWodKt\":");
+                sb.Append(sn.BowWodKt.ToString("0.0", CultureInfo.InvariantCulture));
+                sb.Append(",\"bowCrosswindKt\":");
+                sb.Append(sn.BowCrosswindKt.ToString("0.0", CultureInfo.InvariantCulture));
+                sb.Append(",\"axialRecoveryWodKt\":");
+                sb.Append(sn.AxialRecoveryWodKt.ToString("0.0", CultureInfo.InvariantCulture));
+                sb.Append(",\"effectiveMaxSeaState\":");
+                sb.Append(sn.EffectiveMaxSeaState);
+                sb.Append(",\"rastSystem\":\"");
+                sb.Append(de.RastSystem);
+                sb.Append("\",\"sustainedListDeg\":");
+                sb.Append(sn.SustainedListDeg.ToString("0.0", CultureInfo.InvariantCulture));
+                sb.Append(",\"blockingFire\":");
+                sb.Append(sn.HasBlockingFire ? "true" : "false");
+                sb.Append(",\"canPlanFixedWing\":");
+                sb.Append(sn.CanLaunchFixedWing ? "true" : "false");
+                sb.Append(",\"canReleaseFixedWing\":");
+                sb.Append(sn.CanLaunchFixedWing && sn.IsLiveLaunchWodGreen ? "true" : "false");
+                sb.Append(",\"canReleaseHelo\":");
+                sb.Append(sn.CanLaunchHelicopter ? "true" : "false");
+                sb.Append(",\"closureReason\":\"");
+                sb.Append(sn.ClosureReason);
+                sb.Append("\",\"windTurnActive\":");
+                sb.Append(de.WindTurnActive ? "true" : "false");
+                sb.Append(",\"playerManualOverride\":");
+                sb.Append(de.PlayerManualOverride ? "true" : "false");
+                sb.Append('}');
+            }
             sb.Append("]}");
             return sb.ToString();
         }
