@@ -48,6 +48,7 @@ CheckAiWeatherStrikeMath();
 CheckAiSupportAndStrikeMath();
 CheckAiAswMath();
 AirOpsTests.RunAll();
+AirOpsDeckClassifierTests.RunAll();
 AirWingAllocatorTests.RunAll();
 AiEfficiencyTests.RunAll();
 VlsLaunchPacingTests.RunAll();
