@@ -479,18 +479,6 @@ namespace SPEAR.AirOps
                 if (tw) holdFlags |= AirOpsDeckClosureFlags.LiveTailwind;
             }
 
-            // Amber quiescent-lull cadence spacing between launches
-            if (holdFlags == AirOpsDeckClosureFlags.None &&
-                AirOpsPlugin.EnableSeaStateAndRastLimits &&
-                ssRes.Tier == AirOpsSeaStateTier.Amber &&
-                entry != null &&
-                deck._launchDelay > 0f)
-            {
-                double requiredSpacing = deck._launchDelay * ssRes.CadenceMultiplier;
-                if ((GameTime.missionElapsedTime - entry.LastLaunchReleaseTime) < requiredSpacing)
-                    holdFlags |= AirOpsDeckClosureFlags.LiveLowWod; // wait for lull interval
-            }
-
             return holdFlags == AirOpsDeckClosureFlags.None;
         }
 
@@ -558,21 +546,6 @@ namespace SPEAR.AirOps
                 if (xw) blockFlags |= AirOpsDeckClosureFlags.LiveCrosswind;
                 if (tw) blockFlags |= AirOpsDeckClosureFlags.LiveTailwind;
                 return false;
-            }
-
-            // Amber quiescent-lull cadence spacing between recoveries
-            if (!isHifrHover &&
-                AirOpsPlugin.EnableSeaStateAndRastLimits &&
-                ssRes.Tier == AirOpsSeaStateTier.Amber &&
-                entry != null &&
-                deck._recoveryPoints != null && deck._recoveryPoints.Count > 0)
-            {
-                float baseInterval = deck._recoveryPoints[0]._landingInterval;
-                if (baseInterval > 0f && (GameTime.missionElapsedTime - entry.LastRecoveryReleaseTime) < (baseInterval * ssRes.CadenceMultiplier))
-                {
-                    blockFlags |= AirOpsDeckClosureFlags.LiveLowWod;
-                    return false;
-                }
             }
 
             return true;
@@ -699,7 +672,16 @@ namespace SPEAR.AirOps
             if (twL || twR) flags |= AirOpsDeckClosureFlags.LiveTailwind;
 
             AirOpsDeckClosureReason reason = AirOpsDeckGateSnapshot.PrimaryReasonFromFlags(flags);
-            float effDelay = cycleDelay * primarySs.CadenceMultiplier;
+            float timingsMult = AirOpsFuelAndReachHelper.GetFlightDeckTimingsMultiplier();
+            AirOpsCadenceEnvelope cadence = AirOpsWodAndWeatherMath.ComputeCaseCadence(
+                in profile, recCase, primarySs.Tier, crewTier, timingsMult);
+            if (entry != null)
+            {
+                entry.LastCadenceLaunchSec = cadence.LaunchIntervalSec;
+                entry.LastCadenceRecoverySec = cadence.RecoverySpacingSec;
+            }
+            float safeTimings = Math.Max(0.1f, timingsMult);
+            float effDelay = Math.Max((cycleDelay * primarySs.CadenceMultiplier) / safeTimings, cadence.EstimatedCycleDelaySec);
 
             return new AirOpsDeckGateSnapshot(
                 canLaunchFw,

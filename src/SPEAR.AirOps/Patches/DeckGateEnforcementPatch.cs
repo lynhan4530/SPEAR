@@ -179,7 +179,8 @@ namespace SPEAR.AirOps.Patches
                 return true;
 
             if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, task.Vehicle, out _) ||
-                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, task, task.Vehicle, allowPairedStaggered: true))
+                !CaseRecoveryCadencePatch.CanReleaseLaunch(deck, task.Vehicle, out bool allowPaired) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, task, task.Vehicle, allowPaired))
             {
                 // Keep _startTime intact so engine warm-up finishes on the catapult while waiting for WOD.
                 task._takeOffStartTime = GameTime.missionElapsedTime;
@@ -198,8 +199,7 @@ namespace SPEAR.AirOps.Patches
                 return;
 
             FlightDeck deck = __instance._flightDeckTask?._flightDeck;
-            if (deck?._baseObject != null && AirOpsDeckRuntimeState.TryGet(deck._baseObject, out DeckRuntimeEntry entry))
-                entry.LastLaunchReleaseTime = GameTime.missionElapsedTime;
+            CaseRecoveryCadencePatch.RecordLaunchRelease(deck, __instance._flightDeckTask?._launchPoint);
         }
 
         [HarmonyPatch(typeof(STOLTakeOff), nameof(STOLTakeOff.onFixedUpdate))]
@@ -216,7 +216,8 @@ namespace SPEAR.AirOps.Patches
                 return true;
 
             if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____aircraft, out _) ||
-                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____aircraft, allowPairedStaggered: true))
+                !CaseRecoveryCadencePatch.CanReleaseLaunch(deck, ____aircraft, out bool allowPaired) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____aircraft, allowPaired))
             {
                 // Keep _startTime intact so engine warm-up finishes while waiting for WOD.
                 ____flightDeckTask._takeOffStartTime = GameTime.missionElapsedTime;
@@ -235,8 +236,7 @@ namespace SPEAR.AirOps.Patches
                 return;
 
             FlightDeck deck = ____flightDeckTask?._flightDeck;
-            if (deck?._baseObject != null && AirOpsDeckRuntimeState.TryGet(deck._baseObject, out DeckRuntimeEntry entry))
-                entry.LastLaunchReleaseTime = GameTime.missionElapsedTime;
+            CaseRecoveryCadencePatch.RecordLaunchRelease(deck, ____flightDeckTask?._launchPoint);
         }
 
         [HarmonyPatch(typeof(VTOLTakeOff), nameof(VTOLTakeOff.onFixedUpdate))]
@@ -263,7 +263,8 @@ namespace SPEAR.AirOps.Patches
                 return true;
 
             if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____airVehicle, out _) ||
-                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____airVehicle, allowPairedStaggered: true))
+                !CaseRecoveryCadencePatch.CanReleaseLaunch(deck, ____airVehicle, out bool allowPaired) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____airVehicle, allowPaired))
             {
                 return false;
             }
@@ -280,8 +281,7 @@ namespace SPEAR.AirOps.Patches
                 return;
 
             FlightDeck deck = ____flightDeckTask?._flightDeck;
-            if (deck?._baseObject != null && AirOpsDeckRuntimeState.TryGet(deck._baseObject, out DeckRuntimeEntry entry))
-                entry.LastLaunchReleaseTime = GameTime.missionElapsedTime;
+            CaseRecoveryCadencePatch.RecordLaunchRelease(deck, ____flightDeckTask?._launchPoint);
         }
 
         [HarmonyPatch(typeof(HelicopterTakeOff), nameof(HelicopterTakeOff.onUpdate))]
@@ -309,7 +309,8 @@ namespace SPEAR.AirOps.Patches
                 return true;
 
             if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____helicopter, out _) ||
-                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____helicopter, allowPairedStaggered: true))
+                !CaseRecoveryCadencePatch.CanReleaseLaunch(deck, ____helicopter, out bool allowPaired) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____helicopter, allowPaired))
                 return false;
 
             __state = true;
@@ -324,8 +325,7 @@ namespace SPEAR.AirOps.Patches
                 return;
 
             FlightDeck deck = ____flightDeckTask?._flightDeck;
-            if (deck?._baseObject != null && AirOpsDeckRuntimeState.TryGet(deck._baseObject, out DeckRuntimeEntry entry))
-                entry.LastLaunchReleaseTime = GameTime.missionElapsedTime;
+            CaseRecoveryCadencePatch.RecordLaunchRelease(deck, ____flightDeckTask?._launchPoint);
         }
 
         // -----------------------------------------------------------------
@@ -361,6 +361,9 @@ namespace SPEAR.AirOps.Patches
                 return false;
             }
 
+            if (!CaseRecoveryCadencePatch.CanReleaseRecovery(____flightDeck, objectToReturn))
+                return false;
+
             if (!CatapultAndSimultaneousOpsPatch.CanStartRecovery(____flightDeck, objectToReturn))
                 return false;
 
@@ -378,8 +381,7 @@ namespace SPEAR.AirOps.Patches
             if (!__state || ____flightDeckTask == null || ____flightDeckTask._recoveryPoint == null)
                 return;
 
-            if (____flightDeck?._baseObject != null && AirOpsDeckRuntimeState.TryGet(____flightDeck._baseObject, out DeckRuntimeEntry entry))
-                entry.LastRecoveryReleaseTime = GameTime.missionElapsedTime;
+            CaseRecoveryCadencePatch.RecordRecoveryRelease(____flightDeck);
         }
 
         // -----------------------------------------------------------------
