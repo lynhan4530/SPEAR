@@ -754,6 +754,11 @@ namespace SPEAR.AirOps.Patches
                     Loadout chosen = SelectBestEscortLoadout(vtob, isDark);
                     if (chosen == null || chosen.Available.Value < 1 || vtob.Squadrons == null)
                         continue;
+                    if (AirOpsPlugin.EnableDeckPhysicsGates &&
+                        !AirOpsDeckGateService.EvaluateLoadoutLaunch(deck, vtob, chosen, out _, out _, out _))
+                    {
+                        continue;
+                    }
 
                     for (int s = 0; s < vtob.Squadrons.Count && launched < desiredEscorts && launchedOnBase < routineBudget; s++)
                     {

@@ -29,6 +29,7 @@
     <EmbeddedResource Include="../../data/seeker_tables/07_Countermeasures.csv" LogicalName="SPEAR.Seeker.Data.07_Countermeasures.csv" />
     <EmbeddedResource Include="../../data/seeker_tables/08_Laser_Designators.csv" LogicalName="SPEAR.Seeker.Data.08_Laser_Designators.csv" />
     <EmbeddedResource Include="../../data/radar_tables/01_Radar_Profiles.csv" LogicalName="SPEAR.Radar.Data.01_Radar_Profiles.csv" />
+    <EmbeddedResource Include="../../data/airops_tables/rast_recovery_catalog.csv" LogicalName="SPEAR.AirOps.Data.rast_recovery_catalog.csv" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
     <Reference Include="Seapower-Scripts" HintPath="$(SeapowerScriptsDll)" Private="false" />

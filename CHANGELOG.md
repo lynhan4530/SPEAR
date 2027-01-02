@@ -1,5 +1,22 @@
 # SPEAR changelog
 
+## 0.52.0.0 — SPEAR.AirOps Deck Physics, Wind-Over-Deck, RAST Sea-State & Flight Deck Status Bar (`#145`, part of `#119`)
+
+- **Runtime deck-type classification & extended deck-gate contract** (`src/SPEAR.Core/AirOpsDeckGate.cs`, `src/SPEAR.Core/AirOpsDeckClassifierMath.cs`):
+  - Classifies any vanilla or Workshop flight deck dynamically at runtime (`LandAirbase`, `Catobar`, `Stobar`, `Stovl`, `HeloOnly`) from native `LaunchPoint` / `RecoveryPoint` geometry, extracting `AngledDeckOffsetDeg` (clamped `[-15°, 15°]`) and `IsSmallMixedDeck` with zero INI edits or hardcoded ship names.
+  - Extends `AirOpsDeckGateSnapshot` (preserving full backward compatibility) to separate structural/achievable availability (`CanLaunchFixedWing`, `CanLaunchHelicopter`, `CanLaunchHeavyStrike`) from live wind-over-deck release readiness (`IsLiveLaunchWodGreen`, `IsLiveRecoveryWodGreen`, `IsWindTurnRequired`, `BowWodKt`, `BowCrosswindKt`, `AxialRecoveryWodKt`, `AxialRecoveryCrosswindKt`, `RecoveryCase`, `SeaStateTier`, `SustainedListDeg`, `HasBlockingFire`, `CadenceMultiplier`).
+- **WOD, crosswind, loadout weight tier, Case I–III & wind-turn math** (`src/SPEAR.Core/AirOpsWodAndWeatherMath.cs`):
+  - Computes true vector-summed relative bow and angled-axial WOD/crosswind, external stores + drop-tank fuel weight tiers (`Light` / `Medium` / `Heavy`, excluding surface-ordnance strike loadouts from `Light` / vertical STOVL), NATOPS-grounded envelopes with Amber ~50% crosswind tightening, Case I/II/III weather/lighting classification, and dead-calm-safe / gale-capped wind-turn commands (including nearest bow-quartering `±30°` arcs on helo escorts).
+- **Embedded RAST/Beartrap/ASIST catalog, 3-tier sea-state & sustained list/fire lockouts** (`data/airops_tables/rast_recovery_catalog.csv`, `src/SPEAR.Core/AirOpsSeaStateAndRastMath.cs`, `src/SPEAR.AirOps/AirOpsRastCatalogLoader.cs`):
+  - Ships embedded `rast_recovery_catalog.csv` swept against the full `03_Ships.csv` (807 ships, 53 matched) and `04_Aircraft.csv` (408 aircraft, 24 RAST-compatible; excludes `SH-2`, `SH-3`, `Ka-25`, `Ka-27`), clamps unrealistic modder sea-state limits (e.g., SS `8` → `6`), honors lower INI limits, and scales Amber `~2×` lull cadence by `CrewSkillTier`.
+  - Adds sustained damage-list filtering immune to transient rudder turn-heel (`> 5°` FW / `> 8°` helo lockouts) and `Moderate`/`Severe` active fire lockouts (ignoring `SelfExtinguishing`). Verified `0 B` GC over 1,000 hot-loop iterations.
+- **Automatic carrier wind-turns, hard gate enforcement, AI divert & Phase 1 ATO integration** (`src/SPEAR.AirOps/Patches/DeckWindTurnPatch.cs`, `DeckGateEnforcementPatch.cs`, `AirOpsDeckGateService.cs`, `AirOpsDeckRuntimeState.cs`, `AirOpsPackageAllocator.cs`, `AirOpsAtoCoordinator.cs`, `MultiShipLaunchPatch.cs`, `CapAndAlertPatch.cs`):
+  - Launch/recovery-aware `VesselStates.PerformingAirOps` wind-turns with Priority-0 safety yield (`TorpedoEvasion`, `AvoidingCollision`), immediate player manual-helm override preservation (never wiping manual `CourseCommand`/`_telegraph`), and explicit `↻ Wind` command.
+  - Upfront rejection in `FlightDeck.createLaunchTask` (preserving squadron/ammo counts), dynamic sea-state/RAST overrides without mutating serialized `FlightDeck` fields, live takeoff shot-release holds (`PlaneTakeOff`, `STOLTakeOff`, `VTOLTakeOff`, `HelicopterTakeOff`) preserving engine warm-up, recovery holding + AI auto-divert on structural closure (`HoldingPattern.TryGetRecoveryPoint`), HIFR hover exemption, `CanAcceptAircraft` closure filtering, and AI Amber combat-emergency doctrine.
+- **Native 1-row NoesisGUI Flight Deck status bar** (`src/SPEAR.AirOps/Patches/FlightDeckStatusUiPatch.cs`):
+  - Idempotent compact row inside `FlightDeckContentView` using `EwTheme` brushes showing deck class, `CASE I/II/III`, live WOD/crosswind/sea-state/RAST/list, color-coded status pill, compact `↻ Wind` button, and rich hover tooltip validating the currently selected aircraft and loadout in real time (even while paused).
+- **Config & QA probe:** Added `[AirOps]` toggles `EnableDeckPhysicsGates`, `AutoTurnPlayerCarriersIntoWind`, `EnableSeaStateAndRastLimits`, and `EnableFlightDeckStatusBar` (all default `true`), plus `deckGates` telemetry in `AirOpsPlugin.GetQaSnapshotJson()`.
+
 ## 0.51.0.0 — Ship-Wide & Per-Farm VLS Launch Pacing (`#141`)
 
 - **Pure-C# VLS cadence classification & stopwatch math** (`src/SPEAR.Core/VlsLaunchPacingMath.cs`, `tests/SPEAR.Core.Tests/VlsLaunchPacingTests.cs`):
