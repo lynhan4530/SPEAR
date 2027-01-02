@@ -5,7 +5,10 @@ using System.Reflection;
 using AirStrikeStates;
 using HarmonyLib;
 using SeaPower;
+using SPEAR.Ai;
+using SPEAR.Ai.Patches;
 using SPEAR.Core;
+using SPEAR.Game;
 
 namespace SPEAR.AirOps.Patches
 {
@@ -38,6 +41,75 @@ namespace SPEAR.AirOps.Patches
         {
             FieldInfo fi = AccessTools.Field(typeof(T), name);
             return fi != null ? AccessTools.FieldRefAccess<T, TField>(fi) : null;
+        }
+
+        [HarmonyPatch(typeof(PlottingTable), nameof(PlottingTable.Update))]
+        [HarmonyPrefix]
+        private static void PlottingTableUpdateBdaPrefix(PlottingTable __instance)
+        {
+            if (!AirOpsPlugin.IsActive || __instance?.ReportingSide == null ||
+                __instance.ReportingSide == Globals._playerTaskforce ||
+                __instance.LocalVehicles == null || __instance.LocalVehicles.Count == 0)
+            {
+                return;
+            }
+
+            Taskforce tf = __instance.ReportingSide;
+            int tfId = AirOpsRuntimeState.GetTaskforceId(tf);
+            double now = GameTime.missionElapsedTime;
+
+            foreach (KeyValuePair<ObjectBase, Vehicle> kv in __instance.LocalVehicles)
+            {
+                ObjectBase key = kv.Key;
+                Vehicle track = kv.Value;
+                if (key == null || track == null)
+                    continue;
+                if (!(key is Vessel) && !(key is LandUnit))
+                    continue;
+                if (key._taskforce == null || key._taskforce == tf ||
+                    tf.RelationshipTo(key._taskforce) != RelationsState.Hostile)
+                {
+                    continue;
+                }
+
+                // Strict FoW confirmed-kill predicate: NEVER peek key.IsDestroyed on lost/dormant tracks.
+                if (!track.HasLiveTrack || track.IsDormant.Value)
+                    continue;
+
+                if (key.IsDestroyed)
+                {
+                    if (AirOpsRuntimeState.RecordBdaConfirmedKill(tfId, key.UniqueID, out AirOpsSamThreatTier oldTier) &&
+                        oldTier > AirOpsSamThreatTier.None)
+                    {
+                        AiEfficiencyTelemetry.RecordOperationalDecision(
+                            tf,
+                            key.DisplayNameShort ?? key.name,
+                            AiDecisionDomain.OperationalAto,
+                            "BDA_ESCORT_SUNK_DOWNGRADE",
+                            -1.0,
+                            AirOpsTotAndMarshalMath.ComputeOperationalCadenceSec(Globals._currentDificulty),
+                            Globals._currentDificulty,
+                            $"Confirmed sunk UID={key.UniqueID}: SAM tier {oldTier} -> None");
+                    }
+                    continue;
+                }
+
+                if (!track.IsClassified)
+                    continue;
+
+                float samNm = 0f;
+                bool isCivilian = key is Vessel v && v.VP != null && v.VP._isCivilian;
+                if (track.Identified.Value)
+                    samNm = SeadAndEscortPatch.ReadStaticSamMaxRangeNm(key);
+
+                AirOpsSamThreatTier tier = AirOpsStrikePlanMath.ClassifyContactSamTier(
+                    track.Identified.Value,
+                    isClassified: true,
+                    isCivilianOrAuxiliary: isCivilian,
+                    identifiedMaxSamRangeNm: samNm);
+                AirOpsRuntimeState.RecordBdaLiveTrack(
+                    tfId, key.UniqueID, tier, samNm, now, track.KnownUnityPosition, isIdentified: track.Identified.Value);
+            }
         }
 
         [HarmonyPatch(typeof(AI), "CheckAirstrikeLaunch")]
@@ -225,6 +297,14 @@ namespace SPEAR.AirOps.Patches
             AirStrike strike = RefAssigningAirStrike(__instance);
             if (strike == null || strike._loadedFromSave)
                 return;
+
+            // Option A pre-assigned ATO strikes already have exact counts/loadouts/timeouts set.
+            if (AirOpsRuntimeState.IsAtoPlannedStrike(strike))
+            {
+                AirOpsStrikeTag tag = AirOpsRuntimeState.GetOrCreateStrikeTag(strike);
+                if (tag?.PreAssignedLaunches != null && tag.PreAssignedLaunches.Count > 0)
+                    return;
+            }
 
             if (strike._type == AirStrike.Type.SEAD)
             {
@@ -421,6 +501,12 @@ namespace SPEAR.AirOps.Patches
                         ini.writeValue(sectionName, "AirOpsPreferredLoadout", tag.PreferredLoadoutName);
                     if (tag.PlannedMainWingCount > 1)
                         ini.writeValue(sectionName, "AirOpsMainWingCount", tag.PlannedMainWingCount);
+                    if (tag.IsHelicopterWing)
+                        ini.writeValue(sectionName, "AirOpsIsHelicopterWing", true);
+                    if (tag.HasDualEwArmCapability)
+                        ini.writeValue(sectionName, "AirOpsHasDualEwArm", true);
+                    if (tag.HasUpfrontAllocatedSupport)
+                        ini.writeValue(sectionName, "AirOpsHasUpfrontSupport", true);
                     if (pkg != null)
                     {
                         if (pkg.EwAxisCount > 0)
@@ -530,6 +616,9 @@ namespace SPEAR.AirOps.Patches
             tag.AssignedTankerUid = assignedTankerUid;
             tag.PreferredLoadoutName = preferredLoadoutName;
             tag.PlannedMainWingCount = plannedMainWingCount;
+            tag.IsHelicopterWing = ini.readValue(sectionName, "AirOpsIsHelicopterWing", false);
+            tag.HasDualEwArmCapability = ini.readValue(sectionName, "AirOpsHasDualEwArm", false);
+            tag.HasUpfrontAllocatedSupport = ini.readValue(sectionName, "AirOpsHasUpfrontSupport", false);
 
             if (tag.PackageId > 0)
             {
@@ -583,6 +672,7 @@ namespace SPEAR.AirOps.Patches
             if (AirOpsRuntimeState.NeedsSaveLoadReset)
             {
                 AirOpsRuntimeState.Reset();
+                AirOpsPackageAllocator.Reset();
                 CsgPackageAndTotPatch.Reset();
                 CapAndAlertPatch.Reset();
                 AirOpsFlightProfilePatch.Reset();

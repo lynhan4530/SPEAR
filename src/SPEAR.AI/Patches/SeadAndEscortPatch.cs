@@ -750,6 +750,45 @@ namespace SPEAR.Ai.Patches
         // -----------------------------------------------------------------
         // Helpers (strict fog-of-war, zero-GC)
         // -----------------------------------------------------------------
+        /// <summary>
+        /// Allows dual-hatted EW+ARM aircraft on a Type.Jam strike to fire opportunistic
+        /// standoff ARMs against live emitting SAM threats inside ARM range without
+        /// modifying or tearing down safe EwRacetrackManager orbit waypoints.
+        /// </summary>
+        internal static bool TryFireOpportunisticArmFromEwOrbit(AirStrike strike, ObjectBase unit)
+        {
+            if (strike == null || unit == null || unit.IsDestroyed)
+                return false;
+            if (unit._playerCommandOverride || unit._weaponStatus == ObjectBase.WeaponStatus.Hold)
+                return false;
+            if (unit is Aircraft ac && ac.StateMachine?.CurrentState is AdvancedMissileEvasion)
+                return false;
+
+            if (CountRemainingArms(unit, out string bestArmAmmo, out float unitArmMaxNm) <= 0)
+                return false;
+            if (string.IsNullOrEmpty(bestArmAmmo) || unitArmMaxNm <= 0f || HasPendingArmTask(unit))
+                return false;
+
+            bool hasEmitting = TryFindBestEmittingSamTarget(
+                strike,
+                unit,
+                bestArmAmmo,
+                out ObjectBase emitter,
+                out _,
+                out _,
+                out float distNm,
+                out _,
+                out bool bearingOnly);
+
+            if (!hasEmitting || bearingOnly || emitter == null || emitter.IsDestroyed)
+                return false;
+            if (distNm > unitArmMaxNm)
+                return false;
+
+            unit.AddEngageTask(new EngageTask(bestArmAmmo, emitter, unit, 1));
+            return true;
+        }
+
         private static bool TryFindBestEmittingSamTarget(
             AirStrike strike,
             ObjectBase shooter,
@@ -850,13 +889,14 @@ namespace SPEAR.Ai.Patches
             return false;
         }
 
-        private static bool IsUnitActivelyEmittingSamOrFcr(ObjectBase unit)
+        internal static bool IsUnitActivelyEmittingSamOrFcr(ObjectBase unit)
         {
             if (unit == null || unit.IsDestroyed || unit._obp == null)
                 return false;
 
             bool hasSamRole = unit.HasRole(ObjectBaseParameters.UnitRoles.SAM) ||
-                              unit.HasRole(ObjectBaseParameters.UnitRoles.AAW);
+                              unit.HasRole(ObjectBaseParameters.UnitRoles.AAW) ||
+                              unit.HasRole(ObjectBaseParameters.UnitRoles.Radar);
 
             var radars = unit._obp._targetingRadarSystems;
             if (radars != null)
@@ -1285,7 +1325,10 @@ namespace SPEAR.Ai.Patches
                     float rangeNm = (float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles > 0f)
                         ? ap._maxLaunchRangeInMiles
                         : ap._launchRangesInUnity.y * (1f / UnityPerNmi);
-                    if (float.IsFinite(rangeNm) && rangeNm > maxNm)
+                    // Exclude exo-atmospheric BMD/ABM interceptors (e.g., 1,500 nm SM-3) from air-defense SAM umbrellas.
+                    if (!float.IsFinite(rangeNm) || ap._typicalTargetAlt > 120000f || rangeNm > 300f)
+                        continue;
+                    if (rangeNm > maxNm)
                         maxNm = rangeNm;
                 }
             }
@@ -1305,7 +1348,9 @@ namespace SPEAR.Ai.Patches
                     continue;
                 bool isSam = ap._targetType == Ammunition.Target.AAW ||
                              (ap._hasSecondaryTargetType && ap._secondaryTargetType == Ammunition.Target.AAW);
-                if (isSam && float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles > maxNm)
+                if (isSam && ap._typicalTargetAlt <= 120000f &&
+                    float.IsFinite(ap._maxLaunchRangeInMiles) && ap._maxLaunchRangeInMiles <= 300f &&
+                    ap._maxLaunchRangeInMiles > maxNm)
                     maxNm = ap._maxLaunchRangeInMiles;
             }
             return maxNm;

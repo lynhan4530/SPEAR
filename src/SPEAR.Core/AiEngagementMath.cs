@@ -584,6 +584,13 @@ namespace SPEAR.Core
             return true;
         }
 
+        /// <summary>
+        /// Determines whether an alert may escalate an AI unit from <c>WeaponsTight</c> to <c>WeaponsFree</c>.
+        /// Only an observed, identified inbound weapon justifies dropping out of <c>WeaponsTight</c> for immediate
+        /// self-defense; distant hostile contacts or formation/taskforce alerts must preserve <c>WeaponsTight</c>.
+        /// <c>isC2Isolated</c> and <c>withinCommsReach</c> are retained for API compatibility and continue to govern
+        /// sensor activation and alert propagation.
+        /// </summary>
         public static bool ShouldAlertEscalateWeaponsFree(
             bool isPlayerTaskforce,
             bool isDestroyed,
@@ -597,13 +604,7 @@ namespace SPEAR.Core
             if (isPlayerTaskforce || isDestroyed || isWeaponsHold || !isWeaponsTight || isUnarmedAuxiliary)
                 return false;
 
-            if (hasObservedIdentifiedInboundWeapon)
-                return true;
-
-            if (isC2Isolated || !withinCommsReach)
-                return false;
-
-            return true;
+            return hasObservedIdentifiedInboundWeapon;
         }
 
         private static bool IsFinite(float value)

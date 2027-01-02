@@ -57,6 +57,9 @@ namespace SPEAR.Core
         public readonly float CruiseAltitudeFt;
         public readonly float LowPenetrationAltitudeFt;
         public readonly float ClearanceBufferNm;
+        public readonly bool IsLowFuel;
+        public readonly bool HomeBaseInsideThreat;
+        public readonly float DistanceToNearestThreatNm;
 
         public bool IsLowCurrently => CurrentAltitudeFt < 5000f;
 
@@ -66,7 +69,10 @@ namespace SPEAR.Core
             float currentAltitudeFt,
             float cruiseAltitudeFt,
             float lowPenetrationAltitudeFt = AirOpsFlightProfileMath.DefaultLowPenetrationAltitudeFt,
-            float clearanceBufferNm = AirOpsFlightProfileMath.DefaultEgressClearanceBufferNm)
+            float clearanceBufferNm = AirOpsFlightProfileMath.DefaultEgressClearanceBufferNm,
+            bool isLowFuel = false,
+            bool homeBaseInsideThreat = false,
+            float distanceToNearestThreatNm = 0f)
         {
             HasKnownSamThreat = hasKnownSamThreat;
             ClearanceOutsideNearestSamNm = clearanceOutsideNearestSamNm;
@@ -74,6 +80,9 @@ namespace SPEAR.Core
             CruiseAltitudeFt = cruiseAltitudeFt;
             LowPenetrationAltitudeFt = lowPenetrationAltitudeFt;
             ClearanceBufferNm = clearanceBufferNm;
+            IsLowFuel = isLowFuel;
+            HomeBaseInsideThreat = homeBaseInsideThreat;
+            DistanceToNearestThreatNm = distanceToNearestThreatNm;
         }
     }
 
@@ -90,17 +99,23 @@ namespace SPEAR.Core
         public const float DefaultCruiseAltitudeFt = 25000f;
         public const float DefaultLowPenetrationAltitudeFt = 200f;
         public const float DefaultEgressClearanceBufferNm = 5f;
+        public const float DefaultMaxLowEgressDistFromThreatNm = 60f;
         public const float MinDescentLeadNm = 10f;
         public const float MaxDescentLeadNm = 24f;
         public const float StandoffHighMinLaunchAltThresholdFt = 5000f;
         public const float StandoffRangeRatioThreshold = 1.0f;
         public const float StandoffGlideBombMinRangeNm = 15f;
+        public const float LongRangeStandoffMinRangeNm = 60f;
+        public const float LongRangeStandoffTypicalAltThresholdFt = 10000f;
+        public const float LongRangeCruiseHoldBufferNm = 30f;
 
         public static AirOpsFlightProfileMode ClassifyProfileMode(
             AirOpsStrikeKind strikeKind,
             float maxRelevantWeaponRangeNm,
             float targetAreaSamRangeNm,
-            float weaponMinLaunchAltFt)
+            float weaponMinLaunchAltFt,
+            float weaponMaxLaunchAltFt = 0f,
+            float weaponTypicalFiringAltFt = -1f)
         {
             if (strikeKind == AirOpsStrikeKind.Sead)
                 return AirOpsFlightProfileMode.StandoffHigh;
@@ -125,6 +140,10 @@ namespace SPEAR.Core
             if (strikeKind == AirOpsStrikeKind.Missile)
             {
                 float minAltFt = SanitizeNonNegative(weaponMinLaunchAltFt);
+                float maxAltFt = SanitizeNonNegative(weaponMaxLaunchAltFt);
+                float typicalAltFt = IsFinite(weaponTypicalFiringAltFt) && weaponTypicalFiringAltFt > 0f
+                    ? weaponTypicalFiringAltFt
+                    : -1f;
 
                 if (minAltFt >= StandoffHighMinLaunchAltThresholdFt)
                     return AirOpsFlightProfileMode.StandoffHigh;
@@ -134,6 +153,16 @@ namespace SPEAR.Core
 
                 if (samNm <= 0f && wepNm >= 40f)
                     return AirOpsFlightProfileMode.StandoffHigh;
+
+                // Long-range standoff cruise missiles (e.g., JSM 150 nmi, TypicalFiringAlt=30,000 ft,
+                // MaxLaunchAlt=60,000 ft) launch from high/medium altitude even against ultra-long-range
+                // SAM umbrellas rather than dashing at 350 ft sea level into fuel starvation.
+                if (wepNm >= LongRangeStandoffMinRangeNm &&
+                    typicalAltFt >= LongRangeStandoffTypicalAltThresholdFt &&
+                    (maxAltFt <= 0f || maxAltFt >= typicalAltFt))
+                {
+                    return AirOpsFlightProfileMode.StandoffHigh;
+                }
             }
 
             return AirOpsFlightProfileMode.PenetratingHiLoLoHi;
@@ -203,7 +232,13 @@ namespace SPEAR.Core
             float wepNm = SanitizeNonNegative(input.MaxRelevantWeaponRangeNm);
             float samNm = SanitizeNonNegative(input.TargetAreaSamRangeNm);
 
-            mode = ClassifyProfileMode(input.StrikeKind, wepNm, samNm, input.WeaponMinLaunchAltFt);
+            mode = ClassifyProfileMode(
+                input.StrikeKind,
+                wepNm,
+                samNm,
+                input.WeaponMinLaunchAltFt,
+                input.WeaponMaxLaunchAltFt,
+                input.WeaponTypicalFiringAltFt);
             if (mode == AirOpsFlightProfileMode.StandoffHigh)
             {
                 float safeLaunchAltFt = ComputeWeaponSafeLaunchAltFt(
@@ -243,6 +278,15 @@ namespace SPEAR.Core
 
             if (input.HasKnownSamThreat)
             {
+                // Long-range missiles without explicit TypicalFiringAlt (e.g., AGM-84N 118 nmi vs
+                // 265 nmi HHQ-9C) must not dive to 200-350 ft 100+ nmi before weapon release.
+                if (input.StrikeKind == AirOpsStrikeKind.Missile &&
+                    wepNm >= LongRangeStandoffMinRangeNm &&
+                    distNm > wepNm + LongRangeCruiseHoldBufferNm)
+                {
+                    return cruiseAltFt;
+                }
+
                 float clearance = IsFinite(input.ClearanceOutsideNearestSamNm) ? input.ClearanceOutsideNearestSamNm : 0f;
                 float descentLeadNm = ComputeDescentLeadNm(cruiseAltFt, penLowFt);
                 return clearance > descentLeadNm ? cruiseAltFt : penLowFt;
@@ -284,11 +328,29 @@ namespace SPEAR.Core
                 return cruiseAltFt;
             }
 
+            // Never pin a Bingo / low-fuel RTB aircraft at 200 ft burning 3-6x cruise fuel.
+            if (input.IsLowFuel)
+            {
+                shouldClimbToCruise = true;
+                return cruiseAltFt;
+            }
+
             if (input.HasKnownSamThreat)
             {
                 float clearance = IsFinite(input.ClearanceOutsideNearestSamNm) ? input.ClearanceOutsideNearestSamNm : 0f;
                 if (clearance < bufferNm)
                 {
+                    // When an ultra-long-range SAM (e.g., 265 nmi HHQ-9C) covers home base itself,
+                    // climb back to fuel-efficient cruise once past close shipboard engagement range
+                    // instead of crawling 200+ nmi back to the carrier on the deck.
+                    if (input.HomeBaseInsideThreat &&
+                        IsFinite(input.DistanceToNearestThreatNm) &&
+                        input.DistanceToNearestThreatNm >= DefaultMaxLowEgressDistFromThreatNm)
+                    {
+                        shouldClimbToCruise = true;
+                        return cruiseAltFt;
+                    }
+
                     shouldClimbToCruise = false;
                     return lowAltFt;
                 }

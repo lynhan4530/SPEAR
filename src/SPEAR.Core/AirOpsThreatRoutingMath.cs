@@ -45,11 +45,14 @@ namespace SPEAR.Core
         public const float DefaultRadarSearchMinRangeNm = 25f;
         public const float ValidTrackMaxErrorNm = 20f;
         public const float MaxUmbrellaClusterRadiusNm = 120f;
+        public const float MaxUmbrellaMergeRangeNm = 100f;
 
         /// <summary>
         /// Option A CVBG screen + HVU clustering: merges two hostile ships into one strike package
         /// when they sit within <paramref name="closeClusterNm"/> OR when either ship's static known
-        /// SAM umbrella covers the other ship's plotted position.
+        /// SAM umbrella covers the other ship's plotted position (capped at
+        /// <see cref="MaxUmbrellaMergeRangeNm"/> so ultra-long-range SAM/ABM systems never swallow
+        /// distant point-defense corvettes or mainland radars into one mega-cluster).
         /// </summary>
         public static bool ShouldMergeIntoSameUmbrellaCluster(
             float separationNm,
@@ -68,7 +71,7 @@ namespace SPEAR.Core
 
             float a = SanitizeNonNegative(samRangeANm);
             float b = SanitizeNonNegative(samRangeBNm);
-            float umbrella = Math.Max(a, b);
+            float umbrella = Math.Min(MaxUmbrellaMergeRangeNm, Math.Max(a, b));
             return umbrella > 0f && separationNm <= umbrella;
         }
 
@@ -647,12 +650,14 @@ namespace SPEAR.Core
             if (wep <= 0f)
                 return sam > 0f ? sam + safeMargin : 25f;
 
-            float comfortableRelease = Math.Max(4f, wep * 0.90f);
             if (isStandoffHighProfile && sam > 0f && wep > sam + DefaultStandoffBufferNm)
             {
-                // Stay comfortably outside the SAM envelope + margin whenever the missile can reach.
+                // Stay comfortably outside the SAM envelope + margin AND near optimal standoff
+                // release (~88% of max range) so long-range cruise missiles never fly 40-60 nmi
+                // needlessly deeper inside their own weapon envelope or waste round-trip fuel.
                 float outsideSam = sam + safeMargin;
-                return Math.Clamp(outsideSam, comfortableRelease * 0.55f, wep * 0.94f);
+                float preferredStandoff = Math.Max(outsideSam, wep * 0.88f);
+                return Math.Clamp(preferredStandoff, wep * 0.82f, wep * 0.94f);
             }
 
             if (wep > 30f)

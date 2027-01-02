@@ -1,5 +1,6 @@
 #nullable disable
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using AircraftStates;
@@ -53,6 +54,8 @@ namespace SPEAR.Ai.Patches
             CreateFieldRef<Aircraft, float>("_fuelPerKmCruise");
         private static readonly AccessTools.FieldRef<Spawn, FlightDeckTask> RefSpawnFlightDeckTask =
             CreateFieldRef<Spawn, FlightDeckTask>("_flightDeckTask");
+        private static readonly FieldInfo FiRefuelingCapabilityCache =
+            AccessTools.Field(typeof(AerialRefuelingCapability), "_cache");
 
         private static readonly Dictionary<int, double> _lastPreBingoCheckTime = new Dictionary<int, double>(64);
         private static readonly Dictionary<int, double> _lastPreBingoOrderTime = new Dictionary<int, double>(64);
@@ -77,6 +80,12 @@ namespace SPEAR.Ai.Patches
             _lastGlobalTime = -1.0;
         }
 
+        internal static void ClearRefuelingCapabilityCache()
+        {
+            if (FiRefuelingCapabilityCache?.GetValue(null) is IDictionary cache)
+                cache.Clear();
+        }
+
         internal static void SyncMissionClockWithoutReset(double now)
         {
             if (!double.IsNaN(now) && !double.IsInfinity(now))
@@ -95,6 +104,99 @@ namespace SPEAR.Ai.Patches
             if (now < _lastGlobalTime)
                 Reset();
             _lastGlobalTime = now;
+        }
+
+        // -----------------------------------------------------------------
+        // 0. Reconcile vanilla AerialRefuelingCapability.Read & BuddyRefueling
+        //    with runtime ObjectBaseLoader spawn behavior:
+        //    (a) When UseLoadoutFuelAsCargo=True with RecoveryFuelReserve=0 and
+        //        omitted FuelCapacity=0, vanilla ObjectBaseLoader assigns
+        //        _fuelCapacity = obp._loadoutFuel on spawn, but ReadSupply
+        //        clamps Min(loadoutFuelKg, 0) = 0 -> CanTank=false (breaks
+        //        vanilla wp_taifun Tanker & Workshop buddy tankers like F/A-18E).
+        //    (b) When an authored RefuelSystem loadout carries a buddy pod
+        //        (e.g. usn_d-704) without a matching [AerialRefueling<Loadout>]
+        //        section, mirror BuddyStoreInfo.System onto Equipment._tankerSystems
+        //        both pre-spawn and on unit load so pre-spawn & in-flight agree.
+        // -----------------------------------------------------------------
+        [HarmonyPatch(typeof(AerialRefuelingCapability), nameof(AerialRefuelingCapability.Read))]
+        [HarmonyPostfix]
+        private static void AerialRefuelingCapabilityReadPostfix(
+            IniHandler unitIni,
+            string loadoutName,
+            ref AerialRefuelingCapability __result)
+        {
+            if (!AiPlugin.IsActive || __result == null || unitIni == null || __result.FuelLoadSpeed <= 0f)
+                return;
+
+            string text = loadoutName ?? string.Empty;
+            if (__result.Source == AerialRefuelingCapability.OffloadSource.None && __result.OffloadKg <= 0f)
+            {
+                if (BuddyRefueling.TryFindAuthoredRefuelSection(unitIni, text, out string section, out string prefix))
+                {
+                    bool useLoadoutFuel = unitIni.readValue(section, prefix + "UseLoadoutFuelAsCargo", defaultValue: false, performLogging: false);
+                    float fuelCap = unitIni.readValue(section, prefix + "FuelCapacity", 0f, performLogging: false);
+                    float recoveryReserve = unitIni.readValue(section, prefix + "RecoveryFuelReserve", 0f, performLogging: false);
+
+                    if (useLoadoutFuel && recoveryReserve <= 0f)
+                    {
+                        float loadoutFuelKg = 0f;
+                        try
+                        {
+                            LoadoutSummary.ComputeLoadoutStores(unitIni, text, out loadoutFuelKg, out _);
+                        }
+                        catch (Exception)
+                        {
+                            loadoutFuelKg = 0f;
+                        }
+
+                        float offloadKg = AiSupportAndStrikeMath.ComputeExternalCargoOffloadKg(
+                            useLoadoutFuel, fuelCap, recoveryReserve, loadoutFuelKg);
+                        if (offloadKg > 0f)
+                        {
+                            __result.OffloadKg = offloadKg;
+                            __result.Source = AerialRefuelingCapability.OffloadSource.OnboardFuel;
+                        }
+                    }
+                }
+            }
+
+            if (__result.Source != AerialRefuelingCapability.OffloadSource.None &&
+                (__result.Equipment == null || !__result.Equipment.CanTanker))
+            {
+                BuddyStoreInfo buddyStore = BuddyRefueling.FindLoadoutBuddyStore(unitIni, text);
+                if (buddyStore != null && buddyStore.System != AerialRefuelingSystemType.None)
+                {
+                    if (__result.Equipment == null)
+                        __result.Equipment = new AerialRefuelingEquipment();
+                    if (!__result.Equipment._tankerSystems.Contains(buddyStore.System))
+                        __result.Equipment._tankerSystems.Add(buddyStore.System);
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(BuddyRefueling), nameof(BuddyRefueling.ApplyToLoadedUnit))]
+        [HarmonyPostfix]
+        private static void BuddyRefuelingApplyToLoadedUnitPostfix(ObjectBase obj, ObjectBaseParameters obp)
+        {
+            if (!AiPlugin.IsActive || !(obj is Aircraft) || obp == null)
+                return;
+
+            // Only backfill TankerSystems when an authored RefuelSystem caused vanilla ApplyToLoadedUnit
+            // to return early, leaving Equipment.CanTanker == false even though a buddy pod is mounted.
+            if (!BuddyRefueling.HasAerialRefuelSystem(obp))
+                return;
+            if (obp._aerialRefuelingEquipment != null && obp._aerialRefuelingEquipment.CanTanker)
+                return;
+
+            BuddyStoreInfo buddyStore = BuddyRefueling.FindLoadedBuddyStore(obp);
+            if (buddyStore == null || buddyStore.System == AerialRefuelingSystemType.None)
+                return;
+
+            if (obp._aerialRefuelingEquipment == null)
+                obp._aerialRefuelingEquipment = new AerialRefuelingEquipment();
+            if (!obp._aerialRefuelingEquipment._tankerSystems.Contains(buddyStore.System))
+                obp._aerialRefuelingEquipment._tankerSystems.Add(buddyStore.System);
         }
 
         // -----------------------------------------------------------------
@@ -247,6 +349,10 @@ namespace SPEAR.Ai.Patches
             // Never hijack player units, landed/landing aircraft, or overridden orders.
             if (__instance.IsPlayerObject || __instance._playerCommandOverride || __instance.isLanding || __instance._unlimitedFuel)
                 return;
+
+            // Tanker ROE (Hostile Act / Hostile Intent, non-threat exclusion, drop-tank & afterburner
+            // protection, and Doctrine overrides) is enforced by SupportSelfDefensePatch without forcing
+            // WeaponStatus.Hold — keeping self-defense AAMs and CountermeasureGatingPatch chaff/flares active.
 
             double now = GameTime.missionElapsedTime;
             CheckClockReset(now);
@@ -938,21 +1044,20 @@ namespace SPEAR.Ai.Patches
                     ? task.VehicleType.Loadouts[li]?.Name ?? string.Empty
                     : string.Empty;
 
+                AerialRefuelingCapability cap = !string.IsNullOrEmpty(loadoutName)
+                    ? AerialRefuelingCapability.ForAircraft(task.VehicleType._fileName, loadoutName)
+                    : null;
                 bool isTankerTask = (task.VehicleType._unitRoles != null &&
                                      task.VehicleType._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Tanker)) ||
-                                    (!string.IsNullOrEmpty(loadoutName) &&
-                                     AerialRefuelingCapability.ForAircraft(task.VehicleType._fileName, loadoutName).CanTank);
+                                    (cap != null && cap.CanTank);
                 if (!isTankerTask)
                     continue;
 
                 if (receiverEq != null)
                 {
-                    IniHandler tankerIni = (li >= 0 && task.VehicleType.Loadouts != null && li < task.VehicleType.Loadouts.Count)
-                        ? (task.VehicleType.Loadouts[li]?.OwnerIni ?? Utils.GetSOP("aircraft", task.VehicleType._fileName)?._ini)
-                        : Utils.GetSOP("aircraft", task.VehicleType._fileName)?._ini;
-                    if (tankerIni == null)
-                        continue;
-                    AerialRefuelingEquipment tankerEq = AerialRefuelingEquipment.LoadFromIni(tankerIni, loadoutName);
+                    AerialRefuelingEquipment tankerEq = cap?.Equipment;
+                    if (tankerEq == null || !tankerEq.CanTanker)
+                        tankerEq = AerialRefuelingCapability.ForAircraft(task.VehicleType._fileName, string.Empty)?.Equipment;
                     if (tankerEq == null || !tankerEq.CanTanker ||
                         !AerialRefuelingEquipment.TryGetCompatibleSystem(tankerEq, receiverEq, out _))
                     {
@@ -997,15 +1102,13 @@ namespace SPEAR.Ai.Patches
                     Loadout ld = vtob.Loadouts[l];
                     if (ld == null || ld.Available.Value < 1)
                         continue;
-                    if (!AerialRefuelingCapability.ForAircraft(vtob._fileName, ld.Name).CanTank)
+                    AerialRefuelingCapability cap = AerialRefuelingCapability.ForAircraft(vtob._fileName, ld.Name);
+                    if (!cap.CanTank)
                         continue;
 
                     if (receiverEq != null)
                     {
-                        IniHandler tankerIni = ld.OwnerIni ?? Utils.GetSOP("aircraft", vtob._fileName)?._ini;
-                        if (tankerIni == null)
-                            continue;
-                        AerialRefuelingEquipment tankerEq = AerialRefuelingEquipment.LoadFromIni(tankerIni, ld.Name);
+                        AerialRefuelingEquipment tankerEq = cap.Equipment;
                         if (tankerEq == null || !tankerEq.CanTanker ||
                             !AerialRefuelingEquipment.TryGetCompatibleSystem(tankerEq, receiverEq, out _))
                         {
@@ -1022,6 +1125,26 @@ namespace SPEAR.Ai.Patches
             return count;
         }
 
+        private static bool HasAnyCriticalLowFuelAirborne(Taskforce tf)
+        {
+            if (tf?._taskforceAircraft == null)
+                return false;
+
+            for (int i = 0; i < tf._taskforceAircraft.Count; i++)
+            {
+                if (!(tf._taskforceAircraft[i] is Aircraft ac) || ac.IsDestroyed || !ac._isInFlight || ac.Ap == null)
+                    continue;
+
+                if (ac.StateMachine?.CurrentState is BingoFuel)
+                    return true;
+
+                float reserveKg = RefReserveFuelKg != null ? RefReserveFuelKg(ac) : ac.ReserveFuelKg;
+                if (reserveKg > 0f && ac.Ap._currentFuelMass <= reserveKg * 1.15f)
+                    return true;
+            }
+            return false;
+        }
+
         private static bool TryFindEmbarkedTankerInList(
             List<ObjectBase> bases,
             AerialRefuelingEquipment receiverEq,
@@ -1032,6 +1155,9 @@ namespace SPEAR.Ai.Patches
         {
             if (bases == null)
                 return false;
+
+            bool checkedCriticalFuel = false;
+            bool anyCriticalLowFuel = false;
 
             for (int i = 0; i < bases.Count; i++)
             {
@@ -1066,20 +1192,29 @@ namespace SPEAR.Ai.Patches
                         continue;
 
                     bool isDedicated = vtob._unitRoles != null && vtob._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Tanker);
+                    if (!isDedicated && AirOpsPlugin.IsActive)
+                    {
+                        if (!checkedCriticalFuel)
+                        {
+                            checkedCriticalFuel = true;
+                            anyCriticalLowFuel = HasAnyCriticalLowFuelAirborne(ab._taskforce);
+                        }
+                        if (!AirOpsAtoCoordinator.AllowBuddyTankerAutoLaunch(ab._taskforce, deck, vtob, anyCriticalLowFuel))
+                            continue;
+                    }
+
                     for (int l = 0; l < vtob.Loadouts.Count; l++)
                     {
                         Loadout ld = vtob.Loadouts[l];
                         if (ld == null || ld.Available.Value < 1)
                             continue;
-                        if (!AerialRefuelingCapability.ForAircraft(vtob._fileName, ld.Name).CanTank)
+                        AerialRefuelingCapability cap = AerialRefuelingCapability.ForAircraft(vtob._fileName, ld.Name);
+                        if (!cap.CanTank)
                             continue;
 
                         if (receiverEq != null)
                         {
-                            IniHandler tankerIni = ld.OwnerIni ?? Utils.GetSOP("aircraft", vtob._fileName)?._ini;
-                            if (tankerIni == null)
-                                continue;
-                            AerialRefuelingEquipment tankerEq = AerialRefuelingEquipment.LoadFromIni(tankerIni, ld.Name);
+                            AerialRefuelingEquipment tankerEq = cap.Equipment;
                             if (tankerEq == null || !tankerEq.CanTanker ||
                                 !AerialRefuelingEquipment.TryGetCompatibleSystem(tankerEq, receiverEq, out _))
                             {
@@ -1140,6 +1275,13 @@ namespace SPEAR.Ai.Patches
                     continue;
 
                 bool isDedicated = vtob._unitRoles != null && vtob._unitRoles.Contains(ObjectBaseParameters.UnitRoles.Tanker);
+                if (!isDedicated && AirOpsPlugin.IsActive)
+                {
+                    Taskforce tf = deck._baseObject?._taskforce;
+                    bool anyCriticalLowFuel = HasAnyCriticalLowFuelAirborne(tf);
+                    if (!AirOpsAtoCoordinator.AllowBuddyTankerAutoLaunch(tf, deck, vtob, anyCriticalLowFuel))
+                        continue;
+                }
 
                 for (int l = 0; l < vtob.Loadouts.Count; l++)
                 {

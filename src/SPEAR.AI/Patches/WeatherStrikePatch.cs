@@ -61,6 +61,55 @@ namespace SPEAR.Ai.Patches
             _scratchBlocked.Clear();
         }
 
+        /// <summary>
+        /// Direct capability-allocator seam reusing EvaluateVehicleLoadout() with zero
+        /// duplicated optical classification logic.
+        /// </summary>
+        public static OpticalLoadoutWeatherStatus EvaluateLoadoutWeatherStatus(
+            Loadout loadout,
+            float targetTerrainAltM = 0f)
+        {
+            if (loadout == null)
+                return OpticalLoadoutWeatherStatus.AllWeather;
+
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            bool isPrecisionName = AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName(loadout.Name);
+            return EvaluateVehicleLoadout(loadout, isPrecisionName, in env, targetTerrainAltM);
+        }
+
+        /// <summary>
+        /// Returns true when the given loadout is weather/night feasible for strike tasking.
+        /// </summary>
+        public static bool IsLoadoutWeatherFeasible(
+            VehicleTypeOnBoard vtob,
+            Loadout loadout,
+            bool isDark,
+            float targetTerrainAltM = 0f)
+        {
+            if (loadout == null)
+                return false;
+
+            EnvironmentSnapshot env = SeekerStateManager.CaptureEnvironmentSnapshot();
+            if (isDark && env.SunlightIntensity >= OpticalSeekerPhysicsMath.DaylightSunlightThreshold)
+            {
+                env = EnvironmentSnapshot.FromSeaState(
+                    env.SeaState,
+                    env.MissionTimeSeconds,
+                    env.IsRaining,
+                    env.IsSnowing,
+                    env.IsFog,
+                    env.Clouds,
+                    env.CloudBaseMeters,
+                    env.CloudTopMeters,
+                    sunlightIntensity: 0f);
+            }
+
+            bool isPrecisionName = AiWeatherStrikeMath.IsPrecisionStrikeLoadoutName(loadout.Name);
+            OpticalLoadoutWeatherStatus st = EvaluateVehicleLoadout(loadout, isPrecisionName, in env, targetTerrainAltM);
+            return st == OpticalLoadoutWeatherStatus.AllWeather ||
+                   st == OpticalLoadoutWeatherStatus.OpticalFeasibleBelowDeck;
+        }
+
         // -----------------------------------------------------------------
         // 1. AirStrikeStates.AssigningAircraft.FormLoadoutsList()
         // -----------------------------------------------------------------

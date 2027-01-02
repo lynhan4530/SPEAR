@@ -230,7 +230,9 @@ namespace SPEAR.AirOps.Patches
             GeoPosition assembleWp = strike._airstrikeBearingOffset != 180
                 ? strike._participatingAirBases[0]._geoPosition.GeoOffsetByDistanceOnHeading(10f, heading + strike._airstrikeBearingOffset)
                 : strike._participatingAirBases[0]._geoPosition.GeoOffsetByDistanceOnHeading(5f, heading);
-            assembleWp._height = 45.35710144042969;
+            assembleWp._height = (tag != null && tag.IsHelicopterWing)
+                ? 700f * FeetToUnityY
+                : 45.35710144042969;
 
             var template = new LaunchTaskParameters
             {
@@ -239,6 +241,14 @@ namespace SPEAR.AirOps.Patches
                 _skipReadyUp = strike._skipReadyUp
             };
             template._waypoints.Add(assembleWp);
+
+            // Option A pre-assigned launch path: launches exact (airbase, vtob, squadron, loadout, count)
+            // entries with launch-time drift viability verification.
+            if (isAtoPlanned && tag?.PreAssignedLaunches != null && tag.PreAssignedLaunches.Count > 0)
+            {
+                ExecutePreAssignedLaunches(strike, tag, template, heading, assembleWp, holdOnDeck);
+                return false;
+            }
 
             int totalRequestedForBalance = strike._airstrikeVehiclesToLaunch;
             int eligibleEwBaseCount = 0;
@@ -340,6 +350,7 @@ namespace SPEAR.AirOps.Patches
             if (isAtoPlanned)
             {
                 if (!strike._isSupportingAirstrike && tag != null &&
+                    !tag.HasPreAssignedEscorts &&
                     tag.ElementKind == AirOpsPackageElementKind.MainStrike &&
                     strike._attackAircraftToLaunch > 0)
                 {
@@ -355,6 +366,245 @@ namespace SPEAR.AirOps.Patches
             }
 
             return false;
+        }
+
+        private static void ExecutePreAssignedLaunches(
+            AirStrike strike,
+            AirOpsStrikeTag tag,
+            LaunchTaskParameters template,
+            float approachHeadingDeg,
+            GeoPosition bomberAssembleWp,
+            bool holdOnDeck)
+        {
+            int requestedStrikers = 0;
+            int viableStrikers = 0;
+
+            // Pre-flight launch-time drift check: verify live deck counts before committing tasks.
+            for (int i = 0; i < tag.PreAssignedLaunches.Count; i++)
+            {
+                AirOpsPreAssignedLaunch entry = tag.PreAssignedLaunches[i];
+                if (entry.IsEscort || entry.Count <= 0)
+                    continue;
+                requestedStrikers += entry.Count;
+                viableStrikers += CountLivePreAssignedAvailability(strike, in entry);
+            }
+
+            AirOpsRuntimeState.TryGetPackage(tag.PackageId, out AtoPackageState pkg);
+            bool requiredSupportIntact = !tag.RequiredSupportFailed &&
+                                         !CsgPackageAndTotPatch.HasRequiredPackageSupportFailed(strike, tag, pkg);
+            bool isStandoffMissile = strike._type == AirStrike.Type.Missile &&
+                                     tag.PlannedStandoffNm >= AirOpsStrikePlanMath.MinStandoffHoldThresholdNm;
+            AirOpsSamThreatTier tier = pkg != null ? pkg.SamTier : tag.PlannedSamTier;
+
+            if (!AirWingAllocatorMath.IsLaunchDriftViable(
+                viableStrikers, requestedStrikers, requiredSupportIntact, tier, isStandoffMissile))
+            {
+                AirOpsPlugin.Log?.LogInfo(
+                    $"[AirOps] AirStrike {strike._id}: launch-time drift aborted package ({viableStrikers}/{requestedStrikers} viable, supportIntact={requiredSupportIntact}, tier={tier}).");
+                strike._airstrikeVehiclesToLaunch = 0;
+                strike.Finish();
+                return;
+            }
+
+            int escortSlot = 0;
+            for (int i = 0; i < tag.PreAssignedLaunches.Count; i++)
+            {
+                AirOpsPreAssignedLaunch entry = tag.PreAssignedLaunches[i];
+                if (entry.Count <= 0)
+                    continue;
+
+                ObjectBase airbase = FindParticipatingBaseByUid(strike, entry.AirbaseUid);
+                FlightDeck deck = airbase?._obp?._flightDeck;
+                if (airbase == null || airbase.IsDestroyed || deck == null)
+                    continue;
+
+                int remaining = entry.Count;
+                while (remaining > 0)
+                {
+                    int sectionMax = entry.IsHelicopter ? Math.Min(remaining, 2) : remaining;
+                    int launched = TryLaunchExactPreAssigned(
+                        airbase, deck, in entry, sectionMax, template, approachHeadingDeg,
+                        bomberAssembleWp, holdOnDeck, strike, ref escortSlot);
+                    if (launched <= 0)
+                        break;
+
+                    remaining -= launched;
+                    if (entry.IsEscort)
+                    {
+                        strike._escortFightersToLaunch += launched;
+                    }
+                    else
+                    {
+                        strike._attackAircraftToLaunch += launched;
+                        if (strike._airstrikeVehiclesToLaunch > 0)
+                            strike._airstrikeVehiclesToLaunch = Math.Max(0, strike._airstrikeVehiclesToLaunch - launched);
+                    }
+                }
+            }
+
+            for (int b = 0; b < strike._participatingAirBases.Count; b++)
+            {
+                FlightDeck deck = strike._participatingAirBases[b]?._obp?._flightDeck;
+                if (deck != null)
+                    CsgPackageAndTotPatch.EnqueueDeckPriorityOrder(deck);
+            }
+        }
+
+        private static ObjectBase FindParticipatingBaseByUid(AirStrike strike, int uid)
+        {
+            if (strike._participatingAirBases != null)
+            {
+                for (int i = 0; i < strike._participatingAirBases.Count; i++)
+                {
+                    ObjectBase ab = strike._participatingAirBases[i];
+                    if (ab != null && ab.UniqueID == uid)
+                        return ab;
+                }
+            }
+            if (strike._ownTaskforce != null)
+            {
+                if (strike._ownTaskforce._taskforceVessels != null)
+                {
+                    for (int i = 0; i < strike._ownTaskforce._taskforceVessels.Count; i++)
+                    {
+                        ObjectBase v = strike._ownTaskforce._taskforceVessels[i];
+                        if (v != null && v.UniqueID == uid)
+                            return v;
+                    }
+                }
+                if (strike._ownTaskforce._taskforceLandUnits != null)
+                {
+                    for (int i = 0; i < strike._ownTaskforce._taskforceLandUnits.Count; i++)
+                    {
+                        ObjectBase l = strike._ownTaskforce._taskforceLandUnits[i];
+                        if (l != null && l.UniqueID == uid)
+                            return l;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static int CountLivePreAssignedAvailability(AirStrike strike, in AirOpsPreAssignedLaunch entry)
+        {
+            ObjectBase ab = FindParticipatingBaseByUid(strike, entry.AirbaseUid);
+            FlightDeck deck = ab?._obp?._flightDeck;
+            if (ab == null || ab.IsDestroyed || deck?._vehiclesOnBoard == null)
+                return 0;
+
+            deck.UpdateLoadoutsAvailability();
+            for (int v = 0; v < deck._vehiclesOnBoard.Count; v++)
+            {
+                VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[v];
+                if (vtob == null || !string.Equals(vtob._fileName, entry.VtobFileName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (vtob.Numbers < 1 || vtob.Loadouts == null || vtob.Squadrons == null)
+                    return 0;
+
+                Loadout ld = SelectLoadoutForStrike(vtob, entry.LoadoutName);
+                if (ld == null || ld.Available.Value < 1)
+                    return 0;
+
+                int sqAvail = 0;
+                for (int s = 0; s < vtob.Squadrons.Count; s++)
+                {
+                    Squadron sq = vtob.Squadrons[s];
+                    if (sq != null && sq.Numbers > 0 &&
+                        (string.IsNullOrEmpty(entry.SquadronName) ||
+                         string.Equals(sq._name, entry.SquadronName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        sqAvail += sq.Numbers;
+                    }
+                }
+                return Math.Min(entry.Count, Math.Min(vtob.Numbers, Math.Min(ld.Available.Value, sqAvail)));
+            }
+            return 0;
+        }
+
+        private static int TryLaunchExactPreAssigned(
+            ObjectBase airbase,
+            FlightDeck deck,
+            in AirOpsPreAssignedLaunch entry,
+            int desiredMax,
+            LaunchTaskParameters template,
+            float approachHeadingDeg,
+            GeoPosition bomberAssembleWp,
+            bool holdOnDeck,
+            AirStrike strike,
+            ref int escortSlot)
+        {
+            if (deck?._vehiclesOnBoard == null || desiredMax <= 0)
+                return 0;
+
+            deck.UpdateLoadoutsAvailability();
+            for (int v = 0; v < deck._vehiclesOnBoard.Count; v++)
+            {
+                VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[v];
+                if (vtob == null || !string.Equals(vtob._fileName, entry.VtobFileName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (vtob.Numbers < 1 || vtob.Loadouts == null || vtob.Squadrons == null)
+                    return 0;
+
+                Loadout ld = SelectLoadoutForStrike(vtob, entry.LoadoutName);
+                if (ld == null || ld.Available.Value < 1)
+                    return 0;
+
+                for (int s = 0; s < vtob.Squadrons.Count; s++)
+                {
+                    Squadron sq = vtob.Squadrons[s];
+                    if (sq == null || sq.Numbers < 1 || sq.Callsigns == null || sq.Callsigns.Count == 0)
+                        continue;
+                    if (!string.IsNullOrEmpty(entry.SquadronName) &&
+                        !string.Equals(sq._name, entry.SquadronName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    int ready = Math.Min(desiredMax, Math.Min(vtob.Numbers, Math.Min(ld.Available.Value, sq.Numbers)));
+                    int launchPoints = CountFixedWingLaunchPoints(deck);
+                    int sectionSize = entry.IsHelicopter
+                        ? Math.Min(ready, 2)
+                        : AirOpsCapAndAlertMath.ComputeStrikeSectionSize(desiredMax, ready, launchPoints);
+                    if (sectionSize < 1)
+                        sectionSize = 1;
+                    while (sectionSize > 1 && !deck.CanLaunchVehicle(ld, sectionSize))
+                        sectionSize--;
+                    if (!deck.CanLaunchVehicle(ld, sectionSize))
+                        continue;
+
+                    LaunchTaskParameters ltp;
+                    if (entry.IsEscort)
+                    {
+                        AiSupportAndStrikeMath.ComputeEscortScreenOffsetNm(escortSlot, out float fwdNm, out float latNm);
+                        GeoPosition escortWp = bomberAssembleWp.GeoOffsetByDistanceOnHeading(fwdNm, approachHeadingDeg);
+                        escortWp = escortWp.GeoOffsetByDistanceOnHeading(Math.Abs(latNm), approachHeadingDeg + (latNm >= 0f ? 90f : -90f));
+                        escortWp._height = EscortAssembleAltFt * FeetToUnityY;
+                        ltp = new LaunchTaskParameters
+                        {
+                            _missionType = FlightDeckTask.MissionType.CAP,
+                            _airStrike = strike,
+                            _launchCount = sectionSize,
+                            _skipReadyUp = strike._skipReadyUp
+                        };
+                        ltp._waypoints.Add(escortWp);
+                        escortSlot += sectionSize;
+                    }
+                    else
+                    {
+                        ltp = CloneParameters(template, sectionSize);
+                    }
+
+                    PendingLaunchTask task = deck.createLaunchTask(
+                        vtob, ld, sq, sq.Callsigns[0], ltp, allowLaunch: !holdOnDeck);
+                    if (task == null)
+                        continue;
+
+                    if (holdOnDeck)
+                        AirOpsRuntimeState.RegisterDeckHeldTask(strike._id, task);
+                    return sectionSize;
+                }
+            }
+            return 0;
         }
 
         private static bool TryLaunchStrikeSection(
