@@ -1,5 +1,6 @@
 #nullable disable
 using System;
+using System.Collections.Generic;
 using System.Text;
 using DynamicEwMod.UI;
 using HarmonyLib;
@@ -14,8 +15,9 @@ namespace SPEAR.AirOps.Patches
 {
     /// <summary>
     /// Injects a single compact native NoesisGUI takeoff/landing condition row
-    /// inside Sea Power's FlightDeckContentView (using EwTheme brushes).
-    /// Idempotent across repeated opens and disposed safely on scene unload/shutdown.
+    /// inside Sea Power's FlightDeckContentView (hosted by UnitStatusViewModel.FlightDeckTab).
+    /// Tracks each view instance independently, derives visibility from UnitStatus,
+    /// and disposes safely on scene unload/shutdown.
     /// </summary>
     [HarmonyPatch]
     internal static class FlightDeckStatusUiPatch
@@ -29,38 +31,57 @@ namespace SPEAR.AirOps.Patches
         private const string WindBtnName = "SpearAirOps_WindBtn";
         private const float RefreshIntervalSec = 0.25f;
 
-        private static FlightDeckContentView _view;
-        private static FlightDeckViewModel _viewModel;
-        private static Border _rowBorder;
-        private static TextBlock _deckBadgeText;
-        private static TextBlock _caseBadgeText;
-        private static TextBlock _metricsText;
-        private static Border _statusPill;
-        private static TextBlock _statusText;
-        private static Button _windButton;
+        private sealed class ViewBarState
+        {
+            public FlightDeckContentView View;
+            public Border RowBorder;
+            public TextBlock DeckBadgeText;
+            public TextBlock CaseBadgeText;
+            public TextBlock MetricsText;
+            public Border StatusPill;
+            public TextBlock StatusText;
+            public Button WindButton;
+            public string RootType = string.Empty;
+            public string ParentType = string.Empty;
+            public int RowDefCount;
+            public int ChildCount;
+            public string LastSignature = string.Empty;
+            public string LastTooltipSig = string.Empty;
+            public bool LoggedLayout;
+        }
+
+        private static readonly List<ViewBarState> _views = new List<ViewBarState>();
+        private static FlightDeckViewModel _legacyViewModel;
         private static SolidColorBrush _amberBg;
         private static SolidColorBrush _amberFg;
 
-        private static string _lastSignature = string.Empty;
-        private static string _lastTooltipSig = string.Empty;
+        private static int _initCallCount;
+        private static int _injectSuccessCount;
+        private static string _lastInjectError = string.Empty;
         private static float _nextRefreshTime;
         private static readonly StringBuilder _sb = new StringBuilder(256);
 
         internal static void Reset()
         {
-            _view = null;
-            _viewModel = null;
-            _rowBorder = null;
-            _deckBadgeText = null;
-            _caseBadgeText = null;
-            _metricsText = null;
-            _statusPill = null;
-            _statusText = null;
-            _windButton = null;
+            for (int i = 0; i < _views.Count; i++)
+            {
+                ViewBarState s = _views[i];
+                if (s?.View != null && !s.View.IsDisposed)
+                {
+                    s.View.Loaded -= OnViewLoaded;
+                    s.View.Unloaded -= OnViewUnloaded;
+                    s.View.DataContextChanged -= OnViewDataContextChanged;
+                }
+                if (s?.WindButton != null && !s.WindButton.IsDisposed)
+                    s.WindButton.Click -= OnWindButtonClick;
+            }
+            _views.Clear();
+            _legacyViewModel = null;
             _amberBg = null;
             _amberFg = null;
-            _lastSignature = string.Empty;
-            _lastTooltipSig = string.Empty;
+            _initCallCount = 0;
+            _injectSuccessCount = 0;
+            _lastInjectError = string.Empty;
             _nextRefreshTime = 0f;
         }
 
@@ -71,10 +92,93 @@ namespace SPEAR.AirOps.Patches
             if (!AirOpsPlugin.IsActive || __instance == null)
                 return;
 
-            _view = __instance;
+            _initCallCount++;
+            __instance.Loaded -= OnViewLoaded;
+            __instance.Loaded += OnViewLoaded;
+            __instance.Unloaded -= OnViewUnloaded;
+            __instance.Unloaded += OnViewUnloaded;
+            __instance.DataContextChanged -= OnViewDataContextChanged;
+            __instance.DataContextChanged += OnViewDataContextChanged;
+
             _nextRefreshTime = 0f;
-            _lastSignature = string.Empty;
             TryEnsureInjected(__instance);
+            RefreshNow(force: true);
+        }
+
+        private static void OnViewLoaded(object sender, RoutedEventArgs e)
+        {
+            if (!AirOpsPlugin.IsActive || !(sender is FlightDeckContentView view) || view.IsDisposed)
+                return;
+
+            _nextRefreshTime = 0f;
+            TryEnsureInjected(view);
+            RefreshNow(force: true);
+        }
+
+        private static void OnViewUnloaded(object sender, RoutedEventArgs e)
+        {
+            if (!(sender is FlightDeckContentView view))
+                return;
+
+            for (int i = _views.Count - 1; i >= 0; i--)
+            {
+                ViewBarState s = _views[i];
+                if (s == null || s.View == null || s.View.IsDisposed || ReferenceEquals(s.View, view))
+                {
+                    if (s?.WindButton != null && !s.WindButton.IsDisposed)
+                        s.WindButton.Click -= OnWindButtonClick;
+                    _views.RemoveAt(i);
+                }
+            }
+        }
+
+        private static void OnViewDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (!AirOpsPlugin.IsActive || !(sender is FlightDeckContentView view) || view.IsDisposed)
+                return;
+
+            _nextRefreshTime = 0f;
+            TryEnsureInjected(view);
+            RefreshNow(force: true);
+        }
+
+        [HarmonyPatch(typeof(MainGameViewModel), "set_UnitStatusVisible")]
+        [HarmonyPostfix]
+        private static void SetUnitStatusVisiblePostfix(bool value)
+        {
+            if (!AirOpsPlugin.IsActive)
+                return;
+
+            if (value)
+            {
+                _nextRefreshTime = 0f;
+                EnsureAllViewsInjected();
+                RefreshNow(force: true);
+            }
+        }
+
+        [HarmonyPatch(typeof(UnitStatusViewModel), "OnTabSelected")]
+        [HarmonyPostfix]
+        private static void UnitStatusOnTabSelectedPostfix(UnitStatusTabViewModel tab)
+        {
+            if (!AirOpsPlugin.IsActive || tab == null || tab.Kind != UnitStatusTab.FlightDeck)
+                return;
+
+            _nextRefreshTime = 0f;
+            EnsureAllViewsInjected();
+            RefreshNow(force: true);
+        }
+
+        [HarmonyPatch(typeof(UnitStatusViewModel), "RepointFlightDeck")]
+        [HarmonyPostfix]
+        private static void UnitStatusRepointFlightDeckPostfix()
+        {
+            if (!AirOpsPlugin.IsActive)
+                return;
+
+            _nextRefreshTime = 0f;
+            EnsureAllViewsInjected();
+            RefreshNow(force: true);
         }
 
         [HarmonyPatch(typeof(FlightDeckViewModel), "set_FlightDeckVisible")]
@@ -84,13 +188,11 @@ namespace SPEAR.AirOps.Patches
             if (!AirOpsPlugin.IsActive || __instance == null)
                 return;
 
-            _viewModel = __instance;
+            _legacyViewModel = __instance;
             if (value)
             {
                 _nextRefreshTime = 0f;
-                _lastSignature = string.Empty;
-                if (_view != null && !_view.IsDisposed)
-                    TryEnsureInjected(_view);
+                EnsureAllViewsInjected();
                 RefreshNow(force: true);
             }
         }
@@ -102,33 +204,34 @@ namespace SPEAR.AirOps.Patches
             if (!AirOpsPlugin.IsActive || __instance == null)
                 return;
 
-            _viewModel = __instance;
-            _nextRefreshTime = 0f;
-            _lastSignature = string.Empty;
-            if (__instance.FlightDeckVisible)
+            _legacyViewModel = __instance;
+            if (ResolveActiveViewModel() == __instance)
+            {
+                _nextRefreshTime = 0f;
                 RefreshNow(force: true);
+            }
         }
 
         [HarmonyPatch(typeof(FlightDeckViewModel), "set_SelectedAircraftType")]
         [HarmonyPostfix]
         private static void SetSelectedAircraftTypePostfix(FlightDeckViewModel __instance)
         {
-            if (!AirOpsPlugin.IsActive || __instance == null || !__instance.FlightDeckVisible)
+            if (!AirOpsPlugin.IsActive || __instance == null)
                 return;
 
-            _viewModel = __instance;
-            RefreshNow(force: true);
+            if (ResolveActiveViewModel() == __instance)
+                RefreshNow(force: true);
         }
 
         [HarmonyPatch(typeof(FlightDeckViewModel), "set_SelectedLoadout")]
         [HarmonyPostfix]
         private static void SetSelectedLoadoutPostfix(FlightDeckViewModel __instance)
         {
-            if (!AirOpsPlugin.IsActive || __instance == null || !__instance.FlightDeckVisible)
+            if (!AirOpsPlugin.IsActive || __instance == null)
                 return;
 
-            _viewModel = __instance;
-            RefreshNow(force: true);
+            if (ResolveActiveViewModel() == __instance)
+                RefreshNow(force: true);
         }
 
         /// <summary>
@@ -138,9 +241,11 @@ namespace SPEAR.AirOps.Patches
         [HarmonyPostfix]
         private static void FlightDeckUiTickPostfix(FlightDeck __instance)
         {
-            if (!AirOpsPlugin.IsActive || _viewModel == null || !_viewModel.FlightDeckVisible)
+            if (!AirOpsPlugin.IsActive || __instance == null)
                 return;
-            if (__instance == null || __instance != _viewModel.FlightDeck)
+
+            FlightDeckViewModel activeVm = ResolveActiveViewModel();
+            if (activeVm == null || __instance != activeVm.FlightDeck)
                 return;
 
             float nowUnscaled = Time.unscaledTime;
@@ -151,6 +256,56 @@ namespace SPEAR.AirOps.Patches
             RefreshNow(force: false);
         }
 
+        private static FlightDeckViewModel ResolveActiveViewModel()
+        {
+            MainGameViewModel mgvm = Globals._mainGameViewModel;
+            if (mgvm != null && mgvm.UnitStatusVisible && mgvm.UnitStatus != null)
+            {
+                UnitStatusTabViewModel fdTab = mgvm.UnitStatus.FlightDeckTab;
+                if (fdTab != null && fdTab.IsSelected && fdTab.Content is FlightDeckViewModel unitStatusFd)
+                    return unitStatusFd;
+            }
+
+            if (_legacyViewModel != null && _legacyViewModel.FlightDeckVisible)
+                return _legacyViewModel;
+
+            return null;
+        }
+
+        private static void EnsureAllViewsInjected()
+        {
+            for (int i = _views.Count - 1; i >= 0; i--)
+            {
+                ViewBarState s = _views[i];
+                if (s?.View == null || s.View.IsDisposed)
+                {
+                    _views.RemoveAt(i);
+                    continue;
+                }
+                if (s.RowBorder == null || s.RowBorder.IsDisposed || s.RowBorder.Parent == null)
+                    TryEnsureInjected(s.View);
+            }
+        }
+
+        private static ViewBarState FindOrCreateViewState(FlightDeckContentView view)
+        {
+            for (int i = _views.Count - 1; i >= 0; i--)
+            {
+                ViewBarState s = _views[i];
+                if (s?.View == null || s.View.IsDisposed)
+                {
+                    _views.RemoveAt(i);
+                    continue;
+                }
+                if (ReferenceEquals(s.View, view))
+                    return s;
+            }
+
+            var created = new ViewBarState { View = view };
+            _views.Add(created);
+            return created;
+        }
+
         private static void TryEnsureInjected(FlightDeckContentView view)
         {
             try
@@ -158,7 +313,8 @@ namespace SPEAR.AirOps.Patches
                 if (view == null || view.IsDisposed)
                     return;
 
-                if (_rowBorder != null && !_rowBorder.IsDisposed && _rowBorder.Parent != null)
+                ViewBarState state = FindOrCreateViewState(view);
+                if (state.RowBorder != null && !state.RowBorder.IsDisposed && state.RowBorder.Parent != null)
                     return;
 
                 FrameworkElement root = view.Content as FrameworkElement;
@@ -168,19 +324,41 @@ namespace SPEAR.AirOps.Patches
                 Border existing = FindBorderByName(root, RowName);
                 if (existing != null)
                 {
-                    RebindFromExisting(existing);
+                    RebindFromExisting(state, existing);
                     return;
                 }
 
-                // Unwrap a single outer Border if present.
-                if (root is Border outerBorder && outerBorder.Child is FrameworkElement inner)
-                    root = inner;
-
-                Border bar = BuildBarElement();
-
-                if (root is Noesis.Grid grid)
+                // Unwrap outer single-child wrappers (Border / ScrollViewer / ContentControl).
+                FrameworkElement host = root;
+                int unwrap = 0;
+                while (unwrap < 4)
                 {
-                    if (grid.RowDefinitions.Count == 0)
+                    if (host is Border outerBorder && outerBorder.Child is FrameworkElement bInner)
+                    {
+                        host = bInner;
+                        unwrap++;
+                        continue;
+                    }
+                    if (host is ScrollViewer sv && sv.Content is FrameworkElement svInner)
+                    {
+                        host = svInner;
+                        unwrap++;
+                        continue;
+                    }
+                    break;
+                }
+
+                state.RootType = host.GetType().FullName ?? host.GetType().Name;
+                BuildBarElement(state);
+                Border bar = state.RowBorder;
+
+                bool injected = false;
+                if (host is Noesis.Grid grid)
+                {
+                    int rowDefsBefore = grid.RowDefinitions.Count;
+                    int childrenBefore = grid.Children.Count;
+
+                    if (rowDefsBefore == 0)
                     {
                         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1f, GridUnitType.Star) });
@@ -204,28 +382,70 @@ namespace SPEAR.AirOps.Patches
                     Noesis.Grid.SetColumn(bar, 0);
                     int colSpan = grid.ColumnDefinitions.Count > 0 ? grid.ColumnDefinitions.Count : 1;
                     Noesis.Grid.SetColumnSpan(bar, colSpan);
+                    Noesis.Panel.SetZIndex(bar, 100);
                     grid.Children.Insert(0, bar);
-                    _rowBorder = bar;
+
+                    state.RowDefCount = grid.RowDefinitions.Count;
+                    state.ChildCount = grid.Children.Count;
+                    state.ParentType = bar.Parent?.GetType().Name ?? "null";
+                    injected = true;
+
+                    if (!state.LoggedLayout)
+                    {
+                        state.LoggedLayout = true;
+                        AirOpsPlugin.Log?.LogDebug(
+                            $"[AirOps][UI] Injected status row into Grid (view=#{view.GetHashCode()}, rowDefs={rowDefsBefore}->{state.RowDefCount}, children={childrenBefore}->{state.ChildCount}, colSpan={colSpan}, loaded={view.IsLoaded}, vis={view.Visibility}).");
+                    }
                 }
-                else if (root is StackPanel stack)
+                else if (host is StackPanel stack)
                 {
+                    int childrenBefore = stack.Children.Count;
                     stack.Children.Insert(0, bar);
-                    _rowBorder = bar;
+                    state.ChildCount = stack.Children.Count;
+                    state.ParentType = bar.Parent?.GetType().Name ?? "null";
+                    injected = true;
+
+                    if (!state.LoggedLayout)
+                    {
+                        state.LoggedLayout = true;
+                        AirOpsPlugin.Log?.LogDebug(
+                            $"[AirOps][UI] Injected status row into StackPanel (view=#{view.GetHashCode()}, children={childrenBefore}->{state.ChildCount}, loaded={view.IsLoaded}, vis={view.Visibility}).");
+                    }
                 }
-                else if (root is DockPanel dock)
+                else if (host is DockPanel dock)
                 {
+                    int childrenBefore = dock.Children.Count;
                     DockPanel.SetDock(bar, Dock.Top);
                     dock.Children.Insert(0, bar);
-                    _rowBorder = bar;
+                    state.ChildCount = dock.Children.Count;
+                    state.ParentType = bar.Parent?.GetType().Name ?? "null";
+                    injected = true;
+
+                    if (!state.LoggedLayout)
+                    {
+                        state.LoggedLayout = true;
+                        AirOpsPlugin.Log?.LogDebug(
+                            $"[AirOps][UI] Injected status row into DockPanel (view=#{view.GetHashCode()}, children={childrenBefore}->{state.ChildCount}, loaded={view.IsLoaded}, vis={view.Visibility}).");
+                    }
                 }
+                else
+                {
+                    _lastInjectError = "Unsupported root type: " + state.RootType;
+                    state.RowBorder = null;
+                    AirOpsPlugin.Log?.LogWarning("[AirOps][UI] FlightDeck status bar skipped; " + _lastInjectError);
+                }
+
+                if (injected)
+                    _injectSuccessCount++;
             }
             catch (Exception ex)
             {
-                AirOpsPlugin.Log?.LogWarning("[AirOps] FlightDeck status bar injection skipped: " + ex.Message);
+                _lastInjectError = ex.Message;
+                AirOpsPlugin.Log?.LogWarning("[AirOps][UI] FlightDeck status bar injection skipped: " + ex.Message);
             }
         }
 
-        private static Border BuildBarElement()
+        private static void BuildBarElement(ViewBarState state)
         {
             EwTheme.EnsureInitialized();
             if (_amberBg == null || _amberBg.IsDisposed)
@@ -240,7 +460,8 @@ namespace SPEAR.AirOps.Patches
                 BorderBrush = EwTheme.BorderDim,
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 Padding = new Thickness(6, 3, 6, 3),
-                Margin = new Thickness(0, 0, 0, 2),
+                Margin = new Thickness(0, 0, 0, 4),
+                MinHeight = 22f,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 VerticalAlignment = VerticalAlignment.Top
             };
@@ -251,22 +472,22 @@ namespace SPEAR.AirOps.Patches
                 VerticalAlignment = VerticalAlignment.Center
             };
 
-            _deckBadgeText = MakeLabel("CATOBAR", 11f, EwTheme.SandActive, FontWeights.SemiBold);
-            _deckBadgeText.Name = DeckBadgeName;
-            _deckBadgeText.Margin = new Thickness(0, 0, 6, 0);
-            row.Children.Add(_deckBadgeText);
+            var deckBadgeText = MakeLabel("DECK", 11f, EwTheme.SandActive, FontWeights.SemiBold);
+            deckBadgeText.Name = DeckBadgeName;
+            deckBadgeText.Margin = new Thickness(0, 0, 6, 0);
+            row.Children.Add(deckBadgeText);
 
-            _caseBadgeText = MakeLabel("CASE I", 10.5f, EwTheme.CyanFg, FontWeights.SemiBold);
-            _caseBadgeText.Name = CaseBadgeName;
-            _caseBadgeText.Margin = new Thickness(0, 0, 8, 0);
-            row.Children.Add(_caseBadgeText);
+            var caseBadgeText = MakeLabel("CASE I", 10.5f, EwTheme.CyanFg, FontWeights.SemiBold);
+            caseBadgeText.Name = CaseBadgeName;
+            caseBadgeText.Margin = new Thickness(0, 0, 8, 0);
+            row.Children.Add(caseBadgeText);
 
-            _metricsText = MakeLabel("WOD -- kt", 10.5f, EwTheme.TextLight, FontWeights.Normal);
-            _metricsText.Name = MetricsName;
-            _metricsText.Margin = new Thickness(0, 0, 8, 0);
-            row.Children.Add(_metricsText);
+            var metricsText = MakeLabel("WOD -- kt", 10.5f, EwTheme.TextLight, FontWeights.Normal);
+            metricsText.Name = MetricsName;
+            metricsText.Margin = new Thickness(0, 0, 8, 0);
+            row.Children.Add(metricsText);
 
-            _statusPill = new Border
+            var statusPill = new Border
             {
                 Name = StatusPillName,
                 Background = EwTheme.GreenBg,
@@ -275,12 +496,12 @@ namespace SPEAR.AirOps.Patches
                 Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            _statusText = MakeLabel("T/O OK · LND OK", 10f, EwTheme.GreenFg, FontWeights.SemiBold);
-            _statusText.Name = StatusTextName;
-            _statusPill.Child = _statusText;
-            row.Children.Add(_statusPill);
+            var statusText = MakeLabel("T/O OK · LND OK", 10f, EwTheme.GreenFg, FontWeights.SemiBold);
+            statusText.Name = StatusTextName;
+            statusPill.Child = statusText;
+            row.Children.Add(statusPill);
 
-            _windButton = new Button
+            var windButton = new Button
             {
                 Name = WindBtnName,
                 Content = "↻ Wind",
@@ -293,11 +514,18 @@ namespace SPEAR.AirOps.Patches
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = "Turn carrier into optimal launch/recovery wind heading"
             };
-            _windButton.Click += OnWindButtonClick;
-            row.Children.Add(_windButton);
+            windButton.Click += OnWindButtonClick;
+            row.Children.Add(windButton);
 
             bar.Child = row;
-            return bar;
+
+            state.RowBorder = bar;
+            state.DeckBadgeText = deckBadgeText;
+            state.CaseBadgeText = caseBadgeText;
+            state.MetricsText = metricsText;
+            state.StatusPill = statusPill;
+            state.StatusText = statusText;
+            state.WindButton = windButton;
         }
 
         private static TextBlock MakeLabel(string text, float size, Brush fg, FontWeight weight)
@@ -316,17 +544,19 @@ namespace SPEAR.AirOps.Patches
         {
             try
             {
-                FlightDeck deck = _viewModel?.FlightDeck;
+                FlightDeckViewModel vm = ResolveActiveViewModel();
+                FlightDeck deck = vm?.FlightDeck;
                 if (deck?._baseObject is Vessel vessel && vessel.AcceptsOrdersFromPlayer)
                 {
                     DeckWindTurnPatch.CommandExplicitTurnIntoWind(vessel);
-                    _lastSignature = string.Empty;
+                    for (int i = 0; i < _views.Count; i++)
+                        _views[i].LastSignature = string.Empty;
                     RefreshNow(force: true);
                 }
             }
             catch (Exception ex)
             {
-                AirOpsPlugin.Log?.LogWarning("[AirOps] Turn-into-wind button error: " + ex.Message);
+                AirOpsPlugin.Log?.LogWarning("[AirOps][UI] Turn-into-wind button error: " + ex.Message);
             }
         }
 
@@ -334,129 +564,153 @@ namespace SPEAR.AirOps.Patches
         {
             try
             {
-                if (_rowBorder == null || _rowBorder.IsDisposed || _deckBadgeText == null || _caseBadgeText == null ||
-                    _metricsText == null || _statusPill == null || _statusText == null || _windButton == null)
+                if (_views.Count == 0)
                     return;
 
-                bool show = AirOpsPlugin.EnableFlightDeckStatusBar && _viewModel != null && _viewModel.FlightDeckVisible && _viewModel.FlightDeck != null;
-                Visibility vis = show ? Visibility.Visible : Visibility.Collapsed;
-                if (_rowBorder.Visibility != vis)
-                    _rowBorder.Visibility = vis;
-                if (!show)
-                    return;
+                FlightDeckViewModel activeVm = ResolveActiveViewModel();
+                bool showGlobal = AirOpsPlugin.EnableFlightDeckStatusBar && activeVm != null && activeVm.FlightDeck != null;
 
-                FlightDeck deck = _viewModel.FlightDeck;
-                AirOpsDeckGateSnapshot snap = AirOpsDeckGateService.Evaluate(deck);
-                AirOpsDeckRuntimeState.TryGet(deck._baseObject, out DeckRuntimeEntry entry);
-                AirOpsDeckGateService.ReadEnvironment(out int seaState, out float windOriginDeg, out float windSpeedKt, out _);
-
-                string deckLabel = FormatDeckKind(snap.DeckKind);
-                string caseLabel = FormatCase(snap.RecoveryCase);
-                string rastLabel = entry != null && entry.RastSystem != AirOpsRastSystemKind.None ? " " + FormatRast(entry.RastSystem) : string.Empty;
-
-                _sb.Clear();
-                if (snap.DeckKind == AirOpsDeckKind.LandAirbase)
+                for (int i = _views.Count - 1; i >= 0; i--)
                 {
-                    _sb.Append("LAND · WIND ");
-                    _sb.Append(windSpeedKt.ToString("0.0"));
-                    _sb.Append(" kt");
-                }
-                else
-                {
-                    _sb.Append("WOD ");
-                    _sb.Append(snap.BowWodKt.ToString("0.0"));
-                    _sb.Append(" kt · XW ");
-                    _sb.Append(Math.Abs(snap.BowCrosswindKt).ToString("0.0"));
-                    _sb.Append(snap.BowCrosswindKt >= 0f ? "R" : "L");
-                    _sb.Append(" · SS ");
-                    _sb.Append(seaState);
-                    _sb.Append('/');
-                    _sb.Append(snap.EffectiveMaxSeaState);
-                    _sb.Append(rastLabel);
-                    if (Math.Abs(snap.SustainedListDeg) > 1.0f)
+                    ViewBarState state = _views[i];
+                    if (state?.View == null || state.View.IsDisposed || state.RowBorder == null || state.RowBorder.IsDisposed)
                     {
-                        _sb.Append(" · LIST ");
-                        _sb.Append(Math.Abs(snap.SustainedListDeg).ToString("0.0"));
-                        _sb.Append('°');
+                        _views.RemoveAt(i);
+                        continue;
                     }
-                }
-                string metrics = _sb.ToString();
 
-                bool isPlayerVessel = deck._baseObject is Vessel && deck._baseObject.AcceptsOrdersFromPlayer && snap.DeckKind != AirOpsDeckKind.LandAirbase;
-                string statusStr;
-                Brush pillBg;
-                Brush pillFg;
+                    FlightDeckViewModel vm = activeVm;
+                    if (vm == null && state.View.DataContext is FlightDeckViewModel dcVm && dcVm.FlightDeck != null)
+                        vm = dcVm;
 
-                if (snap.HasBlockingFire)
-                {
-                    statusStr = "LOCKED (FIRE)";
-                    pillBg = EwTheme.RedBg;
-                    pillFg = EwTheme.RedFg;
-                }
-                else if ((snap.ClosureFlags & AirOpsDeckClosureFlags.SustainedList) != 0)
-                {
-                    statusStr = "LOCKED (LIST)";
-                    pillBg = EwTheme.RedBg;
-                    pillFg = EwTheme.RedFg;
-                }
-                else if ((snap.ClosureFlags & AirOpsDeckClosureFlags.SeaStateRed) != 0)
-                {
-                    statusStr = "LOCKED (SEA)";
-                    pillBg = EwTheme.RedBg;
-                    pillFg = EwTheme.RedFg;
-                }
-                else if (!snap.IsOpen)
-                {
-                    statusStr = "CLOSED";
-                    pillBg = EwTheme.RedBg;
-                    pillFg = EwTheme.RedFg;
-                }
-                else if (snap.SeaStateTier == AirOpsSeaStateTier.Amber)
-                {
-                    statusStr = snap.IsLiveLaunchWodGreen ? "AMBER (SWELL)" : "AMBER · HOLD (WOD)";
-                    pillBg = _amberBg;
-                    pillFg = _amberFg;
-                }
-                else if (!snap.IsLiveLaunchWodGreen || !snap.IsLiveRecoveryWodGreen)
-                {
-                    statusStr = DeckGateEnforcementPatch.FormatClosureShort(snap.ClosureFlags);
-                    statusStr = $"HOLD ({statusStr})";
-                    pillBg = _amberBg;
-                    pillFg = _amberFg;
-                }
-                else
-                {
-                    statusStr = "T/O OK · LND OK";
-                    pillBg = EwTheme.GreenBg;
-                    pillFg = EwTheme.GreenFg;
-                }
+                    bool show = AirOpsPlugin.EnableFlightDeckStatusBar && vm != null && vm.FlightDeck != null && (showGlobal || state.View.IsVisible);
+                    Visibility vis = show ? Visibility.Visible : Visibility.Collapsed;
+                    if (state.RowBorder.Visibility != vis)
+                        state.RowBorder.Visibility = vis;
+                    if (!show)
+                        continue;
 
-                string sig = deckLabel + "|" + caseLabel + "|" + metrics + "|" + statusStr + "|" + (isPlayerVessel ? "1" : "0");
-                if (force || !string.Equals(sig, _lastSignature, StringComparison.Ordinal))
-                {
-                    _lastSignature = sig;
-                    _deckBadgeText.Text = deckLabel;
-                    _caseBadgeText.Text = caseLabel;
-                    _metricsText.Text = metrics;
-                    _statusText.Text = statusStr;
-                    _statusPill.Background = pillBg;
-                    _statusText.Foreground = pillFg;
-                    _windButton.Visibility = isPlayerVessel ? Visibility.Visible : Visibility.Collapsed;
-                }
-
-                // Update tooltip only when selected aircraft/loadout or key metrics change.
-                VehicleTypeOnBoard selAc = _viewModel.SelectedAircraftType;
-                Loadout selLd = _viewModel.SelectedLoadout;
-                string tipSig = sig + "|" + (selAc?._fileName ?? "") + "|" + (selLd?.Name ?? "") + "|" + windOriginDeg.ToString("0");
-                if (force || !string.Equals(tipSig, _lastTooltipSig, StringComparison.Ordinal))
-                {
-                    _lastTooltipSig = tipSig;
-                    _rowBorder.ToolTip = BuildTooltip(deck, in snap, entry, windOriginDeg, windSpeedKt, selAc, selLd);
+                    UpdateViewState(state, vm, force);
                 }
             }
             catch
             {
                 // Ignore transient disposed Noesis references during scene teardown.
+            }
+        }
+
+        private static void UpdateViewState(ViewBarState state, FlightDeckViewModel vm, bool force)
+        {
+            if (state.DeckBadgeText == null || state.CaseBadgeText == null || state.MetricsText == null ||
+                state.StatusPill == null || state.StatusText == null || state.WindButton == null)
+                return;
+
+            FlightDeck deck = vm.FlightDeck;
+            AirOpsDeckGateSnapshot snap = AirOpsDeckGateService.Evaluate(deck);
+            AirOpsDeckRuntimeState.TryGet(deck._baseObject, out DeckRuntimeEntry entry);
+            AirOpsDeckGateService.ReadEnvironment(out int seaState, out float windOriginDeg, out float windSpeedKt, out _);
+
+            string deckLabel = FormatDeckKind(snap.DeckKind);
+            string caseLabel = FormatCase(snap.RecoveryCase);
+            string rastLabel = entry != null && entry.RastSystem != AirOpsRastSystemKind.None ? " " + FormatRast(entry.RastSystem) : string.Empty;
+
+            _sb.Clear();
+            if (snap.DeckKind == AirOpsDeckKind.LandAirbase)
+            {
+                _sb.Append("LAND · WIND ");
+                _sb.Append(windSpeedKt.ToString("0.0"));
+                _sb.Append(" kt");
+            }
+            else
+            {
+                _sb.Append("WOD ");
+                _sb.Append(snap.BowWodKt.ToString("0.0"));
+                _sb.Append(" kt · XW ");
+                _sb.Append(Math.Abs(snap.BowCrosswindKt).ToString("0.0"));
+                _sb.Append(snap.BowCrosswindKt >= 0f ? "R" : "L");
+                _sb.Append(" · SS ");
+                _sb.Append(seaState);
+                _sb.Append('/');
+                _sb.Append(snap.EffectiveMaxSeaState);
+                _sb.Append(rastLabel);
+                if (Math.Abs(snap.SustainedListDeg) > 1.0f)
+                {
+                    _sb.Append(" · LIST ");
+                    _sb.Append(Math.Abs(snap.SustainedListDeg).ToString("0.0"));
+                    _sb.Append('°');
+                }
+            }
+            string metrics = _sb.ToString();
+
+            bool isPlayerVessel = deck._baseObject is Vessel && deck._baseObject.AcceptsOrdersFromPlayer && snap.DeckKind != AirOpsDeckKind.LandAirbase;
+            string statusStr;
+            Brush pillBg;
+            Brush pillFg;
+
+            if (snap.HasBlockingFire)
+            {
+                statusStr = "LOCKED (FIRE)";
+                pillBg = EwTheme.RedBg;
+                pillFg = EwTheme.RedFg;
+            }
+            else if ((snap.ClosureFlags & AirOpsDeckClosureFlags.SustainedList) != 0)
+            {
+                statusStr = "LOCKED (LIST)";
+                pillBg = EwTheme.RedBg;
+                pillFg = EwTheme.RedFg;
+            }
+            else if ((snap.ClosureFlags & AirOpsDeckClosureFlags.SeaStateRed) != 0)
+            {
+                statusStr = "LOCKED (SEA)";
+                pillBg = EwTheme.RedBg;
+                pillFg = EwTheme.RedFg;
+            }
+            else if (!snap.IsOpen)
+            {
+                statusStr = "CLOSED";
+                pillBg = EwTheme.RedBg;
+                pillFg = EwTheme.RedFg;
+            }
+            else if (snap.SeaStateTier == AirOpsSeaStateTier.Amber)
+            {
+                statusStr = snap.IsLiveLaunchWodGreen ? "AMBER (SWELL)" : "AMBER · HOLD (WOD)";
+                pillBg = _amberBg;
+                pillFg = _amberFg;
+            }
+            else if (!snap.IsLiveLaunchWodGreen || !snap.IsLiveRecoveryWodGreen)
+            {
+                statusStr = DeckGateEnforcementPatch.FormatClosureShort(snap.ClosureFlags);
+                statusStr = $"HOLD ({statusStr})";
+                pillBg = _amberBg;
+                pillFg = _amberFg;
+            }
+            else
+            {
+                statusStr = "T/O OK · LND OK";
+                pillBg = EwTheme.GreenBg;
+                pillFg = EwTheme.GreenFg;
+            }
+
+            string sig = deckLabel + "|" + caseLabel + "|" + metrics + "|" + statusStr + "|" + (isPlayerVessel ? "1" : "0");
+            if (force || !string.Equals(sig, state.LastSignature, StringComparison.Ordinal))
+            {
+                state.LastSignature = sig;
+                state.DeckBadgeText.Text = deckLabel;
+                state.CaseBadgeText.Text = caseLabel;
+                state.MetricsText.Text = metrics;
+                state.StatusText.Text = statusStr;
+                state.StatusPill.Background = pillBg;
+                state.StatusText.Foreground = pillFg;
+                state.WindButton.Visibility = isPlayerVessel ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            VehicleTypeOnBoard selAc = vm.SelectedAircraftType;
+            Loadout selLd = vm.SelectedLoadout;
+            string tipSig = sig + "|" + (selAc?._fileName ?? "") + "|" + (selLd?.Name ?? "") + "|" + windOriginDeg.ToString("0");
+            if (force || !string.Equals(tipSig, state.LastTooltipSig, StringComparison.Ordinal))
+            {
+                state.LastTooltipSig = tipSig;
+                state.RowBorder.ToolTip = BuildTooltip(deck, in snap, entry, windOriginDeg, windSpeedKt, selAc, selLd);
             }
         }
 
@@ -506,7 +760,7 @@ namespace SPEAR.AirOps.Patches
             return _sb.ToString();
         }
 
-        private static void RebindFromExisting(Border existing)
+        private static void RebindFromExisting(ViewBarState state, Border existing)
         {
             EwTheme.EnsureInitialized();
             if (_amberBg == null || _amberBg.IsDisposed)
@@ -514,20 +768,20 @@ namespace SPEAR.AirOps.Patches
             if (_amberFg == null || _amberFg.IsDisposed)
                 _amberFg = new SolidColorBrush(Noesis.Color.FromArgb(255, 0xF5, 0xC4, 0x51));
 
-            _rowBorder = existing;
-            _deckBadgeText = FindElementByName<TextBlock>(existing, DeckBadgeName);
-            _caseBadgeText = FindElementByName<TextBlock>(existing, CaseBadgeName);
-            _metricsText = FindElementByName<TextBlock>(existing, MetricsName);
-            _statusPill = FindElementByName<Border>(existing, StatusPillName);
-            _statusText = FindElementByName<TextBlock>(existing, StatusTextName);
-            _windButton = FindElementByName<Button>(existing, WindBtnName);
-            if (_windButton != null)
+            state.RowBorder = existing;
+            state.DeckBadgeText = FindElementByName<TextBlock>(existing, DeckBadgeName);
+            state.CaseBadgeText = FindElementByName<TextBlock>(existing, CaseBadgeName);
+            state.MetricsText = FindElementByName<TextBlock>(existing, MetricsName);
+            state.StatusPill = FindElementByName<Border>(existing, StatusPillName);
+            state.StatusText = FindElementByName<TextBlock>(existing, StatusTextName);
+            state.WindButton = FindElementByName<Button>(existing, WindBtnName);
+            if (state.WindButton != null)
             {
-                _windButton.Click -= OnWindButtonClick;
-                _windButton.Click += OnWindButtonClick;
+                state.WindButton.Click -= OnWindButtonClick;
+                state.WindButton.Click += OnWindButtonClick;
             }
-            _lastSignature = string.Empty;
-            _lastTooltipSig = string.Empty;
+            state.LastSignature = string.Empty;
+            state.LastTooltipSig = string.Empty;
         }
 
         private static T FindElementByName<T>(DependencyObject node, string targetName) where T : FrameworkElement

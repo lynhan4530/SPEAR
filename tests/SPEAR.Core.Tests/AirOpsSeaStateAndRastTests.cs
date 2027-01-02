@@ -115,6 +115,15 @@ internal static class AirOpsSeaStateAndRastTests
         Expect(!catalog.TryMatchHelo("wp_ka-25", AirOpsRastSystemKind.Rast, false), "Ka-25 must NOT match RAST.");
         Expect(!catalog.TryMatchHelo("wp_ka-27", AirOpsRastSystemKind.Rast, false), "Ka-27 must NOT match RAST.");
 
+        // Workshop separator variants discovered by 178-mod sweep
+        Expect(catalog.TryMatchHelo("plan_ka_28", AirOpsRastSystemKind.Rast, false), "plan_ka_28 underscore variant must match RAST.");
+        Expect(catalog.TryMatchHelo("plan_ka_28_mod", AirOpsRastSystemKind.Rast, false), "plan_ka_28_mod must match RAST.");
+        Expect(catalog.TryMatchHelo("jmsdf_sh60j", AirOpsRastSystemKind.Rast, false), "jmsdf_sh60j must match RAST.");
+        Expect(catalog.TryMatchHelo("rok_mh60", AirOpsRastSystemKind.Rast, false), "rok_mh60 must match RAST.");
+        Expect(catalog.TryMatchHelo("plan_z-9d", AirOpsRastSystemKind.Rast, false), "plan_z-9d must match RAST.");
+        Expect(catalog.TryMatchHelo("rcn_ch_124", AirOpsRastSystemKind.Beartrap, false), "rcn_ch_124 must match Beartrap.");
+        Expect(catalog.TryMatchHelo("fr_as-565_sa", AirOpsRastSystemKind.Asist, false), "fr_as-565_sa must match ASIST.");
+
         // Native tag fallback when ship INI isn't in CSV
         bool nativeOk = catalog.TryMatchShip("custom_mod_frigate", "RAST", out AirOpsRastSystemKind nativeSys, out int nativeMax);
         Expect(nativeOk && nativeSys == AirOpsRastSystemKind.Rast && nativeMax == 6, "Native RAST tag must match even for custom ship.");

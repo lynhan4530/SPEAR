@@ -41,6 +41,24 @@ namespace SPEAR.QA
         public bool? LogDecisions { get; set; }
     }
 
+    internal sealed class AirOpsDeckActionPayload
+    {
+        public string UnitName { get; set; }
+        public int? UnitId { get; set; }
+        public string Action { get; set; }
+        public int? SeaState { get; set; }
+        public string WindDirection { get; set; }
+        public float? CourseDeg { get; set; }
+        public int? FireSeverity { get; set; }
+        public float? ListDeg { get; set; }
+        public bool? ClearDamage { get; set; }
+        public string AircraftIni { get; set; }
+        public string LoadoutName { get; set; }
+        public int? Count { get; set; }
+        public bool? Visible { get; set; }
+        public bool? EnableDeckPhysicsGates { get; set; }
+    }
+
     internal static class AirOpsProbe
     {
         private const float UnityPerNmi = 27.559496f;
@@ -1026,6 +1044,498 @@ namespace SPEAR.QA
             if (type == null || arg == null) return false;
             MethodInfo mi = type.GetMethod(methodName, ProbeHelpers.AnyFlags);
             return mi?.Invoke(null, new[] { arg }) is bool b && b;
+        }
+
+        internal static object RunDeckPhysicsReport(UnitQueryPayload payload)
+        {
+            Assembly asm = ProbeHelpers.FindSpearGameAssembly();
+            Type pluginType = asm?.GetType("SPEAR.AirOps.AirOpsPlugin", false);
+            Type gateType = asm?.GetType("SPEAR.AirOps.AirOpsDeckGateService", false);
+            Type runtimeType = asm?.GetType("SPEAR.AirOps.AirOpsDeckRuntimeState", false);
+            Type uiPatchType = asm?.GetType("SPEAR.AirOps.Patches.FlightDeckStatusUiPatch", false);
+
+            MethodInfo evalMi = gateType?.GetMethod("Evaluate", ProbeHelpers.AnyFlags);
+            MethodInfo tryGetEntryMi = runtimeType?.GetMethod("TryGet", ProbeHelpers.AnyFlags);
+            MethodInfo getRastMi = gateType?.GetMethod("GetShipRastSystem", ProbeHelpers.AnyFlags);
+
+            int seaState = Singleton<SeaPower.Environment>.InstanceExists() ? Singleton<SeaPower.Environment>.Instance.SeaState : -1;
+            float windOriginDeg = Singleton<CloudsManager>.InstanceExists() ? Singleton<CloudsManager>.Instance.GetWindOriginAzimuth() : 0f;
+            float windSpeedKt = Singleton<CloudsManager>.InstanceExists() ? Singleton<CloudsManager>.Instance.GetWindSpeedInKnots() : 0f;
+            string windDirEnum = Singleton<CloudsManager>.InstanceExists() ? Singleton<CloudsManager>.Instance.CurrentWindDirection.ToString() : "Unknown";
+            string clouds = Singleton<SeaPower.Environment>.InstanceExists() ? Singleton<SeaPower.Environment>.Instance.CloudsCoverage : string.Empty;
+
+            ObjectBase filterUnit = null;
+            if (payload != null && (payload.UnitId.HasValue || !string.IsNullOrWhiteSpace(payload.UnitName)))
+                filterUnit = ProbeHelpers.FindUnit(payload.UnitId, payload.UnitName);
+
+            var decks = new List<object>();
+            ObjectsManager om = Singleton<ObjectsManager>.Instance;
+            if (om?._listOfAllObjects != null)
+            {
+                for (int i = 0; i < om._listOfAllObjects.Count; i++)
+                {
+                    ObjectBase obj = om._listOfAllObjects[i];
+                    if (obj == null || obj.IsDestroyed || obj._obp?._flightDeck == null)
+                        continue;
+                    if (filterUnit != null && obj != filterUnit)
+                        continue;
+
+                    FlightDeck deck = obj._obp._flightDeck;
+                    object snap = evalMi?.Invoke(null, new object[] { deck });
+
+                    object entry = null;
+                    if (tryGetEntryMi != null)
+                    {
+                        object[] args = new object[] { obj, null };
+                        if (tryGetEntryMi.Invoke(null, args) is bool ok && ok)
+                            entry = args[1];
+                    }
+
+                    string shipRast = "None";
+                    int rastCatalogMaxSs = -1;
+                    if (getRastMi != null)
+                    {
+                        object[] rArgs = new object[] { deck, 0 };
+                        object sysObj = getRastMi.Invoke(null, rArgs);
+                        shipRast = sysObj?.ToString() ?? "None";
+                        if (rArgs[1] is int mx) rastCatalogMaxSs = mx;
+                    }
+
+                    var heloChecks = new List<object>();
+                    if (deck._vehiclesOnBoard != null)
+                    {
+                        for (int v = 0; v < deck._vehiclesOnBoard.Count; v++)
+                        {
+                            VehicleTypeOnBoard vtob = deck._vehiclesOnBoard[v];
+                            if (vtob == null) continue;
+                            if (vtob._type != VehicleType.Helicopter && vtob._type != VehicleType.VTOL) continue;
+                            heloChecks.Add(new
+                            {
+                                file = vtob._fileName ?? string.Empty,
+                                type = vtob._type.ToString(),
+                                canOperateSs = deck.CanOperateHelicopterInCurrentSeaState(vtob),
+                                effectiveMaxSs = deck.GetEffectiveMaxLandingSeaState(vtob),
+                                iniMaxSs = vtob._maxLandingSeaState
+                            });
+                        }
+                    }
+
+                    Vessel vessel = obj as Vessel;
+                    decks.Add(new
+                    {
+                        unitId = obj.UniqueID,
+                        name = obj.DisplayNameShort ?? obj.name,
+                        ini = obj._obp._objectIniName ?? string.Empty,
+                        isPlayer = obj._taskforce == Globals._playerTaskforce,
+                        headingDeg = Math.Round(obj.Heading.Value, 1),
+                        speedKt = Math.Round(obj._velocityInKnots, 1),
+                        performingAirOps = obj._performingAirOps,
+                        stateName = obj.StateMachine?.CurrentStateName ?? string.Empty,
+                        courseCmdDeg = vessel?.CourseCommand?.Value != null ? (double?)Math.Round(vessel.CourseCommand.Value.GetDemandedCourse(vessel), 1) : null,
+                        speedCmdKt = vessel?.SpeedCommand?.Value != null ? (double?)Math.Round(vessel.SpeedCommand.Value.SpeedInKnots, 1) : null,
+                        iniMaxLandingSs = deck._maxLandingSeaState,
+                        iniRecoveryAssist = deck._recoveryAssistSystem ?? string.Empty,
+                        iniAssistMaxSs = deck._recoveryAssistMaxLandingSeaState,
+                        shipRast,
+                        rastCatalogMaxSs,
+                        deckKind = snap != null ? ProbeHelpers.GetMember(snap, "DeckKind")?.ToString() : "Unknown",
+                        recoveryCase = snap != null ? ProbeHelpers.GetMember(snap, "RecoveryCase")?.ToString() : "Unknown",
+                        seaStateTier = snap != null ? ProbeHelpers.GetMember(snap, "SeaStateTier")?.ToString() : "Unknown",
+                        canLaunchFixedWing = snap != null && ProbeHelpers.GetBool(snap, "CanLaunchFixedWing"),
+                        canLaunchHelicopter = snap != null && ProbeHelpers.GetBool(snap, "CanLaunchHelicopter"),
+                        canLaunchHeavyStrike = snap != null && ProbeHelpers.GetBool(snap, "CanLaunchHeavyStrike"),
+                        isLiveLaunchWodGreen = snap != null && ProbeHelpers.GetBool(snap, "IsLiveLaunchWodGreen"),
+                        isLiveRecoveryWodGreen = snap != null && ProbeHelpers.GetBool(snap, "IsLiveRecoveryWodGreen"),
+                        isWindTurnRequired = snap != null && ProbeHelpers.GetBool(snap, "IsWindTurnRequired"),
+                        bowWodKt = snap != null ? Math.Round(ProbeHelpers.GetFloat(snap, "BowWodKt"), 2) : 0.0,
+                        bowCrosswindKt = snap != null ? Math.Round(ProbeHelpers.GetFloat(snap, "BowCrosswindKt"), 2) : 0.0,
+                        axialRecoveryWodKt = snap != null ? Math.Round(ProbeHelpers.GetFloat(snap, "AxialRecoveryWodKt"), 2) : 0.0,
+                        axialRecoveryCrosswindKt = snap != null ? Math.Round(ProbeHelpers.GetFloat(snap, "AxialRecoveryCrosswindKt"), 2) : 0.0,
+                        effectiveMaxSeaState = snap != null ? ProbeHelpers.GetInt(snap, "EffectiveMaxSeaState") : -1,
+                        sustainedListDeg = snap != null ? Math.Round(ProbeHelpers.GetFloat(snap, "SustainedListDeg"), 2) : 0.0,
+                        hasBlockingFire = snap != null && ProbeHelpers.GetBool(snap, "HasBlockingFire"),
+                        cadenceMultiplier = snap != null ? Math.Round(ProbeHelpers.GetFloat(snap, "CadenceMultiplier"), 2) : 1.0,
+                        closureReason = snap != null ? ProbeHelpers.GetMember(snap, "ClosureReason")?.ToString() : "Unknown",
+                        closureFlags = snap != null ? ProbeHelpers.GetMember(snap, "ClosureFlags")?.ToString() : "None",
+                        windTurnActive = entry != null && ProbeHelpers.GetBool(entry, "WindTurnActive"),
+                        playerManualOverride = entry != null && ProbeHelpers.GetBool(entry, "PlayerManualOverride"),
+                        lastCmdHeadingDeg = entry != null ? Math.Round(ProbeHelpers.GetFloat(entry, "LastCommandedWindHeadingDeg"), 1) : 0.0,
+                        lastCmdSpeedKt = entry != null ? Math.Round(ProbeHelpers.GetFloat(entry, "LastCommandedWindSpeedKt"), 1) : 0.0,
+                        ammoPoints = Math.Round(deck._currentAmmo, 1),
+                        pendingTaskCount = deck.FlightDeckTasks?.Count ?? 0,
+                        heloChecks
+                    });
+                }
+            }
+
+            object uiState = ReadStatusBarState(uiPatchType);
+            int runtimeEntryCount = CountCollection(runtimeType, "_entries");
+            int massCacheCount = CountCollection(runtimeType, "_loadoutMassCache");
+
+            var patchErrors = new List<string>();
+            if (pluginType != null && ProbeHelpers.GetStaticMember(pluginType, "PatchErrors") is IEnumerable errs)
+            {
+                foreach (object e in errs)
+                    if (e != null) patchErrors.Add(e.ToString());
+            }
+
+            return new
+            {
+                active = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "IsActive"),
+                enableDeckPhysicsGates = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "EnableDeckPhysicsGates"),
+                enableSeaStateAndRastLimits = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "EnableSeaStateAndRastLimits"),
+                autoTurnPlayerCarriersIntoWind = pluginType != null && ProbeHelpers.GetStaticBool(pluginType, "AutoTurnPlayerCarriersIntoWind"),
+                missionTime = Math.Round(GameTime.missionElapsedTime, 1),
+                seaState,
+                windDirection = windDirEnum,
+                windOriginDeg,
+                windSpeedKt,
+                clouds,
+                runtimeEntryCount,
+                massCacheCount,
+                patchErrorCount = patchErrors.Count,
+                patchErrors,
+                statusBar = uiState,
+                decks
+            };
+        }
+
+        internal static object RunDeckPhysicsAction(AirOpsDeckActionPayload payload)
+        {
+            if (payload == null || string.IsNullOrWhiteSpace(payload.Action))
+                return new { ok = false, error = "Missing action" };
+
+            Assembly asm = ProbeHelpers.FindSpearGameAssembly();
+            Type windPatchType = asm?.GetType("SPEAR.AirOps.Patches.DeckWindTurnPatch", false);
+            Type uiPatchType = asm?.GetType("SPEAR.AirOps.Patches.FlightDeckStatusUiPatch", false);
+            Type runtimeType = asm?.GetType("SPEAR.AirOps.AirOpsDeckRuntimeState", false);
+            Type gateType = asm?.GetType("SPEAR.AirOps.AirOpsDeckGateService", false);
+
+            string act = payload.Action.Trim().ToLowerInvariant();
+            ObjectBase unit = null;
+            if (payload.UnitId.HasValue || !string.IsNullOrWhiteSpace(payload.UnitName))
+                unit = ProbeHelpers.FindUnitOrThrow(payload.UnitId, payload.UnitName, "airops_deck_action unit");
+
+            switch (act)
+            {
+                case "set_weather":
+                    if (payload.SeaState.HasValue && Singleton<SeaPower.Environment>.InstanceExists())
+                        Singleton<SeaPower.Environment>.Instance.SeaState = payload.SeaState.Value;
+                    if (!string.IsNullOrWhiteSpace(payload.WindDirection) && Singleton<CloudsManager>.InstanceExists() &&
+                        Enum.TryParse(payload.WindDirection.Trim(), true, out CloudsManager.WindDirection wd))
+                    {
+                        Singleton<CloudsManager>.Instance.CurrentWindDirection = wd;
+                    }
+                    // Invalidate cached deck snapshots immediately so next read reflects new weather.
+                    ClearDeckSnapCache(runtimeType);
+                    return new { ok = true, seaState = Singleton<SeaPower.Environment>.Instance.SeaState, windDirection = Singleton<CloudsManager>.Instance.CurrentWindDirection.ToString() };
+
+                case "turn_into_wind":
+                    if (!(unit is Vessel tv))
+                        return new { ok = false, error = "turn_into_wind requires a Vessel" };
+                    windPatchType?.GetMethod("CommandExplicitTurnIntoWind", ProbeHelpers.AnyFlags)?.Invoke(null, new object[] { tv });
+                    ClearDeckSnapCache(runtimeType);
+                    return new { ok = true, unit = tv.DisplayNameShort, performingAirOps = tv._performingAirOps };
+
+                case "manual_course":
+                    if (!(unit is Vessel mv) || !payload.CourseDeg.HasValue)
+                        return new { ok = false, error = "manual_course requires Vessel + CourseDeg" };
+                    mv.CourseCommand.Value = new SetCourse(payload.CourseDeg.Value);
+                    var sp = new ConstantSpeed(14f, mv);
+                    mv.SetSpeedCommand(in sp);
+                    return new { ok = true, unit = mv.DisplayNameShort, courseDeg = payload.CourseDeg.Value };
+
+                case "set_fire":
+                    if (!(unit is Vessel fv) || fv._compartments?._currentFires == null || fv._compartments._currentFires.Length == 0)
+                        return new { ok = false, error = "set_fire requires Vessel with Compartments._currentFires" };
+                    int sev = Math.Max(0, Math.Min(3, payload.FireSeverity ?? 0));
+                    fv._compartments._currentFires[0] = (DamageValues.FireType)sev;
+                    ClearDeckSnapCache(runtimeType);
+                    return new { ok = true, unit = fv.DisplayNameShort, fireSeverity = sev };
+
+                case "set_list":
+                    if (!(unit is Vessel lv))
+                        return new { ok = false, error = "set_list requires Vessel" };
+                    MethodInfo getOrCreate = runtimeType?.GetMethod("GetOrCreate", ProbeHelpers.AnyFlags);
+                    object entry = getOrCreate?.Invoke(null, new object[] { lv });
+                    if (entry != null)
+                    {
+                        float deg = payload.ListDeg ?? 0f;
+                        entry.GetType().GetField("SustainedListDeg", ProbeHelpers.AnyFlags)?.SetValue(entry, deg);
+                        entry.GetType().GetField("SmoothedListDeg", ProbeHelpers.AnyFlags)?.SetValue(entry, deg);
+                        entry.GetType().GetField("ExcessListDurationSec", ProbeHelpers.AnyFlags)?.SetValue(entry, Math.Abs(deg) > 5f ? 5f : 0f);
+                        entry.GetType().GetField("LastListUpdateTime", ProbeHelpers.AnyFlags)?.SetValue(entry, GameTime.missionElapsedTime + 120.0);
+                    }
+                    ClearDeckSnapCache(runtimeType);
+                    return new { ok = true, unit = lv.DisplayNameShort, listDeg = payload.ListDeg ?? 0f };
+
+                case "clear_damage":
+                    if (!(unit is Vessel cv))
+                        return new { ok = false, error = "clear_damage requires Vessel" };
+                    if (cv._compartments?._currentFires != null)
+                    {
+                        for (int i = 0; i < cv._compartments._currentFires.Length; i++)
+                            cv._compartments._currentFires[i] = DamageValues.FireType.No;
+                    }
+                    MethodInfo goc2 = runtimeType?.GetMethod("GetOrCreate", ProbeHelpers.AnyFlags);
+                    object entry2 = goc2?.Invoke(null, new object[] { cv });
+                    if (entry2 != null)
+                    {
+                        entry2.GetType().GetField("SustainedListDeg", ProbeHelpers.AnyFlags)?.SetValue(entry2, 0f);
+                        entry2.GetType().GetField("SmoothedListDeg", ProbeHelpers.AnyFlags)?.SetValue(entry2, 0f);
+                        entry2.GetType().GetField("ExcessListDurationSec", ProbeHelpers.AnyFlags)?.SetValue(entry2, 0f);
+                        entry2.GetType().GetField("LastListUpdateTime", ProbeHelpers.AnyFlags)?.SetValue(entry2, -1.0);
+                    }
+                    ClearDeckSnapCache(runtimeType);
+                    return new { ok = true, unit = cv.DisplayNameShort };
+
+                case "test_create_launch":
+                    if (unit?._obp?._flightDeck == null)
+                        return new { ok = false, error = "test_create_launch requires unit with FlightDeck" };
+                    FlightDeck fd = unit._obp._flightDeck;
+                    VehicleTypeOnBoard vtob = null;
+                    if (fd._vehiclesOnBoard != null)
+                    {
+                        for (int i = 0; i < fd._vehiclesOnBoard.Count; i++)
+                        {
+                            var cand = fd._vehiclesOnBoard[i];
+                            if (cand == null) continue;
+                            if (string.IsNullOrEmpty(payload.AircraftIni) ||
+                                string.Equals(cand._fileName, payload.AircraftIni, StringComparison.OrdinalIgnoreCase) ||
+                                (cand._fileName != null && cand._fileName.IndexOf(payload.AircraftIni, StringComparison.OrdinalIgnoreCase) >= 0))
+                            {
+                                vtob = cand;
+                                break;
+                            }
+                        }
+                    }
+                    if (vtob == null)
+                        return new { ok = false, error = $"VehicleTypeOnBoard not found for '{payload.AircraftIni}'" };
+                    Loadout ld = null;
+                    if (vtob.Loadouts != null)
+                    {
+                        for (int l = 0; l < vtob.Loadouts.Count; l++)
+                        {
+                            var candLd = vtob.Loadouts[l];
+                            if (candLd == null) continue;
+                            if (string.IsNullOrEmpty(payload.LoadoutName) ||
+                                string.Equals(candLd.Name, payload.LoadoutName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                ld = candLd;
+                                break;
+                            }
+                        }
+                    }
+                    if (ld == null)
+                        return new { ok = false, error = $"Loadout not found for '{payload.LoadoutName}'" };
+                    Squadron sq = vtob.Squadrons != null && vtob.Squadrons.Count > 0 ? vtob.Squadrons[0] : null;
+                    if (sq == null)
+                        return new { ok = false, error = "No squadron on VTOB" };
+                    string callsign = sq.Callsigns != null && sq.Callsigns.Count > 0 ? sq.Callsigns[0] : "QA1";
+                    var ltp = new LaunchTaskParameters
+                    {
+                        _launchCount = payload.Count ?? 1,
+                        _missionType = FlightDeckTask.MissionType.CAP
+                    };
+                    float ammoBefore = fd._currentAmmo;
+                    int tasksBefore = fd.FlightDeckTasks?.Count ?? 0;
+                    MethodInfo evalLdMi = gateType?.GetMethod("EvaluateLoadoutLaunch", ProbeHelpers.AnyFlags);
+                    bool evalAllowed = true;
+                    string evalFlags = "None";
+                    float evalReqWod = 0f;
+                    string evalTier = "Light";
+                    if (evalLdMi != null)
+                    {
+                        object[] eArgs = new object[] { fd, vtob, ld, null, 0f, null };
+                        if (evalLdMi.Invoke(null, eArgs) is bool ea) evalAllowed = ea;
+                        evalFlags = eArgs[3]?.ToString() ?? "None";
+                        if (eArgs[4] is float rw) evalReqWod = rw;
+                        evalTier = eArgs[5]?.ToString() ?? "Light";
+                    }
+                    PendingLaunchTask created = fd.createLaunchTask(vtob, ld, sq, callsign, ltp, allowLaunch: true, readyUpTime: float.NaN, missionPreparation: false);
+                    return new
+                    {
+                        ok = true,
+                        accepted = created != null,
+                        aircraft = vtob._fileName,
+                        loadout = ld.Name,
+                        evalAllowed,
+                        evalFlags,
+                        evalReqWodKt = Math.Round(evalReqWod, 1),
+                        evalTier,
+                        ammoBefore = Math.Round(ammoBefore, 1),
+                        ammoAfter = Math.Round(fd._currentAmmo, 1),
+                        tasksBefore,
+                        tasksAfter = fd.FlightDeckTasks?.Count ?? 0
+                    };
+
+                case "show_flight_deck":
+                    if (unit?._obp?._flightDeck == null)
+                        return new { ok = false, error = "show_flight_deck requires unit with FlightDeck" };
+                    if (Singleton<RenderPosition>.InstanceExists())
+                        Singleton<RenderPosition>.Instance.switchToObject(unit, performSmoothMove: false);
+                    bool vis = payload.Visible ?? true;
+                    object mgvm = Globals._mainGameViewModel;
+                    if (mgvm != null)
+                    {
+                        if (vis)
+                        {
+                            MethodInfo showMi = mgvm.GetType().GetMethod("ShowUnitStatus", ProbeHelpers.AnyFlags);
+                            if (showMi != null)
+                            {
+                                Type tabType = showMi.GetParameters()[0].ParameterType;
+                                object fdTab = Enum.Parse(tabType, "FlightDeck");
+                                showMi.Invoke(mgvm, new[] { fdTab });
+                            }
+                        }
+                        else
+                        {
+                            mgvm.GetType().GetProperty("UnitStatusVisible", ProbeHelpers.AnyFlags)?.SetValue(mgvm, false);
+                        }
+                    }
+                    if (uiPatchType != null)
+                        uiPatchType.GetMethod("RefreshNow", ProbeHelpers.AnyFlags)?.Invoke(null, new object[] { true });
+                    return new { ok = true, unit = unit.DisplayNameShort, visible = vis, statusBar = ReadStatusBarState(uiPatchType) };
+
+                case "select_loadout":
+                    object vm2 = uiPatchType != null
+                        ? uiPatchType.GetMethod("ResolveActiveViewModel", ProbeHelpers.AnyFlags)?.Invoke(null, null)
+                        : null;
+                    if (vm2 == null || unit?._obp?._flightDeck == null)
+                        return new { ok = false, error = "select_loadout requires active FlightDeckViewModel (open flight deck first) and unit" };
+                    VehicleTypeOnBoard selV = null;
+                    foreach (var cand in unit._obp._flightDeck._vehiclesOnBoard)
+                    {
+                        if (cand != null && (string.IsNullOrEmpty(payload.AircraftIni) ||
+                            cand._fileName.IndexOf(payload.AircraftIni, StringComparison.OrdinalIgnoreCase) >= 0))
+                        { selV = cand; break; }
+                    }
+                    if (selV == null)
+                        return new { ok = false, error = "Aircraft not found on deck" };
+                    vm2.GetType().GetProperty("SelectedAircraftType", ProbeHelpers.AnyFlags)?.SetValue(vm2, selV);
+                    if (!string.IsNullOrEmpty(payload.LoadoutName) && selV.Loadouts != null)
+                    {
+                        foreach (var l in selV.Loadouts)
+                        {
+                            if (l != null && string.Equals(l.Name, payload.LoadoutName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                vm2.GetType().GetProperty("SelectedLoadout", ProbeHelpers.AnyFlags)?.SetValue(vm2, l);
+                                break;
+                            }
+                        }
+                    }
+                    return new { ok = true, statusBar = ReadStatusBarState(uiPatchType) };
+
+                default:
+                    return new { ok = false, error = $"Unknown action '{payload.Action}'" };
+            }
+        }
+
+        private static void ClearDeckSnapCache(Type runtimeType)
+        {
+            if (runtimeType == null) return;
+            IDictionary dict = ProbeHelpers.GetStaticMember(runtimeType, "_entries") as IDictionary;
+            if (dict == null) return;
+            foreach (DictionaryEntry de in dict)
+            {
+                object entry = de.Value;
+                if (entry == null) continue;
+                entry.GetType().GetField("HasCachedSnapshot", ProbeHelpers.AnyFlags)?.SetValue(entry, false);
+                entry.GetType().GetField("LastEvalTime", ProbeHelpers.AnyFlags)?.SetValue(entry, -1.0);
+            }
+        }
+
+        private static object ReadStatusBarState(Type uiPatchType)
+        {
+            if (uiPatchType == null)
+                return new { injected = false };
+
+            int initCallCount = 0;
+            try
+            {
+                if (ProbeHelpers.GetStaticMember(uiPatchType, "_initCallCount") is int ic) initCallCount = ic;
+            }
+            catch { }
+            int injectSuccessCount = 0;
+            try
+            {
+                if (ProbeHelpers.GetStaticMember(uiPatchType, "_injectSuccessCount") is int sc) injectSuccessCount = sc;
+            }
+            catch { }
+            string lastInjectError = ProbeHelpers.GetStaticMember(uiPatchType, "_lastInjectError")?.ToString() ?? string.Empty;
+
+            bool unitStatusVisible = false;
+            bool fdTabSelected = false;
+            string fdTabContentType = string.Empty;
+            object mgvm = Globals._mainGameViewModel;
+            if (mgvm != null)
+            {
+                object visObj = ProbeHelpers.GetMember(mgvm, "UnitStatusVisible");
+                if (visObj is bool vb) unitStatusVisible = vb;
+                object us = ProbeHelpers.GetMember(mgvm, "UnitStatus");
+                object fdTab = us != null ? ProbeHelpers.GetMember(us, "FlightDeckTab") : null;
+                if (fdTab != null)
+                {
+                    if (ProbeHelpers.GetMember(fdTab, "IsSelected") is bool sb) fdTabSelected = sb;
+                    object cnt = ProbeHelpers.GetMember(fdTab, "Content");
+                    fdTabContentType = cnt?.GetType().Name ?? "null";
+                }
+            }
+
+            var viewsList = new List<object>();
+            if (ProbeHelpers.GetStaticMember(uiPatchType, "_views") is IList views)
+            {
+                for (int i = 0; i < views.Count; i++)
+                {
+                    object s = views[i];
+                    if (s == null) continue;
+                    object view = ProbeHelpers.GetMember(s, "View");
+                    object row = ProbeHelpers.GetMember(s, "RowBorder");
+                    object deckBadge = ProbeHelpers.GetMember(s, "DeckBadgeText");
+                    object caseBadge = ProbeHelpers.GetMember(s, "CaseBadgeText");
+                    object metrics = ProbeHelpers.GetMember(s, "MetricsText");
+                    object status = ProbeHelpers.GetMember(s, "StatusText");
+                    object windBtn = ProbeHelpers.GetMember(s, "WindButton");
+
+                    viewsList.Add(new
+                    {
+                        viewHash = view?.GetHashCode() ?? 0,
+                        viewDisposed = view != null && ProbeHelpers.GetBool(view, "IsDisposed"),
+                        viewLoaded = view != null && ProbeHelpers.GetBool(view, "IsLoaded"),
+                        viewVisible = view != null && ProbeHelpers.GetBool(view, "IsVisible"),
+                        viewActualW = view != null ? Math.Round(ProbeHelpers.GetFloat(view, "ActualWidth"), 1) : 0.0,
+                        viewActualH = view != null ? Math.Round(ProbeHelpers.GetFloat(view, "ActualHeight"), 1) : 0.0,
+                        dataContext = view != null ? (ProbeHelpers.GetMember(view, "DataContext")?.GetType().Name ?? "null") : "null",
+                        rootType = ProbeHelpers.GetString(s, "RootType"),
+                        parentType = ProbeHelpers.GetString(s, "ParentType"),
+                        rowDefCount = ProbeHelpers.GetInt(s, "RowDefCount"),
+                        childCount = ProbeHelpers.GetInt(s, "ChildCount"),
+                        rowName = row != null ? ProbeHelpers.GetString(row, "Name") : string.Empty,
+                        barVis = row != null ? ProbeHelpers.GetMember(row, "Visibility")?.ToString() : "null",
+                        barActualW = row != null ? Math.Round(ProbeHelpers.GetFloat(row, "ActualWidth"), 1) : 0.0,
+                        barActualH = row != null ? Math.Round(ProbeHelpers.GetFloat(row, "ActualHeight"), 1) : 0.0,
+                        deckBadge = deckBadge != null ? ProbeHelpers.GetString(deckBadge, "Text") : string.Empty,
+                        caseBadge = caseBadge != null ? ProbeHelpers.GetString(caseBadge, "Text") : string.Empty,
+                        metrics = metrics != null ? ProbeHelpers.GetString(metrics, "Text") : string.Empty,
+                        status = status != null ? ProbeHelpers.GetString(status, "Text") : string.Empty,
+                        windButtonVisibility = windBtn != null ? ProbeHelpers.GetMember(windBtn, "Visibility")?.ToString() : "null",
+                        tooltip = row != null ? ProbeHelpers.GetMember(row, "ToolTip")?.ToString() : null
+                    });
+                }
+            }
+
+            return new
+            {
+                injected = injectSuccessCount > 0,
+                initCallCount,
+                injectSuccessCount,
+                lastInjectError,
+                unitStatusVisible,
+                fdTabSelected,
+                fdTabContentType,
+                viewCount = viewsList.Count,
+                views = viewsList
+            };
         }
     }
 }

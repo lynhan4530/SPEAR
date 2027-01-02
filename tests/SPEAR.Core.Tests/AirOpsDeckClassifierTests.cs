@@ -87,14 +87,27 @@ internal static class AirOpsDeckClassifierTests
         Expect(invincible.AngledDeckOffsetDeg == 0f, "STOVL carrier offset must be 0.");
         Expect(invincible.IsSmallMixedDeck, "20000t mixed VTOL/helo carrier must set IsSmallMixedDeck.");
 
-        // Tarawa/Kiev-style VTOL rolling spot + helo
+        // Tarawa/Kiev-style VTOL rolling spot + helo (Sea Power sets _hasCatapult=true on CatapultParticles=None!)
         var tarawaLaunches = new[]
         {
-            new AirOpsLaunchPointMeta(false, false, false, true, true, -0.1f, -0.2f, 0f, 0f)
+            new AirOpsLaunchPointMeta(true, false, true, true, false, -0.1f, -0.2f, 0f, 190f),
+            new AirOpsLaunchPointMeta(false, false, false, false, true, 0f, -0.4f, 0f, 0f)
         };
         var tarawa = AirOpsDeckClassifierMath.ClassifyDeck(false, 39000f, tarawaLaunches, skiRecoveries);
-        Expect(tarawa.DeckKind == AirOpsDeckKind.Stovl, "VTOL carrier must classify as Stovl.");
+        Expect(tarawa.DeckKind == AirOpsDeckKind.Stovl, $"VTOL carrier with CatapultParticles=None must classify as Stovl, got {tarawa.DeckKind}.");
         Expect(tarawa.IsSmallMixedDeck, "39000t mixed LHA must set IsSmallMixedDeck.");
+
+        // Kuznetsov-style STOBAR carrier (Workshop INIs author CatapultParticles=None alongside ski-jump + arrested recovery)
+        var kuzLaunches = new[]
+        {
+            new AirOpsLaunchPointMeta(true, true, true, true, false, 0.1f, 0.8f, 0f, 0f)
+        };
+        var kuzRecoveries = new[]
+        {
+            new AirOpsRecoveryPointMeta(true, true, false, false, 0f, -1.5f, -0.3f, 0.2f, -7f)
+        };
+        var kuz = AirOpsDeckClassifierMath.ClassifyDeck(false, 58000f, kuzLaunches, kuzRecoveries);
+        Expect(kuz.DeckKind == AirOpsDeckKind.Stobar, $"STOBAR carrier with CatapultParticles=None must classify as Stobar, got {kuz.DeckKind}.");
     }
 
     private static void CheckHeloOnlyEscort()

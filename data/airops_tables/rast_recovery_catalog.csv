@@ -35,14 +35,21 @@ ship,contains,bremen,HARPOON_GRID,5,FGS F122 Harpoon grid
 ship,contains,brandenburg,HARPOON_GRID,5,FGS F123 Harpoon grid
 ship,contains,sachsen,HARPOON_GRID,5,FGS F124 Harpoon grid
 helo,contains,sh-60,RAST,6,USN/Allied SH-60 LAMPS III RAST probe
+helo,contains,sh60,RAST,6,Workshop SH60 separator variant (e.g. jmsdf_sh60j)
 helo,contains,mh-60,RAST,6,USN MH-60R/S RAST/ASIST
+helo,contains,mh60,RAST,6,Workshop MH60 separator variant (e.g. rok_mh60)
 helo,contains,z-9c,RAST,6,PLAN Z-9C deck-lock/RAST
+helo,contains,z-9d,RAST,6,PLAN Z-9D ASW deck-lock/RAST
+helo,contains,z-9f,RAST,6,PLAN Z-9F ASW deck-lock/RAST
 helo,contains,z-20,RAST,6,PLAN Z-20F RAST/ASIST
 helo,contains,ka-28,RAST,6,PLAN/export Ka-28 deck-lock
+helo,contains,ka_28,RAST,6,Workshop Ka-28 underscore variant (plan_ka_28)
 helo,contains,ch-124,BEARTRAP,6,RCN CH-124 Sea King Beartrap
+helo,contains,ch_124,BEARTRAP,6,Workshop CH-124 underscore variant (rcn_ch_124)
 helo,contains,ch-148,BEARTRAP,6,RCN CH-148 Cyclone ASIST/Beartrap
 helo,contains,nh90,ASIST,6,NFH90 ASIST/Harpoon
 helo,contains,merlin,ASIST,6,AW101 Merlin ASIST/Harpoon
 helo,contains,as565,ASIST,6,AS565 Panther SAMAHE/ASIST
+helo,contains,as-565,ASIST,6,Workshop AS-565 hyphen variant (fr_as-565_sa)
 helo,contains,lynx,HARPOON_GRID,5,RN/Allied Lynx Harpoon deck lock
 helo,contains,wildcat,HARPOON_GRID,5,RN AW159 Wildcat Harpoon deck lock

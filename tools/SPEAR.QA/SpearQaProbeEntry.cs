@@ -105,6 +105,12 @@ namespace SPEAR.QA
                 case "set_airops_test_state":
                     result = AirOpsProbe.RunSetTestState(JsonConvert.DeserializeObject<AirOpsTestStatePayload>(json, ProbeHelpers.JsonSettings) ?? new AirOpsTestStatePayload());
                     break;
+                case "get_airops_deck_physics":
+                    result = AirOpsProbe.RunDeckPhysicsReport(JsonConvert.DeserializeObject<UnitQueryPayload>(json, ProbeHelpers.JsonSettings) ?? new UnitQueryPayload());
+                    break;
+                case "airops_deck_action":
+                    result = AirOpsProbe.RunDeckPhysicsAction(JsonConvert.DeserializeObject<AirOpsDeckActionPayload>(json, ProbeHelpers.JsonSettings) ?? new AirOpsDeckActionPayload());
+                    break;
                 case "get_ai_efficiency_report":
                     {
                         var asm = ProbeHelpers.FindSpearGameAssembly();

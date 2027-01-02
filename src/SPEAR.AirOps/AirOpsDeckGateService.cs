@@ -689,8 +689,10 @@ namespace SPEAR.AirOps
                     _launchScratch[i] = default;
                     continue;
                 }
+                bool isTrueCatapult = lp._hasCatapult && !lp._hasSkijump &&
+                                      (lp._catapultParticles != null || lp._allowedTypes == null || !lp._allowedTypes.Contains(VehicleType.VTOL));
                 _launchScratch[i] = new AirOpsLaunchPointMeta(
-                    lp._hasCatapult,
+                    isTrueCatapult,
                     lp._hasSkijump,
                     lp._allowedTypes != null && (lp._allowedTypes.Contains(VehicleType.Plane) || lp._allowedTypes.Contains(VehicleType.STOL)),
                     lp._allowedTypes != null && lp._allowedTypes.Contains(VehicleType.VTOL),

@@ -176,13 +176,15 @@ namespace SPEAR.Core
             }
 
             AirOpsDeckKind kind;
-            if (catapultCount > 0)
+            if (hasSkijump && hasArrestedFwRecovery)
             {
-                kind = AirOpsDeckKind.Catobar;
-            }
-            else if (hasSkijump && hasArrestedFwRecovery)
-            {
+                // STOBAR carriers (e.g. Kuznetsov) may author CatapultParticles=None alongside a ski-jump profile.
                 kind = AirOpsDeckKind.Stobar;
+            }
+            else if (catapultCount > 0 && hasArrestedFwRecovery)
+            {
+                // Require arrested recovery so LHA/STOVL decks authoring CatapultParticles=None stay Stovl.
+                kind = AirOpsDeckKind.Catobar;
             }
             else if (allowsVtolLaunch || allowsFixedWingLaunch)
             {
