@@ -178,7 +178,8 @@ namespace SPEAR.AirOps.Patches
             if (deck == null || mc == null || mc.CommandVelocity != 0f)
                 return true;
 
-            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, task.Vehicle, out _))
+            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, task.Vehicle, out _) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, task, task.Vehicle, allowPairedStaggered: true))
             {
                 // Keep _startTime intact so engine warm-up finishes on the catapult while waiting for WOD.
                 task._takeOffStartTime = GameTime.missionElapsedTime;
@@ -214,7 +215,8 @@ namespace SPEAR.AirOps.Patches
             if (deck == null || mc == null || mc.CommandVelocity != 0f)
                 return true;
 
-            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____aircraft, out _))
+            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____aircraft, out _) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____aircraft, allowPairedStaggered: true))
             {
                 // Keep _startTime intact so engine warm-up finishes while waiting for WOD.
                 ____flightDeckTask._takeOffStartTime = GameTime.missionElapsedTime;
@@ -260,7 +262,8 @@ namespace SPEAR.AirOps.Patches
             if (deck == null)
                 return true;
 
-            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____airVehicle, out _))
+            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____airVehicle, out _) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____airVehicle, allowPairedStaggered: true))
             {
                 return false;
             }
@@ -305,7 +308,8 @@ namespace SPEAR.AirOps.Patches
             if (deck == null)
                 return true;
 
-            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____helicopter, out _))
+            if (!AirOpsDeckGateService.EvaluateLiveTakeoffRelease(deck, ____helicopter, out _) ||
+                !CatapultAndSimultaneousOpsPatch.CanReleaseTakeoff(deck, ____flightDeckTask, ____helicopter, allowPairedStaggered: true))
                 return false;
 
             __state = true;
@@ -356,6 +360,9 @@ namespace SPEAR.AirOps.Patches
                 }
                 return false;
             }
+
+            if (!CatapultAndSimultaneousOpsPatch.CanStartRecovery(____flightDeck, objectToReturn))
+                return false;
 
             __state = ____flightDeckTask != null && ____flightDeckTask._recoveryPoint == null;
             return true;
@@ -505,6 +512,8 @@ namespace SPEAR.AirOps.Patches
                 return "Heavy loadout prohibited in marginal heavy seas (Amber).";
             if ((flags & AirOpsDeckClosureFlags.UnachievableWod) != 0)
                 return $"Insufficient Wind-Over-Deck achievable (need {reqWodKt:0} kt).";
+            if ((flags & AirOpsDeckClosureFlags.InsufficientStovlRun) != 0)
+                return "Insufficient deck run length for selected STOVL loadout.";
             return "Flight deck temporarily unavailable.";
         }
 
@@ -515,6 +524,7 @@ namespace SPEAR.AirOps.Patches
             if ((flags & AirOpsDeckClosureFlags.SeaStateRed) != 0) return "SEA";
             if ((flags & AirOpsDeckClosureFlags.AmberHeavyCap) != 0) return "HVY/SS";
             if ((flags & AirOpsDeckClosureFlags.UnachievableWod) != 0) return "MAX WOD";
+            if ((flags & AirOpsDeckClosureFlags.InsufficientStovlRun) != 0) return "DECK RUN";
             if ((flags & AirOpsDeckClosureFlags.LiveTailwind) != 0) return "TWIND";
             if ((flags & AirOpsDeckClosureFlags.LiveCrosswind) != 0) return "XWIND";
             if ((flags & AirOpsDeckClosureFlags.LiveLowWod) != 0) return "WOD";

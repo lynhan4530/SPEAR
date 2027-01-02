@@ -38,6 +38,88 @@ namespace SPEAR.AirOps
             return profile;
         }
 
+        internal static AirOpsDeckConflictMatrix GetConflictMatrix(FlightDeck deck)
+        {
+            if (deck == null || deck._baseObject == null)
+                return AirOpsDeckConflictMatrix.Empty;
+
+            DeckRuntimeEntry entry = AirOpsDeckRuntimeState.GetOrCreate(deck._baseObject);
+            if (entry != null && entry.ConflictMatrixCached && entry.ConflictMatrix != null)
+                return entry.ConflictMatrix;
+
+            AirOpsDeckProfile profile = GetDeckProfile(deck);
+            AirOpsDeckConflictMatrix matrix = BuildConflictMatrix(deck, in profile);
+            if (entry != null)
+            {
+                entry.ConflictMatrix = matrix;
+                entry.ConflictMatrixCached = true;
+            }
+            return matrix;
+        }
+
+        internal static int FindLaunchPointIndex(FlightDeck deck, LaunchPoint lp)
+        {
+            if (deck == null || lp == null || deck._launchPoints == null)
+                return -1;
+            for (int i = 0; i < deck._launchPoints.Count; i++)
+            {
+                if (ReferenceEquals(deck._launchPoints[i], lp))
+                    return i;
+            }
+            return -1;
+        }
+
+        internal static bool EvaluateStovlRunGate(
+            FlightDeck deck,
+            VehicleTypeOnBoard vtob,
+            Loadout loadout,
+            float bowWodKt,
+            out float requiredRunFt,
+            out float maxAvailableRunFt,
+            out AirOpsLoadoutWeightTier weightTier)
+        {
+            requiredRunFt = 0f;
+            maxAvailableRunFt = 0f;
+            weightTier = AirOpsLoadoutWeightTier.Light;
+
+            if (deck == null || deck._baseObject == null || deck._baseObject is LandUnit || vtob == null || vtob._type != VehicleType.VTOL)
+                return true;
+
+            AirOpsDeckProfile profile = GetDeckProfile(deck);
+            if (profile.DeckKind != AirOpsDeckKind.Stovl)
+                return true;
+
+            CachedLoadoutMassInfo mass = GetOrComputeLoadoutMass(vtob, loadout);
+            weightTier = AirOpsWodAndWeatherMath.ComputeLoadoutWeightTier(
+                mass.EmptyMassKg, mass.LoadoutMassKg, mass.LoadoutFuelKg,
+                mass.HasSurfaceOrdnance, vtob._isLarge, vtob._isVeryLarge);
+
+            requiredRunFt = AirOpsDeckClassifierMath.GetRequiredStovlRunFeet(weightTier, bowWodKt);
+            AirOpsDeckConflictMatrix matrix = GetConflictMatrix(deck);
+            string loadoutName = loadout?.Name ?? string.Empty;
+
+            bool requireRolling = matrix.HasAnyRollingVtolPoint && requiredRunFt > 0f;
+            if (deck._launchPoints != null)
+            {
+                for (int i = 0; i < deck._launchPoints.Count; i++)
+                {
+                    LaunchPoint lp = deck._launchPoints[i];
+                    if (lp == null || lp._allowedTypes == null || !lp._allowedTypes.Contains(VehicleType.VTOL))
+                        continue;
+                    if (requireRolling && !FlightDeck.IsRollingLaunch(lp))
+                        continue;
+                    if (!lp.CheckSupport(vtob._fileName, vtob._unitRoles, vtob._isLarge, vtob._isVeryLarge, loadoutName))
+                        continue;
+
+                    float runFt = matrix.GetAvailableRunFeet(i);
+                    if (runFt > maxAvailableRunFt)
+                        maxAvailableRunFt = runFt;
+                }
+            }
+
+            return requiredRunFt <= 0f || maxAvailableRunFt >= requiredRunFt;
+        }
+
         internal static AirOpsRastSystemKind GetShipRastSystem(FlightDeck deck, out int catalogMaxSs)
         {
             catalogMaxSs = 4;
@@ -317,6 +399,13 @@ namespace SPEAR.AirOps
                 if (!AirOpsWodAndWeatherMath.CanAchieveLaunchWod(profile.DeckKind, false, maxShipSpd, windSpeedKt, requiredWodKt))
                 {
                     blockFlags |= AirOpsDeckClosureFlags.UnachievableWod;
+                }
+
+                if (profile.DeckKind == AirOpsDeckKind.Stovl && vtob != null && vtob._type == VehicleType.VTOL)
+                {
+                    float maxAchievableBowWod = maxShipSpd + Math.Max(0f, windSpeedKt);
+                    if (!EvaluateStovlRunGate(deck, vtob, loadout, maxAchievableBowWod, out _, out _, out _))
+                        blockFlags |= AirOpsDeckClosureFlags.InsufficientStovlRun;
                 }
             }
 
@@ -672,11 +761,44 @@ namespace SPEAR.AirOps
             return Math.Abs(portSum - stbdSum) > 0.05f;
         }
 
+        private static AirOpsDeckConflictMatrix BuildConflictMatrix(FlightDeck deck, in AirOpsDeckProfile profile)
+        {
+            int lpCount = FillLaunchScratch(deck);
+            int rpCount = FillRecoveryScratch(deck);
+
+            float bowExtentZ = 0f;
+            if (deck._baseObject is Vessel v)
+            {
+                if (v.VP != null && v.VP._bowWavePosition.z > 0.1f)
+                    bowExtentZ = v.VP._bowWavePosition.z;
+                else if (v._obp != null && v._obp._length > 1f)
+                    bowExtentZ = 0.5f * (v._obp._length / AirOpsDeckClassifierMath.MetersPerUnityUnit);
+            }
+
+            return AirOpsDeckClassifierMath.ComputeDeckConflictMatrix(
+                in profile,
+                bowExtentZ,
+                new ReadOnlySpan<AirOpsLaunchPointMeta>(_launchScratch, 0, lpCount),
+                new ReadOnlySpan<AirOpsRecoveryPointMeta>(_recoveryScratch, 0, rpCount));
+        }
+
         private static AirOpsDeckProfile BuildDeckProfile(FlightDeck deck)
         {
             bool isLand = deck._baseObject is LandUnit;
             float disp = deck._baseObject is Vessel v && v.VP != null ? v.VP._displacement : 0f;
 
+            int lpCount = FillLaunchScratch(deck);
+            int rpCount = FillRecoveryScratch(deck);
+
+            return AirOpsDeckClassifierMath.ClassifyDeck(
+                isLand,
+                disp,
+                new ReadOnlySpan<AirOpsLaunchPointMeta>(_launchScratch, 0, lpCount),
+                new ReadOnlySpan<AirOpsRecoveryPointMeta>(_recoveryScratch, 0, rpCount));
+        }
+
+        private static int FillLaunchScratch(FlightDeck deck)
+        {
             int lpCount = deck._launchPoints != null ? deck._launchPoints.Count : 0;
             if (lpCount > _launchScratch.Length)
                 _launchScratch = new AirOpsLaunchPointMeta[lpCount];
@@ -702,7 +824,11 @@ namespace SPEAR.AirOps
                     lp._rotation,
                     lp._catapultLength);
             }
+            return lpCount;
+        }
 
+        private static int FillRecoveryScratch(FlightDeck deck)
+        {
             int rpCount = deck._recoveryPoints != null ? deck._recoveryPoints.Count : 0;
             if (rpCount > _recoveryScratch.Length)
                 _recoveryScratch = new AirOpsRecoveryPointMeta[rpCount];
@@ -726,12 +852,7 @@ namespace SPEAR.AirOps
                     rp._exitPosition.z,
                     rp._rotation);
             }
-
-            return AirOpsDeckClassifierMath.ClassifyDeck(
-                isLand,
-                disp,
-                new ReadOnlySpan<AirOpsLaunchPointMeta>(_launchScratch, 0, lpCount),
-                new ReadOnlySpan<AirOpsRecoveryPointMeta>(_recoveryScratch, 0, rpCount));
+            return rpCount;
         }
 
         internal static CachedLoadoutMassInfo GetOrComputeLoadoutMass(VehicleTypeOnBoard vtob, Loadout loadout)

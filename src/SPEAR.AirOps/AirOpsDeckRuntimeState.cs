@@ -12,6 +12,11 @@ namespace SPEAR.AirOps
         public string UnitName = string.Empty;
         public bool ProfileCached;
         public AirOpsDeckProfile Profile;
+        public bool ConflictMatrixCached;
+        public AirOpsDeckConflictMatrix ConflictMatrix;
+        public int LastLaunchPointIndex = -1;
+        public float LastCadenceLaunchSec;
+        public float LastCadenceRecoverySec;
         public bool RastCached;
         public AirOpsRastSystemKind RastSystem;
         public int RastCatalogMaxSs;
