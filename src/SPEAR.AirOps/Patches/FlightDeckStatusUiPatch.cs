@@ -739,6 +739,12 @@ namespace SPEAR.AirOps.Patches
 
                 if (entry != null && entry.RastSystem != AirOpsRastSystemKind.None)
                     _sb.Append("Recovery Assist: ").Append(FormatRast(entry.RastSystem)).Append(" (max SS ").Append(entry.RastCatalogMaxSs).Append(")\n");
+                if (entry != null && entry.LastCadenceLaunchSec > 0f)
+                    _sb.Append("Cadence: Launch ").Append(entry.LastCadenceLaunchSec.ToString("0.#"))
+                       .Append("s · Recovery ").Append(entry.LastCadenceRecoverySec.ToString("0.#")).Append("s\n");
+                AirOpsDeckConflictMatrix matrix = AirOpsDeckGateService.GetConflictMatrix(deck);
+                if (matrix != null && matrix.HasAnySimultaneousRecoveryCatapult)
+                    _sb.Append("Simultaneous Ops: Starboard bow cat cleared during recovery\n");
                 if (snap.SeaStateTier == AirOpsSeaStateTier.Amber)
                     _sb.Append("Amber Seas: tight into-swell XWind, ").Append(snap.CadenceMultiplier.ToString("0.0")).Append("x lull spacing, no heavy FW\n");
                 if (entry != null && entry.PlayerManualOverride)
@@ -753,8 +759,13 @@ namespace SPEAR.AirOps.Patches
                 bool ok = AirOpsDeckGateService.EvaluateLoadoutLaunch(
                     deck, selAc, selLd, out AirOpsDeckClosureFlags ldFlags, out float reqWod, out AirOpsLoadoutWeightTier tier);
                 _sb.Append("Selected: ").Append(selAc.DisplayName).Append(" / ").Append(selLd.Name)
-                   .Append(" (").Append(tier).Append(", req WOD ").Append(reqWod.ToString("0")).Append(" kt) → ")
-                   .Append(ok ? "CLEARED" : DeckGateEnforcementPatch.FormatClosureShort(ldFlags));
+                   .Append(" (").Append(tier).Append(", req WOD ").Append(reqWod.ToString("0")).Append(" kt");
+                if (snap.DeckKind == AirOpsDeckKind.Stovl && selAc._type == VehicleType.VTOL)
+                {
+                    AirOpsDeckGateService.EvaluateStovlRunGate(deck, selAc, selLd, Math.Max(0f, snap.BowWodKt), out float reqRunFt, out float maxRunFt, out _);
+                    _sb.Append(", run ").Append(reqRunFt.ToString("0")).Append('/').Append(maxRunFt.ToString("0")).Append(" ft");
+                }
+                _sb.Append(") → ").Append(ok ? "CLEARED" : DeckGateEnforcementPatch.FormatClosureShort(ldFlags));
             }
 
             return _sb.ToString();

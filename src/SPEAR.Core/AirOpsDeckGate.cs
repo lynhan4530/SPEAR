@@ -16,7 +16,8 @@ namespace SPEAR.Core
         LiveLowWod = 9,
         LiveCrosswind = 10,
         LiveTailwind = 11,
-        AmberHeavyCap = 12
+        AmberHeavyCap = 12,
+        InsufficientStovlRun = 13
     }
 
     public enum AirOpsDeckKind
@@ -58,7 +59,8 @@ namespace SPEAR.Core
         LiveLowWod = 1 << 8,
         LiveCrosswind = 1 << 9,
         LiveTailwind = 1 << 10,
-        AmberHeavyCap = 1 << 11
+        AmberHeavyCap = 1 << 11,
+        InsufficientStovlRun = 1 << 12
     }
 
     /// <summary>
@@ -195,6 +197,7 @@ namespace SPEAR.Core
             if ((flags & AirOpsDeckClosureFlags.SustainedList) != 0) return AirOpsDeckClosureReason.SustainedList;
             if ((flags & AirOpsDeckClosureFlags.SeaStateRed) != 0) return AirOpsDeckClosureReason.SeaStateRed;
             if ((flags & AirOpsDeckClosureFlags.UnachievableWod) != 0) return AirOpsDeckClosureReason.UnachievableWod;
+            if ((flags & AirOpsDeckClosureFlags.InsufficientStovlRun) != 0) return AirOpsDeckClosureReason.InsufficientStovlRun;
             if ((flags & AirOpsDeckClosureFlags.AmberHeavyCap) != 0) return AirOpsDeckClosureReason.AmberHeavyCap;
             if ((flags & AirOpsDeckClosureFlags.LiveTailwind) != 0) return AirOpsDeckClosureReason.LiveTailwind;
             if ((flags & AirOpsDeckClosureFlags.LiveCrosswind) != 0) return AirOpsDeckClosureReason.LiveCrosswind;
@@ -214,6 +217,7 @@ namespace SPEAR.Core
                 AirOpsDeckClosureReason.SustainedList => AirOpsDeckClosureFlags.SustainedList,
                 AirOpsDeckClosureReason.ActiveDeckFire => AirOpsDeckClosureFlags.ActiveDeckFire,
                 AirOpsDeckClosureReason.UnachievableWod => AirOpsDeckClosureFlags.UnachievableWod,
+                AirOpsDeckClosureReason.InsufficientStovlRun => AirOpsDeckClosureFlags.InsufficientStovlRun,
                 AirOpsDeckClosureReason.LiveLowWod => AirOpsDeckClosureFlags.LiveLowWod,
                 AirOpsDeckClosureReason.LiveCrosswind => AirOpsDeckClosureFlags.LiveCrosswind,
                 AirOpsDeckClosureReason.LiveTailwind => AirOpsDeckClosureFlags.LiveTailwind,

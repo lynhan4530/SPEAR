@@ -2756,7 +2756,9 @@ namespace SPEAR.AirOps
 
             float spawnGap = deck != null && deck._spawnInterval > 0f ? deck._spawnInterval * 2f : 30f;
             float mult = AirOpsStrikePlanMath.SanitizeTimingsMultiplier(timingsMult);
-            float total = (readySec + spawnGap + DeckLaunchAndAssembleAllowanceSec) / mult;
+            float scaledSpawnAndAssemble = (readySec + spawnGap + DeckLaunchAndAssembleAllowanceSec) / mult;
+            float caseCycleSec = deck != null ? AirOpsDeckGateService.Evaluate(deck).EstimatedDeckCycleDelaySec * 4f : 0f;
+            float total = Math.Max(scaledSpawnAndAssemble, (readySec / mult) + caseCycleSec);
             return Mathf.Clamp(total, 120f, 2400f);
         }
 

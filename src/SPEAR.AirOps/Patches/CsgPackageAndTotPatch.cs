@@ -2405,7 +2405,8 @@ namespace SPEAR.AirOps.Patches
                             bestStandoffNm = candStandoff;
                             bestWeaponSpeedKt = isSead ? prof.MaxArmSpeedKt : 0f;
                             float ready = ld._readyUpDuration > 0f ? ld._readyUpDuration : 420f;
-                            bestSpotSec = Mathf.Clamp((ready + 120f) / mult, 120f, 1800f);
+                            float caseCycleSec = AirOpsDeckGateService.Evaluate(deck).EstimatedDeckCycleDelaySec * 2f;
+                            bestSpotSec = Mathf.Clamp(Math.Max((ready + 120f) / mult, (ready / mult) + caseCycleSec), 120f, 1800f);
                             IniHandler ini = ld.OwnerIni ?? Utils.GetSOP("aircraft", vtob._fileName)?._ini;
                             if (ini != null)
                             {

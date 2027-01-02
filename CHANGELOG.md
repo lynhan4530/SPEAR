@@ -1,5 +1,20 @@
 # SPEAR changelog
 
+## 0.53.0.0 — SPEAR.AirOps Catapult Geometry, STOVL Run-Lengths, Case I–III Cadence & Procedural RAST Haul-Down Cable (`#146`, closes `#119`)
+
+- **Geometric catapult-pair interlocks, simultaneous Cat-1 ops, STOVL run-lengths & small-deck separation** (`src/SPEAR.Core/AirOpsDeckClassifierMath.cs`, `AirOpsDeckGate.cs`, `src/SPEAR.AirOps/Patches/CatapultAndSimultaneousOpsPatch.cs`, `AirOpsDeckGateService.cs`, `AirOpsDeckRuntimeState.cs`):
+  - Precomputes a zero-GC per-deck `AirOpsDeckConflictMatrix` purely from ship-local `LaunchPoint` / `RecoveryPoint` geometry using Sea Power `[stable]`'s verified scale (`67.200066 m/unit`, `220.47266 ft/unit`, zero hardcoded ship names, handling omitted `ExitPosition` on `usn_cvn_nimitz`).
+  - Reproduces Cat-1-only simultaneous launch+recovery and safe pairs `1–2`, `1–3`, `1–4` (`2–3`, `2–4`, `3–4` interlocked) across all four vanilla CVNs (`Nimitz`, `Forrestal`, `Kitty Hawk`, `Enterprise`) and generalizes cleanly to 2-cat (*Clemenceau*/*Charles de Gaulle*) and 3-cat (*Midway*/*Essex*) carriers.
+  - Prevents waist-catapult spotting and `Elevator2` jams during active fixed-wing recovery (`FlightDeckPoint.IsBlockedByPoint`, `HandlePendingLaunchTask.onUpdate`, `Elevator.getLaunchPoint`), and holds shot release cleanly if a jet was already spotted when recovery began.
+  - Adds loadout-driven geometric STOVL deck-run gating (`Light = 0 ft` preferring rolling launch to preserve full fuel with vertical fallback; `Medium = 250–350 ft`; `Heavy = 350–450 ft`, falling back gracefully on VTOL-only ship INIs), upfront `InsufficientStovlRun` rejection, and cross-domain fixed-wing/helo separation on small mixed decks (*Tarawa*, *Wasp*, *Kiev*, *Moskva*).
+- **Case I / II / III `FlightDeckTimingsMode`-scaled cadence & ATO TOT integration** (`src/SPEAR.Core/AirOpsWodAndWeatherMath.cs`, `src/SPEAR.AirOps/Patches/CaseRecoveryCadencePatch.cs`, `DeckGateEnforcementPatch.cs`, `AirOpsAtoCoordinator.cs`, `CsgPackageAndTotPatch.cs`, `FlightDeckStatusUiPatch.cs`):
+  - Enforces realistic launch intervals (`Case I = 20 s` staggered paired launches, `Case II = 45 s`, `Case III = 60 s`) and class-specific recovery touchdown spacing (`Large CATOBAR 50/65/80 s`, `Medium/STOBAR/STOVL 55/70/85 s`, `Helo escort 45/60/75 s`) scaled inversely by `Globals._multipliers[FlightDeckTimingsMode]` (`0.1 s` floor, NaN/`0`-div safe) and `CrewAdapter` skill tier, with Amber `2.0×` lull doubling, without mutating serialized `_spawnInterval`, `_launchDelay`, or `_landingInterval`.
+  - Feeds `EstimatedDeckCycleDelaySec` into Phase 1 ATO TOT scheduling and surfaces Case cadence, simultaneous Cat-1 availability, and STOVL run requirements in the 1-row Flight Deck bar hover tooltip.
+- **Procedural zero-GC RAST haul-down cable & Amber unassisted helo deck-lull** (`src/SPEAR.AirOps/Patches/RastHaulDownVisualPatch.cs`, `AirOpsPlugin.cs`, `AtoStrikePlanningPatch.cs`):
+  - Adds `[AirOps] EnableRastHaulDownAnimation = true`: pooled ship-local `LineRenderer` steel haul-down cable (`MaxPool = 8`, 0 B GC endpoint updates refreshed pre- and post-step) for `RAST`/`Beartrap`/`ASIST` ship+helo pairs (excluding pin-based `HarpoonGrid`), stabilized centerline winching, deck-matched pitch/roll touchdown snap, and immediate safe detach on exit/abort/destroy/`CarrierMishaps` wave-off/quick-load/scene unload.
+  - Holds unassisted helicopters briefly (`<= 20 s` safety ceiling) in Amber marginal seas until a quiescent deck pitch/roll window opens (`CrewSkillTier`-scaled thresholds), leveling hover tilt while waiting.
+- **Manual QA & companion-mod note:** Added `tests/manual/SPEAR-AirOps-02B-CatapultCaseRastCable.{ini,md}`; Workshop companion-mod listing (`VERTREP` `3843863472`, `Carrier Mishaps` `3863204387`) remains gated on live Keel verification before updating `workshop/steam_workshop_description.txt`.
+
 ## 0.52.0.0 — SPEAR.AirOps Deck Physics, Wind-Over-Deck, RAST Sea-State & Flight Deck Status Bar (`#145`, part of `#119`)
 
 - **Runtime deck-type classification & extended deck-gate contract** (`src/SPEAR.Core/AirOpsDeckGate.cs`, `src/SPEAR.Core/AirOpsDeckClassifierMath.cs`):
